@@ -1,0 +1,29 @@
+# macOS and editors
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# Tools
+node_modules/
+.wrangler/
+__pycache__/
+.claude/settings.local.json
+.claude/worktrees/
+
+# Keys and secrets: never commit
+*.jks
+*.keystore
+keystore.properties
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+.env
+.env.*
