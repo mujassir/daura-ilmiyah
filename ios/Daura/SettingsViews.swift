@@ -304,6 +304,13 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.5") {
+                whatsNew("Six hadith books", "Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah, in Arabic, English and Urdu. They download once and then open without internet. In Learn, under Hadith.", "books.vertical.fill", Palette.gold)
+                whatsNew("Hadith in Ask AI", "Ask in your own words, and Ask AI also suggests sahih and hasan hadith from the six books.", "sparkles", .purple)
+                whatsNew("Two new reciters", "Muhammad Ayyub and Ali Al-Hudhaify.", "waveform", .teal)
+                whatsNew("Tamil translations", "The Qur’an in Tamil, by Abdul Hameed Baqavi and by Omar Sharif.", "character.bubble.fill", .blue)
+                whatsNew("New Duas screen", "Easier to find and learn a dua.", "hands.sparkles.fill", .orange)
+            }
             Section("Version 1.1.4") {
                 whatsNew("Reading Mode", "The Qur’an over the whole screen, moving up by itself at your speed. Its button is next to the play button.", "arrow.up.and.down.text.horizontal", Palette.gold)
                 whatsNew("Highlight with mic", "In Reading Mode, read aloud: the words light up as you say them and the page keeps your pace. Nothing is judged or recorded.", "mic.fill", .red)
