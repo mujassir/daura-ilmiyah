@@ -10,7 +10,7 @@ This repository has the two mobile apps. Both are native and share the app id `c
 | Folder | [`ios/`](ios/README.md) | [`android-native/`](android-native/PLAN.md) |
 | Built with | Swift, SwiftUI | Kotlin, Jetpack Compose |
 | Runs on | iOS and iPadOS 18 or newer | Android 10 or newer, 64-bit ARM |
-| Get it | [App Store](https://apps.apple.com/us/app/daura-e-ilmiyah/id6849989169) | In closed testing on Google Play |
+| Get it | [App Store](https://apps.apple.com/us/app/daura-e-ilmiyah/id6849989169) | [Join the closed test on Google Play](https://mujassir.com/daura-ilmiyah/android/) |
 
 [Website](https://mujassir.com/daura-ilmiyah/) · [Privacy](https://mujassir.com/daura-ilmiyah/privacy/) ·
 [Terms](https://mujassir.com/daura-ilmiyah/terms/) ·
