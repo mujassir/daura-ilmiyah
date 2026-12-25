@@ -26,11 +26,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.FormatLineSpacing
-import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,18 +72,18 @@ import kotlinx.coroutines.delay
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.4"
+    const val VERSION = "1.1.5"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Reading Mode", "The Qur’an over the whole screen, moving up at your speed.", Icons.Rounded.FormatLineSpacing, Daura.colors.gold),
-        Item("Highlight with mic", "Read aloud and the words light up.", Icons.Rounded.Mic, Tints.red),
-        Item("Mark where you stopped", "Press and hold a word to keep its place.", Icons.Rounded.CheckCircle, Tints.teal),
-        Item("Hadith", "Short sahih and hasan hadith in Learn.", Icons.Rounded.FormatQuote, Tints.blue),
-        Item("Tajweed colours", "See the rules in colour while you read.", Icons.Rounded.Palette, Tints.orange),
+        Item("Six hadith books", "Bukhari, Muslim and four more, to read offline.", Icons.Rounded.AutoStories, Daura.colors.gold),
+        Item("Hadith in Ask AI", "Ask in your own words and open the hadith.", Icons.Rounded.TravelExplore, Tints.purple),
+        Item("Two new reciters", "Muhammad Ayyub and Ali Al-Hudhaify.", Icons.Rounded.GraphicEq, Tints.teal),
+        Item("Tamil translations", "Abdul Hameed Baqavi and Omar Sharif.", Icons.Rounded.Translate, Tints.blue),
+        Item("New Duas screen", "Easier to find and learn a dua.", Icons.Rounded.VolunteerActivism, Tints.orange),
     )
 }
 

@@ -5,14 +5,14 @@ import SwiftUI
     static let shared = News()
 
     /// The version that `items` are about. Change both for every release: while they belong to another version nothing is shown.
-    static let version = "1.1.4"
+    static let version = "1.1.5"
     /// The most important of `WhatsNewView`. Five at most: they never scroll.
     static let items = [
-        Item(title: "Reading Mode", text: "The Qur’an over the whole screen, moving up at your speed.", symbol: "arrow.up.and.down.text.horizontal", tint: Palette.gold),
-        Item(title: "Highlight with mic", text: "Read aloud and the words light up.", symbol: "mic.fill", tint: .red),
-        Item(title: "Mark where you stopped", text: "Press and hold a word to keep its place.", symbol: "checkmark.circle.fill", tint: .teal),
-        Item(title: "Hadith", text: "Short sahih and hasan hadith in Learn.", symbol: "quote.bubble.fill", tint: .blue),
-        Item(title: "Tajweed colours", text: "See the rules in colour while you read.", symbol: "paintpalette.fill", tint: .orange),
+        Item(title: "Six hadith books", text: "Bukhari, Muslim and four more, to read offline.", symbol: "books.vertical.fill", tint: Palette.gold),
+        Item(title: "Hadith in Ask AI", text: "Ask in your own words and open the hadith.", symbol: "sparkles", tint: .purple),
+        Item(title: "Two new reciters", text: "Muhammad Ayyub and Ali Al-Hudhaify.", symbol: "waveform", tint: .teal),
+        Item(title: "Tamil translations", text: "Abdul Hameed Baqavi and Omar Sharif.", symbol: "character.bubble.fill", tint: .blue),
+        Item(title: "New Duas screen", text: "Easier to find and learn a dua.", symbol: "hands.sparkles.fill", tint: .orange),
     ]
 
     struct Item: Identifiable {
