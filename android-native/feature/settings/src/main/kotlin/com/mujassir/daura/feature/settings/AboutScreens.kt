@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Checklist
@@ -71,6 +73,14 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.5",
+        News("Six hadith books", "Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah, in Arabic, English and Urdu. They download once and then open without internet. In Learn, under Hadith.", Icons.Rounded.AutoStories, gold),
+        News("Hadith in Ask AI", "Ask in your own words, and Ask AI also suggests sahih and hasan hadith from the six books.", Icons.Rounded.TravelExplore, Tints.purple),
+        News("Two new reciters", "Muhammad Ayyub and Ali Al-Hudhaify.", Icons.Rounded.GraphicEq, Tints.teal),
+        News("Tamil translations", "The Qur’an in Tamil, by Abdul Hameed Baqavi and by Omar Sharif.", Icons.Rounded.Translate, Tints.blue),
+        News("New Duas screen", "Easier to find and learn a dua.", Icons.Rounded.VolunteerActivism, Tints.orange),
+    )
     News(
         "Version 1.1.4",
         News("Reading Mode", "The Qur’an over the whole screen, moving up by itself at your speed. Its button is next to the play button.", Icons.Rounded.FormatLineSpacing, gold),
