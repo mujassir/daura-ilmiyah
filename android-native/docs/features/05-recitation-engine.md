@@ -851,10 +851,10 @@ folder building; the message to install the app again when only the model is mis
 | [RecitationChecker.swift](../../../ios/Daura/RecitationChecker.swift), [ReciteModel.swift](../../../ios/Daura/ReciteModel.swift) | Checker, download |
 | [ReciteView.swift](../../../ios/Daura/ReciteView.swift), [Microphone.swift](../../../ios/Daura/Microphone.swift) | `ReciteSession`, `Microphone`, `MicrophoneTrouble` |
 | [recite-sounds/](../../../ios/Daura/Resources/recite-sounds) | The sounds files |
-| [recite/README.md](../../../recite/README.md) | Measurements and reasons |
-| [follower.py](../../../recite/follower.py), [test_follower.py](../../../recite/test_follower.py) | Python original and its tests |
-| [export_ios.py](../../../recite/export_ios.py), [mark_madd_ios.py](../../../recite/mark_madd_ios.py) | Make the sounds files |
-| [export_model_ios.py](../../../recite/export_model_ios.py) | Makes the iOS model |
+| [recite/README.md](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/recite/README.md) | Measurements and reasons |
+| [follower.py](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/recite/follower.py), [test_follower.py](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/recite/test_follower.py) | Python original and its tests |
+| [export_ios.py](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/recite/export_ios.py), [mark_madd_ios.py](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/recite/mark_madd_ios.py) | Make the sounds files |
+| [export_model_ios.py](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/recite/export_model_ios.py) | Makes the iOS model |
 
 ---
 

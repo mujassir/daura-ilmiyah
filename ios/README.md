@@ -1,12 +1,12 @@
 # Daura for iPhone
 
-Native SwiftUI app for Daura-e-Ilmiyah Shariyah. It is separate from the Capacitor project in `mobile/ios`.
+Native SwiftUI app for Daura-e-Ilmiyah Shariyah. The Android app is in [`android-native/`](../android-native/PLAN.md).
 
 - Bundle id: `com.mujassir.daura`
 - API: `https://duare-shariye.fly.dev`
 - Qur'an text: `https://api.quran.com/api/v4`
 - Prayer times: Umm al-Qura, calculated on the phone
-- Ask AI: ask by text or voice, and the app opens the ayah, dua or lesson. The AI only names the place; every word shown is the app's own. The service is in [`../search`](../search/README.md). A child's profile searches by words on the device instead
+- Ask AI: ask by text or voice, and the app opens the ayah, dua or lesson. The AI only names the place; every word shown is the app's own. The service is in [`../search`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/search/README.md). A child's profile searches by words on the device instead
 - Noorani Qaida voices: bundled with the app, so letters play without a network connection
 
 Open `ios/Daura.xcodeproj` in Xcode, or regenerate it:
@@ -30,7 +30,7 @@ The same app runs on iPad with its own layout; the iPhone's screens are unchange
 Settings → Account Setup (issues #15 and #33) is the one place for people: who uses Daura, where each child
 practises (this device or their own), the parents and the account. A device shared by a parent and the children needs
 no account. Signing in lets a parent's device and the children's share lessons and results through the
-family service in [`family/`](../family/README.md). The app stays fully usable without it, and the sign-in part of the screen is
+family service in [`family/`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/README.md). The app stays fully usable without it, and the sign-in part of the screen is
 only there when the build has `FAMILY_API_URL` set in `project.yml`.
 
 - **A parent** signs in (Apple, Google or an emailed code: `FamilySignIn.swift`), agrees to what is kept, and adds

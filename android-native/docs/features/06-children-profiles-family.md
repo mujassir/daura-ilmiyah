@@ -89,7 +89,7 @@ The rules are enforced twice: controls are hidden (`.parentOnly()`), and the sto
 
 **Source.** [FamilySession.swift](../../../ios/Daura/FamilySession.swift) (`FamilyRole`, `Family`),
 [Profiles.swift](../../../ios/Daura/Profiles.swift), [FamilyApp.swift](../../../ios/Daura/FamilyApp.swift) (`parentOnly`),
-[access.ts](../../../family/src/access.ts).
+[access.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/access.ts).
 
 ---
 
@@ -479,7 +479,7 @@ leftover from an earlier install and is deleted.
 - With a wrong code five times, the right code no longer works.
 
 **Source.** [FamilySignIn.swift](../../../ios/Daura/FamilySignIn.swift), [FamilySession.swift](../../../ios/Daura/FamilySession.swift)
-(`signedIn`, `FamilyKeychain`), [auth.ts](../../../family/src/auth.ts), [idtoken.ts](../../../family/src/idtoken.ts), [email.ts](../../../family/src/email.ts).
+(`signedIn`, `FamilyKeychain`), [auth.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/auth.ts), [idtoken.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/idtoken.ts), [email.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/email.ts).
 
 ---
 
@@ -514,7 +514,7 @@ service answers `consent_required` (403) to a parent's sync or pairing request w
 
 **Checks.** Before agreeing, a network capture shows no child's name. After agreeing, existing children and results arrive once.
 
-**Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyConsentSections`), [family.ts](../../../family/src/family.ts) (`CONSENT_VERSION`, `requireConsent`).
+**Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyConsentSections`), [family.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/family.ts) (`CONSENT_VERSION`, `requireConsent`).
 
 ---
 
@@ -557,7 +557,7 @@ first upload. Use the system share sheet. Ask before removing a parent.
 - An iPhone parent invites an Android parent, and the reverse. Both see the same children and either can plan.
 - The same code fails the second time. A second parent sees no "Delete My Family's Data".
 
-**Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyInviteView`, `FamilyJoinView`), [family.ts](../../../family/src/family.ts) (`invite`, `join`, `removeMember`).
+**Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyInviteView`, `FamilyJoinView`), [family.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/family.ts) (`invite`, `join`, `removeMember`).
 
 ---
 
@@ -624,7 +624,7 @@ shows only that child, registers for notifications, and syncs. Other children al
 - Turn on airplane mode, type the code, turn it off, tap Try Again: it connects.
 
 **Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`ConnectDeviceView`, `PairDeviceView`, `CodeField`),
-[FamilyApp.swift](../../../ios/Daura/FamilyApp.swift) (`FamilyLink`, `QRCode`, `FamilyDevice.locked`), [family.ts](../../../family/src/family.ts) (`startPairing`, `pair`), [crypto.ts](../../../family/src/crypto.ts).
+[FamilyApp.swift](../../../ios/Daura/FamilyApp.swift) (`FamilyLink`, `QRCode`, `FamilyDevice.locked`), [family.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/family.ts) (`startPairing`, `pair`), [crypto.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/crypto.ts).
 
 ---
 
@@ -812,7 +812,7 @@ FNV-1a of the record's JSON; it never leaves the device, so Android can use any 
 
 **Source.** [FamilySync.swift](../../../ios/Daura/FamilySync.swift), [FamilyStores.swift](../../../ios/Daura/FamilyStores.swift),
 [QaidaLessons.swift](../../../ios/Daura/QaidaLessons.swift) and [QuranLessons.swift](../../../ios/Daura/QuranLessons.swift) (models, `merge`, `complete`),
-[QuranQuiz.swift](../../../ios/Daura/QuranQuiz.swift), [sync.ts](../../../family/src/sync.ts), [db.ts](../../../family/src/db.ts).
+[QuranQuiz.swift](../../../ios/Daura/QuranQuiz.swift), [sync.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/sync.ts), [db.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/db.ts).
 
 ---
 
@@ -833,7 +833,7 @@ from the last 3 attempts, and the number of devices. The streak counts days in a
 
 **Checks.** Tap an alert with the app closed, in Myself, in a child's profile, and on the profile screen.
 
-**Source.** [ProfileViews.swift](../../../ios/Daura/ProfileViews.swift) (`FinishedLessonView`), [HomeView.swift](../../../ios/Daura/HomeView.swift) (`ChildrenCard`), [overview.ts](../../../family/src/overview.ts).
+**Source.** [ProfileViews.swift](../../../ios/Daura/ProfileViews.swift) (`FinishedLessonView`), [HomeView.swift](../../../ios/Daura/HomeView.swift) (`ChildrenCard`), [overview.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/overview.ts).
 
 ---
 
@@ -883,7 +883,7 @@ can delete any comment, and the card does not say who wrote it. Deleting the att
 
 **Service work needed for Android**
 
-[push.ts](../../../family/src/push.ts) sends only through Apple. It lowercases the token and accepts only 32 to 200 hexadecimal characters, so a
+[push.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/push.ts) sends only through Apple. It lowercases the token and accepts only 32 to 200 hexadecimal characters, so a
 Firebase token gets 400 "The notification token is not valid.". Needed:
 - A `provider` column in `push_tokens` (`apns` for existing rows), and `provider` in `POST /v1/push`
 - Validation per provider, keeping Firebase tokens' letter case
@@ -903,7 +903,7 @@ Firebase token gets 400 "The notification token is not valid.". Needed:
 - Uninstall, then finish a lesson: the service forgets the token.
 
 **Source.** [FamilyApp.swift](../../../ios/Daura/FamilyApp.swift) (`FamilyAppDelegate`, `FamilyAlerts`), [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyAlertsView`),
-[jobs.ts](../../../family/src/jobs.ts), [maintenance.ts](../../../family/src/maintenance.ts) (`scheduled`).
+[jobs.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/jobs.ts), [maintenance.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/maintenance.ts) (`scheduled`).
 
 ---
 
@@ -961,7 +961,7 @@ Firebase token gets 400 "The notification token is not valid.". Needed:
 - An Android child's voice plays on an iPhone and the reverse; word highlighting stays in step.
 - Clips wait on mobile data and go on Wi-Fi. Voice and picture stay together on the other platform.
 
-**Source.** [FamilyClip.swift](../../../ios/Daura/FamilyClip.swift) (`FamilyClip`, `FamilyNetwork`), [FamilySync.swift](../../../ios/Daura/FamilySync.swift) (`transferRecordings`, `transfer`), [recordings.ts](../../../family/src/recordings.ts).
+**Source.** [FamilyClip.swift](../../../ios/Daura/FamilyClip.swift) (`FamilyClip`, `FamilyNetwork`), [FamilySync.swift](../../../ios/Daura/FamilySync.swift) (`transferRecordings`, `transfer`), [recordings.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/recordings.ts).
 
 ---
 
@@ -987,7 +987,7 @@ Firebase token gets 400 "The notification token is not valid.". Needed:
 - Delete the family's data on Android: an iPhone child shows the disconnected notice and keeps its history.
 - Sign out in airplane mode, sign in again: no duplicates.
 
-**Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyAccountView`), [family.ts](../../../family/src/family.ts) (`eraseFamily`), [auth.ts](../../../family/src/auth.ts) (`deleteAccount`), [db.ts](../../../family/src/db.ts).
+**Source.** [FamilyViews.swift](../../../ios/Daura/FamilyViews.swift) (`FamilyAccountView`), [family.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/family.ts) (`eraseFamily`), [auth.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/auth.ts) (`deleteAccount`), [db.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/db.ts).
 
 ---
 
@@ -1113,8 +1113,8 @@ Treat 401 as "leave the family" only for calls made with a key. `wrong_code` and
 | "Check for Updates" asks the App Store | Use Play In-App Updates |
 | Privacy text says Apple delivers alerts and iOS checks the lock | Rewrite for Google and Android |
 
-**Source.** [index.ts](../../../family/src/index.ts), [http.ts](../../../family/src/http.ts), [FamilyAPI.swift](../../../ios/Daura/FamilyAPI.swift),
-[0001_init.sql](../../../family/migrations/0001_init.sql), [0002_videos.sql](../../../family/migrations/0002_videos.sql), [family/README.md](../../../family/README.md).
+**Source.** [index.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/index.ts), [http.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/http.ts), [FamilyAPI.swift](../../../ios/Daura/FamilyAPI.swift),
+[0001_init.sql](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/migrations/0001_init.sql), [0002_videos.sql](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/migrations/0002_videos.sql), [family/README.md](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/README.md).
 
 ---
 

@@ -1235,7 +1235,7 @@ Things that look like mistakes, gaps or choices. None were changed on iOS.
 
 A question in one's own words, typed or spoken, in English, Roman Urdu, Urdu or Arabic. The app shows the ayat, duas and lessons that cover
 it, and a tap opens the exact place. **The AI only names places; every word shown is the app's own.** The service is in
-[`search/`](../../../search/README.md). On Android it is the module `feature:ask`; the address is `daura.askApiUrl` in `gradle.properties`,
+[`search/`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/search/README.md). On Android it is the module `feature:ask`; the address is `daura.askApiUrl` in `gradle.properties`,
 and without one the app searches by words.
 
 ### Rules
