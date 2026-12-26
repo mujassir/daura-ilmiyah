@@ -181,6 +181,7 @@ struct QuranQuizEditor: View {
     @State private var tajweed = false
     @State private var carry = 3
     @State private var placed = false
+    @IndoPakParahs private var indoPak
 
     private var text: MushafText? { MushafModel.shared.text }
     private var chapters: [MushafChapter] { text?.chapters ?? [] }
@@ -200,7 +201,7 @@ struct QuranQuizEditor: View {
             return (lines.place(surah: a, ayah: 1), lines.place(surah: b, ayah: count(b)), a == b ? name(a) : "\(name(a)) – \(name(b))")
         case .parah:
             let a = min(fromParah, toParah), b = max(fromParah, toParah)
-            func start(_ parah: Int) -> Int? { text.juz.first { $0.juz == parah }.map { lines.place(surah: $0.surah, ayah: $0.ayah) } }
+            func start(_ parah: Int) -> Int? { text.parahs(indoPak: indoPak).first { $0.juz == parah }.map { lines.place(surah: $0.surah, ayah: $0.ayah) } }
             guard let first = start(a) else { return nil }
             let last = b >= 30 ? lines.count - 1 : (start(b + 1) ?? lines.count) - 1
             return (first, last, a == b ? "Parah \(a)" : "Parah \(a)–\(b)")

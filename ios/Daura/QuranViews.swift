@@ -6,22 +6,24 @@ struct QuranListView: View {
     @State private var query = ""
     @State private var error: String?
     @State private var loading = true
+    @State private var tab = QuranListTab.surah
+    @State private var searching = false
+
+    @IndoPakParahs private var indoPak
+
+    private var parahs: [Parah] { Parah.all(matching: query, indoPak: indoPak) }
 
     private var filtered: [QuranChapterDTO] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return chapters }
-        return chapters.filter {
-            $0.nameSimple.localizedCaseInsensitiveContains(q)
-                || $0.nameArabic.contains(q)
-                || $0.translatedName.localizedCaseInsensitiveContains(q)
-                || String($0.id) == q
-        }
+        guard !q.isEmpty, let search = SurahSearch.shared else { return chapters }
+        let listed = Dictionary(chapters.map { ($0.id, $0) }) { first, _ in first }
+        return search.find(q).compactMap { listed[$0] }
     }
 
     var body: some View {
         List {
             if query.isEmpty {
-                Section("Read") {
+                Section {
                     ForEach(MushafKind.allCases) { kind in
                         NavigationLink { MushafReaderView(kind: kind) } label: {
                             let saved = UserDefaults.standard.integer(forKey: kind.pageKey)
@@ -32,38 +34,72 @@ struct QuranListView: View {
                     }
                 }
             }
-            // Only the list of surahs needs internet; everything above works without it.
-            Section(query.isEmpty ? "Surahs" : "Results") {
-                if chapters.isEmpty {
-                    if let error, !loading {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label("The surahs could not be loaded", systemImage: "wifi.slash").font(.headline)
-                            Text(error).font(.subheadline).foregroundStyle(Palette.muted)
-                            Button("Try Again") { Task { await load() } }.buttonStyle(.bordered)
-                        }
-                        .padding(.vertical, 4)
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
-                    }
+            Section {
+                switch tab {
+                case .surah: surahRows
+                case .parah: parahRows
                 }
-                ForEach(filtered) { chapter in
-                    NavigationLink { FlowingReaderView(startSurah: chapter.id) } label: {
-                        SurahRow(chapter: chapter)
-                    }
-                }
+            } header: {
+                QuranListPicker(tab: $tab)
+                    .textCase(nil)
+                    // A header is otherwise read as one heading, which hides the two tabs.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityRemoveTraits(.isHeader)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 12, trailing: 0))
             }
         }
         .listStyle(.insetGrouped)
         .overlay {
-            if !query.isEmpty && filtered.isEmpty && !chapters.isEmpty {
+            if !query.isEmpty && (tab == .surah ? filtered.isEmpty && !chapters.isEmpty : parahs.isEmpty && MushafModel.shared.text != nil) {
                 ContentUnavailableView.search(text: query)
             }
         }
         .dauraScreen()
         .navigationTitle("Qur'an")
-        .searchable(text: $query, prompt: "Surah name or number")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if !searching {
+                    Button("Search", systemImage: "magnifyingglass") {
+                        tab = .surah // what is mostly looked for; Parah is still a tap away
+                        searching = true
+                    }
+                }
+            }
+        }
+        .modifier(SearchWhenAsked(query: $query, isSearching: $searching, prompt: tab.prompt))
+        .task { await MushafModel.shared.loadText() }
         .task { if chapters.isEmpty { await load() } }
         .refreshable { await load() }
+    }
+
+    // Only the list of surahs needs internet; the mushafs and the parahs work without it.
+    @ViewBuilder private var surahRows: some View {
+        if chapters.isEmpty {
+            if let error, !loading {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("The surahs could not be loaded", systemImage: "wifi.slash").font(.headline)
+                    Text(error).font(.subheadline).foregroundStyle(Palette.muted)
+                    Button("Try Again") { Task { await load() } }.buttonStyle(.bordered)
+                }
+                .padding(.vertical, 4)
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+            }
+        }
+        ForEach(filtered) { chapter in
+            NavigationLink { FlowingReaderView(startSurah: chapter.id) } label: {
+                SurahRow(chapter: chapter)
+            }
+        }
+    }
+
+    @ViewBuilder private var parahRows: some View {
+        if MushafModel.shared.text == nil {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+        }
+        ForEach(parahs) { parah in
+            NavigationLink { parah.reader } label: { ParahRow(parah: parah) }
+        }
     }
 
     private func load() async {
@@ -78,20 +114,132 @@ struct QuranListView: View {
     }
 }
 
+/// A search field that is there only while searching: the search button opens it, so pulling the list down does not.
+private struct SearchWhenAsked: ViewModifier {
+    @Binding var query: String
+    @Binding var isSearching: Bool
+    let prompt: String
+    /// The field has the keyboard, which it can only take once it is there.
+    @State private var presented = false
+
+    func body(content: Content) -> some View {
+        if isSearching {
+            content
+                .searchable(text: $query, isPresented: $presented, prompt: prompt)
+                .onAppear { presented = true }
+                .onChange(of: presented) { _, shown in
+                    guard !shown else { return }
+                    query = ""
+                    isSearching = false
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// The two ways the Qur'an tab lists where to start reading.
+enum QuranListTab: Hashable {
+    case surah, parah
+
+    var prompt: String { self == .surah ? "Surah name or number" : "Parah number or surah name" }
+}
+
+struct QuranListPicker: View {
+    @Binding var tab: QuranListTab
+
+    var body: some View {
+        Picker("List by", selection: $tab) {
+            Text("Surah").tag(QuranListTab.surah)
+            Text("Parah (Juz)").tag(QuranListTab.parah)
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+/// Whether the parahs start where Indo-Pak mushafs start them: with the Indo-Pak font, or Urdu as the supporting language.
+@propertyWrapper @MainActor
+struct IndoPakParahs: DynamicProperty {
+    @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
+    @AppStorage(SupportLanguage.key) private var language = SupportLanguage.english
+    var wrappedValue: Bool { ArabicFont.resolve(arabicFont) == .indopak || language == .urdu }
+}
+
+/// One of the 30 parts of the Qur'an, and the ayah it starts at.
+struct Parah: Identifiable {
+    let id: Int
+    let surah: MushafChapter
+    let ayah: Int
+
+    var title: String { "Parah \(id)" }
+
+    /// From the bundled text; empty until it has loaded.
+    @MainActor static func all(matching query: String, indoPak: Bool) -> [Parah] {
+        guard let text = MushafModel.shared.text else { return [] }
+        let all = text.parahs(indoPak: indoPak).compactMap { item in
+            text.chapter(item.surah).map { Parah(id: item.juz, surah: $0, ayah: item.ayah) }
+        }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return all }
+        // By the surahs it starts in, unless a number was typed, which is the parah's own.
+        let surahs = Int(q) == nil ? Set(SurahSearch.shared?.find(q) ?? []) : []
+        return all.filter {
+            String($0.id) == q
+                || $0.title.localizedCaseInsensitiveCompare(q) == .orderedSame
+                || "Juz \($0.id)".localizedCaseInsensitiveCompare(q) == .orderedSame
+                || surahs.contains($0.surah.id)
+        }
+    }
+
+    /// Opens at the surah's card when the parah starts with the surah.
+    @MainActor var reader: some View { FlowingReaderView(startSurah: surah.id, startAyah: ayah > 1 ? ayah : nil) }
+}
+
+struct ParahRow: View {
+    let parah: Parah
+
+    var body: some View {
+        HStack(spacing: 14) {
+            NumberStar(number: parah.id)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(parah.title).font(.body.weight(.semibold))
+                Text("\(parah.surah.name) · Ayah \(parah.ayah)")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 8)
+            Text(parah.surah.arabic)
+                .arabicFont(size: 21, relativeTo: .title3)
+                .foregroundStyle(Palette.green)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row's number in a gold star.
+private struct NumberStar: View {
+    let number: Int
+
+    var body: some View {
+        ZStack {
+            GeometricPattern()
+                .stroke(Palette.gold.opacity(0.55), lineWidth: 1)
+                .frame(width: 38, height: 38)
+            Text("\(number)")
+                .font(.caption.weight(.bold).monospacedDigit())
+                .foregroundStyle(Palette.goldDeep)
+        }
+        .frame(width: 40, height: 40)
+    }
+}
+
 struct SurahRow: View {
     let chapter: QuranChapterDTO
 
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                GeometricPattern()
-                    .stroke(Palette.gold.opacity(0.55), lineWidth: 1)
-                    .frame(width: 38, height: 38)
-                Text("\(chapter.id)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Palette.goldDeep)
-            }
-            .frame(width: 40, height: 40)
+            NumberStar(number: chapter.id)
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapter.nameSimple).font(.body.weight(.semibold))
                 Text("\(chapter.revelationPlace.capitalized) · \(chapter.versesCount) ayat")

@@ -193,13 +193,14 @@ struct FlowingReaderView: View {
     @State private var pendingAyah: Int?
     @State private var highlight: Int?
     @State private var practice: QuranPractice?
+    @Environment(\.dismiss) private var dismiss
     @State private var showLook = false
     @State private var isReading = false
     /// Reading Mode opens with the reader.
     @State private var opensReading: Bool
     /// The ayah it begins at, marked, when it opens so.
     @State private var begin: Int?
-    /// Where Reading Mode stopped, until the page is there.
+    /// Where Reading Mode stopped.
     @State private var readTo: FlowingReadingView.Place?
     @State private var scroll = ScrollBox()
     /// The page goes with the recitation: it was started here, or the reader was opened to listen.
@@ -287,16 +288,16 @@ struct FlowingReaderView: View {
             }
         }
         .onChange(of: isReading) { _, reading in
-            // Goes on where reading stopped.
+            // Back to the Qur'an tab, which is there as Reading Mode goes down. The place is kept for next time.
             guard !reading else { return }
             ReadingAyah.isOpen = false
-            begin = nil
-            guard let readTo else { return }
-            if readTo.surah == surah {
-                highlight = nil
-                Task { await stay(at: readTo.ayah) }
-            } else {
-                open(readTo.surah, ayah: readTo.ayah)
+            if let readTo { (savedSurah, savedAyah) = (readTo.surah, max(1, readTo.ayah)) }
+            reads = false // this page, still at the old place, must not save it again
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                dismiss()
+                QuranTab.shared.show()
             }
         }
         .task {
@@ -635,28 +636,16 @@ struct FlowingReaderView: View {
         await place(at: ayah)
     }
 
-    /// To the start of an ayah, or to the very line where Reading Mode stopped.
-    private func place(at ayah: Int) async {
-        guard let left = readTo, left.surah == surah else { await go(to: rowID(ayah)); return }
-        readTo = nil
-        if left.ayah > 0, isSet?.isContinuous == true, let word = left.word, let line = lines.last(where: { $0.id <= word }) {
-            await go(to: line.id + Self.lineIDs, into: left.into, of: left.height)
-        } else {
-            // Its own row, where the first ayah otherwise shows the card as well.
-            await go(to: isSet?.isContinuous == true ? rowID(left.ayah) : left.ayah, into: left.into, of: left.height)
-        }
-    }
+    private func place(at ayah: Int) async { await go(to: rowID(ayah)) }
 
-    /// To a row, and as many points further down in it, `of` its height. `top` alone tells which row it is, but may leave
-    /// a page of new rows at its start. Twice: the first time, the heights of the rows above are guesses.
-    private func go(to row: Int, into: CGFloat = 0, of height: CGFloat = 0) async {
+    /// To a row. `top` alone tells which row it is, but may leave a page of new rows at its start. Twice: the first time, the heights
+    /// of the rows above are guesses.
+    private func go(to row: Int) async {
         top = row
         for _ in 1...2 {
             try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled, let view = scroll.view, !view.isTracking else { return }
-            // The part of the row that lies at the same part of the screen. Not `contentOffset`: the page would go back to the row's top.
-            let more = height - view.bounds.inset(by: view.adjustedContentInset).height
-            scroll.proxy?.scrollTo(row, anchor: into > 1 && abs(more) > 1 ? UnitPoint(x: 0.5, y: into / more) : .top)
+            scroll.proxy?.scrollTo(row, anchor: .top)
         }
     }
 

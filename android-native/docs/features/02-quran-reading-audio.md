@@ -111,9 +111,9 @@ All of this is parsed off the main thread, once, and kept in memory. Text loads 
 
 ### On screen
 
-Title "Qur'an" and a search field: "Surah name or number".
+Title "Qur'an" and a search field: "Surah name or number". On iPhone the field opens from a search button at the top right, and closing it clears the search.
 
-**Section "Read"**, hidden while the search field has text:
+**The mushafs**, without a title on iOS ("Read" on Android), hidden while the search field has text:
 
 | Title | Subtitle, first time |
 |---|---|
@@ -123,13 +123,15 @@ Title "Qur'an" and a search field: "Surah name or number".
 
 After page 1 the subtitle becomes "Continue from page 57".
 
-**Section "Surahs"** (called "Results" while searching). Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
+**Two tabs on iOS, "Surah" and "Parah (Juz)"**, above the list. Parah lists the 30 juz from `mushaf-text.json`, so it works offline: number, "Parah 2", "Al-Baqarah · Ayah 142" and the surah's Arabic name. Tapping one opens the flowing reader at that ayah. With the Indo-Pak font, or Urdu as the supporting language, seven parahs start where Indo-Pak mushafs start them (`MushafText.parahs`): 4 at 3:92, 7 at 5:83, 11 at 9:94, 14 at 15:2, 20 at 27:60, 21 at 29:45 and 23 at 36:22. A Qur'an quiz by parah uses the same starts. A search starts in the Surah tab, and then searches the chosen one.
+
+**Surahs** (a section with that title on Android, "Results" while searching). Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
 
 ### Workflow
 
 1. On first display the list is fetched from Quran.com and kept only while the screen lives. Pull down to refresh.
 2. Tapping a mushaf opens it at its last page. Tapping a surah opens the [flowing reader](#3-flowing-reader) at its start.
-3. Search filters as you type: English name or meaning (any case), Arabic name (exact characters), or the exact number.
+3. Search filters as you type: English name or meaning (any case), Arabic name (exact characters), or the exact number. **On iOS** it goes by sound, best match first ([SurahSearch.swift](../../../ios/Daura/SurahSearch.swift)): "Ya-sin", "Yaasin" and "yaseen" are one name, so are "Al Bakara" and "Al-Baqarah". "Surah" and the article can be left out. It knows other names in use ("Lahab" is Al-Masad) and Arabic and Urdu spellings, and when nothing fits it allows a wrong letter, or two in a long name. The Parah tab finds the parahs that start in those surahs.
 
 | State | Shown |
 |---|---|
@@ -193,6 +195,7 @@ For both readers: the ayat, and the pages of every mushaf. Opened with the round
   - A tap, a phone call or leaving the app closes the microphone; the word stays marked.
 - **A tap** stops it, and shows a close button beside those at the foot, and "Tap the page to go on"; another tap goes on. A finger can move the page at any time, and it goes on from there.
 - The screen stays on while it moves. With a screen reader it does not start by itself.
+- **On iOS, closing it in the ayah reader** goes to the Qur'an tab's lists, wherever it was opened from. The place is kept. In a mushaf, and on Android, it goes back to the reader:
 - Closing leaves the page where it was: the same line of the ayat, or the mushaf page in the middle of the screen. With the microphone, the page of the word being read.
 
 ### Two places

@@ -46,6 +46,14 @@ enum AppTab: Hashable {
     static var symbol: String { Family.isChildDevice ? "magnifyingglass" : "sparkle.magnifyingglass" }
 }
 
+/// Shows the Qur'an tab with its lists, from any other tab.
+@Observable @MainActor
+final class QuranTab {
+    static let shared = QuranTab()
+    fileprivate var asked = 0
+    func show() { asked += 1 }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @SceneStorage("tab") private var tab: AppTab = .today
@@ -61,6 +69,8 @@ struct RootView: View {
     @State private var offer = SupportOffer.shared
     /// Goes up to show Settings from its start, not the page left open in it.
     @State private var settingsTurn = 0
+    /// The same for the Qur'an tab.
+    @State private var quranTurn = 0
     /// A finished lesson that was tapped in an alert.
     @State private var result: FamilyAlerts.Result?
     /// Something for the parent, opened while a child's profile or the profile screen shows. It waits for the check.
@@ -111,6 +121,11 @@ struct RootView: View {
             } else {
                 tabs.id(profiles.turn)
             }
+        }
+        .onChange(of: QuranTab.shared.asked) {
+            // From its own reader the list is right behind, as it was left.
+            if tab != .quran { quranTurn += 1 }
+            (tab, section) = (.quran, .quran)
         }
         .onAppear {
             // On a shared device the app starts on Today, not where the last person, maybe a child, left it.
@@ -204,7 +219,7 @@ struct RootView: View {
                 NavigationStack { HomeView(tab: $tab, showPrayer: $showPrayer) }
             }
             Tab("Qur'an", systemImage: "book", value: AppTab.quran) {
-                NavigationStack { QuranListView() }
+                NavigationStack { QuranListView() }.id(quranTurn)
             }
             Tab("Learn", systemImage: "graduationcap", value: AppTab.learn) {
                 NavigationStack { LearnHubView() }

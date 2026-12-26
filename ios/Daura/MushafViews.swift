@@ -106,6 +106,17 @@ final class MushafText {
     let chapters: [MushafChapter]
     /// Juz number, surah and ayah where each juz starts.
     let juz: [(juz: Int, surah: Int, ayah: Int)]
+
+    /// Where the parahs of Indo-Pak mushafs start elsewhere than the juz: each at the top of a page in the 15 and 16-line mushafs.
+    private static let indoPakStarts: [Int: (surah: Int, ayah: Int)] = [
+        4: (3, 92), 7: (5, 83), 11: (9, 94), 14: (15, 2), 20: (27, 60), 21: (29, 45), 23: (36, 22),
+    ]
+
+    /// Where each parah starts, as Indo-Pak mushafs divide them or as the Madinah Mushaf does.
+    func parahs(indoPak: Bool) -> [(juz: Int, surah: Int, ayah: Int)] {
+        guard indoPak else { return juz }
+        return juz.map { item in Self.indoPakStarts[item.juz].map { (item.juz, $0.surah, $0.ayah) } ?? item }
+    }
     private let chapterStart: [Int]
 
     private struct File: Decodable {

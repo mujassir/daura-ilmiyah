@@ -665,14 +665,10 @@ struct FlowingReadingView: View {
     /// Called when it closes.
     let onLeave: (Place) -> Void
 
-    /// Where reading stopped, for the reader to go on at the same place.
+    /// Where reading stopped, to go on there next time.
     struct Place {
         /// The ayah at the top of the screen, or 0 for the surah's card.
         let surah: Int, ayah: Int
-        /// The first word of the running text's line there.
-        var word: Int?
-        /// How much of that row is above the top of the screen, and its height.
-        var into: CGFloat = 0, height: CGFloat = 0
     }
 
     /// A surah's card, or one of its ayat.
@@ -810,7 +806,7 @@ struct FlowingReadingView: View {
         let surah = left.word.map { text.verseSurah[text.verseIndex(forWord: $0)] } ?? rows.first { $0.id == left.middle }?.surah ?? top.surah
         guard surah == top.surah else { return onLeave(Place(surah: surah, ayah: 0)) }
         let isCard = top.verse == nil && top.line == nil
-        onLeave(Place(surah: surah, ayah: isCard ? 0 : text.verseAyah[verse(at: top.id)], word: top.line?.id, into: left.into, height: left.height))
+        onLeave(Place(surah: surah, ayah: isCard ? 0 : text.verseAyah[verse(at: top.id)]))
     }
 
     private func ayahRow(_ verse: FlowingVerse, surah: Int) -> some View {
