@@ -252,7 +252,7 @@ class ReadersTest {
         wait("translation of ayah 92,")
         compose.onNodeWithText("Parah 4 · Ali 'Imran").assertIsDisplayed()
         // Not the surah's card, which would have its Bismillah in the middle of the surah.
-        compose.onNodeWithContentDescription("Surah 3, Ali 'Imran, Family of Imran, 200 ayat").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Surah 3, Ali 'Imran, Family of Imran, Madani, 200 ayat").assertDoesNotExist()
         save("parah")
         assertEquals("3:92", own(Settings.lastPlace))
     }
@@ -260,7 +260,7 @@ class ReadersTest {
     @Test fun `a parah that starts with a surah has both cards`() {
         show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(30, 78, 1), listen, tajweed, ear) }
         waitSaid("Parah 30, عم, An-Naba 1 – An-Nas 6, 564 ayat")
-        compose.onNodeWithContentDescription("Surah 78, An-Naba, The Tidings, 40 ayat").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Surah 78, An-Naba, The Tidings, Makki, 40 ayat").assertIsDisplayed()
     }
 
     @Test fun `the rows of a parah begin with its first ayah`() {
@@ -319,7 +319,7 @@ class ReadersTest {
     @Test fun `the next surah follows on a parah's page, with no buttons`() {
         show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(25, 41, 47), listen, tajweed, ear) }
         wait("translation of ayah 47,")
-        goTo("Surah 42, Ash-Shuraa, The Consultation, 53 ayat")
+        goTo("Surah 42, Ash-Shuraa, The Consultation, Makki, 53 ayat")
         compose.onNodeWithContentDescription("Next surah").assertDoesNotExist()
         compose.onNodeWithContentDescription("Previous surah").assertDoesNotExist()
         save("parah-next-surah")
@@ -334,7 +334,7 @@ class ReadersTest {
         wait("An-Nisa · Ayah 20")
         goTo("Parah 5, والمحصنات, An-Nisa 24–147, 124 ayat")
         // Its own title alone, as the surah began before it.
-        compose.onNodeWithContentDescription("Surah 4, An-Nisa, The Women, 176 ayat").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Surah 4, An-Nisa, The Women, Madani, 176 ayat").assertDoesNotExist()
         save("parah-next-parah")
     }
 
@@ -361,7 +361,7 @@ class ReadersTest {
     @Test fun `the ayat start without numbers and translation, which the options bring`() {
         settings[LS.showTranslation] = LS.showTranslation.default
         show { FlowingReader(rememberNavController(), flowing(67, 1), listen, tajweed, ear) }
-        waitSaid("Surah 67, Al-Mulk, The Sovereignty, 30 ayat")
+        waitSaid("Surah 67, Al-Mulk, The Sovereignty, Makki, 30 ayat")
         compose.onAllNodesWithContentDescription("Ayah 1").assertCountEquals(0)
         assertEquals(0, compose.onAllNodesWithText("translation of ayah 1,", substring = true).fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("More").performClick()
@@ -449,8 +449,8 @@ class ReadersTest {
         save("reading-continuous")
         repeat(7) { compose.onNodeWithContentDescription("Faster").performClick(); run(1) }
         run(25)
-        // The end of the Qur'an is too near for a later one to come to the top.
-        assertEquals("112", own(Settings.lastPlace).substringBefore(':'))
+        // It has moved on. Which surah is at the top when the Qur'an ends depends on the height of the titles.
+        assertTrue(own(Settings.lastPlace), own(Settings.lastPlace).substringBefore(':').toInt() in 112..114)
     }
 
     /** Reading Mode from its button, with the clock moved by hand. */

@@ -48,6 +48,12 @@ class QuranTextTest {
         assertEquals(28, text.chapters.count { it.inMadinah })
     }
 
+    @Test fun `the surahs of Madinah are those that iOS lists`() {
+        // MushafChapter.madani in ios/Daura/MushafViews.swift: change both together.
+        val madani = listOf(2, 3, 4, 5, 8, 9, 13, 22, 24, 33, 47, 48, 49, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 76, 98, 99, 110)
+        assertEquals(madani, text.chapters.filter { it.inMadinah }.map { it.id })
+    }
+
     @Test fun `surah names in Urdu`() {
         val expected = mapOf(2 to "سورۃ البقرہ", 6 to "سورۃ الانعام", 18 to "سورۃ الکہف", 20 to "سورۃ طٰہٰ", 36 to "سورۃ یٰسٓ", 87 to "سورۃ الاعلیٰ", 112 to "سورۃ الاخلاص")
         for ((surah, name) in expected) assertEquals(name, text.chapter(surah)!!.urdu)

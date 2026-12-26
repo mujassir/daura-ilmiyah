@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -75,6 +76,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -465,13 +467,20 @@ internal fun SurahCard(chapter: Chapter, modifier: Modifier, text: QuranText? = 
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.gold.copy(alpha = 0.45f)))
             }
             Row(
-                Modifier.fillMaxWidth().clearAndSetSemantics { heading(); contentDescription = "Surah ${chapter.id}, ${chapter.name}, ${chapter.meaning}, ${chapter.ayat} ayat" },
+                Modifier.fillMaxWidth().clearAndSetSemantics { heading(); contentDescription = "Surah ${chapter.id}, ${chapter.name}, ${chapter.meaning}, ${if (chapter.inMadinah) "Madani" else "Makki"}, ${chapter.ayat} ayat" },
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {
                 Medallion(chapter.id, isOutline = true)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     ArabicLabel("سورة ${chapter.arabic}", size = 26.sp, color = colors.green, font = ArabicFont.System)
-                    Text("${chapter.name} · ${chapter.meaning}", color = colors.muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(chapter.name, Modifier.weight(1f, fill = false), color = colors.muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                        // The lines of the Qur'an fonts are too tall for a label. The language keeps it from Nastaliq letters where the phone knows Urdu.
+                        Text(
+                            if (chapter.inMadinah) "مدنية" else "مكية", Modifier.background(colors.gold.copy(alpha = 0.2f), CircleShape).padding(horizontal = 9.dp, vertical = 1.dp),
+                            color = colors.goldDeep, style = MaterialTheme.typography.labelMedium.copy(localeList = LocaleList("ar")),
+                        )
+                    }
                 }
                 Column(Modifier.widthIn(min = with(LocalDensity.current) { 46.sp.toDp() }), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${chapter.ayat}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
