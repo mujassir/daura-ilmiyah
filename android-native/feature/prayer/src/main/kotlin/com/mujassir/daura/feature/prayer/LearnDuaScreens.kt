@@ -204,7 +204,7 @@ fun LearnDuasScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookM
         val foundInBooks = if (isDaily) null else foundHadith(library, books, query)
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Stays in place while the results scroll.
-            if (searches) LearnSearchField(query, if (isDaily) "Search ${book.many}" else "Search the six books", Modifier.widthIn(max = 1180.dp).padding(horizontal = 16.dp, vertical = 4.dp), { query = it }, closeSearch)
+            if (searches) LearnSearchField(query, if (isDaily) "Search ${book.many}" else "Search the books", Modifier.widthIn(max = 1180.dp).padding(horizontal = 16.dp, vertical = 4.dp), { query = it }, closeSearch)
             if (found?.isEmpty() == true) return@Column MessageState("No results for “${query.trim()}”", "Check the spelling, or try another word.", icon = Icons.Rounded.Search)
             BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
                 val columns = (maxWidth / 320.dp).toInt().coerceIn(1, 3)
@@ -217,7 +217,7 @@ fun LearnDuasScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookM
                         if (library != null) item("tabs") { HadithTabs(tab) { tab = it } }
                         else duas.next(last, read)?.let { dua -> item("next") { GoOn(dua.title, "${book.one} ${duas.number(dua)}", options.language, last.isEmpty()) { onOpen(book.route(dua.id)) } } }
                     }
-                    if (!isDaily) return@LazyColumn hadithBooks(books, query, foundInBooks, options.language, shelf, library::prepare, onOpen)
+                    if (!isDaily) return@LazyColumn hadithBooks(books, library.more, query, foundInBooks, options.language, shelf, library::prepare, onOpen)
                     item("title") {
                         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

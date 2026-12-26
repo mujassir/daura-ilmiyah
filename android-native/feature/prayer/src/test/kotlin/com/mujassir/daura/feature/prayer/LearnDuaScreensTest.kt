@@ -190,8 +190,8 @@ class LearnDuaScreensTest {
         isOnline = true
         compose.onNodeWithText("Try Again").performClick()
         wait { library.state.value.canSearch }
-        wait("Sihah Sitta")
-        compose.onAllNodesWithText("More books").assertCountEquals(0)
+        wait { compose.onAllNodesWithContentDescription("Riyad as-Salihin, 1,896 hadith, not downloaded yet").fetchSemanticsNodes().isNotEmpty() }
+        for (heading in listOf("Sihah Sitta", "More books")) compose.onAllNodesWithText(heading).assertCountEquals(0)
         save("books")
         compose.onNodeWithContentDescription("Bukhari, 58 hadith").performClick()
         assertEquals(Routes.HadithBook(1), opened.last())
@@ -207,31 +207,47 @@ class LearnDuaScreensTest {
     }
 
     private fun shelves(name: String, dark: Boolean = false, fontScale: Float = 1f) {
-        val more = listOf("رياض الصالحين" to "Riyad as-Salihin", "بلوغ المرام" to "Bulugh al-Maram", "الأربعون" to "Forty Hadith", "الأدب المفرد" to "Al-Adab al-Mufrad", "المشكاة" to "Mishkat")
         val six = listOf("bukhari", "muslim", "nasai", "abudawud", "tirmidhi", "ibnmajah").mapIndexed { index, slug -> HadithBook(index + 1, slug, slug, "", "", 7277) }
         show(dark, fontScale) {
             BoxWithConstraints {
                 val columns = bookColumns(maxWidth, LocalDensity.current.fontScale)
-                LazyColumn { shelves(six + more.mapIndexed { index, (ar, en) -> HadithBook(index + 7, "more$index", en, ar, ar, 1896) }, columns) { opened += it.id } }
+                LazyColumn { shelves(six + HadithBook.more, columns, HadithLibrary.State(getting = setOf(8))) { opened += it.id } }
             }
         }
-        wait("More books")
+        val first = "Riyad as-Salihin, 1,896 hadith, not downloaded yet"
+        wait { compose.onAllNodesWithContentDescription(first).fetchSemanticsNodes().isNotEmpty() }
         save("shelves-$name")
-        compose.onNodeWithContentDescription("Riyad as-Salihin, 1,896 hadith").performClick()
+        compose.onNodeWithContentDescription(first).performClick()
         assertEquals(7, opened.last())
     }
 
-    @Test fun `books after the six are on a shelf of their own`() = shelves("phone")
+    @Test fun `books after the six are on the same shelf`() = shelves("phone")
     @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `the shelves on a tablet, dark`() = shelves("tablet-dark", dark = true)
     @Test @Config(qualifiers = "w411dp-h1600dp-420dpi") fun `the shelves with the largest text`() = shelves("large", fontScale = 2f)
+
+    @Test fun `a book that is a file of its own, and cannot be downloaded`() {
+        isOnline = true
+        library.prepare()
+        wait { library.state.value.canSearch }
+        isOnline = false
+        show { HadithBookScreen(14, {}, { opened += it }, books) }
+        wait("The download did not finish")
+        compose.onNodeWithText("268 duas").assertExists()
+        save("book-offline")
+        // What comes now is another file than the one expected.
+        isOnline = true
+        compose.onNodeWithText("Try Again").performClick()
+        wait("This book could not be downloaded")
+    }
 
     @Test fun `six across where there is room, and fewer with large text`() {
         assertEquals(listOf(3, 2, 6, 3), listOf(bookColumns(379.dp, 1f), bookColumns(379.dp, 2f), bookColumns(768.dp, 1f), bookColumns(768.dp, 2f)))
     }
 
-    private val books by lazy { isOnline = true; HadithBooksModel(library, settings, support) }
+    private val books by lazy { HadithBooksModel(library, settings, support) }
 
     @Test fun `the chapters of a book`() {
+        isOnline = true
         show { HadithBookScreen(1, {}, { opened += it }, books) }
         wait("Revelation")
         save("book")
@@ -240,6 +256,7 @@ class LearnDuaScreensTest {
     }
 
     @Test fun `a chapter, from the hadith that was asked for`() {
+        isOnline = true
         show { HadithChapterScreen(1, 3, {}, books) }
         wait("Bukhari 3")
         assertEquals(3, books.last.value)
@@ -250,6 +267,7 @@ class LearnDuaScreensTest {
     }
 
     @Test fun `a chapter with weak hadith, dark, with large text`() {
+        isOnline = true
         support.choose(SupportLanguage.Urdu)
         show(dark = true, fontScale = 1.4f) { HadithChapterScreen(9, 0, {}, books) }
         wait("Tirmidhi")

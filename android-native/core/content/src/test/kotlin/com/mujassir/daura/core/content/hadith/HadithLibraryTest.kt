@@ -35,32 +35,44 @@ import org.tukaani.xz.XZOutputStream
 @Config(sdk = [36], application = Application::class)
 class HadithLibraryTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
-    /** Two books with three chapters, in the form of the real file. The texts are only for this test. */
-    private val bytes = File(context.cacheDir, "books-${System.nanoTime()}.db").also { file ->
+    /** A file in the form of the real ones. The texts are only for this test. */
+    private fun file(books: String, places: String, vararg chapters: List<Any>) = File(context.cacheDir, "books-${System.nanoTime()}.db").also { file ->
         BundledSQLiteDriver().open(file.path).use { db ->
             db.execSQL("CREATE TABLE book(id INTEGER PRIMARY KEY, slug TEXT, en TEXT, ar TEXT, ur TEXT, count INTEGER)")
             db.execSQL("CREATE TABLE chapter(id INTEGER PRIMARY KEY, book INTEGER, number TEXT, en TEXT, ar TEXT, first INTEGER, count INTEGER, span TEXT, data BLOB)")
             db.execSQL("CREATE TABLE place(book INTEGER, label TEXT, hadith INTEGER, PRIMARY KEY(book, label)) WITHOUT ROWID")
-            db.execSQL("INSERT INTO book VALUES(1, 'bukhari', 'Sahih al-Bukhari', 'صحيح البخاري', 'صحیح بخاری', 3), (4, 'abudawud', 'Sunan Abi Dawud', 'سنن أبي داود', 'سنن ابوداؤد', 1)")
-            fun chapter(id: Int, book: Int, first: Int, count: Int, json: String) = db.prepare("INSERT INTO chapter VALUES(?, ?, '1', 'Chapter', 'كتاب', ?, ?, '1', ?)").use {
-                it.bindLong(1, id.toLong()); it.bindLong(2, book.toLong()); it.bindLong(3, first.toLong()); it.bindLong(4, count.toLong())
-                it.bindBlob(5, ByteArrayOutputStream().also { out -> XZOutputStream(out, LZMA2Options()).use { xz -> xz.write(json.toByteArray()) } }.toByteArray())
+            db.execSQL("INSERT INTO book VALUES$books")
+            for (chapter in chapters) db.prepare("INSERT INTO chapter VALUES(?, ?, '1', 'Chapter', 'كتاب', ?, ?, '1', ?)").use {
+                for (index in 0..3) it.bindLong(index + 1, (chapter[index] as Int).toLong())
+                it.bindBlob(5, ByteArrayOutputStream().also { out -> XZOutputStream(out, LZMA2Options()).use { xz -> xz.write((chapter[4] as String).toByteArray()) } }.toByteArray())
                 it.step()
             }
-            chapter(1, 1, 1, 2, """[{"n":"1","ar":"الصَّبْرُ","en":"Words about patience","ur":"صبر کے بارے میں","ce":"Heading","k":0},{"n":"2, 3","ar":"وَالسَّفَرُ","en":"Words about journeys","k":0}]""")
-            chapter(2, 1, 3, 1, """[{"n":"8a","ar":"العلم","en":"Knowledge, and patience with it","k":0}]""")
-            chapter(3, 4, 4, 1, """[{"n":"5","ar":"صبر","en":"Weak words of patience","g":[["Someone","Daif"]],"k":2}]""")
-            db.execSQL("INSERT INTO place VALUES(1, '1', 1), (1, '2', 2), (1, '3', 2), (1, '8a', 3), (4, '5', 4)")
+            db.execSQL("INSERT INTO place VALUES$places")
         }
     }.readBytes()
-    private val sum = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    /** Two books with three chapters. */
+    private val bytes = file(
+        "(1, 'bukhari', 'Sahih al-Bukhari', 'صحيح البخاري', 'صحیح بخاری', 3), (4, 'abudawud', 'Sunan Abi Dawud', 'سنن أبي داود', 'سنن ابوداؤد', 1)",
+        "(1, '1', 1), (1, '2', 2), (1, '3', 2), (1, '8a', 3), (4, '5', 4)",
+        listOf(1, 1, 1, 2, """[{"n":"1","ar":"الصَّبْرُ","en":"Words about patience","ur":"صبر کے بارے میں","ce":"Heading","k":0},{"n":"2, 3","ar":"وَالسَّفَرُ","en":"Words about journeys","k":0}]"""),
+        listOf(2, 1, 3, 1, """[{"n":"8a","ar":"العلم","en":"Knowledge, and patience with it","k":0}]"""),
+        listOf(3, 4, 4, 1, """[{"n":"5","ar":"صبر","en":"Weak words of patience","g":[["Someone","Daif"]],"k":2}]"""),
+    )
+    /** A book that is a file of its own. */
+    private val forty = file(
+        "(9, 'forty', 'Forty Hadith', 'الأربعينات', 'اربعین', 2)", "(9, 'nawawi1', 900001), (9, 'qudsi1', 900002)",
+        listOf(9001, 9, 900001, 2, """[{"n":"Nawawi 1","ar":"صبر","en":"Patience again","ur":"صبر","us":"HadeethEnc.com","k":0},{"n":"Qudsi 1","ar":"رحمة","en":"Mercy"}]"""),
+    )
+    private fun sum(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private val sum = sum(bytes)
     private var status = 200
     private var asked = 0
     private val http = OkHttpClient.Builder().addInterceptor {
         asked++
-        Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).code(status).message("").body(bytes.toResponseBody()).build()
+        Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).code(status).message("").body((if ("forty" in it.request().url.encodedPath) forty else bytes).toResponseBody()).build()
     }.build()
-    private fun library(checksum: String = sum) = HadithLibrary(context, Downloader(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), "https://books.test/books.db", checksum)
+    private val book = HadithBook(9, "forty", "Forty Hadith", "الأربعينات", "اربعین", 2, HadithBook.File("forty-v3", forty.size, sum(forty)))
+    private fun library(checksum: String = sum, more: HadithBook = book) = HadithLibrary(context, Downloader(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), "https://books.test/books.db", checksum, "https://more.test/", listOf(more))
     private fun HadithLibrary.wait(until: (HadithLibrary.State) -> Boolean) = runBlocking { withTimeout(20_000) { state.first(until) } }
     private fun HadithLibrary.names(query: String) = runBlocking { find(query).map { it.name } }
 
@@ -115,6 +127,68 @@ class HadithLibraryTest {
         assertNull(library.wait { it.canSearch }.error)
     }
 
+    @Test fun `another book is downloaded when it is opened, and read and searched with the six`() = runBlocking {
+        val library = library()
+        library.get(book) // not before the six are there
+        library.prepare()
+        assertFalse(library.wait { it.canSearch }.has(book))
+        assertEquals(1, asked)
+        val folder = File(context.noBackupFilesDir, "HadithMoreBooks").apply { mkdirs() }
+        val old = File(folder, "forty-v2.db").apply { writeText("old") }
+        val other = File(folder, "adab-v2.db").apply { writeText("another book") }
+
+        status = 404
+        library.get(book)
+        assertEquals("This book could not be downloaded. Please try again later.", library.wait { it.failed.isNotEmpty() }.failed[9])
+        status = 200
+        library.get(book)
+        library.get(book)
+        val state = library.wait { it.moreIndexes.isNotEmpty() }
+        assertTrue(state.has(book) && state.getting.isEmpty() && state.failed.isEmpty())
+        assertEquals(3, asked)
+        assertTrue(!old.exists() && other.exists())
+        val text = state.text!!
+        assertEquals(listOf(1, 4, 9), text.books.map { it.id })
+        assertEquals(9001, text.chapterOf(900002)!!.id)
+        assertNull("No book has it", text.chapterOf(500000))
+        assertEquals(listOf("Forty Hadith, Nawawi 1", "Forty Hadith, Qudsi 1"), text.entries(text.chapter(9001)!!).map { it.name })
+        // One search over all of them; Ask AI has only the six.
+        assertEquals(setOf("Bukhari 1", "Bukhari 8a", "Abu Dawud 5", "Forty Hadith, Nawawi 1"), library.names("patience").toSet())
+        for (name in listOf("Nawawi 1", "Forty Hadith, Nawawi 1", "forty nawawi 1")) assertEquals(name, listOf("Forty Hadith, Nawawi 1"), library.names(name))
+        assertEquals(setOf("hadith:bukhari:1", "hadith:bukhari:8a"), library.suggest(listOf("patience"), "What about patience?").map { it.place }.toSet())
+        val entries = library.find("Nawawi 1") + library.find("Qudsi 1")
+        assertEquals(listOf(null, "Not graded"), entries.map { it.withoutGrade })
+        assertTrue(entries[0].shared(SalahLanguage.Urdu).endsWith("Nawawi 1\nUrdu: HadeethEnc.com"))
+        assertFalse("HadeethEnc" in entries[0].shared(SalahLanguage.English))
+
+        // The next start has it without the internet.
+        status = 500
+        val again = library()
+        again.prepare()
+        assertTrue(again.wait { it.canSearch && it.moreIndexes.isNotEmpty() }.has(book))
+        assertEquals(listOf("Forty Hadith, Qudsi 1"), again.names("mercy"))
+        assertEquals(3, asked)
+    }
+
+    @Test fun `a file that is not the one expected is not kept`() {
+        val wrong = book.copy(file = book.file!!.copy(checksum = "0"))
+        val library = library(more = wrong)
+        library.prepare()
+        library.wait { it.canSearch }
+        library.get(wrong)
+        assertFalse(library.wait { it.failed.isNotEmpty() }.has(wrong))
+        assertTrue(File(context.noBackupFilesDir, "HadithMoreBooks").listFiles().isNullOrEmpty())
+    }
+
+    @Test fun `the books after the six`() {
+        assertEquals((7..14).toList(), HadithBook.more.map { it.id })
+        assertEquals("268 duas", HadithBook.more.last().let { "${it.count} ${it.unit}" })
+        for (one in HadithBook.more) assertTrue(one.slug, one.file!!.name.startsWith("${one.slug}-v") && one.file!!.checksum.length == 64 && one.file!!.bytes > 0)
+        // The same as on iPhone.
+        val swift = File("../../../ios/Daura/HadithBooks.swift").readText()
+        for (one in HadithBook.more) assertTrue(one.slug, "name: \"${one.file!!.name}\", bytes: ${one.file!!.bytes}, checksum: \"${one.file!!.checksum}\"" in swift)
+    }
+
     @Test fun `an index that was interrupted goes on`() {
         val file = File(context.cacheDir, "text-${System.nanoTime()}.db").apply { writeBytes(bytes) }
         val index = File(context.cacheDir, "index-${System.nanoTime()}.db")
@@ -123,7 +197,7 @@ class HadithLibraryTest {
         assertFalse(HadithIndex.isWhole(index, text))
         HadithIndex.build(text, index) {}
         assertTrue(HadithIndex.isWhole(index, text))
-        assertEquals(3, HadithIndex.find(listOf("patience"), index).size)
+        assertEquals(3, HadithIndex.find(listOf("patience"), listOf(index)).size)
     }
 
     @Test fun `a piece of a long hadith is around the words looked for`() {
