@@ -304,7 +304,7 @@ struct LearnDuaView: View {
     /// When the green card was closed, in seconds since 1970. 0 when it never was.
     @AppStorage private var coverClosed: Double
     @State private var query = ""
-    /// The search is behind a button, beside the tabs of Hadith and the heading of Duas. The field opens at the top.
+    /// The search is behind a button, beside the title of Hadith and the heading of Duas. The field opens at the top.
     @State private var searchOpen = false
     /// Hadith opens at Day to Day every time.
     @State private var tab = HadithTab.day
@@ -333,11 +333,10 @@ struct LearnDuaView: View {
 
     var body: some View {
         let found = isSearching ? library.find(query) : []
-        ScrollViewReader { reader in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if tab == .sitta, isSearching {
-                    SihahSittaView(query: query)
+                if tab == .books, isSearching {
+                    HadithBooksView(query: query)
                 } else if isSearching {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(found) { dua in
@@ -353,13 +352,10 @@ struct LearnDuaView: View {
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)
         }
-        // The books, or how far their download is, come into view below the cards.
-        .onChange(of: tab) { if tab == .sitta { withAnimation(.snappy) { reader.scrollTo(HadithTab.sitta, anchor: .top) } } }
-        }
         // Stays in place while the results scroll.
         .safeAreaInset(edge: .top, spacing: 0) {
             if searchOpen {
-                LearnSearchField(query: $query, prompt: tab == .sitta ? "Search the six books" : "Search \(book.many)") {
+                LearnSearchField(query: $query, prompt: tab == .books ? "Search the six books" : "Search \(book.many)") {
                     withAnimation(.snappy) { (query, searchOpen) = ("", false) }
                 }
                 .padding(.horizontal, sizeClass == .regular ? 28 : 16)
@@ -375,6 +371,11 @@ struct LearnDuaView: View {
         .navigationTitle(book.title)
         .navigationBarTitleDisplayMode(searchOpen ? .inline : .automatic)
         .toolbar {
+            if book == .hadith, !searchOpen {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { withAnimation(.snappy) { searchOpen = true } } label: { Label("Search", systemImage: "magnifyingglass") }
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     DuaOptions(book: book, pickReciter: $pickReciter)
@@ -398,17 +399,14 @@ struct LearnDuaView: View {
         let layout = sizeClass == .regular ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
         let current = library.current(last: last, read: read)
         layout {
-            if showsCover, !searchOpen { cover.transition(.opacity) }
+            // The books begin right under the tabs.
+            if showsCover, !searchOpen, tab == .day { cover.transition(.opacity) }
             if book == .duas, !searchOpen, let next = library.next(last: last, read: read) { goOn(next) }
         }
         if book == .hadith, !searchOpen {
-            HStack(spacing: 10) {
-                HadithTabs(tab: $tab)
-                searchButton
-            }
-            .id(HadithTab.sitta)
+            HadithTabs(tab: $tab)
         }
-        if tab == .sitta { SihahSittaView(query: "") } else { daily(current) }
+        if tab == .books { HadithBooksView(query: "") } else { daily(current) }
     }
 
     private var searchButton: some View {
