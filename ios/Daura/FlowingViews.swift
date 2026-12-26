@@ -919,11 +919,15 @@ private struct ParahTitle: View {
 }
 
 /// A number in an eight-pointed star.
-private struct Medallion: View {
+struct Medallion: View {
     let number: Int
     /// Only its outline, in gold, for a surah. A parah's is filled.
     var isOutline = false
-    @ScaledMetric(relativeTo: .headline) private var side = 46.0
+    /// Smaller, for the rows of a list.
+    var isSmall = false
+    @ScaledMetric(relativeTo: .headline) private var titleSide = 46.0
+    @ScaledMetric(relativeTo: .headline) private var rowSide = 40.0
+    private var side: Double { isSmall ? rowSide : titleSide }
 
     var body: some View {
         ZStack {
@@ -936,7 +940,7 @@ private struct Medallion: View {
             }
             if !isOutline { Circle().stroke(Palette.goldOnGreen, lineWidth: 1).frame(width: side * 0.62, height: side * 0.62) }
             Text("\(number)")
-                .font(.subheadline.weight(.bold).monospacedDigit())
+                .font((isSmall ? Font.caption : .subheadline).weight(.bold).monospacedDigit())
                 .foregroundStyle(isOutline ? Palette.goldDeep : .white)
         }
         .frame(width: side, height: side)
@@ -977,10 +981,21 @@ struct FlowingHeader: View {
                                 .foregroundStyle(Palette.green)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
-                            Text("\(chapter.name) · \(chapter.meaning)")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.muted)
-                                .multilineTextAlignment(.center)
+                            HStack(spacing: 7) {
+                                Text(chapter.name)
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.muted)
+                                Text(chapter.isMadani ? "مدنية" : "مكية")
+                                    // The lines of the Qur'an fonts are too tall for a label, and the system's own font is Nastaliq where the phone knows Urdu.
+                                    .font(.custom("GeezaPro", size: 12, relativeTo: .caption))
+                                    .foregroundStyle(Palette.goldDeep)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 1)
+                                    .background(Palette.gold.opacity(0.2), in: .capsule)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.bottom, 2)
                         }
                         .frame(maxWidth: .infinity)
                         VStack(spacing: 0) {
@@ -994,7 +1009,7 @@ struct FlowingHeader: View {
                         .frame(width: side)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Surah \(surah), \(chapter.name), \(chapter.meaning), \(chapter.ayahs) ayat")
+                    .accessibilityLabel("Surah \(surah), \(chapter.name), \(chapter.meaning), \(chapter.isMadani ? "Madani" : "Makki"), \(chapter.ayahs) ayat")
                     .accessibilityAddTraits(.isHeader)
                 }
                 .titleRules()

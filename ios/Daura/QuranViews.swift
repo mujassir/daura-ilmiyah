@@ -221,7 +221,7 @@ struct ParahRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            NumberStar(number: parah.id)
+            Medallion(number: parah.id, isOutline: true, isSmall: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(parah.title).font(.body.weight(.semibold))
                 Text("\(parah.surah.name) · Ayah \(parah.ayah)")
@@ -238,29 +238,12 @@ struct ParahRow: View {
     }
 }
 
-/// A row's number in a gold star.
-private struct NumberStar: View {
-    let number: Int
-
-    var body: some View {
-        ZStack {
-            GeometricPattern()
-                .stroke(Palette.gold.opacity(0.55), lineWidth: 1)
-                .frame(width: 38, height: 38)
-            Text("\(number)")
-                .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(Palette.goldDeep)
-        }
-        .frame(width: 40, height: 40)
-    }
-}
-
 struct SurahRow: View {
     let chapter: QuranChapterDTO
 
     var body: some View {
         HStack(spacing: 14) {
-            NumberStar(number: chapter.id)
+            Medallion(number: chapter.id, isOutline: true, isSmall: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapter.nameSimple).font(.body.weight(.semibold))
                 Text("\(chapter.revelationPlace.capitalized) · \(chapter.versesCount) ayat")
