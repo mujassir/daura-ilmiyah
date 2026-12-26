@@ -125,8 +125,8 @@ internal class FlowingPens(face: Typeface, setting: FlowingSetting) {
     fun of(text: String, isSign: Boolean) = if (isSign && ownSign) sign else letters.apply { fontFeatureSettings = if (isApart) TajweedText.features(text) else null }
 }
 
-/** Sets a surah's words in lines. Every line but the last reaches both edges. */
-internal fun setLines(chapter: Chapter, text: QuranText, madinah: MadinahWords?, face: Typeface, setting: FlowingSetting): List<FlowingLine> {
+/** Sets a surah's words in lines, from its ayah [first] on. Every line but the last reaches both edges. */
+internal fun setLines(chapter: Chapter, text: QuranText, madinah: MadinahWords?, face: Typeface, setting: FlowingSetting, first: Int = 1): List<FlowingLine> {
     val pens = FlowingPens(face, setting)
     val least = setting.size * 0.16f
     val measured = HashMap<String, Pair<Float, Float>>()
@@ -141,7 +141,7 @@ internal fun setLines(chapter: Chapter, text: QuranText, madinah: MadinahWords?,
     val lines = mutableListOf<FlowingLine>()
     var line = mutableListOf<FlowingLine.Word>()
     var filled = 0f
-    for (verse in chapter.firstVerse until chapter.firstVerse + chapter.ayat) {
+    for (verse in chapter.firstVerse + first - 1 until chapter.firstVerse + chapter.ayat) {
         val (first, last) = text.firstWord(verse) to text.lastWord(verse)
         val words = when (setting.script) {
             Script.IndoPak -> text.words(verse)
@@ -165,21 +165,22 @@ internal fun setLines(chapter: Chapter, text: QuranText, madinah: MadinahWords?,
     return lines
 }
 
-/** The rows of a surah's list: its card is row 0, and then come its ayat, or the [lines] of the running text. */
-class FlowingRows(val chapter: Chapter, val setting: FlowingSetting? = null, val lines: List<FlowingLine>? = null) {
-    val size = lines?.size ?: chapter.ayat
+/** The rows of a surah's list: its card is row 0, and then come its ayat, or the [lines] of the running text. [first]: the ayah it begins with, for a parah that starts within the surah. */
+class FlowingRows(val chapter: Chapter, val setting: FlowingSetting? = null, val lines: List<FlowingLine>? = null, val first: Int = 1) {
+    val size = lines?.size ?: (chapter.ayat - first + 1)
+    private val firstVerse = chapter.firstVerse + first - 1
     /** The ayah at a row; 0 for the card. */
-    fun ayahAt(row: Int): Int = when { row <= 0 -> 0; lines == null -> row.coerceAtMost(chapter.ayat); else -> lines[(row - 1).coerceAtMost(lines.lastIndex)].verse - chapter.firstVerse + 1 }
+    fun ayahAt(row: Int): Int = when { row <= 0 -> 0; lines == null -> (row + first - 1).coerceAtMost(chapter.ayat); else -> lines[(row - 1).coerceAtMost(lines.lastIndex)].verse - chapter.firstVerse + 1 }
     /** The row where an ayah starts. The first one is shown with the card. */
-    fun rowOf(ayah: Int): Int = if (ayah <= 1) 0 else rowOf(chapter.firstVerse + ayah - 1, 1) ?: 0
-    /** The row of a word. null: of another surah. */
+    fun rowOf(ayah: Int): Int = if (ayah <= first) 0 else rowOf(chapter.firstVerse + ayah - 1, 1) ?: 0
+    /** The row of a word. null: it is not here. */
     fun rowOf(verse: Int, place: Int): Int? {
-        if (verse !in chapter.firstVerse until chapter.firstVerse + chapter.ayat) return null
-        if (lines == null) return verse - chapter.firstVerse + 1
+        if (verse !in firstVerse until chapter.firstVerse + chapter.ayat) return null
+        if (lines == null) return verse - firstVerse + 1
         val at = lines.binarySearch { line -> line.words.last().let { if (it.verse != verse) it.verse.compareTo(verse) else if (it.place < place) -1 else if (line.words.first().let { first -> first.verse < verse || first.place <= place }) 0 else 1 } }
         return (if (at >= 0) at else (-at - 1).coerceAtMost(lines.lastIndex)) + 1
     }
-    fun has(row: Int, verse: Int) = if (lines == null) verse == chapter.firstVerse + row - 1 else lines.getOrNull(row - 1)?.has(verse) == true
+    fun has(row: Int, verse: Int) = if (lines == null) verse == firstVerse + row - 1 else lines.getOrNull(row - 1)?.has(verse) == true
 }
 
 /** What the running text needs of the phone, or null while each ayah has a line of its own. [width]: of the text. */
@@ -190,20 +191,20 @@ internal fun rememberSetting(listening: Listening, font: ArabicFont, madinah: Ma
 
 /** The rows; null until the running text is set for the first time. After that the earlier ones stay until the new ones are there. */
 @Composable
-internal fun rememberRows(chapter: Chapter, text: QuranText, setting: FlowingSetting?, madinah: MadinahSet?): FlowingRows? {
+internal fun rememberRows(chapter: Chapter, text: QuranText, setting: FlowingSetting?, madinah: MadinahSet?, first: Int = 1): FlowingRows? {
     val context = LocalContext.current
-    var rows by remember(chapter.id) { mutableStateOf(if (setting == null) FlowingRows(chapter) else null) }
-    LaunchedEffect(chapter.id, setting) {
+    var rows by remember(chapter.id, first) { mutableStateOf(if (setting == null) FlowingRows(chapter, first = first) else null) }
+    LaunchedEffect(chapter.id, first, setting) {
         if (rows != null && rows?.setting == setting) return@LaunchedEffect
         // The sliders pass many sizes on their way.
         if (rows?.setting != null && setting != null) delay(60)
-        rows = rowsOf(chapter, text, setting, madinah, context)
+        rows = rowsOf(chapter, text, setting, madinah, context, first)
     }
     return rows
 }
 
-internal suspend fun rowsOf(chapter: Chapter, text: QuranText, setting: FlowingSetting?, madinah: MadinahSet?, context: Context): FlowingRows =
-    if (setting == null) FlowingRows(chapter) else withContext(Dispatchers.Default) { FlowingRows(chapter, setting, setLines(chapter, text, madinah?.words, setting.font.typeface(context.assets), setting)) }
+internal suspend fun rowsOf(chapter: Chapter, text: QuranText, setting: FlowingSetting?, madinah: MadinahSet?, context: Context, first: Int = 1): FlowingRows =
+    if (setting == null) FlowingRows(chapter, first = first) else withContext(Dispatchers.Default) { FlowingRows(chapter, setting, setLines(chapter, text, madinah?.words, setting.font.typeface(context.assets), setting, first), first) }
 
 /** One line of the running text. A touch is for the ayah under it. */
 @Composable

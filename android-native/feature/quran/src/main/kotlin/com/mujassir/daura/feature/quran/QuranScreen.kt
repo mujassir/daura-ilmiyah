@@ -233,7 +233,7 @@ private fun ListPicker(chosen: QuranList, modifier: Modifier, onChoose: (QuranLi
 }
 
 private val Chapter.route get() = Routes.FlowingReader(id, 1)
-private val Parah.route get() = Routes.FlowingReader(juz.surah, juz.ayah)
+private val Parah.route get() = Routes.FlowingReader(juz.surah, juz.ayah, parah = juz.number)
 
 private val MushafKind.tint @Composable get() = listOf(Daura.colors.green, Tints.teal, Tints.orange)[ordinal]
 private fun MushafKind.subtitle(page: Int) = if (page > 1) "Continue from page $page" else detail

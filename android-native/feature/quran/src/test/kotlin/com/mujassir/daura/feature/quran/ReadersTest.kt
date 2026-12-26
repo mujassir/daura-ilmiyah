@@ -242,6 +242,38 @@ class ReadersTest {
         assertEquals("The Sovereignty · Ayah 1", runBlocking { places.now() }!!.detail)
     }
 
+    private fun parah(number: Int, surah: Int, ayah: Int) = FlowingViewModel(SavedStateHandle(mapOf("surah" to surah, "ayah" to ayah, "parah" to number)), quran, texts, fonts, places)
+
+    @Test fun `a parah is a page of its own, with its card`() {
+        show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(4, 3, 92), listen, tajweed, ear) }
+        wait("Ali 'Imran 92 – An-Nisa 23")
+        wait("translation of ayah 92,")
+        compose.onNodeWithText("Parah 4").assertIsDisplayed()
+        compose.onNodeWithText("132 ayat").assertIsDisplayed()
+        compose.onNodeWithText("Parah 4 · Ali 'Imran").assertIsDisplayed()
+        // Not the surah's card, which would have its Bismillah in the middle of the surah.
+        compose.onNodeWithText("Surah 3 · 200 ayat").assertDoesNotExist()
+        save("parah")
+        assertEquals("3:92", own(Settings.lastPlace))
+    }
+
+    @Test fun `a parah that starts with a surah has both cards`() {
+        show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(30, 78, 1), listen, tajweed, ear) }
+        wait("An-Naba 1 – An-Nas 6")
+        compose.onNodeWithText("564 ayat").assertIsDisplayed()
+        compose.onNodeWithText("Surah 78 · 40 ayat").assertIsDisplayed()
+    }
+
+    @Test fun `the rows of a parah begin with its first ayah`() {
+        val chapter = runBlocking { quran.text() }.chapter(3)!!
+        val rows = FlowingRows(chapter, first = 92)
+        assertEquals(109, rows.size)
+        assertEquals(listOf(0, 92, 93, 200), listOf(0, 1, 2, 109).map(rows::ayahAt))
+        assertEquals(listOf(0, 0, 2), listOf(91, 92, 93).map { rows.rowOf(it) })
+        assertEquals(null, rows.rowOf(chapter.firstVerse + 90, 1))
+        assertTrue(rows.has(1, chapter.firstVerse + 91))
+    }
+
     @Test fun `it opens at an ayah, in the Madinah words`() {
         show(dark = true, font = ArabicFont.Madinah) { FlowingReader(rememberNavController(), flowing(18, 60), listen, tajweed, ear) }
         wait("Ayah 60")
