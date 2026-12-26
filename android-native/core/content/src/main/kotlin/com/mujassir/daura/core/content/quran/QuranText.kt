@@ -33,7 +33,20 @@ data class Chapter(
     }
 }
 
-data class Juz(val number: Int, val surah: Int, val ayah: Int, /** Where it starts, as a verse index. */ val verse: Int)
+data class Juz(val number: Int, val surah: Int, val ayah: Int, /** Where it starts, as a verse index. */ val verse: Int) {
+    /** What it is called, after the words it starts with in Indo-Pak mushafs. */
+    val name get() = names[number - 1]
+
+    private companion object {
+        val names = listOf(
+            "الم", "سيقول", "تلك الرسل", "لن تنالوا", "والمحصنات", "لا يحب الله",
+            "وإذا سمعوا", "ولو أننا", "قال الملأ", "واعلموا", "يعتذرون", "وما من دابة",
+            "وما أبرئ", "ربما", "سبحان الذي", "قال ألم", "اقترب", "قد أفلح",
+            "وقال الذين", "أمن خلق", "اتل ما أوحي", "ومن يقنت", "وما لي", "فمن أظلم",
+            "إليه يرد", "حم", "قال فما خطبكم", "قد سمع الله", "تبارك الذي", "عم",
+        )
+    }
+}
 
 /** Three ways the same ayat are written. They count the words of four ayat differently: see [QuranText.wordAt]. */
 enum class Script { IndoPak, Uthmani, Madinah }

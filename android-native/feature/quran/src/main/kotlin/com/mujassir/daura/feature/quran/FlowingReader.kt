@@ -59,6 +59,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -67,6 +74,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onPlaced
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -90,7 +98,6 @@ import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.AyahNumber
 import com.mujassir.daura.core.design.Daura
-import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.Routes
@@ -308,9 +315,9 @@ private fun Surah(
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = with(LocalDensity.current) { foot.toDp() } + 12.dp)) {
                 item(contentType = "card") {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (parah > 0) ParahCard(text, parah, chapter, rows.first, Modifier.widthIn(max = WIDTH).padding(16.dp))
-                        // The page of a parah that starts within the surah begins with its own card alone.
-                        if (rows.first == 1) SurahCard(chapter, Modifier.widthIn(max = WIDTH).padding(start = 16.dp, end = 16.dp, top = if (parah > 0) 0.dp else 16.dp, bottom = 16.dp))
+                        val space = Modifier.widthIn(max = WIDTH).padding(16.dp)
+                        // The page of a parah that starts within the surah begins with its own title alone.
+                        if (rows.first == 1) SurahCard(chapter, space, text, parah) else ParahCard(text, parah, chapter, rows.first, space)
                         if (listening.isShown && rows.lines == null && written is Written.Failed) {
                             Text("The translation needs internet the first time.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
                             TextButton({ tries++ }) { Text("Try Again") }
@@ -364,37 +371,86 @@ private fun Surah(
 /** The text's widest, for tablets. */
 internal val WIDTH = 720.dp
 
-/** The card of a parah's page: its number, and from where to where it goes. [first]: the ayah it starts at. */
+/** The title of a parah's page. [first]: the ayah it starts at. */
 @Composable
-internal fun ParahCard(text: QuranText, parah: Int, chapter: Chapter, first: Int, modifier: Modifier) {
-    val start = chapter.firstVerse + first - 1
-    val last = (text.parahs(indoPakParahs).firstOrNull { it.number == parah + 1 }?.verse ?: text.verseCount) - 1
+internal fun ParahCard(text: QuranText, parah: Int, chapter: Chapter, first: Int, modifier: Modifier) = Box(modifier.titleRules(Daura.colors.green)) { ParahTitle(text, parah, chapter, first) }
+
+/** A parah's number in a star, from where to where it goes, and its name. */
+@Composable
+private fun ParahTitle(text: QuranText, parah: Int, chapter: Chapter, first: Int) {
+    val parahs = text.parahs(indoPakParahs)
+    val name = parahs.first { it.number == parah }.name
+    val last = (parahs.firstOrNull { it.number == parah + 1 }?.verse ?: text.verseCount) - 1
     val end = text.chapter(text.surahOf(last))!!
-    HeroCard(modifier) {
-        Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Parah $parah", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(if (end.id == chapter.id) "${chapter.name} $first–${text.ayahOf(last)}" else "${chapter.name} $first – ${end.name} ${text.ayahOf(last)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Text("${last - start + 1} ayat", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-            }
-            ArabicLabel(chapter.arabic, size = 30.sp, color = Color.White, font = ArabicFont.System)
-        }
+    val span = if (end.id == chapter.id) "${chapter.name} $first–${text.ayahOf(last)}" else "${chapter.name} $first – ${end.name} ${text.ayahOf(last)}"
+    val count = last - (chapter.firstVerse + first - 1) + 1
+    val colors = Daura.colors
+    Row(
+        Modifier.fillMaxWidth().clearAndSetSemantics { heading(); contentDescription = "Parah $parah, $name, $span, $count ayat" },
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Medallion(parah)
+        Text(span, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        ArabicLabel(name, size = 26.sp, color = colors.green, font = ArabicFont.System)
     }
 }
 
+/** Between two green lines, as the titles in a printed mushaf. */
+private fun Modifier.titleRules(color: Color) = fillMaxWidth()
+    .drawBehind { for (y in listOf(1.dp.toPx(), size.height - 1.dp.toPx())) drawLine(color, Offset(0f, y), Offset(size.width, y), 2.dp.toPx()) }
+    .padding(vertical = 8.dp)
+
+/** The gold of the dark colours, for on green. */
+private val GoldOnGreen = Color(0xFFE4BF71)
+
+/** A number in an eight-pointed star. [isOutline]: only its outline, in gold, for a surah below its parah. */
 @Composable
-internal fun SurahCard(chapter: Chapter, modifier: Modifier) {
-    val font = LocalArabicFont.current
-    HeroCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(chapter.meaning, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Surah ${chapter.id} · ${chapter.ayat} ayat", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+private fun Medallion(number: Int, isOutline: Boolean = false) {
+    val colors = Daura.colors
+    val side = with(LocalDensity.current) { 46.sp.toDp() }
+    Box(Modifier.size(side), Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val square = size.minDimension * 0.68f
+            for (angle in listOf(0f, 45f)) rotate(angle) {
+                drawRect(if (isOutline) colors.gold else colors.greenDeep, Offset((size.width - square) / 2, (size.height - square) / 2), Size(square, square), style = if (isOutline) Stroke(1.3.dp.toPx()) else Fill)
             }
-            ArabicLabel(chapter.arabic, size = 30.sp, color = Color.White, font = ArabicFont.System)
+            if (!isOutline) drawCircle(GoldOnGreen, size.minDimension * 0.31f, style = Stroke(1.dp.toPx()))
+        }
+        Text("$number", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (isOutline) colors.goldDeep else Color.White)
+    }
+}
+
+/**
+ * The title a surah opens with: its number in a star, its name and how many ayat it has, and the Bismillah.
+ * [parah]: the one that starts with this surah, where the page is the parah's, with its title in the same frame; 0: none.
+ */
+@Composable
+internal fun SurahCard(chapter: Chapter, modifier: Modifier, text: QuranText? = null, parah: Int = 0) {
+    val font = LocalArabicFont.current
+    val colors = Daura.colors
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.titleRules(colors.green), Arrangement.spacedBy(8.dp)) {
+            if (text != null && parah > 0) {
+                ParahTitle(text, parah, chapter, 1)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.gold.copy(alpha = 0.45f)))
+            }
+            Row(
+                Modifier.fillMaxWidth().clearAndSetSemantics { heading(); contentDescription = "Surah ${chapter.id}, ${chapter.name}, ${chapter.meaning}, ${chapter.ayat} ayat" },
+                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+            ) {
+                Medallion(chapter.id, isOutline = parah > 0)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ArabicLabel("سورة ${chapter.arabic}", size = 26.sp, color = colors.green, font = ArabicFont.System)
+                    Text("${chapter.name} · ${chapter.meaning}", color = colors.muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                }
+                Column(Modifier.widthIn(min = with(LocalDensity.current) { 46.sp.toDp() }), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${chapter.ayat}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("ayat", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         // Al-Fatihah has it as its first ayah, and At-Tawbah has none.
-        if (chapter.id != 1 && chapter.id != 9) ArabicLabel(font.bismillah, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp), size = 26.sp, color = Color.White)
+        if (chapter.id != 1 && chapter.id != 9) ArabicLabel(font.bismillah, Modifier.padding(top = 12.dp), size = 26.sp)
     }
 }
 

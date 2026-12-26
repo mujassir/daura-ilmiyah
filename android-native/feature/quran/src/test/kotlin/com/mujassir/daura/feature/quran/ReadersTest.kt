@@ -171,6 +171,8 @@ class ReadersTest {
         DauraTheme(dark) { CompositionLocalProvider(LocalArabicFont provides font, LocalSupportLanguage provides language) { Surface { content() } } }
     }
     private fun wait(text: String) = compose.waitUntil(20_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    /** The titles of a parah and a surah are read out as one. */
+    private fun waitSaid(text: String) = compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription(text).fetchSemanticsNodes().isNotEmpty() }
     private fun save(name: String) {
         val folder = System.getenv("DAURA_PAGES") ?: return
         compose.waitForIdle()
@@ -246,22 +248,19 @@ class ReadersTest {
 
     @Test fun `a parah is a page of its own, with its card`() {
         show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(4, 3, 92), listen, tajweed, ear) }
-        wait("Ali 'Imran 92 – An-Nisa 23")
+        waitSaid("Parah 4, لن تنالوا, Ali 'Imran 92 – An-Nisa 23, 132 ayat")
         wait("translation of ayah 92,")
-        compose.onNodeWithText("Parah 4").assertIsDisplayed()
-        compose.onNodeWithText("132 ayat").assertIsDisplayed()
         compose.onNodeWithText("Parah 4 · Ali 'Imran").assertIsDisplayed()
         // Not the surah's card, which would have its Bismillah in the middle of the surah.
-        compose.onNodeWithText("Surah 3 · 200 ayat").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Surah 3, Ali 'Imran, Family of Imran, 200 ayat").assertDoesNotExist()
         save("parah")
         assertEquals("3:92", own(Settings.lastPlace))
     }
 
     @Test fun `a parah that starts with a surah has both cards`() {
         show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(30, 78, 1), listen, tajweed, ear) }
-        wait("An-Naba 1 – An-Nas 6")
-        compose.onNodeWithText("564 ayat").assertIsDisplayed()
-        compose.onNodeWithText("Surah 78 · 40 ayat").assertIsDisplayed()
+        waitSaid("Parah 30, عم, An-Naba 1 – An-Nas 6, 564 ayat")
+        compose.onNodeWithContentDescription("Surah 78, An-Naba, The Tidings, 40 ayat").assertIsDisplayed()
     }
 
     @Test fun `the rows of a parah begin with its first ayah`() {
@@ -297,7 +296,7 @@ class ReadersTest {
     @Test fun `the ayat start without numbers and translation, which the options bring`() {
         settings[LS.showTranslation] = LS.showTranslation.default
         show { FlowingReader(rememberNavController(), flowing(67, 1), listen, tajweed, ear) }
-        wait("The Sovereignty")
+        waitSaid("Surah 67, Al-Mulk, The Sovereignty, 30 ayat")
         compose.onAllNodesWithContentDescription("Ayah 1").assertCountEquals(0)
         assertEquals(0, compose.onAllNodesWithText("translation of ayah 1,", substring = true).fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("More").performClick()
@@ -375,8 +374,8 @@ class ReadersTest {
 
     @Test fun `reading mode moves through the running text`() {
         settings[LS.continuous] = true
-        show { FlowingReader(rememberNavController(), flowing(112, 1), listen, tajweed, ear) }
-        wait("Al-Ikhlas")
+        show { FlowingReader(rememberNavController(), flowing(111, 1), listen, tajweed, ear) }
+        wait("Al-Masad")
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Reading Mode").performClick()
         // The lines are set beside the clock of the test.
@@ -385,7 +384,8 @@ class ReadersTest {
         save("reading-continuous")
         repeat(7) { compose.onNodeWithContentDescription("Faster").performClick(); run(1) }
         run(25)
-        assertEquals("113", own(Settings.lastPlace).substringBefore(':'))
+        // The end of the Qur'an is too near for a later one to come to the top.
+        assertEquals("112", own(Settings.lastPlace).substringBefore(':'))
     }
 
     /** Reading Mode from its button, with the clock moved by hand. */

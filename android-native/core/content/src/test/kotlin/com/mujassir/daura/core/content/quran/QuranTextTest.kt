@@ -144,6 +144,8 @@ class QuranTextTest {
         assertEquals(mapOf(4 to "3:92", 7 to "5:83", 11 to "9:94", 14 to "15:2", 20 to "27:60", 21 to "29:45", 23 to "36:22"), moved)
         assertEquals(listOf("3:93", "5:82", "9:93", "15:1", "27:56", "29:46", "36:28"), moved.keys.map { number -> text.key(madinah[number - 1].verse) })
         for (parah in indoPak) assertEquals("${parah.surah}:${parah.ayah}", text.key(parah.verse))
+        assertEquals(30, indoPak.map { it.name }.toSet().size)
+        assertEquals(listOf("الم", "لن تنالوا", "وما لي", "عم"), listOf(1, 4, 23, 30).map { indoPak[it - 1].name })
         // The mushaf pages keep their own.
         assertEquals(3, text.juzOf(text.verse(3, 92)!!))
     }
