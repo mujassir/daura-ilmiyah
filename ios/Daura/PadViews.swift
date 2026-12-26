@@ -300,6 +300,7 @@ struct PadQuranLibraryView: View {
                         }
                     }
                 }
+                .id(tab) // both lists count from 1, and the grid would keep the other's rows
                 if !query.isEmpty && (tab == .surah ? filtered.isEmpty && !chapters.isEmpty : parahs.isEmpty && MushafModel.shared.text != nil) {
                     ContentUnavailableView.search(text: query)
                 }
