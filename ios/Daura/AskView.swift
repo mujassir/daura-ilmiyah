@@ -548,7 +548,7 @@ private struct AskHadithRow: View {
             HStack(spacing: 10) {
                 Label("Hadith", systemImage: "text.quote").font(.caption.weight(.semibold)).foregroundStyle(Palette.goldDeep)
                 Spacer()
-                if let strength = entry.hadith.k { HadithGrade(strength: strength) }
+                HadithGrade(entry: entry)
                 Chevron()
             }
             Text(entry.name).font(.headline).foregroundStyle(Palette.ink)

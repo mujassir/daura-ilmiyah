@@ -4,6 +4,7 @@ import SQLite3
 
 // The six hadith books (Sihah Sitta): one file with all of them in Arabic, English and Urdu, made by tools/hadith_books.py.
 // The app downloads it once, when Hadith is opened, and then makes an index of its words for the search, on the device.
+// The books after them are each a file of their own, made by tools/hadith_more.py and downloaded when the book is first opened.
 
 struct HadithBook: Identifiable, Hashable {
     var id: Int
@@ -13,17 +14,52 @@ struct HadithBook: Identifiable, Hashable {
     var ar: String
     var ur: String
     var count: Int
+    /// Only of those that are not in the file of the six.
+    var file: File?
+
+    struct File: Hashable {
+        var name: String
+        var bytes: Int
+        var checksum: String
+    }
 
     /// "Bukhari 52", as it is usually quoted.
     var short: String {
-        ["bukhari": "Bukhari", "muslim": "Muslim", "nasai": "Nasa’i", "abudawud": "Abu Dawud", "tirmidhi": "Tirmidhi", "ibnmajah": "Ibn Majah"][slug] ?? en
+        ["bukhari": "Bukhari", "muslim": "Muslim", "nasai": "Nasa’i", "abudawud": "Abu Dawud", "tirmidhi": "Tirmidhi", "ibnmajah": "Ibn Majah",
+         "riyadussalihin": "Riyad as-Salihin", "bulugh": "Bulugh al-Maram", "forty": "Forty Hadith", "adab": "Al-Adab al-Mufrad",
+         "mishkat": "Mishkat", "malik": "Muwatta Malik", "shamail": "Shama’il", "hisn": "Hisn al-Muslim"][slug] ?? en
     }
     /// What is on its cover.
     var shortArabic: String {
-        ["bukhari": "البخاري", "muslim": "مسلم", "nasai": "النسائي", "abudawud": "أبو داود", "tirmidhi": "الترمذي", "ibnmajah": "ابن ماجه"][slug] ?? ar
+        ["bukhari": "البخاري", "muslim": "مسلم", "nasai": "النسائي", "abudawud": "أبو داود", "tirmidhi": "الترمذي", "ibnmajah": "ابن ماجه",
+         "forty": "الأربعون", "mishkat": "المشكاة", "malik": "الموطأ", "shamail": "الشمائل"][slug] ?? ar
     }
+    /// What it has: "268 duas".
+    var amount: String { "\(count.formatted()) \(slug == "hisn" ? "duas" : "hadith")" }
     /// The six come first in the file.
     var isSihahSitta: Bool { id <= 6 }
+}
+
+extension HadithBook {
+    /// The books after the six, those with more sahih and hasan hadith first. The lines are those tools/hadith_more.py prints.
+    static let more = [
+        HadithBook(id: 7, slug: "riyadussalihin", en: "Riyad as-Salihin", ar: "رياض الصالحين", ur: "ریاض الصالحین", count: 1896,
+                   file: File(name: "riyadussalihin-v3", bytes: 708608, checksum: "7b2e43a544121cc5ef1b1a9c0ad99ee2df5d0ed623137f293c23c69e15e19985")),
+        HadithBook(id: 8, slug: "bulugh", en: "Bulugh al-Maram", ar: "بلوغ المرام", ur: "بلوغ المرام", count: 1490,
+                   file: File(name: "bulugh-v3", bytes: 495616, checksum: "3eb23cec2147258788f13a504d7a267930745741216ae50ea9e4ccb613574f1b")),
+        HadithBook(id: 9, slug: "forty", en: "Forty Hadith", ar: "الأربعينات", ur: "اربعین", count: 122,
+                   file: File(name: "forty-v3", bytes: 69632, checksum: "2ffd3541ea78ae3a4a938f353d049cc425bc574934784e44361e4b59df7f7ba5")),
+        HadithBook(id: 10, slug: "adab", en: "Al-Adab al-Mufrad", ar: "الأدب المفرد", ur: "الادب المفرد", count: 1326,
+                   file: File(name: "adab-v3", bytes: 704512, checksum: "2eb9810a358bce2cbab48a5309892a8e3c27166c755f56ac8fdb62ae7e0b6fa5")),
+        HadithBook(id: 11, slug: "mishkat", en: "Mishkat al-Masabih", ar: "مشكاة المصابيح", ur: "مشکوٰۃ المصابیح", count: 5014,
+                   file: File(name: "mishkat-v3", bytes: 2015232, checksum: "a210f63edb89ef03306ed73be3b08c992cfd64ab356c05e069c13d80fe03c296")),
+        HadithBook(id: 12, slug: "malik", en: "Muwatta Malik", ar: "موطأ مالك", ur: "موطا امام مالک", count: 1829,
+                   file: File(name: "malik-v3", bytes: 958464, checksum: "52cf2856185257bc37efb4aeb5024661df04bd32d913b5e7a8f15f190ab59142")),
+        HadithBook(id: 13, slug: "shamail", en: "Ash-Shama'il al-Muhammadiyah", ar: "الشمائل المحمدية", ur: "شمائل ترمذی", count: 400,
+                   file: File(name: "shamail-v3", bytes: 290816, checksum: "12d879314321107b80ccce5929fe08752a2eb3460cea246e6600f91d42e751fc")),
+        HadithBook(id: 14, slug: "hisn", en: "Hisn al-Muslim", ar: "حصن المسلم", ur: "حصن المسلم", count: 268,
+                   file: File(name: "hisn-v3", bytes: 159744, checksum: "38b3a605addbfbbd8c55a05b4caf8fb763ca3a71e4fe6ae28222810409e1840f")),
+    ]
 }
 
 struct HadithChapter: Identifiable, Hashable {
@@ -58,6 +94,8 @@ struct FullHadith: Decodable, Hashable {
     var en: String
     /// nil where there is no Urdu for it, or none we could be sure of.
     var ur: String?
+    /// Who the Urdu is from, where that must be named beside it.
+    var us: String?
     /// The heading it is under.
     var ca: String?
     var ce: String?
@@ -71,7 +109,7 @@ struct HadithEntry: Identifiable, Hashable {
     var id: Int
     var book: HadithBook
     var hadith: FullHadith
-    var name: String { "\(book.short) \(hadith.n)" }
+    var name: String { "\(book.short)\(book.slug == "forty" ? "," : "") \(hadith.n)" }
     /// How Ask AI names it: "hadith:bukhari:272".
     var place: AskPlace { .hadith(book: book.slug, number: String(hadith.n.prefix { $0 != "," })) }
 
@@ -130,6 +168,7 @@ final class HadithDatabase {
     struct Row {
         let statement: OpaquePointer?
         func int(_ column: Int32) -> Int { Int(sqlite3_column_int64(statement, column)) }
+        func double(_ column: Int32) -> Double { sqlite3_column_double(statement, column) }
         func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
         func data(_ column: Int32) -> Data {
             sqlite3_column_blob(statement, column).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, column))) } ?? Data()
@@ -137,15 +176,16 @@ final class HadithDatabase {
     }
 }
 
-/// Reads the downloaded file. It is never changed.
+/// Reads the downloaded files. They are never changed.
 final class HadithText: @unchecked Sendable {
     let books: [HadithBook]
     let chapters: [HadithChapter]
-    private let db: HadithDatabase
+    /// The file each book is in.
+    private let files: [Int: HadithDatabase]
     private let lock = NSLock()
 
     init(_ file: URL) throws {
-        db = try HadithDatabase(file)
+        let db = try HadithDatabase(file)
         books = try db.rows("SELECT id, slug, en, ar, ur, count FROM book ORDER BY id") {
             HadithBook(id: $0.int(0), slug: $0.text(1), en: $0.text(2), ar: $0.text(3), ur: $0.text(4), count: $0.int(5))
         }
@@ -153,12 +193,21 @@ final class HadithText: @unchecked Sendable {
             HadithChapter(id: $0.int(0), book: $0.int(1), number: $0.text(2), en: $0.text(3), ar: $0.text(4), first: $0.int(5), count: $0.int(6), span: $0.text(7))
         }
         guard !books.isEmpty, !chapters.isEmpty else { throw HadithDatabase.Failure(message: "empty") }
+        files = Dictionary(uniqueKeysWithValues: books.map { ($0.id, db) })
+    }
+
+    /// These books and another's. The ids of hadith and chapters go up from book to book.
+    init(_ first: HadithText, and other: HadithText) {
+        books = (first.books + other.books).sorted { $0.id < $1.id }
+        chapters = (first.chapters + other.chapters).sorted { $0.id < $1.id }
+        files = first.files.merging(other.files) { old, _ in old }
     }
 
     func chapters(of book: HadithBook) -> [HadithChapter] { chapters.filter { $0.book == book.id } }
 
     func entries(in chapter: HadithChapter) -> [HadithEntry] {
         guard let book = books.first(where: { $0.id == chapter.book }),
+              let db = files[book.id],
               let packed = lock.withLock({ try? db.rows("SELECT data FROM chapter WHERE id = ?", [chapter.id]) { $0.data(0) }.first }),
               let data = try? (packed as NSData).decompressed(using: .lzma) as Data,
               let hadith = try? JSONDecoder().decode([FullHadith].self, from: data) else { return [] }
@@ -180,7 +229,7 @@ final class HadithText: @unchecked Sendable {
 
     /// The id of "bukhari" "52".
     func id(book slug: String, label: String) -> Int? {
-        guard let book = books.first(where: { $0.slug == slug }) else { return nil }
+        guard let book = books.first(where: { $0.slug == slug }), let db = files[book.id] else { return nil }
         // Muslim's 8 is 8a when there are several.
         return lock.withLock { try? db.rows("SELECT hadith FROM place WHERE book = ? AND label IN (?, ?) ORDER BY label LIMIT 1", [book.id, label, label + "a"]) { $0.int(0) }.first }
     }
@@ -255,11 +304,15 @@ enum HadithIndex {
     }
 
     /// The ids of the hadith that have all the words of any of the queries, the best first.
-    static func find(_ queries: [String], in file: URL, sahihAndHasanOnly: Bool = false, limit: Int = 100) -> [Int] {
+    static func find(_ queries: [String], in files: [URL], sahihAndHasanOnly: Bool = false, limit: Int = 100) -> [Int] {
         let match = queries.compactMap(match).map { "(\($0))" }.joined(separator: " OR ")
-        guard !match.isEmpty, let db = try? HadithDatabase(file) else { return [] }
+        guard !match.isEmpty else { return [] }
         let only = sahihAndHasanOnly ? "AND facts.strength < 2" : ""
-        return (try? db.rows("SELECT words.rowid FROM words JOIN facts ON facts.id = words.rowid WHERE words MATCH ? \(only) ORDER BY bm25(words) LIMIT ?", [match, limit]) { $0.int(0) }) ?? []
+        let found = files.flatMap { file -> [(id: Int, rank: Double)] in
+            guard let db = try? HadithDatabase(file) else { return [] }
+            return (try? db.rows("SELECT words.rowid, bm25(words) FROM words JOIN facts ON facts.id = words.rowid WHERE words MATCH ? \(only) ORDER BY 2 LIMIT ?", [match, limit]) { ($0.int(0), $0.double(1)) }) ?? []
+        }
+        return found.sorted { ($0.rank, $0.id) < ($1.rank, $1.id) }.prefix(limit).map(\.id)
     }
 }
 
@@ -291,6 +344,11 @@ final class HadithLibrary {
     /// 0...1 while the index is made. The books can be read meanwhile.
     private(set) var indexing: Double?
     private(set) var canSearch = false
+    /// 0...1 for a book that is being downloaded, and what went wrong with one, by its id.
+    private(set) var getting: [Int: Double] = [:]
+    private(set) var failed: [Int: String] = [:]
+    /// The indexes of the books that are files of their own.
+    private var moreIndexes: [URL] = []
     private var opening: Task<Void, Never>?
     /// Whether the books are on the device, opened or not.
     nonisolated static var isDownloaded: Bool { FileManager.default.fileExists(atPath: file.path) }
@@ -304,9 +362,85 @@ final class HadithLibrary {
             defer { opening = nil }
             if text == nil { text = await Self.open() }
             if text == nil { await download(inBackground: inBackground) }
-            guard let text, !canSearch else { return }
-            await makeIndex(of: text)
+            guard let six = text else { return }
+            if !canSearch {
+                let more = await Self.openMore()
+                text = more.reduce(text ?? six) { HadithText($0, and: $1.text) }
+                await makeIndex(of: six)
+                for one in more { await makeIndex(of: one.text, into: Self.index(of: one.file)) }
+            }
         }
+    }
+
+    // MARK: The books that are files of their own
+
+    /// They are not in the folder of the six, which is emptied for a new file.
+    nonisolated private static let moreFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("HadithMoreBooks", isDirectory: true)
+    nonisolated private static func place(of file: HadithBook.File) -> URL { moreFolder.appendingPathComponent("\(file.name).db") }
+    nonisolated private static func index(of file: HadithBook.File) -> URL { moreFolder.appendingPathComponent("\(file.name)-words.db") }
+    nonisolated private static func source(of file: HadithBook.File) -> URL {
+        #if DEBUG
+        if let test = UserDefaults.standard.string(forKey: "hadith.more").flatMap(URL.init(string:)) { return test.appendingPathComponent("\(file.name).db") }
+        #endif
+        return URL(string: "https://content.mujassir.com/hadith/\(file.name).db")!
+    }
+
+    func has(_ book: HadithBook) -> Bool { text?.books.contains { $0.id == book.id } ?? false }
+
+    /// Downloads a book that is a file of its own, when it is first opened. Safe to call again and again.
+    func get(_ book: HadithBook) {
+        guard let file = book.file, text != nil, !has(book), getting[book.id] == nil else { return }
+        failed[book.id] = nil
+        getting[book.id] = 0
+        Task {
+            defer { getting[book.id] = nil }
+            do {
+                let loaded = try await Download.file(Self.source(of: file)) { value in
+                    if self.getting[book.id] != nil { self.getting[book.id] = value }
+                }
+                let one = try await Task.detached { try Self.install(loaded, file, slug: book.slug) }.value
+                if let text, !has(book) { self.text = HadithText(text, and: one) }
+                Task { await makeIndex(of: one, into: Self.index(of: file)) }
+            } catch let reason as URLError where reason.code != .badServerResponse {
+                failed[book.id] = "The download did not finish. Check your internet connection and try again."
+            } catch {
+                failed[book.id] = "This book could not be downloaded. Please try again later."
+            }
+        }
+    }
+
+    nonisolated private static func openMore() async -> [(file: HadithBook.File, text: HadithText)] {
+        HadithBook.more.compactMap(\.file).compactMap { file in
+            guard FileManager.default.fileExists(atPath: place(of: file).path) else { return nil }
+            if let text = try? HadithText(place(of: file)) { return (file, text) }
+            try? FileManager.default.removeItem(at: place(of: file))
+            return nil
+        }
+    }
+
+    nonisolated private static func install(_ loaded: URL, _ file: HadithBook.File, slug: String) throws -> HadithText {
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: loaded) }
+        guard try sum(of: loaded) == file.checksum else { throw CocoaError(.fileReadCorruptFile) }
+        try Download.makeFolder(moreFolder)
+        for old in (try? fm.contentsOfDirectory(at: moreFolder, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent.hasPrefix("\(slug)-v") {
+            try? fm.removeItem(at: old)
+        }
+        try fm.moveItem(at: loaded, to: place(of: file))
+        return try HadithText(place(of: file))
+    }
+
+    /// A small book: its index takes a moment, and until then only the search does not know it.
+    private func makeIndex(of text: HadithText, into index: URL) async {
+        let made = await Task.detached(priority: .utility) {
+            HadithIndex.isWhole(index, for: text) || (try? HadithIndex.build(from: text, into: index) { _ in }) != nil
+        }.value
+        if made, !moreIndexes.contains(index) { moreIndexes.append(index) }
+    }
+
+    nonisolated private static func sum(of file: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
     }
 
     nonisolated private static func open() async -> HadithText? {
@@ -337,8 +471,7 @@ final class HadithLibrary {
     nonisolated private static func install(_ loaded: URL) throws -> HadithText {
         let fm = FileManager.default
         defer { try? fm.removeItem(at: loaded) }
-        let found = SHA256.hash(data: try Data(contentsOf: loaded, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
-        guard found == checksum else { throw CocoaError(.fileReadCorruptFile) }
+        guard try sum(of: loaded) == checksum else { throw CocoaError(.fileReadCorruptFile) }
         try? fm.removeItem(at: folder) // an older version
         try Download.makeFolder(folder)
         try fm.moveItem(at: loaded, to: file)
@@ -362,20 +495,20 @@ final class HadithLibrary {
     /// Hadith with the words, or the one named by its book and number: "Bukhari 52".
     func find(_ query: String) async -> [HadithEntry] {
         guard let text else { return [] }
-        let index = canSearch ? Self.index : nil
+        let indexes = canSearch ? [Self.index] + moreIndexes : []
         return await Task.detached(priority: .userInitiated) {
             if let id = Self.named(query, in: text) { return text.entries([id]) }
-            return index.map { text.entries(HadithIndex.find([query], in: $0)) } ?? []
+            return text.entries(HadithIndex.find([query], in: indexes))
         }.value
     }
 
-    /// For Ask AI: the best sahih and hasan hadith for any of these searches. A hadith named by its number comes alone.
+    /// For Ask AI, from the six: the best sahih and hasan hadith for any of these searches. A hadith named by its number comes alone.
     func suggest(_ searches: [String], question: String, limit: Int = 20) async -> [HadithEntry] {
         guard let text else { return [] }
         let index = canSearch ? Self.index : nil
         return await Task.detached(priority: .userInitiated) {
             if let id = Self.named(question, in: text) { return text.entries([id]) }
-            return index.map { text.entries(HadithIndex.find(searches, in: $0, sahihAndHasanOnly: true, limit: limit)).filter(\.askable) } ?? []
+            return index.map { text.entries(HadithIndex.find(searches, in: [$0], sahihAndHasanOnly: true, limit: limit)).filter(\.askable) } ?? []
         }.value
     }
 
@@ -388,6 +521,8 @@ final class HadithLibrary {
         let book = text.books.first { book in
             [book.slug, book.short, book.en, book.ar, book.ur].contains { HadithIndex.plain($0).lowercased().filter(\.isLetter) == name }
         }
-        return book.flatMap { text.id(book: $0.slug, label: String(found.2)) }
+        // "Nawawi 5", of the Forty Hadith.
+        guard let book else { return text.id(book: "forty", label: name.replacing(/^forty(hadith)?/, with: "") + found.2) }
+        return text.id(book: book.slug, label: String(found.2))
     }
 }

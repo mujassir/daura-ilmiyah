@@ -46,6 +46,13 @@ ABSENT = {"bukhari": {"6940": "89", "7268": "96", "7269": "96", "7270": "96", "7
 # Mistyped at Sunnah.com: the number there, and the right one. Changed only where the Arabic is that of the right one.
 MISTYPED = {"tirmidhi": {"2735": "2535"}, "ibnmajah": {"1955": "1965", "2464": "2064", "2476": "2076", "2477": "2077", "2528": "2435"}}
 
+TABLES = """
+    PRAGMA page_size = 4096;
+    CREATE TABLE book(id INTEGER PRIMARY KEY, slug TEXT, en TEXT, ar TEXT, ur TEXT, count INTEGER);
+    CREATE TABLE chapter(id INTEGER PRIMARY KEY, book INTEGER, number TEXT, en TEXT, ar TEXT, first INTEGER, count INTEGER, span TEXT, data BLOB);
+    CREATE TABLE place(book INTEGER, label TEXT, hadith INTEGER, PRIMARY KEY(book, label)) WITHOUT ROWID;
+"""
+
 
 def fetch(folder):
     last = 0.0
@@ -196,12 +203,7 @@ def build(folder):
     file = folder / f"hadith-books-v{VERSION}.db"
     file.unlink(missing_ok=True)
     db = sqlite3.connect(file)
-    db.executescript("""
-        PRAGMA page_size = 4096;
-        CREATE TABLE book(id INTEGER PRIMARY KEY, slug TEXT, en TEXT, ar TEXT, ur TEXT, count INTEGER);
-        CREATE TABLE chapter(id INTEGER PRIMARY KEY, book INTEGER, number TEXT, en TEXT, ar TEXT, first INTEGER, count INTEGER, span TEXT, data BLOB);
-        CREATE TABLE place(book INTEGER, label TEXT, hadith INTEGER, PRIMARY KEY(book, label)) WITHOUT ROWID;
-    """)
+    db.executescript(TABLES)
     more = json.loads((folder / "urdu-more.json").read_text()) if (folder / "urdu-more.json").exists() else {}
     without = []
     identity = chapter = 0

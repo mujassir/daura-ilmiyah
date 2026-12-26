@@ -355,7 +355,7 @@ struct LearnDuaView: View {
         // Stays in place while the results scroll.
         .safeAreaInset(edge: .top, spacing: 0) {
             if searchOpen {
-                LearnSearchField(query: $query, prompt: tab == .books ? "Search the six books" : "Search \(book.many)") {
+                LearnSearchField(query: $query, prompt: tab == .books ? "Search the books" : "Search \(book.many)") {
                     withAnimation(.snappy) { (query, searchOpen) = ("", false) }
                 }
                 .padding(.horizontal, sizeClass == .regular ? 28 : 16)

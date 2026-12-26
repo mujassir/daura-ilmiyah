@@ -202,7 +202,7 @@ The Qur'an card on top can be closed, and comes back after five days.
   one, first `python3 ios/tools/hadith.py --add bukhari/2/39` (collection, book, number).
 - A page may show a part of a longer hadith. Our server does not keep who graded one of Tirmidhi or Abu Dawud, so the page names Sunnah.com.
 
-**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The six of Sihah Sitta are green, any others in the file come after them in gold. It has Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
+**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The six of Sihah Sitta are green, the eight after them are gold. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
 Hadith opens at Day to Day every time.
 
 - **The file** with all six is not in the app. It is downloaded once from `audio.mujassir.com/hadith/`, in the background when Hadith is opened (not in Low Data Mode:
@@ -213,6 +213,14 @@ Hadith opens at Day to Day every time.
   new name, and change `version`, `checksum` and `megabytes` in `HadithLibrary`, here and on Android.
 - **Urdu** is missing for 210 of the 34,178. 2,637 are from islamicurdubooks.com, each matched by its Arabic; what did not fit was left out, and so was Urdu beside the
   wrong hadith. The page then says so and shows the English.
+- **More books** (7 to 14: Riyad as-Salihin, Bulugh al-Maram, Forty Hadith, Al-Adab al-Mufrad, Mishkat, Muwatta Malik, Shama'il, Hisn al-Muslim) are each a small file of
+  their own in `content.mujassir.com/hadith/`, downloaded when the book is first opened, checked by its SHA-256, and given an index of its own for the search.
+  `python3 ios/tools/hadith_more.py FOLDER --fetch` makes them and prints the lines for `HadithBook.more`. After a change count its `VERSION` up and upload
+  under the new names. Hadith without a grade say "Not graded". Mishkat lacks chapters 25 and 26, which our server does not have. In Bulugh al-Maram the
+  other versions of a hadith, which are apart at Sunnah.com, are put with it, and the notes of an editor left out; some numbers are still there twice, and the
+  search opens the first. Hisn al-Muslim has a chapter for each occasion. Ask AI suggests only from the six.
+- **`content.mujassir.com`** is the Cloudflare R2 bucket `daura-content`, with a folder for each kind of content. What was on `audio.mujassir.com` before it
+  stays there: installed apps download it from there.
 - **Grades:** for Bukhari and Muslim that of the book; for the others Al-Albani's first, with the rest behind a tap.
 - To try another file in a debug build, set the default `hadith.source` to its address.
 - **The meanings, titles and pronunciation are our own. A scholar has not checked them, nor the clips.** They must before a release.
