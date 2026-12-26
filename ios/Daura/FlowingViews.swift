@@ -178,6 +178,8 @@ struct FlowingReaderView: View {
     @AppStorage(FlowingLook.continuousKey) private var continuous = false
 
     @State private var surah: Int
+    /// The parah the page begins with: its card is at the top, and the surah's ayat before it are left out.
+    @State private var parah: Parah?
     @State private var verses: [FlowingVerse] = []
     @State private var loadError: String?
     /// The Arabic is showing while its translation is still on the way.
@@ -227,6 +229,15 @@ struct FlowingReaderView: View {
         _opensReading = State(initialValue: reading)
     }
 
+    /// Opens a parah as a page of its own.
+    init(parah: Parah) {
+        self.init(startSurah: parah.surah.id)
+        _parah = State(initialValue: parah)
+    }
+
+    /// The first ayah on the page.
+    private var firstAyah: Int { parah?.ayah ?? 1 }
+
     private var face: ArabicFont { .resolve(arabicFont) }
     /// Tajweed colours are switched on, and the font can show them.
     private var colouring: Bool { tajweed && TajweedLetters.covers(face) }
@@ -247,7 +258,7 @@ struct FlowingReaderView: View {
     }
 
     private func rowID(_ ayah: Int) -> Int {
-        guard ayah > 1 else { return 0 }
+        guard ayah > firstAyah else { return 0 }
         guard isSet?.isContinuous == true else { return ayah }
         let line = lines.first { $0.parts.contains { $0.ayah == ayah && $0.words[0].position == 1 } }
         return line.map { $0.id + Self.lineIDs } ?? 0
@@ -283,7 +294,7 @@ struct FlowingReaderView: View {
         .navigationDestination(item: $practice) { $0.screen }
         .fullScreenCover(isPresented: $isReading) {
             if let text = model.text {
-                FlowingReadingView(text: text, surah: begin.map { text.verseSurah[$0] } ?? surah, ayah: begin.map { text.verseAyah[$0] } ?? max(1, topAyah ?? 1), begin: begin.map { ReadingAyah.begin(in: $0, text: text) },
+                FlowingReadingView(text: text, surah: begin.map { text.verseSurah[$0] } ?? surah, ayah: begin.map { text.verseAyah[$0] } ?? max(firstAyah, topAyah ?? 1), begin: begin.map { ReadingAyah.begin(in: $0, text: text) },
                                    translation: translation, showTranslation: showTranslation) { readTo = $0 }
             }
         }
@@ -307,17 +318,21 @@ struct FlowingReaderView: View {
             if colouring { await TajweedLetters.shared.load() } // the text would change under Reading Mode
             await openReading { startReading(at: verse) }
         }
-        .task(id: "\(surah)-\(translation)") { await load() }
+        .task(id: "\(surah)-\(translation)-\(firstAyah)") { await load() }
         .task(id: colouring) { if colouring { await TajweedLetters.shared.load() } }
         .onChange(of: audio.word) { _, word in follow(word) }
         .onChange(of: audio.state) { old, new in
             if old == .idle || old == .paused, new == .loading || new == .playing { listen() }
         }
         .onChange(of: top) {
-            if reads, let ayah = topAyah, ayah > 0 {
+            // The card of a parah is its first ayah's place.
+            if reads, let ayah = topAyah, ayah > 0 || parah != nil {
                 savedSurah = surah
-                savedAyah = ayah
+                savedAyah = max(firstAyah, ayah)
             }
+        }
+        .onAppear {
+            if reads, let parah, top == nil { (savedSurah, savedAyah) = (parah.surah.id, parah.ayah) }
         }
         .alert("Recitation", isPresented: Binding(get: { audio.error != nil }, set: { if !$0 { audio.error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -337,9 +352,12 @@ struct FlowingReaderView: View {
     private func page(text: MushafText) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                FlowingHeader(surah: surah, text: text)
-                    .padding(.bottom, 12)
-                    .id(0)
+                VStack(spacing: 4) {
+                    if let parah { ParahHeader(parah: parah) }
+                    if firstAyah == 1 { FlowingHeader(surah: surah, text: text) }
+                }
+                .padding(.bottom, 12)
+                .id(0)
                 if verses.isEmpty && loadError == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(40)
                 }
@@ -506,7 +524,13 @@ struct FlowingReaderView: View {
 
     private func surahNavigation(text: MushafText) -> some View {
         HStack {
-            if surah > 1, let previous = text.chapter(surah - 1) {
+            if firstAyah > 1, let whole = text.chapter(surah) {
+                // The ayat before the parah.
+                Button { read(); open(surah, ayah: nil) } label: {
+                    Label(whole.name, systemImage: "chevron.left")
+                }
+                .accessibilityLabel("\(whole.name) from its start")
+            } else if surah > 1, let previous = text.chapter(surah - 1) {
                 Button { read(); open(surah - 1, ayah: nil) } label: {
                     Label(previous.name, systemImage: "chevron.left")
                 }
@@ -525,7 +549,7 @@ struct FlowingReaderView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            FlowingTitle(surah: surah, chapter: model.text?.chapter(surah), ayah: topAyah.flatMap { $0 > 0 ? $0 : nil })
+            FlowingTitle(surah: surah, chapter: model.text?.chapter(surah), ayah: topAyah.flatMap { $0 > 0 ? $0 : nil }, parah: (topAyah ?? 0) == 0 ? parah?.id : nil)
         }
         ToolbarItem(placement: .topBarTrailing) {
             QuranMoreMenu(title: "View Options", symbol: "textformat.size", surah: surah,
@@ -591,7 +615,7 @@ struct FlowingReaderView: View {
     }
 
     private func show(_ loaded: [FlowingVerse]) {
-        verses = loaded
+        verses = firstAyah > 1 ? loaded.filter { $0.ayah >= firstAyah } : loaded
         version += 1
     }
 
@@ -651,7 +675,7 @@ struct FlowingReaderView: View {
 
     private func open(_ target: Int, ayah: Int?) {
         highlight = nil
-        guard target != surah else {
+        guard target != surah || (ayah ?? 1) < firstAyah else {
             withAnimation(.snappy) { top = rowID(ayah ?? 1) }
             return
         }
@@ -659,6 +683,7 @@ struct FlowingReaderView: View {
         top = nil
         verses = []
         lines = []
+        parah = nil
         surah = target
     }
 
@@ -668,7 +693,7 @@ struct FlowingReaderView: View {
         let verse = text.verseIndex(forWord: word)
         let target = text.verseSurah[verse]
         let ayah = text.verseAyah[verse]
-        if target != surah {
+        if target != surah || ayah < firstAyah {
             open(target, ayah: ayah)
         } else if isSet?.isContinuous == true {
             // Line by line, as an ayah may be longer than the screen.
@@ -680,7 +705,7 @@ struct FlowingReaderView: View {
     }
 
     private func startVerse(text: MushafText) -> Int {
-        let ayah = highlight ?? max(1, topAyah ?? 1)
+        let ayah = highlight ?? max(firstAyah, topAyah ?? 1)
         return text.verseIndex(surah: surah, ayah: ayah) ?? text.verseIndex(surah: surah, ayah: 1) ?? 0
     }
 
@@ -704,6 +729,33 @@ private extension FlowingLine {
 @MainActor private final class ScrollBox {
     weak var view: UIScrollView?
     var proxy: ScrollViewProxy?
+}
+
+/// The card a parah opens with: its number, and from where to where it goes.
+struct ParahHeader: View {
+    let parah: Parah
+
+    var body: some View {
+        HeroCard {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(parah.title)
+                        .font(.title2.weight(.bold))
+                    Text(parah.span)
+                        .font(.subheadline.weight(.medium))
+                    Text("\(parah.count) ayat")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.8))
+                }
+                Spacer()
+                Text(parah.surah.arabic)
+                    .arabicFont(size: 34, relativeTo: .largeTitle)
+            }
+        }
+        .padding(.top, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
 }
 
 /// The card a surah opens with.
@@ -813,6 +865,8 @@ private struct FlowingTitle: View {
     let surah: Int
     let chapter: MushafChapter?
     let ayah: Int?
+    /// While its card is at the top.
+    let parah: Int?
     @AppStorage(SupportLanguage.key) private var language = SupportLanguage.english
     @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
 
@@ -824,6 +878,7 @@ private struct FlowingTitle: View {
     }
 
     private var place: String {
+        if let parah { return language == .urdu ? "پارہ \(parah) · \(name)" : "Parah \(parah) · \(name)" }
         guard let ayah else { return name }
         return language == .urdu ? "\(name) · آیت \(ayah)" : "\(name) · Ayah \(ayah)"
     }

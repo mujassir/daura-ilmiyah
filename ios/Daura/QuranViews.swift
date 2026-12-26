@@ -170,29 +170,41 @@ struct Parah: Identifiable {
     let id: Int
     let surah: MushafChapter
     let ayah: Int
+    /// The surah and the ayah it ends at, and how many ayat it has.
+    let lastSurah: MushafChapter
+    let lastAyah: Int
+    let count: Int
 
     var title: String { "Parah \(id)" }
+    /// Such as "Ali 'Imran 92 – An-Nisa 23".
+    var span: String {
+        lastSurah.id == surah.id ? "\(surah.name) \(ayah)–\(lastAyah)" : "\(surah.name) \(ayah) – \(lastSurah.name) \(lastAyah)"
+    }
 
     /// From the bundled text; empty until it has loaded.
     @MainActor static func all(matching query: String, indoPak: Bool) -> [Parah] {
         guard let text = MushafModel.shared.text else { return [] }
-        let all = text.parahs(indoPak: indoPak).compactMap { item in
-            text.chapter(item.surah).map { Parah(id: item.juz, surah: $0, ayah: item.ayah) }
+        let items = text.parahs(indoPak: indoPak)
+        let starts = items.map { text.verseIndex(surah: $0.surah, ayah: $0.ayah) ?? 0 } + [text.verseSurah.count]
+        let all = items.enumerated().compactMap { index, item -> Parah? in
+            let last = starts[index + 1] - 1
+            guard let surah = text.chapter(item.surah), let lastSurah = text.chapter(text.verseSurah[last]) else { return nil }
+            return Parah(id: item.juz, surah: surah, ayah: item.ayah, lastSurah: lastSurah, lastAyah: text.verseAyah[last], count: last - starts[index] + 1)
         }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return all }
-        // By the surahs it starts in, unless a number was typed, which is the parah's own.
-        let surahs = Int(q) == nil ? Set(SurahSearch.shared?.find(q) ?? []) : []
-        return all.filter {
-            String($0.id) == q
-                || $0.title.localizedCaseInsensitiveCompare(q) == .orderedSame
-                || "Juz \($0.id)".localizedCaseInsensitiveCompare(q) == .orderedSame
-                || surahs.contains($0.surah.id)
+        if let number = Int(q) { return all.filter { $0.id == number } }
+        // First, or a guess at a misspelled name would find Baraah for "Parah".
+        let named = all.filter { parah in
+            [parah.title, "Juz \(parah.id)"].contains { $0.localizedCaseInsensitiveCompare(q) == .orderedSame }
         }
+        guard named.isEmpty else { return named }
+        let surahs = Set(SurahSearch.shared?.find(q) ?? [])
+        return all.filter { surahs.contains($0.surah.id) }
     }
 
-    /// Opens at the surah's card when the parah starts with the surah.
-    @MainActor var reader: some View { FlowingReaderView(startSurah: surah.id, startAyah: ayah > 1 ? ayah : nil) }
+    /// A page of its own, which begins with the parah's card.
+    @MainActor var reader: some View { FlowingReaderView(parah: self) }
 }
 
 struct ParahRow: View {
