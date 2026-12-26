@@ -226,7 +226,7 @@ struct PadQuranLibraryView: View {
         var surah: Int
     }
 
-    @State private var tab = QuranListTab.surah
+    @ChosenQuranList private var tab
 
     @IndoPakParahs private var indoPak
 
@@ -313,7 +313,7 @@ struct PadQuranLibraryView: View {
         .dauraScreen(readable: false)
         .navigationTitle("Qur'an")
         .searchable(text: $query, prompt: tab.prompt)
-        .onChange(of: query.isEmpty) { _, empty in if !empty { tab = .surah } }
+        .onChange(of: query.isEmpty) { _, empty in if empty { _tab.searchEnded() } else { _tab.searchStarted() } }
         .task { await MushafModel.shared.loadText() }
         .navigationDestination(item: $mushaf) { opening in
             MushafReaderView(kind: opening.kind, startSurah: opening.surah)

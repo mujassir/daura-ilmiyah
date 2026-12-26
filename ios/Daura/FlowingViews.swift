@@ -175,7 +175,7 @@ struct FlowingReaderView: View {
     @AppStorage(TajweedProfile.key) private var tajweedProfile = TajweedProfile.tarteel.rawValue
     @AppStorage(FlowingLook.numbersKey) private var numbers = false
     @AppStorage(FlowingLook.lineHeightKey) private var lineHeight = FlowingLook.standard
-    @AppStorage(FlowingLook.continuousKey) private var continuous = false
+    @AppStorage(FlowingLook.continuousKey) private var continuous = true
     @IndoPakParahs private var indoPak
 
     @State private var surah: Int
@@ -190,6 +190,8 @@ struct FlowingReaderView: View {
     @State private var fetching = false
     /// The row at the top: see `FlowingRow`.
     @State private var top: Int?
+    /// The ayah the page has followed the reciter to, while no row is held at the top.
+    @State private var followed: Int?
     /// How the lines are set; until then nothing of the text shows.
     @State private var isSet: FlowingSetting?
     @State private var width: CGFloat = 0
@@ -197,6 +199,8 @@ struct FlowingReaderView: View {
     @State private var version = 0
     @State private var pendingAyah: Int?
     @State private var highlight: FlowingAyah?
+    /// The band behind the ayah being recited, which is there only as the ayah begins.
+    @State private var showsBand = true
     @State private var practice: QuranPractice?
     @Environment(\.dismiss) private var dismiss
     @State private var showLook = false
@@ -226,7 +230,7 @@ struct FlowingReaderView: View {
         let savedAyah = max(1, UserDefaults.standard.integer(forKey: "flowing.ayah"))
         _surah = State(initialValue: startSurah ?? saved)
         _pendingAyah = State(initialValue: startSurah == nil ? savedAyah : startAyah)
-        _highlight = State(initialValue: startSurah.flatMap { surah in startAyah.map { FlowingAyah(surah: surah, ayah: $0) } })
+        _highlight = State(initialValue: listening ? nil : startSurah.flatMap { surah in startAyah.map { FlowingAyah(surah: surah, ayah: $0) } })
         _follows = State(initialValue: listening)
         _reads = State(initialValue: !listening)
         _opensReading = State(initialValue: reading)
@@ -290,11 +294,14 @@ struct FlowingReaderView: View {
         return nil
     }
 
-    private var isAtTitle: Bool { top.map { $0 < 0 } ?? true }
+    private var isAtTitle: Bool { top.map { $0 < 0 } ?? (followed == nil) }
+
+    /// The ayah that the page is at.
+    private var current: Int? { verse(at: top) ?? followed }
 
     /// The surah and the ayah at the top.
     private var here: FlowingAyah {
-        guard let verse = verse(at: top), let text = model.text else { return FlowingAyah(surah: surah, ayah: firstAyah) }
+        guard let verse = current, let text = model.text else { return FlowingAyah(surah: surah, ayah: firstAyah) }
         return FlowingAyah(surah: text.verseSurah[verse], ayah: text.verseAyah[verse])
     }
 
@@ -308,6 +315,10 @@ struct FlowingReaderView: View {
     }
 
     private var ayahBookmarks: Set<Int> { Set(ayahBookmarksRaw.split(separator: ",").compactMap { Int($0) }) }
+
+    private var recitedVerse: Int? {
+        audio.state == .idle ? nil : audio.word.flatMap { model.text?.verseIndex(forWord: $0) }
+    }
 
     /// The word being recited: its ayah and its position in that ayah.
     private var active: (surah: Int, ayah: Int, position: Int)? {
@@ -362,15 +373,24 @@ struct FlowingReaderView: View {
         }
         .task(id: "\(surah)-\(translation)-\(parah?.id ?? 0)") { await load() }
         .task(id: colouring) { if colouring { await TajweedLetters.shared.load() } }
+        .task(id: recitedVerse) {
+            showsBand = true
+            guard recitedVerse != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            withAnimation(.easeOut(duration: 0.6)) { showsBand = false }
+        }
         .onChange(of: audio.word) { _, word in follow(word) }
         .onChange(of: audio.state) { old, new in
-            if old == .idle || old == .paused, new == .loading || new == .playing { listen() }
+            if old == .idle || old == .paused, new == .loading || new == .playing {
+                highlight = nil // where it began; the band goes with the reciter now
+                listen()
+            }
         }
         .onChange(of: top) {
             // On a page that runs on, a title is its first ayah's place.
             if reads, verse(at: top) != nil, !isAtTitle || parah != nil { (savedSurah, savedAyah) = (here.surah, here.ayah) }
             Task { await extend() }
         }
+        .onChange(of: followed) { Task { await extend() } }
         .onAppear {
             if reads, let parah, top == nil { (savedSurah, savedAyah) = (parah.surah.id, parah.ayah) }
         }
@@ -410,6 +430,8 @@ struct FlowingReaderView: View {
                 }
             }
             .scrollTargetLayout()
+            .environment(\.isReadingAloud, true) // the glossy highlight of Reading Mode, on the reciter's word
+            .environment(\.wordMark, scroll.word)
             .background { ScrollFinder { scroll.view = $0 } }
         }
         // The whole width, as the reader asked for; margins, not padding: keeping the place would shift the page sideways.
@@ -507,7 +529,7 @@ struct FlowingReaderView: View {
         .background {
             if highlight == FlowingAyah(surah: surah, ayah: verse.ayah) || playing {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Palette.gold.opacity(playing ? 0.1 : 0.14))
+                    .fill(Palette.gold.opacity(!playing ? 0.14 : showsBand ? 0.09 : 0))
             }
         }
         .padding(.horizontal, -8)
@@ -523,7 +545,7 @@ struct FlowingReaderView: View {
 
     private func lineRow(_ line: FlowingLine, surah: Int, height: CGFloat, text: MushafText) -> some View {
         FlowingLineView(line: line, setting: setting, height: height, current: active.flatMap { $0.surah == surah ? ($0.ayah, $0.position) : nil },
-                        chosen: highlight.flatMap { $0.surah == surah ? $0.ayah : nil },
+                        chosen: highlight.flatMap { $0.surah == surah ? $0.ayah : nil }, showsBand: showsBand,
                         isBookmarked: { ayahBookmarks.contains(text.verseIndex(surah: surah, ayah: $0) ?? -1) },
                         onTap: { choose(FlowingAyah(surah: surah, ayah: $0), text: text) }) { ayah in
             if let verse = stretches.first(where: { $0.surah == surah && $0.ayat.contains(ayah) })?.verses.first(where: { $0.ayah == ayah }) {
@@ -630,6 +652,8 @@ struct FlowingReaderView: View {
     private func listen() {
         follows = true
         reads = false
+        scroll.line = nil
+        scroll.row = nil
     }
 
     /// The user goes on by themselves.
@@ -702,7 +726,7 @@ struct FlowingReaderView: View {
         isExtending = true
         defer { isExtending = false }
         while parah?.id == page, let last = stretches.last, last.end + 1 < text.verseSurah.count {
-            let at = verse(at: top) ?? stretches[0].first
+            let at = current ?? stretches[0].first
             guard stretches.lazy.filter({ $0.first > at }).map(\.ayat.count).reduce(0, +) < 25 else { return }
             var next = stretch(from: last.end + 1, text: text)
             let chosen = translation
@@ -737,7 +761,7 @@ struct FlowingReaderView: View {
     private func setText(_ new: FlowingSetting) async {
         guard new != isSet else { return }
         guard new.isContinuous else {
-            let place = verse(at: top)
+            let place = current
             let was = isSet
             isSet = new
             for index in stretches.indices { stretches[index].lines = [] }
@@ -755,7 +779,7 @@ struct FlowingReaderView: View {
             set[next.first] = await new.lines(next.verses, surah: next.surah, text: text)
             guard !Task.isCancelled else { return }
         }
-        let place = pendingVerse ?? verse(at: top)
+        let place = pendingVerse ?? current
         pendingAyah = nil
         for index in stretches.indices { stretches[index].lines = set[stretches[index].first] ?? [] }
         isSet = new
@@ -798,6 +822,7 @@ struct FlowingReaderView: View {
         pendingAyah = ayah ?? 1
         guard target != surah || parah != nil else { return } // it is on its way
         top = nil
+        followed = nil
         stretches = []
         parah = nil
         surah = target
@@ -812,13 +837,54 @@ struct FlowingReaderView: View {
             return
         }
         if isSet?.isContinuous == true {
-            // Line by line, as an ayah may be longer than the screen.
-            guard let line = stretch.lines.last(where: { $0.id <= word }) else { return }
-            let row = line.id == stretch.lines.first?.id ? stretch.titleID : line.rowID
-            if row != top { withAnimation(.snappy) { top = row } }
-        } else if word == text.verseFirst[verse] || top == nil {
-            withAnimation(.snappy) { top = rowID(verse) }
+            // The line before it at the top, or the title. Only as the line changes, so that the user can look elsewhere meanwhile.
+            guard let index = stretch.lines.lastIndex(where: { $0.id <= word }) else { return }
+            let row = index == 0 ? stretch.titleID : stretch.lines[index - 1].rowID
+            guard scroll.row != row else { return }
+            scroll.row = row
+            if scroll.view?.isTracking != true { withAnimation(.snappy) { top = row } }
+            return
         }
+        let row = rowID(verse)
+        let title = verse == stretch.first ? stretch.titleID : nil
+        scroll.following?.cancel()
+        scroll.following = Task {
+            try? await Task.sleep(for: .milliseconds(50)) // until the word is marked
+            guard !Task.isCancelled, !keepInView(verse, startsAyah: word == text.verseFirst[verse], title: title) else { return }
+            // Too far away to have been drawn.
+            withAnimation(.snappy) { top = row }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { _ = keepInView(verse, startsAyah: word == text.verseFirst[verse], title: title) }
+        }
+    }
+
+    /// For ayat on lines of their own: keeps the line being recited in the second row. Line by line, as an ayah may be
+    /// longer than the screen. Under a `title`, the first line has the whole title above it. False when the word is not on the page.
+    private func keepInView(_ verse: Int, startsAyah: Bool, title: Int?) -> Bool {
+        guard let view = scroll.view, let word = scroll.word.view, word.window != nil, word.isDescendant(of: view) else { return false }
+        let height = FlowingLook.lineHeight(lineHeight, face: face, size: arabicSize)
+        let line = word.convert(word.bounds, to: view).midY - height / 2
+        if startsAyah { scroll.ayah = line }
+        // Only as the line changes, so that the user can look elsewhere on the page meanwhile.
+        if let last = scroll.line, abs(last - line) < height / 2 { return true }
+        scroll.line = line
+        guard !view.isTracking else { return true }
+        // Between two ayat on lines of their own there is some room.
+        let isFirst = scroll.ayah.map { abs($0 - line) < height / 2 } ?? false
+        if let title, isFirst {
+            if top != title { withAnimation(.snappy) { top = title } }
+            return true
+        }
+        let above = height + (isFirst ? 32 : 0)
+        let inset = view.adjustedContentInset
+        let end = max(-inset.top, view.contentSize.height + inset.bottom - view.bounds.height)
+        let offset = min(max(line - above - inset.top, -inset.top), end)
+        if abs(offset - view.contentOffset.y) > 2 {
+            top = nil // or the page would go back to that row with the next word
+            followed = verse
+            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: offset), animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+        return true
     }
 
     private func startVerse(text: MushafText) -> Int {
@@ -881,6 +947,13 @@ private extension FlowingLine {
 @MainActor private final class ScrollBox {
     weak var view: UIScrollView?
     var proxy: ScrollViewProxy?
+    let word = WordMark()
+    /// The row put at the top for the line being recited, on a page that runs on.
+    var row: Int?
+    /// Of ayat on lines of their own: the top of the line being recited, and of the first line of its ayah, down the page.
+    var line: CGFloat?
+    var ayah: CGFloat?
+    var following: Task<Void, Never>?
 }
 
 /// The card a parah opens with: its number, and from where to where it goes.
@@ -1026,7 +1099,7 @@ struct FlowingHeader: View {
     }
 }
 
-/// The ayah's Arabic, with the word being recited in green. (Shading behind joined Arabic letters
+/// The ayah's Arabic, with the glossy highlight behind the word being recited. (Shading behind joined Arabic letters
 /// breaks into stripes, so the ayah itself is shaded by its card instead.)
 struct FlowingArabic: View {
     let verse: FlowingVerse

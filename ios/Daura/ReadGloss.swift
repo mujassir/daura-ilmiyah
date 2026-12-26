@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The word being read in Reading Mode, behind its letters: a piece of clear glass with a bright rim, which glides whole from
+/// The word being read in Reading Mode, or recited in a mushaf, behind its letters: a piece of clear glass with a bright rim, which glides whole from
 /// word to word. On a new line it comes up at the first word.
 struct ReadGloss: View, Animatable {
     var box: CGRect
@@ -83,6 +83,7 @@ private struct ReadGlossPlace: View {
     let place: Place?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.readingGlow) private var glow
+    @Environment(\.wordMark) private var mark
 
     var body: some View {
         ZStack {
@@ -92,8 +93,46 @@ private struct ReadGlossPlace: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.1), value: place)
         .opacity(glow)
         .animation(.easeInOut(duration: ReadGloss.blink), value: glow)
+        .background {
+            // At the word at once, while the box is still on its way.
+            if let mark, let box = place?.box {
+                WordMarker(mark: mark).frame(width: max(1, box.width), height: max(1, box.height)).position(x: box.midX, y: box.midY)
+                    .transaction { $0.animation = nil }
+            }
+        }
         .environment(\.layoutDirection, .leftToRight)
     }
+}
+
+/// Where the word being recited is, for its page to scroll by.
+@MainActor final class WordMark {
+    weak var view: UIView?
+}
+
+extension EnvironmentValues {
+    @Entry var wordMark: WordMark?
+}
+
+private struct WordMarker: UIViewRepresentable {
+    let mark: WordMark
+
+    final class Marker: UIView {
+        weak var mark: WordMark?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { mark?.view = self }
+        }
+    }
+
+    func makeUIView(context: Context) -> Marker {
+        let view = Marker()
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.mark = mark
+        return view
+    }
+
+    func updateUIView(_ view: Marker, context: Context) { if view.window != nil { mark.view = view } }
 }
 
 /// The word of a text that is being read.

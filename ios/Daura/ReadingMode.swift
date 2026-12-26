@@ -686,7 +686,7 @@ struct FlowingReadingView: View {
     @AppStorage(TajweedColour.onKey) private var tajweed = false
     @AppStorage(FlowingLook.numbersKey) private var numbers = false
     @AppStorage(FlowingLook.lineHeightKey) private var lineHeight = FlowingLook.standard
-    @AppStorage(FlowingLook.continuousKey) private var continuous = false
+    @AppStorage(FlowingLook.continuousKey) private var continuous = true
     @State private var width: CGFloat = 0
     @State private var rows: [Row] = []
     @State private var at: (surah: Int, ayah: Int)?
