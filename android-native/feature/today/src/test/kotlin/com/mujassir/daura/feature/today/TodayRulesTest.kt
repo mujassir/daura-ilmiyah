@@ -9,7 +9,6 @@ import com.mujassir.daura.core.data.lessons.WordLevel
 import com.mujassir.daura.core.data.lessons.noon
 import com.mujassir.daura.core.data.people.Stage
 import com.mujassir.daura.core.data.reading.DailyVerse
-import com.mujassir.daura.core.data.settings.SupportLanguage
 import com.mujassir.daura.feature.prayer.PrayerCardSize
 import java.time.LocalDate
 import java.util.UUID
@@ -62,8 +61,6 @@ class TodayRulesTest {
         assertEquals(listed, DailyVerse.all)
         val verse = DailyVerse.all.first()
         assertEquals("سورۃ البقرہ \u20682:152\u2069", verse.urduReference)
-        assertEquals("${verse.arabic}\n\n${verse.urdu}\n— ${verse.urduReference}", verse.shared(SupportLanguage.Urdu))
-        assertEquals("${verse.arabic}\n\n“${verse.english}”\n— Al-Baqarah 2:152", verse.shared(SupportLanguage.English))
     }
 
     @Test fun `a child's row`() {

@@ -623,6 +623,7 @@ private struct DuaPagesView: View {
     /// The dua the last swipe came to rest on.
     @State private var settled: Int
     @State private var pickReciter = false
+    @State private var sharing: SharePiece?
     @AppStorage private var last: String
     @AppStorage private var read: DuasRead
     @AppStorage private var meaning: DuaMeaning
@@ -678,12 +679,13 @@ private struct DuaPagesView: View {
                     let isRead = read.ids.contains(dua.id)
                     Button { mark(dua, !isRead) } label: { Label(isRead ? "Mark as Not Read" : "Mark as Read", systemImage: isRead ? "circle" : "checkmark.circle") }
                     Button { UIPasteboard.general.string = dua.shared(meaning) } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    ShareLink(item: dua.shared(meaning)) { Label("Share", systemImage: "square.and.arrow.up") }
+                    Button { sharing = .learn(dua, book: book, meaning: meaning) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                     DuaOptions(book: book, pickReciter: $pickReciter)
                 } label: { Label("More", systemImage: "ellipsis") }
             }
         }
         .modifier(DuaReciterSheet(isPresented: $pickReciter))
+        .sharePreview($sharing)
         .onAppear { last = dua.id }
         .arabicSound()
     }

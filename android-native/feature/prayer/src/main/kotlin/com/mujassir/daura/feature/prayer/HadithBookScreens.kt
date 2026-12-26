@@ -127,6 +127,8 @@ import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.Nastaliq
 import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.core.share.SharePiece
+import com.mujassir.daura.core.share.SharePreviews
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.NumberFormat
 import javax.inject.Inject
@@ -489,10 +491,9 @@ private fun Share(entry: HadithEntry, language: SalahLanguage) = Box {
     var isOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    val context = LocalContext.current
     IconButton({ isOpen = true }) { Icon(Icons.Rounded.MoreVert, "Copy or share ${entry.name}", tint = Daura.colors.muted) }
     DropdownMenu(isOpen, { isOpen = false }) {
         DropdownMenuItem({ Text("Copy") }, { isOpen = false; scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(entry.name, entry.shared(language)))) } })
-        DropdownMenuItem({ Text("Share") }, { isOpen = false; shareText(context, entry.shared(language)) })
+        DropdownMenuItem({ Text("Share") }, { isOpen = false; SharePreviews.open(SharePiece.hadith(entry, language)) })
     }
 }

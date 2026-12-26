@@ -16,7 +16,6 @@ import kotlinx.serialization.builtins.serializer
 @Serializable
 data class Dua(val title: String, val category: String, val arabic: String, val translit: String, val meaning: String, val source: String, val times: String? = null) {
     val copied get() = "$arabic\n$meaning"
-    val shared get() = "$title\n\n$arabic\n\n$meaning\n— $source"
     /** Its name in an id: "Entering the mosque" is entering-the-mosque. */
     val slug get() = title.lowercase().split(other).filter { it.isNotEmpty() }.joinToString("-")
 

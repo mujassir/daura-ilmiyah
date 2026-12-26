@@ -72,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -106,6 +105,8 @@ import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.core.share.SharePiece
+import com.mujassir.daura.core.share.SharePreviews
 import kotlinx.coroutines.launch
 
 // Duas, in the look of Learn Salah: sets of a few duas, and each dua on a page of its own with its sound, its meaning and where
@@ -311,7 +312,6 @@ private fun Pages(library: LearnDuas, duas: List<LearnDua>, id: String, onBack: 
     val read by model.read.collectAsStateWithLifecycle()
     val sound by model.player.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val pager = rememberPagerState(remember(duas, id) { duas.indexOfFirst { it.id == id }.coerceAtLeast(0) }) { duas.size }
     val dua = duas[pager.currentPage]
@@ -333,7 +333,7 @@ private fun Pages(library: LearnDuas, duas: List<LearnDua>, id: String, onBack: 
             val isRead = dua.id in read.topics
             DropdownMenuItem({ Text(if (isRead) "Mark as Not Read" else "Mark as Read") }, { model.mark(listOf(dua.id), !isRead); close() })
             DropdownMenuItem({ Text("Copy") }, { close(); scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(dua.title.en, dua.shared(options.language)))) } })
-            DropdownMenuItem({ Text("Share") }, { close(); shareText(context, dua.shared(options.language)) })
+            DropdownMenuItem({ Text("Share") }, { close(); SharePreviews.open(SharePiece.learn(dua, model.book, options.language)) })
             HorizontalDivider(color = Daura.colors.line)
         })
     }, {

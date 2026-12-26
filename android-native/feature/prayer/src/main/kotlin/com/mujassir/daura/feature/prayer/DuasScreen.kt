@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +61,8 @@ import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.rememberHaptics
 import com.mujassir.daura.core.design.side
+import com.mujassir.daura.core.share.SharePiece
+import com.mujassir.daura.core.share.SharePreviews
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -103,7 +104,6 @@ fun DuasScreen(onBack: () -> Unit, asked: String = "", model: BooksViewModel = h
 
 @Composable
 private fun DuaCard(dua: Dua, modifier: Modifier) {
-    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     DauraCard(modifier) {
@@ -122,7 +122,7 @@ private fun DuaCard(dua: Dua, modifier: Modifier) {
             Text(dua.source, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
             // Android itself says that it was copied.
             IconButton({ scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(dua.title, dua.copied))) } }) { Icon(Icons.Rounded.ContentCopy, "Copy ${dua.title}", tint = Daura.colors.muted) }
-            IconButton({ shareText(context, dua.shared) }) { Icon(Icons.Rounded.Share, "Share ${dua.title}", tint = Daura.colors.muted) }
+            IconButton({ SharePreviews.open(SharePiece.dua(dua)) }) { Icon(Icons.Rounded.Share, "Share ${dua.title}", tint = Daura.colors.muted) }
         }
     }
 }

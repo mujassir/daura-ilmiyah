@@ -31,6 +31,7 @@ struct HomeView: View {
     @AppStorage("today.layout") private var layout = TodayLayout()
     @AppStorage(PrayerCardSize.key) private var prayerSize = PrayerCardSize.big
     @State private var showCustomize = false
+    @State private var sharing: SharePiece?
     @State private var showQaida = false
     @State private var showNazra = false
     @State private var showHifz = false
@@ -350,11 +351,12 @@ struct HomeView: View {
             HStack {
                 Badge(text: language == .urdu ? verse.urduReference : verse.reference, tint: Palette.goldDeep).urdu(language == .urdu)
                 Spacer()
-                ShareLink(item: language == .urdu ? "\(verse.arabic)\n\n\(verse.urdu)\n— \(verse.urduReference)" : "\(verse.arabic)\n\n“\(verse.english)”\n— \(verse.reference)") {
+                Button { sharing = .daily(verse) } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.body.weight(.medium))
                 }
                 .accessibilityLabel("Share verse")
+                .sharePreview($sharing)
             }
         }
         .card(padding: 18)

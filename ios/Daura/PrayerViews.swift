@@ -406,6 +406,7 @@ final class Compass: NSObject, ObservableObject, CLLocationManagerDelegate {
 
 struct DuasView: View {
     @State private var category: String?
+    @State private var sharing: SharePiece?
     @State private var query: String
     private let duas: [Dua] = Bundle.main.decode("duas.json")
     private let categories = ["Morning & evening", "After salah", "Mosque", "Home", "Food", "Travel", "Sleep", "Knowledge", "From the Qur'an"]
@@ -440,7 +441,7 @@ struct DuasView: View {
                     Button {
                         UIPasteboard.general.string = "\(dua.arabic)\n\(dua.meaning)"
                     } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    ShareLink(item: "\(dua.title)\n\n\(dua.arabic)\n\n\(dua.meaning)\n— \(dua.source)") {
+                    Button { sharing = .dua(dua) } label: {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
                 }
@@ -449,6 +450,7 @@ struct DuasView: View {
         .listStyle(.insetGrouped)
         .dauraScreen()
         .navigationTitle("Duas")
+        .sharePreview($sharing)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search duas")
         .safeAreaInset(edge: .top, spacing: 0) {

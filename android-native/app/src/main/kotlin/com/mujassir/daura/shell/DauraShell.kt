@@ -66,6 +66,7 @@ import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.LocalSidebar
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.design.Sidebar
+import com.mujassir.daura.core.share.SharePreviewHost
 import com.mujassir.daura.feature.arabic.arabicGraph
 import com.mujassir.daura.feature.ask.askGraph
 import com.mujassir.daura.feature.family.ProfilesScreen
@@ -119,6 +120,7 @@ fun DauraShell(model: ShellViewModel) {
                 Tabs(model, start)
             }
         }
+        SharePreviewHost()
         val showsNews by model.showsNews.collectAsStateWithLifecycle()
         AnimatedVisibility(showsNews, enter = EnterTransition.None, exit = fadeOut()) { NewsSplash(model::newsSeen) }
         val offer by model.support.offer.collectAsStateWithLifecycle()

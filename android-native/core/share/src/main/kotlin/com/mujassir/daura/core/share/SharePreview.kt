@@ -1,0 +1,377 @@
+package com.mujassir.daura.core.share
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mujassir.daura.core.content.prayer.SalahLanguage
+import com.mujassir.daura.core.content.quran.Translation
+import com.mujassir.daura.core.design.ArabicFont
+import com.mujassir.daura.core.design.Daura
+import com.mujassir.daura.core.design.rememberHaptics
+import kotlin.math.roundToInt
+
+/** Shows the preview over the app while there is something to share. */
+@Composable
+fun SharePreviewHost(model: SharePreviewModel = hiltViewModel()) {
+    val state by model.state.collectAsStateWithLifecycle()
+    AnimatedContent(state != null, transitionSpec = { (slideInVertically { it / 6 } + fadeIn()) togetherWith (slideOutVertically { it / 6 } + fadeOut()) }, label = "share") { isOpen ->
+        // While it fades out it is as it was last.
+        var last by remember { mutableStateOf(state) }
+        state?.let { last = it }
+        if (isOpen) last?.let { SharePreviewScreen(it, model) }
+    }
+}
+
+/** For a name in a narrow place: smaller where the device's text is large, so that none of it is cut off. */
+private fun shrinks(style: TextStyle) = TextAutoSize.StepBased(8.sp, style.fontSize, 0.5.sp)
+
+private enum class Options { Layout, Background, Text, Translation }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SharePreviewScreen(state: ShareState, model: SharePreviewModel) {
+    val picture by model.picture.collectAsStateWithLifecycle()
+    // Here, so that it stays when the device is turned.
+    var tab by rememberSaveable { mutableStateOf(Options.Layout) }
+    val canSend = state.isReady && picture?.fits == true
+    val context = LocalContext.current
+    BackHandler(onBack = SharePreviews::close)
+    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(model::keep) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                { Text("Preview", fontWeight = FontWeight.SemiBold) }, navigationIcon = { IconButton(SharePreviews::close) { Icon(Icons.Rounded.Close, "Cancel") } },
+                actions = {
+                    if (state.before != null) IconButton(model::undo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo Shuffle") }
+                    IconButton(model::shuffle) { Icon(Icons.Rounded.Shuffle, "Shuffle") }
+                    Button({ model.share(context) }, Modifier.padding(start = 4.dp, end = 12.dp), enabled = canSend) { Text("Share") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Daura.colors.canvas),
+            )
+        },
+        containerColor = Daura.colors.canvas,
+    ) { padding ->
+        val options: @Composable (Modifier) -> Unit = { OptionTabs(tab, { one -> tab = one }, state, model, { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, it) }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), Alignment.TopCenter) {
+            // On its side, a tablet or a phone has the options beside the card.
+            if (maxWidth > maxHeight && (maxWidth >= 840.dp || maxHeight < 480.dp)) Row(Modifier.fillMaxSize().padding(horizontal = if (maxWidth >= 840.dp) 24.dp else 16.dp).padding(bottom = 12.dp), Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1f)) { Card(state, picture, Modifier.weight(1f)); Notice(state, picture, model) }
+                Column(Modifier.width(if (this@BoxWithConstraints.maxWidth >= 840.dp) 400.dp else 340.dp)) { options(Modifier.weight(1f)); Actions(state, canSend, model) }
+            } else Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                Card(state, picture, Modifier.weight(1f))
+                Notice(state, picture, model)
+                options(Modifier.height(if (this@BoxWithConstraints.maxHeight >= 960.dp) 380.dp else 290.dp))
+                Actions(state, canSend, model)
+            }
+        }
+    }
+    state.problem?.let { AlertDialog(model::seen, title = { Text(it.title) }, text = { Text(it.text) }, confirmButton = { TextButton(model::seen) { Text("OK") } }) }
+}
+
+/** The picture itself, just as it is sent. */
+@Composable
+private fun Card(state: ShareState, picture: SharePicture?, modifier: Modifier) = Box(modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
+    val shape = RoundedCornerShape(14.dp)
+    if (picture != null) {
+        val image = remember(picture) { picture.bitmap.asImageBitmap() }
+        Image(
+            image, "Picture card: ${state.content.plain}", Modifier.aspectRatio(image.width / image.height.toFloat(), matchHeightConstraintsFirst = image.height > image.width).shadow(8.dp, shape).clip(shape).alpha(if (picture.fits) 1f else 0.35f),
+            contentScale = ContentScale.Fit, filterQuality = FilterQuality.High,
+        )
+    }
+    if (picture == null || !state.isReady && !state.isFailed) CircularProgressIndicator()
+}
+
+@Composable
+private fun Notice(state: ShareState, picture: SharePicture?, model: SharePreviewModel) {
+    if (state.isFailed && !state.isReady) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("This translation needs the internet the first time.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+        TextButton(model::tryAgain) { Text("Try Again") }
+    } else if (picture?.fits == false) {
+        // What would still make room.
+        val ways = listOfNotNull("Vertical".takeIf { state.look.shape != ShareShape.Vertical }, "the Plain style".takeIf { state.design.style != ShareStyle.Plain }, "smaller Arabic", "no translation".takeIf { state.look.showsMeaning })
+        val all = if (ways.size == 1) ways[0] else ways.dropLast(1).joinToString(", ") + " or " + ways.last()
+        Text("Too long for this picture. Try $all, or use Share Text.", Modifier.fillMaxWidth().padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Actions(state: ShareState, canSend: Boolean, model: SharePreviewModel) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+    val context = LocalContext.current
+    val saved = state.done == ShareDone.Save
+    val copied = state.done == ShareDone.Copy
+    Action(if (saved) "Saved" else "Save Picture", if (saved) Icons.Rounded.Check else Icons.Rounded.Download, canSend, model::save)
+    Action(if (copied) "Copied" else "Copy Picture", if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, canSend, model::copy)
+    Action("Share Text", Icons.AutoMirrored.Rounded.Notes, state.isReady) { model.shareText(context) }
+}
+
+@Composable
+private fun RowScope.Action(title: String, icon: ImageVector, isOn: Boolean, onClick: () -> Unit) =
+    FilledTonalButton(onClick, Modifier.weight(1f).heightIn(min = 56.dp), isOn, MaterialTheme.shapes.medium, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(20.dp))
+            Text(title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        }
+    }
+
+// The options
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OptionTabs(tab: Options, onTab: (Options) -> Unit, state: ShareState, model: SharePreviewModel, onPick: () -> Unit, modifier: Modifier) = Column(modifier.fillMaxWidth()) {
+    PrimaryTabRow(tab.ordinal, containerColor = Color.Transparent, divider = {}) {
+        for (one in Options.entries) Tab(tab == one, { onTab(one) }, unselectedContentColor = Daura.colors.muted) {
+            // Not its `text`, which leaves no room for the longer names on a phone.
+            Text(one.name, Modifier.padding(vertical = 14.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, autoSize = shrinks(MaterialTheme.typography.labelLarge))
+        }
+    }
+    // Each tab starts at its top.
+    val scroll = remember(tab) { androidx.compose.foundation.ScrollState(0) }
+    Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
+        when (tab) {
+            Options.Layout -> LayoutOptions(state, model)
+            Options.Background -> BackgroundOptions(state, model, onPick)
+            Options.Text -> TextOptions(state, model)
+            Options.Translation -> TranslationOptions(state, model)
+        }
+    }
+}
+
+@Composable
+private fun LayoutOptions(state: ShareState, model: SharePreviewModel) {
+    val haptics = rememberHaptics()
+    Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        for (shape in ShareShape.entries) {
+            val isOn = state.look.shape == shape
+            Column(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(Daura.colors.card).selectable(isOn, role = Role.RadioButton) { haptics.tick(); model.change { it.copy(shape = shape) } }.padding(vertical = 10.dp, horizontal = 2.dp),
+                Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.height(58.dp), Alignment.Center) {
+                    Box(Modifier.size((shape.width * 0.085f).dp, (shape.height * 0.085f).dp).border(if (isOn) 2.5.dp else 1.5.dp, if (isOn) Daura.colors.green else Daura.colors.muted, RoundedCornerShape(5.dp)))
+                }
+                Text(shape.name, style = MaterialTheme.typography.labelMedium, fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal, color = Daura.colors.ink, maxLines = 1, softWrap = false, autoSize = shrinks(MaterialTheme.typography.labelMedium))
+                Text(shape.ratio, style = MaterialTheme.typography.labelSmall, color = Daura.colors.muted)
+            }
+        }
+    }
+    Choices("Style", ShareStyle.entries, state.design.style, { it.title }, model::use)
+}
+
+@Composable
+private fun BackgroundOptions(state: ShareState, model: SharePreviewModel, onPick: () -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        for (group in ShareGroup.entries) FilterChip(state.group == group, { model.open(group) }, { Text(group.name) })
+    }
+    val style = state.design.style
+    if (state.group == ShareGroup.Plain) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(10.dp)) {
+            for (ground in ShareGround.entries) Tile(ground.name, style == ShareStyle.Plain && state.look.ground == ground, Modifier.weight(1f), { model.use(ground) }) { Box(Modifier.fillMaxSize().background(ground.color)) }
+        }
+        if (style == ShareStyle.Plain) Toggle("Pattern", state.look.pattern) { on -> model.change { it.copy(pattern = on) } }
+        return
+    }
+    val hasPhoto = style != ShareStyle.Plain
+    val own = state.own
+    val ownIsOn = hasPhoto && own != null && state.look.photo == own.id
+    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(10.dp)) {
+        Tile("Your Photo", ownIsOn, Modifier.width(80.dp), { if (own != null && !ownIsOn) model.use(own) else onPick() }) {
+            if (own != null) Thumbnail(own, model)
+            else Box(Modifier.fillMaxSize().background(Daura.colors.card), Alignment.Center) { Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Daura.colors.green) }
+        }
+        for (photo in state.photos) Tile(photo.name, hasPhoto && state.photo == photo, Modifier.width(80.dp), { model.use(photo) }) { Thumbnail(photo, model) }
+    }
+    if (ownIsOn) Row(Modifier.fillMaxWidth()) {
+        TextButton(onPick) { Text("Choose Another") }
+        TextButton({ model.removeOwn() }) { Text("Remove Your Photo", color = Daura.colors.red) }
+    }
+    if (style == ShareStyle.Photo) Measure("Shade", state.look.shade, 0f..1f) { new -> model.change { it.copy(shade = new) } }
+    if (style == ShareStyle.Photo || style == ShareStyle.Page) Measure("Blur", state.look.blur, 0f..ShareLook.MAX_BLUR) { new -> model.change { it.copy(blur = new) } }
+}
+
+@Composable
+private fun TextOptions(state: ShareState, model: SharePreviewModel) {
+    Measure("Arabic", state.look.arabicSize, ShareLook.sizes, "Arabic size") { new -> model.change { it.copy(arabicSize = new) } }
+    Measure("Translation", state.look.meaningSize, ShareLook.sizes, "Translation size") { new -> model.change { it.copy(meaningSize = new) } }
+    Menu("Arabic font", state.font.title) { close -> for (font in ArabicFont.entries) Item(font.title, font == state.font) { close(); model.change { it.copy(arabicFont = font.key) } } }
+    Choices("Translation font", ShareLettering.entries, state.look.lettering, { it.name }) { new -> model.change { it.copy(lettering = new) } }
+    val inks = state.design.inks
+    Choices("Colour", inks.indices.toList(), state.look.ink.coerceIn(inks.indices), { inks[it].name }) { new -> model.change { it.copy(ink = new) } }
+    Toggle("Centred", state.look.centred) { on -> model.change { it.copy(centred = on) } }
+}
+
+@Composable
+private fun TranslationOptions(state: ShareState, model: SharePreviewModel) {
+    Toggle("Translation", state.look.showsMeaning) { on -> model.change { it.copy(showsMeaning = on) } }
+    if (state.look.showsMeaning) {
+        if (state.piece.verse != null) Menu("Translator", state.translation.translator) { close ->
+            for ((language, all) in Translation.offered.groupBy { it.language }) {
+                Text(language, Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelMedium, color = Daura.colors.muted)
+                for (one in all) Item(one.translator, one == state.translation) { close(); model.change { it.copy(translation = one.id) } }
+            }
+        } else if (state.piece.languages.size > 1) Choices("Language", state.piece.languages, state.language, SalahLanguage::title) { new -> model.change { it.copy(language = new.key) } }
+    }
+    if (state.piece.hasPronunciation) Toggle("Pronunciation", state.look.showsPronunciation) { on -> model.change { it.copy(showsPronunciation = on) } }
+}
+
+// The kinds of options
+
+@Composable
+private fun Option(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Daura.colors.card).then(modifier).heightIn(min = 52.dp).padding(horizontal = 14.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically, content = content,
+)
+
+@Composable
+private fun Toggle(title: String, isOn: Boolean, onChange: (Boolean) -> Unit) = Option(Modifier.toggleable(isOn, role = Role.Switch, onValueChange = onChange)) {
+    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink)
+    Switch(isOn, null)
+}
+
+@Composable
+private fun Measure(title: String, value: Float, range: ClosedFloatingPointRange<Float>, spoken: String = title, onChange: (Float) -> Unit) = Option {
+    Text(title, Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink, maxLines = 1, softWrap = false, autoSize = shrinks(MaterialTheme.typography.bodyMedium))
+    // In steps, so that the card is not drawn for a change nobody can see.
+    val steps = 20
+    val step = (range.endInclusive - range.start) / steps
+    Slider(value, { new -> (range.start + ((new - range.start) / step).roundToInt() * step).let { if (it != value) onChange(it) } }, Modifier.weight(1f).semantics { contentDescription = spoken }, valueRange = range)
+}
+
+/** A few to choose from, all in view. */
+@Composable
+private fun <T> Choices(title: String, all: List<T>, chosen: T, name: (T) -> String, onChoose: (T) -> Unit) = Column(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Daura.colors.card).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp),
+) {
+    Text(title, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink)
+    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(8.dp)) { for (one in all) FilterChip(one == chosen, { onChoose(one) }, { Text(name(one)) }) }
+}
+
+@Composable
+private fun Menu(title: String, chosen: String, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    Option(Modifier.selectable(false, role = Role.DropdownList) { isOpen = true }) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink)
+        Text(chosen, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.green, textAlign = TextAlign.End)
+        Icon(Icons.Rounded.ArrowDropDown, null, tint = Daura.colors.muted)
+    }
+    DropdownMenu(isOpen, { isOpen = false }) { items { isOpen = false } }
+}
+
+@Composable
+private fun Item(title: String, isOn: Boolean, onClick: () -> Unit) =
+    DropdownMenuItem({ Text(title) }, onClick, Modifier.semantics { selected = isOn }, trailingIcon = { if (isOn) Icon(Icons.Rounded.Check, null, tint = Daura.colors.green) })
+
+@Composable
+private fun Tile(name: String, isOn: Boolean, modifier: Modifier, onClick: () -> Unit, picture: @Composable () -> Unit) = Column(
+    modifier.clip(MaterialTheme.shapes.small).selectable(isOn, role = Role.RadioButton, onClick = onClick), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth().height(76.dp).clip(shape).border(if (isOn) 3.dp else 1.dp, if (isOn) Daura.colors.green else Daura.colors.line, shape)) {
+        Box(Modifier.fillMaxSize().padding(if (isOn) 3.dp else 1.dp).clip(RoundedCornerShape(10.dp))) { picture() }
+        if (isOn) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).background(Color.White, androidx.compose.foundation.shape.CircleShape), tint = Color(0xFF1F6438))
+    }
+    Text(name, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal, color = Daura.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun Thumbnail(photo: SharePhoto, model: SharePreviewModel) {
+    val picture by produceState<Bitmap?>(null, photo.id) { value = model.thumbnail(photo) }
+    picture?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Box(Modifier.fillMaxSize().background(Daura.colors.stripe))
+}

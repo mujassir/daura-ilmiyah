@@ -83,6 +83,7 @@
 		6A99D495FE7E33BEC0257584 /* 12.webp in Resources */ = {isa = PBXBuildFile; fileRef = 46C64DFFC4F632909A4E1019 /* 12.webp */; };
 		6ED5E2F5029B8E3C4AD840EA /* QuranQuiz.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0603FDFEDFAB450E5EE831 /* QuranQuiz.swift */; };
 		6F1557ABF8B9C0E50DE328B3 /* TajweedColours.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C07C8542C9655421BB09FA /* TajweedColours.swift */; };
+		6F6F1A1206D5A4EC3450780E /* SharePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = E05B837C970E5C24AED4DF18 /* SharePhoto.swift */; };
 		7012ACAB0C290AEA64C55390 /* QaidaLessonVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5CF82F08910FA8FE4A10891 /* QaidaLessonVideo.swift */; };
 		708612CCECEE33291912A897 /* p23_x1146.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 3EBADA295B4A87769EB37C76 /* p23_x1146.jpg */; };
 		7107D4E9D491AF35E5588391 /* ArabicAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4AB74CCBB6CC171024C8791 /* ArabicAudio.swift */; };
@@ -128,6 +129,7 @@
 		97CDB3F3882B0D2E21320464 /* recite-sounds in Resources */ = {isa = PBXBuildFile; fileRef = 5650BE5297F4699EFDB462C4 /* recite-sounds */; };
 		99063ACAA7E8B3C7B8C4A8B6 /* 36.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8EE7FE129ADD179CB15A0A2F /* 36.webp */; };
 		9AAE5526973E0A0C766CE162 /* 11.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6CAABB55D4B9B634C20C51AC /* 11.webp */; };
+		9B26DE40F0144F626B607B7E /* share-photos in Resources */ = {isa = PBXBuildFile; fileRef = DEBE1D6E2632EE69A724F05C /* share-photos */; };
 		9C89FC6FBCE1CE606EE1E7E0 /* timezones.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA2A7F33D4265C0A352FE30F /* timezones.txt */; };
 		9D1613A5884705F443DBECD8 /* DauraWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 030F2586F8267C113FF6F62B /* DauraWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A073A4032E7C3B62F31AF0D8 /* DauraWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0AAAD60C1225489E33DEB /* DauraWidgets.swift */; };
@@ -165,6 +167,7 @@
 		BF1E85CEE8DA4830FADE745E /* 37.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6848D4498B8F2F8698638438 /* 37.webp */; };
 		C04DDB10EF533DA648B78B08 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D5811FC245F5B4D9A5840D /* AskView.swift */; };
 		C1A5B12B44E1FE98BBF1DE40 /* QaidaLessonReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 587387B3318A332863B79B28 /* QaidaLessonReport.swift */; };
+		C26BE50A68DBE4120682F73D /* SharePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */; };
 		C2CF0B70C71436E39A0AE0F0 /* 03.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8E4D26B066B1B156AAB3136C /* 03.webp */; };
 		C5DA6BCD775DE68A3D57AB47 /* PrayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC105355B8BD301FA11A1F62 /* PrayerViews.swift */; };
 		C5DD21777C831B4CB6563D55 /* LineTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6901DC85B1DC59D06345A78 /* LineTurn.swift */; };
@@ -421,6 +424,7 @@
 		CADAAA04AB599FEA2B55E486 /* translator-35.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "translator-35.jpg"; sourceTree = "<group>"; };
 		CC7224CA3497C47495EF4BF2 /* QuranViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranViews.swift; sourceTree = "<group>"; };
 		CEF0225F16D6125582C4E6AF /* 02.webp */ = {isa = PBXFileReference; path = 02.webp; sourceTree = "<group>"; };
+		CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePreview.swift; sourceTree = "<group>"; };
 		CF83DA3BF668CB13628280B1 /* MoreWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreWidgets.swift; sourceTree = "<group>"; };
 		D34D45CFDFCD22436FAFC277 /* 26.webp */ = {isa = PBXFileReference; path = 26.webp; sourceTree = "<group>"; };
 		D39007CD6A1C9F1F637BC463 /* ReadGloss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadGloss.swift; sourceTree = "<group>"; };
@@ -434,8 +438,10 @@
 		D89260F5FA12BADD779C4763 /* HifzView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HifzView.swift; sourceTree = "<group>"; };
 		D9E9B9459BD0C669BC9A40BE /* p39_x2313.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = p39_x2313.jpg; sourceTree = "<group>"; };
 		DCAB6AA9D2D22B76C4685971 /* 07.webp */ = {isa = PBXFileReference; path = 07.webp; sourceTree = "<group>"; };
+		DEBE1D6E2632EE69A724F05C /* share-photos */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "share-photos"; path = "Daura/Resources/share-photos"; sourceTree = SOURCE_ROOT; };
 		DF2D0FA4A0F771027BCA05F3 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 		DF423FEC258C912261D0B211 /* translator-84.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "translator-84.jpg"; sourceTree = "<group>"; };
+		E05B837C970E5C24AED4DF18 /* SharePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePhoto.swift; sourceTree = "<group>"; };
 		E1C9A8F61655F8C17208BD4F /* DauraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DauraApp.swift; sourceTree = "<group>"; };
 		E257CC3EFB2A3286B2681D9A /* 25.webp */ = {isa = PBXFileReference; path = 25.webp; sourceTree = "<group>"; };
 		E3189AF288F6261E19289290 /* 21.webp */ = {isa = PBXFileReference; path = 21.webp; sourceTree = "<group>"; };
@@ -631,6 +637,8 @@
 				5B601A21568987534FCD1E4D /* SalahViews.swift */,
 				D4C73AD19290FE30775F9B02 /* SalahVoice.swift */,
 				DF2D0FA4A0F771027BCA05F3 /* SettingsViews.swift */,
+				E05B837C970E5C24AED4DF18 /* SharePhoto.swift */,
+				CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */,
 				A3894AF0127E1E6220EE7C34 /* SpeechListener.swift */,
 				44C002741B2A6B7870DB4D1F /* SupportLanguage.swift */,
 				CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */,
@@ -696,6 +704,7 @@
 				6F6678BA79E507658FECFC9F /* salah-en.json */,
 				579363E72275A86749A38951 /* salah-steps.json */,
 				BFA0E64F625CABFDAB27F7B7 /* salah.json */,
+				DEBE1D6E2632EE69A724F05C /* share-photos */,
 				9972166FE1FFD210B6B2B537 /* tajweed.json */,
 				AA2A7F33D4265C0A352FE30F /* timezones.txt */,
 				795F72FA9E8C0E5A5E34C12A /* uthmanic-hafs-license.txt */,
@@ -961,6 +970,7 @@
 				B0C12FE342A0498FEF57A33A /* salah-en.json in Resources */,
 				D2C31991AB51BD6C3DAEA298 /* salah-steps.json in Resources */,
 				530A369FC6F4A0F72223DCA5 /* salah.json in Resources */,
+				9B26DE40F0144F626B607B7E /* share-photos in Resources */,
 				E0198F343D9D095FD5F6A9E0 /* tajweed.json in Resources */,
 				9C89FC6FBCE1CE606EE1E7E0 /* timezones.txt in Resources */,
 				5CB12B06E7F29076589604BD /* translator-151.jpg in Resources */,
@@ -1083,6 +1093,8 @@
 				8E97D73CA0B23BF49AD59064 /* SalahViews.swift in Sources */,
 				824C0398B0F7C5C4D920B0E1 /* SalahVoice.swift in Sources */,
 				7AFE970E9E97DBA68421B728 /* SettingsViews.swift in Sources */,
+				6F6F1A1206D5A4EC3450780E /* SharePhoto.swift in Sources */,
+				C26BE50A68DBE4120682F73D /* SharePreview.swift in Sources */,
 				471486376C1185CA0B949323 /* SharedStore.swift in Sources */,
 				75EDF49BDEF31E0A2E3E65D4 /* SpeechListener.swift in Sources */,
 				F7AF543B793E75FEC6303CA7 /* SupportLanguage.swift in Sources */,
@@ -1250,6 +1262,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Daura uses Face ID so that only you can open the parent's part of the app.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Daura uses your location for prayer times and the Qibla.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Daura uses the microphone so you can recite and have each word checked, to highlight the words as you read the Qur’an, to follow you when you practise Arabic dialogues, and to hear a question you ask by voice.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Daura adds the picture of an ayah, hadith or dua to your photos when you tap Save to Photos.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Daura turns speech into text to follow your recitation and to write down a question you ask by voice.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
@@ -1308,6 +1321,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Daura uses Face ID so that only you can open the parent's part of the app.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Daura uses your location for prayer times and the Qibla.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Daura uses the microphone so you can recite and have each word checked, to highlight the words as you read the Qur’an, to follow you when you practise Arabic dialogues, and to hear a question you ask by voice.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Daura adds the picture of an ayah, hadith or dua to your photos when you tap Save to Photos.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Daura turns speech into text to follow your recitation and to write down a question you ask by voice.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;

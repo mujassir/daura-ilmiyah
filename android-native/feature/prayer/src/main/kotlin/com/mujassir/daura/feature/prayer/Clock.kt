@@ -1,7 +1,5 @@
 package com.mujassir.daura.feature.prayer
 
-import android.content.Context
-import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,8 +86,4 @@ fun minutes(): Flow<Instant> = flow {
         emit(Instant.now())
         delay(60_000L - System.currentTimeMillis() % 60_000)
     }
-}
-
-fun shareText(context: Context, text: String) {
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 }

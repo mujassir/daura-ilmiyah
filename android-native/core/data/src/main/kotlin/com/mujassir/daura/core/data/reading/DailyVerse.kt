@@ -1,6 +1,5 @@
 package com.mujassir.daura.core.data.reading
 
-import com.mujassir.daura.core.data.settings.SupportLanguage
 import java.time.LocalDate
 
 data class DailyVerse(
@@ -13,12 +12,6 @@ data class DailyVerse(
 ) {
     /** The marks keep its numbers in order. */
     val urduReference get() = "سورۃ $surah \u2068${reference.substringAfterLast(' ')}\u2069"
-
-    /** One translation only, in the supporting language. */
-    fun shared(language: SupportLanguage) = when (language) {
-        SupportLanguage.English -> "$arabic\n\n“$english”\n— $reference"
-        SupportLanguage.Urdu -> "$arabic\n\n$urdu\n— $urduReference"
-    }
 
     companion object {
         val all = listOf(

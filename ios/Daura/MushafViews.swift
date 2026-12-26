@@ -426,6 +426,7 @@ struct MushafReaderView: View {
     @State private var showIndex = false
     @State private var showSearch = false
     @State private var isReading = false
+    @State private var sharing: SharePiece?
     /// Reading Mode opens with the reader.
     @State private var opensReading: Bool
     /// The ayah it begins at, marked, when it opens so.
@@ -550,6 +551,7 @@ struct MushafReaderView: View {
         .onChange(of: isReading) { _, reading in
             if !reading { ReadingAyah.isOpen = false; begin = nil; page = savedPage }
         }
+        .sharePreview($sharing)
         .sheet(isPresented: $showIndex) {
             if let text = model.text, let layout = model.layouts[kind] {
                 MushafIndexSheet(kind: kind, text: text, layout: layout, bookmarks: bookmarks,
@@ -814,6 +816,8 @@ struct MushafReaderView: View {
             Task { await audio.play(fromVerse: verse, text: text) }
         case .copy(let verse):
             UIPasteboard.general.string = text.plainVerse(verse)
+        case .share(let verse):
+            sharing = .ayah(verse, text: text)
         }
     }
 }
@@ -1133,6 +1137,7 @@ enum MushafWordAction {
     case pageBookmark(Int)
     case play(Int)
     case copy(Int)
+    case share(Int)
 }
 
 extension MushafPageView {
@@ -1158,6 +1163,7 @@ extension MushafPageView {
         Divider()
         Button { onAction(.play(verse)) } label: { Label("Play from This Ayah", systemImage: "play.fill") }
         Button { onAction(.copy(verse)) } label: { Label("Copy Ayah", systemImage: "doc.on.doc") }
+        Button { onAction(.share(verse)) } label: { Label("Share", systemImage: "square.and.arrow.up") }
     }
 
     func ayahPreview(_ verse: Int) -> some View {

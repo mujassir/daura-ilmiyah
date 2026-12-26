@@ -1,7 +1,6 @@
 package com.mujassir.daura.feature.quran
 
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -72,6 +71,8 @@ import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.design.inNastaliq
 import com.mujassir.daura.core.design.inUrdu
+import com.mujassir.daura.core.share.SharePiece
+import com.mujassir.daura.core.share.SharePreviews
 import kotlinx.coroutines.launch
 
 /** A reader's top bar: the surah, and where in it. */
@@ -137,14 +138,14 @@ fun MoreMenu(title: String, icon: ImageVector, surah: Int, listen: ListenViewMod
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AyahSheet(
-    verse: Int, text: QuranText, listen: ListenViewModel, page: Pair<Int, Boolean>? = null, onPage: () -> Unit = {}, canShare: Boolean = false,
+    verse: Int, text: QuranText, listen: ListenViewModel, page: Pair<Int, Boolean>? = null, onPage: () -> Unit = {}, /** What is copied has the translation. */ withTranslation: Boolean = false,
     /** Shows the ayah's tajweed rules, while they are coloured. */ onRules: (() -> Unit)? = null, onPlay: () -> Unit, onClose: () -> Unit,
 ) {
     val bookmarks by listen.ayahBookmarks.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onClose, containerColor = Daura.colors.canvas) {
+    // All of it at once: opened halfway, Share is behind the navigation buttons.
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Daura.colors.canvas) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             SheetTitle(text.reference(verse))
             ArabicText(text.words(verse).joinToString(" "), Modifier.padding(horizontal = 20.dp), size = 24.sp, font = ArabicFont.IndoPak)
@@ -157,17 +158,11 @@ fun AyahSheet(
             if (onRules != null) Action("Tajweed in This Ayah", Icons.Rounded.Palette) { onClose(); onRules() }
             Action("Copy Ayah", Icons.Rounded.ContentCopy) {
                 scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ayah", if (canShare) listen.shared(verse) else text.copied(verse))))
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Ayah", if (withTranslation) listen.shared(verse) else text.copied(verse))))
                     onClose()
                 }
             }
-            if (canShare) Action("Share", Icons.Rounded.Share) {
-                scope.launch {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, listen.shared(verse))
-                    context.startActivity(Intent.createChooser(send, null))
-                    onClose()
-                }
-            }
+            Action("Share", Icons.Rounded.Share) { onClose(); SharePreviews.open(SharePiece.ayah(verse, text)) }
         }
     }
 }

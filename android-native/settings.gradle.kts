@@ -18,7 +18,7 @@ dependencyResolutionManagement {
 rootProject.name = "Daura"
 
 include(":app", ":widgets", ":benchmark")
-include(":core:design", ":core:data", ":core:audio", ":core:content", ":core:media")
+include(":core:design", ":core:data", ":core:audio", ":core:content", ":core:media", ":core:share")
 include(":recite-engine", ":recite-model")
 include(":feature:today", ":feature:quran", ":feature:qaida", ":feature:practice")
 include(":feature:prayer", ":feature:arabic", ":feature:ask", ":feature:family", ":feature:settings")
