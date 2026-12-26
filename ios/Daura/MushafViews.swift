@@ -976,7 +976,13 @@ struct MushafPageView: View {
                     .padding(.horizontal, 1)
                     .frame(height: band)
                     .background {
-                        if verse == highlight { Rectangle().fill(bandColor) }
+                        if verse == highlight {
+                            // Round where the ayah starts and ends, and straight where it goes on in another line.
+                            let start = id == 0 || text.verseIndex(forWord: id - 1) != verse ? band * 0.24 : 0
+                            let end = id == lastWord(of: verse) ? band * 0.24 : 0
+                            UnevenRoundedRectangle(topLeadingRadius: start, bottomLeadingRadius: start, bottomTrailingRadius: end, topTrailingRadius: end, style: .continuous)
+                                .fill(bandColor)
+                        }
                     }
                     .readWord(activeWord.map { ($0..<$0 + span).contains(id) } == true)
                     .contentShape(Rectangle())
