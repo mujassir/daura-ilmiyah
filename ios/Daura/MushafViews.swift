@@ -73,6 +73,10 @@ struct MushafChapter: Identifiable {
     let ayahs: Int
     let meaning: String
 
+    /// The surahs sent down in Madinah, as the surah list has them. (Android has them in its Qur'an files, and a test for this list.)
+    private static let madani: Set = [2, 3, 4, 5, 8, 9, 13, 22, 24, 33, 47, 48, 49, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 76, 98, 99, 110]
+    var isMadani: Bool { Self.madani.contains(id) }
+
     /// Its name as Urdu writes it, such as سورۃ البقرہ: the Arabic name in Urdu's own letters.
     var urdu: String {
         let name = switch id {
