@@ -18,6 +18,12 @@ struct HadithBook: Identifiable, Hashable {
     var short: String {
         ["bukhari": "Bukhari", "muslim": "Muslim", "nasai": "Nasa’i", "abudawud": "Abu Dawud", "tirmidhi": "Tirmidhi", "ibnmajah": "Ibn Majah"][slug] ?? en
     }
+    /// What is on its cover.
+    var shortArabic: String {
+        ["bukhari": "البخاري", "muslim": "مسلم", "nasai": "النسائي", "abudawud": "أبو داود", "tirmidhi": "الترمذي", "ibnmajah": "ابن ماجه"][slug] ?? ar
+    }
+    /// The six come first in the file.
+    var isSihahSitta: Bool { id <= 6 }
 }
 
 struct HadithChapter: Identifiable, Hashable {

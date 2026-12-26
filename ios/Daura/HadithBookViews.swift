@@ -5,28 +5,29 @@ import UIKit
 
 /// The tabs of Hadith.
 enum HadithTab: String, CaseIterable {
-    case day = "Day to Day", sitta = "Sihah Sitta"
+    case day = "Day to Day", books = "Books"
 }
 
 struct HadithTabs: View {
     @Binding var tab: HadithTab
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(HadithTab.allCases, id: \.self) { one in
                 Button { withAnimation(.snappy) { tab = one } } label: {
                     Text(one.rawValue).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(tab == one ? .white : Palette.ink)
+                        .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 14)
+                        .foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(tab == one ? AnyShapeStyle(Palette.greenDeep) : AnyShapeStyle(.clear), in: Capsule())
+                        .background(tab == one ? AnyShapeStyle(Palette.gold.opacity(0.24)) : AnyShapeStyle(.clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(tab == one ? .isSelected : [])
             }
         }
-        .padding(4)
-        .background(Palette.muted.opacity(0.14), in: Capsule())
+        .clipShape(Capsule())
+        .overlay { Capsule().strokeBorder(Palette.muted.opacity(0.5)) }
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
     }
@@ -75,15 +76,22 @@ struct HadithSpot: Hashable {
 /// The hadith last read in the books. 0: none.
 private let lastKey = "hadith.books.last"
 
-// MARK: - The six books
+// MARK: - The books
 
-/// What is under the tab "Sihah Sitta": a loader until the books are here, then the books, or what the search found.
-struct SihahSittaView: View {
+/// What is under the tab "Books": a loader until the books are here, then the books, or what the search found.
+struct HadithBooksView: View {
     var query: String
     @State private var library = HadithLibrary.shared
     @State private var found: [HadithEntry]?
     @AppStorage(LearnBook.hadith.meaning) private var meaning: DuaMeaning = .standard
-    private let columns = [GridItem(.adaptive(minimum: 300), spacing: 12)]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var isWide = false
+
+    /// Three across, or six where there is room, so that Sihah Sitta fills its rows. Fewer in the largest text sizes.
+    private var columns: [GridItem] {
+        let count = typeSize.isAccessibilitySize ? (isWide ? 3 : 2) : (isWide ? 6 : 3)
+        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count)
+    }
 
     private var wanted: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -95,6 +103,9 @@ struct SihahSittaView: View {
                 loader
             }
         }
+        .frame(maxWidth: 960)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 680 } action: { isWide = $0 }
         // Whoever comes to the tab wants the books: try again what did not work in the background.
         .onAppear { library.prepare() }
         .task(id: "\(wanted) \(library.canSearch) \(library.text != nil)") {
@@ -132,30 +143,8 @@ struct SihahSittaView: View {
     }
 
     @ViewBuilder private func books(_ text: HadithText) -> some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(text.books) { book in
-                NavigationLink { HadithBookView(book: book) } label: {
-                    HStack(spacing: 14) {
-                        Text("\(book.id)").font(.headline.monospacedDigit()).foregroundStyle(Palette.goldDeep)
-                            .frame(minWidth: 40, minHeight: 40).background(Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(book.en).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                                Spacer(minLength: 8)
-                                HadithName(book.ur)
-                            }
-                            Text("\(text.chapters(of: book).count) chapters · \(book.count.formatted()) hadith").font(.footnote).foregroundStyle(Palette.muted)
-                        }
-                        Chevron()
-                    }
-                    .card(padding: 14, radius: 18)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-            }
-        }
+        shelf("Sihah Sitta", text.books.filter(\.isSihahSitta))
+        shelf("More books", text.books.filter { !$0.isSihahSitta })
         if let share = library.indexing {
             HStack(spacing: 10) {
                 ProgressView()
@@ -165,6 +154,27 @@ struct SihahSittaView: View {
         }
         Text("Each hadith shows its number and its grade. The books of Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah also have weak hadith, which are marked.")
             .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
+    }
+
+    /// The books under one heading, each as its cover.
+    @ViewBuilder private func shelf(_ title: String, _ books: [HadithBook]) -> some View {
+        if !books.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.headline).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Text("\(books.count) books").font(.subheadline).foregroundStyle(Palette.muted)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: columns, spacing: 20) {
+                    ForEach(books) { book in
+                        NavigationLink { HadithBookView(book: book) } label: { HadithBookTile(book: book) }.buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.top, 4)
+        }
     }
 
     @ViewBuilder private func results(_ text: HadithText) -> some View {
@@ -191,6 +201,65 @@ struct SihahSittaView: View {
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(40)
         }
+    }
+}
+
+/// A book on the shelf: its cover, and under it its name and how many hadith it has.
+private struct HadithBookTile: View {
+    var book: HadithBook
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HadithBookCover(book: book).frame(width: sizeClass == .regular ? 100 : 88).padding(.bottom, 6)
+            Text(book.short).font(.footnote.weight(.medium)).foregroundStyle(Palette.ink)
+            Text(book.count.formatted()).font(.caption).foregroundStyle(Palette.muted)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(book.short), \(book.count.formatted()) hadith")
+    }
+}
+
+/// A closed book, green for Sihah Sitta and gold for the others, with its number in an eight-pointed star and its Arabic name.
+private struct HadithBookCover: View {
+    var book: HadithBook
+    @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
+
+    private static let size = CGSize(width: 84, height: 106)
+    private static let green = Color(red: 0.122, green: 0.396, blue: 0.220), gold = Color(red: 0.588, green: 0.412, blue: 0.102)
+    private static let line = Color(red: 0.925, green: 0.816, blue: 0.541), cream = Color(red: 1, green: 0.965, blue: 0.863)
+
+    var body: some View {
+        // Drawn in points of a cover 84 wide, whatever its size on the screen.
+        Canvas { context, size in
+            context.scaleBy(x: size.width / Self.size.width, y: size.height / Self.size.height)
+            let color = book.isSihahSitta ? Self.green : Self.gold
+            context.fill(UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 9, topTrailingRadius: 3).path(in: CGRect(x: 5, y: 3, width: 74, height: 93)), with: .color(color))
+            // The edges of the pages, between the back cover and the front.
+            let pages = UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7).path(in: CGRect(x: 5, y: 88, width: 74, height: 14))
+            context.fill(pages, with: .color(Self.cream))
+            context.stroke(pages, with: .color(color), lineWidth: 2)
+            context.stroke(Path { for y in [93, 97.5] { $0.move(to: CGPoint(x: 14, y: y)); $0.addLine(to: CGPoint(x: 78, y: y)) } }, with: .color(Self.line), lineWidth: 1)
+            context.stroke(Path { $0.move(to: CGPoint(x: 17, y: 3)); $0.addLine(to: CGPoint(x: 17, y: 87)) }, with: .color(.black.opacity(0.22)), lineWidth: 2)
+
+            let square = Path(CGRect(x: -12.5, y: -12.5, width: 25, height: 25))
+            for angle in [0.0, .pi / 4] {
+                context.stroke(square.applying(CGAffineTransform(translationX: 48, y: 33).rotated(by: angle)), with: .color(Self.line), lineWidth: 1.2)
+            }
+            context.draw(Text("\(book.id)").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Self.cream), at: CGPoint(x: 48, y: 33))
+            context.stroke(Path { for y in [56, 82] { $0.move(to: CGPoint(x: 26, y: y)); $0.addLine(to: CGPoint(x: 70, y: y)) } }, with: .color(Self.line), lineWidth: 0.8)
+
+            // The name fits between the lines, in any of the Arabic fonts.
+            let name = context.resolve(Text(book.shortArabic).font(ArabicFont.resolve(arabicFont).font(size: 16)).foregroundStyle(Self.cream))
+            let wide = name.measure(in: CGSize(width: 1000, height: 1000)), scale = min(1, 46 / wide.width, 34 / wide.height)
+            context.translateBy(x: 48, y: 69)
+            context.scaleBy(x: scale, y: scale)
+            context.draw(name, at: .zero)
+        }
+        .aspectRatio(Self.size, contentMode: .fit)
     }
 }
 
