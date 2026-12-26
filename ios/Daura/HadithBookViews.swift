@@ -12,23 +12,13 @@ struct HadithTabs: View {
     @Binding var tab: HadithTab
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(HadithTab.allCases, id: \.self) { one in
-                Button { withAnimation(.snappy) { tab = one } } label: {
-                    Text(one.rawValue).font(.subheadline.weight(.semibold))
-                        .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 14)
-                        .foregroundStyle(Palette.ink)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(tab == one ? AnyShapeStyle(Palette.gold.opacity(0.24)) : AnyShapeStyle(.clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(tab == one ? .isSelected : [])
-            }
+        Picker("Hadith", selection: $tab.animation(.snappy)) {
+            ForEach(HadithTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
-        .clipShape(Capsule())
-        .overlay { Capsule().strokeBorder(Palette.muted.opacity(0.5)) }
-        .frame(maxWidth: 520)
+        .pickerStyle(.segmented)
+        .controlSize(.large)
+        .labelsHidden()
+        .frame(maxWidth: 420)
         .frame(maxWidth: .infinity)
     }
 }
