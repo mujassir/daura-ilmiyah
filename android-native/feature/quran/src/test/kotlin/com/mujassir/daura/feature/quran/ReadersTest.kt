@@ -273,6 +273,71 @@ class ReadersTest {
         assertTrue(rows.has(1, chapter.firstVerse + 91))
     }
 
+    /** The pages of a parah from here on, as far as an ayah. */
+    private fun page(from: Pair<Int, Int>, to: Pair<Int, Int>, indoPak: Boolean = true, setting: FlowingSetting? = null) = runBlocking {
+        val text = quran.text()
+        FlowingPage(buildList { do add(partOf(lastOrNull()?.let { it.lastVerse + 1 } ?: text.verse(from.first, from.second)!!, text, indoPak, setting, null, context)) while (last().lastVerse < text.verse(to.first, to.second)!!) })
+    }
+
+    @Test fun `a parah runs on through the surahs, and into the next parah`() {
+        val text = runBlocking { quran.text() }
+        fun FlowingPage.said() = parts.map { "${it.chapter.id}:${it.first}-${it.last} ${it.parah}" }
+        // The rest of a surah, the next surah up to the parah within it, and then that parah.
+        assertEquals(listOf("3:92-200 4", "4:1-23 0", "4:24-147 5", "4:148-176 6", "5:1-82 0"), page(3 to 92, 5 to 1).said())
+        // A parah that starts with a surah.
+        assertEquals(listOf("77:1-50 0", "78:1-40 30", "79:1-46 0"), page(77 to 1, 79 to 1).said())
+        // To the end of the Qur'an, every ayah once.
+        val whole = page(1 to 1, 114 to 6)
+        assertEquals((0 until text.verseCount).toList(), whole.parts.flatMap { it.firstVerse..it.lastVerse })
+        assertEquals((1..30).toList(), whole.parts.map { it.parah }.filter { it > 0 })
+        assertEquals((1..114).toList(), whole.parts.filter { it.first == 1 }.map { it.chapter.id })
+        for (verse in 0 until text.verseCount) assertEquals(verse, whole.verseAt(whole.rowOf(verse)!!))
+    }
+
+    @Test fun `the lines of the running text go with their part`() {
+        val setting = FlowingSetting(ArabicFont.IndoPak, 70f, 1000f, coloured = false, hasMadinah = false)
+        val page = page(3 to 92, 5 to 1, setting = setting)
+        for (part in page.parts) for (line in part.lines!!) for (word in line.words) {
+            assertTrue(word.verse in part.firstVerse..part.lastVerse)
+            val row = page.rowOf(word.verse, word.place)!!
+            assertTrue(page.at(row).first === part)
+            assertTrue(page.has(row, word.verse))
+        }
+        for (part in page.parts) for (verse in part.firstVerse..part.lastVerse) assertTrue(part.lines!!.any { line -> line.words.any { it.verse == verse } })
+    }
+
+    /** Down the page until a title is there. */
+    private fun goTo(title: String) {
+        repeat(40) {
+            if (compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty()) return
+            compose.onRoot().performTouchInput { swipe(center + Offset(0f, height * 0.25f), center - Offset(0f, height * 0.25f), 400) }
+            compose.waitForIdle()
+        }
+        waitSaid(title)
+    }
+
+    @Test fun `the next surah follows on a parah's page, with no buttons`() {
+        show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), parah(25, 41, 47), listen, tajweed, ear) }
+        wait("translation of ayah 47,")
+        goTo("Surah 42, Ash-Shuraa, The Consultation, 53 ayat")
+        compose.onNodeWithContentDescription("Next surah").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Previous surah").assertDoesNotExist()
+        save("parah-next-surah")
+        repeat(3) { compose.onRoot().performTouchInput { swipe(center + Offset(0f, height * 0.25f), center - Offset(0f, height * 0.25f), 400) }; compose.waitForIdle() }
+        // The place is in the surah that was reached.
+        compose.waitUntil(10_000) { own(Settings.lastPlace).startsWith("42:") }
+    }
+
+    @Test fun `a parah's page opens again where it was, and the next parah follows within the surah`() {
+        val saved = SavedStateHandle(mapOf("surah" to 3, "ayah" to 92, "parah" to 4, "shown.surah" to 4, "shown.ayah" to 20))
+        show(font = ArabicFont.IndoPak) { FlowingReader(rememberNavController(), FlowingViewModel(saved, quran, texts, fonts, places), listen, tajweed, ear) }
+        wait("An-Nisa · Ayah 20")
+        goTo("Parah 5, والمحصنات, An-Nisa 24–147, 124 ayat")
+        // Its own title alone, as the surah began before it.
+        compose.onNodeWithContentDescription("Surah 4, An-Nisa, The Women, 176 ayat").assertDoesNotExist()
+        save("parah-next-parah")
+    }
+
     @Test fun `it opens at an ayah, in the Madinah words`() {
         show(dark = true, font = ArabicFont.Madinah) { FlowingReader(rememberNavController(), flowing(18, 60), listen, tajweed, ear) }
         wait("Ayah 60")

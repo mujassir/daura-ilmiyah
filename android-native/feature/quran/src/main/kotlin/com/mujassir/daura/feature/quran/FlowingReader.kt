@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -48,6 +49,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -66,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -105,6 +109,7 @@ import com.mujassir.daura.core.design.indoPakParahs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -129,12 +134,14 @@ class FlowingViewModel @Inject constructor(
     val madinah: StateFlow<MadinahSet?> = _madinah
 
     /** The surah shown and the ayah it opens at: 0 is the top, with the surah's card. */
-    data class Place(val surah: Int, val ayah: Int, /** The page begins with this parah's card, and with its [first] ayah; 0: none. */ val parah: Int = 0, val first: Int = 1)
+    data class Place(val surah: Int, val ayah: Int, /** The page begins at the start of this parah and runs on; 0: it is the surah. */ val parah: Int = 0)
     private val _place: MutableStateFlow<Place>
     val place: StateFlow<Place>
     /** Opened where the recitation is or was. */
     val listens: Boolean
     private val route = saved.toRoute<Routes.FlowingReader>()
+    /** The first ayah of the page. */
+    fun start(place: Place, text: QuranText): Int = (if (place.parah > 0) text.verse(route.surah, maxOf(1, route.ayah)) else null) ?: text.chapter(place.surah)!!.firstVerse
     /** The ayah to begin at when it opens in Reading Mode. */
     fun readingStart(text: QuranText): Int? = if (route.reading) places.start(text) else null
     fun heard(text: QuranText, verse: Int?) = places.saveHeard(verse?.let(text::key))
@@ -146,7 +153,7 @@ class FlowingViewModel @Inject constructor(
         val (lastSurah, lastAyah) = places.flowing()
         val surah = (saved.get<Int>(SURAH) ?: route.surah).takeIf { it in 1..114 }
         val ayah = saved.get<Int>(AYAH) ?: route.ayah
-        _place = MutableStateFlow(if (surah == null) Place(lastSurah.coerceIn(1, 114), lastAyah) else Place(surah, ayah, saved.get<Int>(PARAH) ?: route.parah).let { if (it.parah > 0) it.copy(first = maxOf(1, route.ayah)) else it })
+        _place = MutableStateFlow(if (surah == null) Place(lastSurah.coerceIn(1, 114), lastAyah) else Place(surah, ayah, saved.get<Int>(PARAH) ?: route.parah))
         place = _place
         listens = route.listening
         reached(_place.value.surah, _place.value.ayah, reads = !listens)
@@ -160,12 +167,11 @@ class FlowingViewModel @Inject constructor(
         reached(surah, ayah, reads)
     }
 
-    /** An ayah came to the top; 0 is the card, which stands for the first one. */
+    /** An ayah came to the top. */
     fun reached(surah: Int, ayah: Int, reads: Boolean = true) {
-        val at = if (ayah > 0) ayah else _place.value.let { if (it.surah == surah) it.first else 1 }
         saved[SURAH] = surah
-        saved[AYAH] = at
-        if (reads) places.saveFlowing(surah, at)
+        saved[AYAH] = maxOf(1, ayah)
+        if (reads) places.saveFlowing(surah, maxOf(1, ayah))
     }
 
     suspend fun loadMadinah() { if (_madinah.value == null) _madinah.value = MadinahSet(quran.madinah(), quran.layout(MushafKind.Madinah), fonts) }
@@ -176,7 +182,7 @@ class FlowingViewModel @Inject constructor(
     private companion object { const val SURAH = "shown.surah"; const val AYAH = "shown.ayah"; const val PARAH = "shown.parah" }
 }
 
-/** One surah, ayah by ayah, with its translation. */
+/** One surah, ayah by ayah, with its translation; or from the start of a parah on through the surahs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(), listen: ListenViewModel = hiltViewModel(), tajweed: TajweedViewModel = hiltViewModel(), ear: ReadingEar = hiltViewModel(), /** Shows the Qur'an tab in place of this reader. */ onShowQuran: () -> Unit = {}) {
@@ -210,8 +216,9 @@ fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(),
     BoxWithConstraints(Modifier.background(Daura.colors.canvas)) {
         val setting = rememberSetting(listening, font, madinah, coloured, min(maxWidth, WIDTH) - 32.dp)
         key(place) {
-            /** The ayah at the top, which stays there when the text is set in another way. */
-            val current = rememberSaveable { mutableIntStateOf(place.ayah) }
+            val start = remember { model.start(place, text) }
+            /** The ayah at the top, by its place in the Qur'an, which stays there when the text is set in another way. */
+            val current = rememberSaveable { mutableIntStateOf(chapter.firstVerse + maxOf(1, place.ayah) - 1) }
             val verse = reading
             // It takes the whole window, which on a tablet is wider: it may not depend on the rows for this width.
             if (verse != null) {
@@ -229,19 +236,19 @@ fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(),
                     left = at
                     val end = at?.verse ?: verse
                     val ayah = text.ayahOf(end)
-                    if (text.surahOf(end) == chapter.id && ayah >= place.first) { current.intValue = ayah; model.reached(chapter.id, ayah) } else model.open(text.surahOf(end), ayah)
+                    if (if (place.parah > 0) end >= start else text.surahOf(end) == chapter.id) { current.intValue = end; model.reached(text.surahOf(end), ayah) } else model.open(text.surahOf(end), ayah)
                 }
             } else {
-                val rows = rememberRows(chapter, text, setting, madinah, place.first)
-                if (rows == null) LoadingState("Opening ${chapter.name}…")
+                val page = rememberPage(start, place.parah > 0, { current.intValue }, text, setting, madinah)
+                if (page == null) LoadingState("Opening ${chapter.name}…")
                 // A new list for each place that is opened and each setting of the text; the same one through a rotation if it can be.
-                else key(rows.setting?.toString()) {
-                    val list = left?.takeIf { text.surahOf(it.verse) == chapter.id }.let { at ->
+                else key(page.setting?.toString()) {
+                    val list = left?.takeIf { page.rowOf(it.verse) != null }.let { at ->
                         // To the very line where Reading Mode stopped, or to the start of an ayah.
-                        rememberLazyListState(if (at == null) rows.rowOf(current.intValue) else if (at.word == 0) 0 else rows.rowOf(at.verse, at.word) ?: 0, at?.into ?: 0)
+                        rememberLazyListState((if (at == null) page.rowOf(current.intValue) else if (at.word == 0) page.rowOf(at.verse) else page.rowOf(at.verse, at.word)) ?: 0, at?.into ?: 0)
                     }
                     LaunchedEffect(list) { left = null }
-                    Surah(text, chapter, place.parah, rows, list, current, selected, follows, reads, onLook = { sizing = true }, onRead = { fromCard = list.firstVisibleItemIndex == 0; reading = it }, nav, model, listen, tajweed, font)
+                    Page(text, place.parah > 0, page, list, current, selected, follows, reads, onLook = { sizing = true }, onRead = { fromCard = page.at(list.firstVisibleItemIndex).second == 0; reading = it }, nav, model, listen, tajweed, font)
                 }
             }
         }
@@ -251,8 +258,8 @@ fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(),
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Surah(
-    text: QuranText, chapter: Chapter, /** 0: none. */ parah: Int, rows: FlowingRows, list: LazyListState, current: MutableIntState, selection: MutableState<Int?>, following: MutableState<Boolean>, reading: MutableState<Boolean>, onLook: () -> Unit, onRead: (Int) -> Unit, nav: NavController, model: FlowingViewModel,
+private fun Page(
+    text: QuranText, /** Through the surahs and the parahs, with no buttons for them. */ runsOn: Boolean, page: FlowingPage, list: LazyListState, current: MutableIntState, selection: MutableState<Int?>, following: MutableState<Boolean>, reading: MutableState<Boolean>, onLook: () -> Unit, onRead: (Int) -> Unit, nav: NavController, model: FlowingViewModel,
     listen: ListenViewModel, tajweed: TajweedViewModel, font: ArabicFont,
 ) {
     var selected by selection
@@ -274,35 +281,56 @@ private fun Surah(
     val recitation = listen.player.state.collectAsStateWithLifecycle()
     val heard by remember { derivedStateOf { recitation.value.forReaders.verse } }
     val isOn by remember { derivedStateOf { recitation.value.forReaders.isOn } }
-    val top by remember { derivedStateOf { rows.ayahAt(list.firstVisibleItemIndex) } }
-    val written by produceState(model.writtenNow(chapter.id, listening.translation), listening.translation, listening.isShown, tries) {
-        value = model.writtenNow(chapter.id, listening.translation)
-        if (listening.isShown && value !is Written.Ready) value = model.written(chapter.id, listening.translation)
+    val top by remember { derivedStateOf { page.verseAt(list.firstVisibleItemIndex) } }
+    /** The part at the top, while its title is there. */
+    val title by remember { derivedStateOf { page.at(list.firstVisibleItemIndex).let { (part, row) -> part.takeIf { row == 0 } } } }
+    val chapter = text.chapter(text.surahOf(top))!!
+    fun place(verse: Int, reads: Boolean = true) = model.reached(text.surahOf(verse), text.ayahOf(verse), reads)
+    /** The translations of the surahs on the page. */
+    val written = remember(listening.translation) { mutableStateMapOf<Int, Written>() }
+    fun writtenOf(surah: Int) = written[surah] ?: model.writtenNow(surah, listening.translation)
+    LaunchedEffect(listening.translation, listening.isShown, tries, page.parts.size) {
+        for (surah in page.parts.map { it.chapter.id }.distinct()) if (listening.isShown && writtenOf(surah) is Written.Loading) written[surah] = model.written(surah, listening.translation)
     }
+    val context = LocalContext.current
+    val indoPak = indoPakParahs
+    val shown = rememberUpdatedState(listening)
+    // Always enough ayat below the one at the top to fill the screen. A part is added with its translation: text that came later would move the page.
+    if (runsOn) LaunchedEffect(page) { snapshotFlow { top }.collect {
+        while (page.parts.last().lastVerse < text.verseCount - 1 && page.parts.filter { it.firstVerse > top }.sumOf { it.last - it.first + 1 } < 25) {
+            val next = partOf(page.parts.last().lastVerse + 1, text, indoPak, page.setting, madinah, context)
+            if (shown.value.isShown && page.setting == null) withTimeoutOrNull(6_000) { model.written(next.chapter.id, shown.value.translation) }
+            page.parts += next
+        }
+    } }
 
-    LaunchedEffect(list) { snapshotFlow { top }.collectLatest { current.intValue = it; delay(300); model.reached(chapter.id, it, reads) } }
+    LaunchedEffect(list) { snapshotFlow { top }.collectLatest { current.intValue = it; delay(300); place(it, reads) } }
     LaunchedEffect(isOn, follows) { if (isOn && follows) reads = false }
-    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress && !(isOn && follows) }.collect { if (it) { reads = true; model.reached(chapter.id, top) } } }
+    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress && !(isOn && follows) }.collect { if (it) { reads = true; place(top) } } }
     // The list follows the reciter, also into the next surah, until the reader scrolls away.
     LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) { follows = false; model.heard(text, null) } } }
-    fun inSight(verse: Int) = list.layoutInfo.visibleItemsInfo.any { rows.has(it.index, verse) }
+    fun inSight(verse: Int) = list.layoutInfo.visibleItemsInfo.any { page.has(it.index, verse) }
     LaunchedEffect(heard, isOn) { if (!isOn || heard?.let(::inSight) == true) follows = true }
     // The running text goes line by line, as an ayah may be longer than the screen.
-    val heardRow by remember { derivedStateOf { recitation.value.forReaders.let { now -> now.verse?.let { rows.rowOf(it, maxOf(1, text.wordAt(it, now.position, rows.setting?.script ?: Script.IndoPak))) } } } }
+    val heardRow by remember { derivedStateOf { recitation.value.forReaders.let { now -> now.verse?.let { page.rowOf(it, maxOf(1, text.wordAt(it, now.position, page.setting?.script ?: Script.IndoPak))) } } } }
     LaunchedEffect(heard, heardRow, follows) {
         val verse = heard ?: return@LaunchedEffect
         if (!follows) return@LaunchedEffect
-        if (text.surahOf(verse) != chapter.id || text.ayahOf(verse) < rows.first) model.open(text.surahOf(verse), text.ayahOf(verse), reads = false)
-        // The first row is shown with the surah's card, if it fits.
-        else heardRow?.let { row -> if (!(row == 1 && list.firstVisibleItemIndex == 0 && inSight(verse))) list.animateScrollToItem(row) }
+        val row = heardRow
+        if (page.rowOf(verse) == null) model.open(text.surahOf(verse), text.ayahOf(verse), reads = false)
+        // The first row of a part is shown with its title, if it fits.
+        else if (row != null && page.at(row).second == 1) {
+            if (list.firstVisibleItemIndex != row - 1) list.animateScrollToItem(row - 1)
+            if (!inSight(verse)) list.animateScrollToItem(row)
+        } else if (row != null) list.animateScrollToItem(row)
     }
 
-    fun read() = onRead(chapter.firstVerse + maxOf(top, rows.first) - 1)
-    val start = selected?.takeIf { text.surahOf(it) == chapter.id } ?: (chapter.firstVerse + maxOf(top, rows.first) - 1)
+    fun read() = onRead(top)
+    val start = selected?.takeIf { page.rowOf(it) != null } ?: top
     var foot by remember { mutableIntStateOf(0) }
     Scaffold(
         topBar = {
-            SurahBar(chapter, top, { nav.popBackStack() }, parah.takeIf { top == 0 } ?: 0) {
+            SurahBar(chapter, if (title != null) 0 else text.ayahOf(top), { nav.popBackStack() }, title?.parah ?: 0) {
                 MoreMenu(
                     "View Options", Icons.Rounded.FormatSize, chapter.id, listen, nav,
                     colours = Colours(coloured, tajweed::turn).takeIf { TajweedLetters.covers(font) } ?: Colours(false, null),
@@ -313,34 +341,36 @@ private fun Surah(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = with(LocalDensity.current) { foot.toDp() } + 12.dp)) {
-                item(contentType = "card") {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        val space = Modifier.widthIn(max = WIDTH).padding(16.dp)
-                        // The page of a parah that starts within the surah begins with its own title alone.
-                        if (rows.first == 1) SurahCard(chapter, space, text, parah) else ParahCard(text, parah, chapter, rows.first, space)
-                        if (listening.isShown && rows.lines == null && written is Written.Failed) {
-                            Text("The translation needs internet the first time.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
-                            TextButton({ tries++ }) { Text("Try Again") }
+                fun choose(verse: Int) { if (isOn) { follows = true; listen.player.play(verse) } else selected = verse.takeIf { it != selected } }
+                for (part in page.parts) {
+                    item("title ${part.firstVerse}", "title") {
+                        val its = writtenOf(part.chapter.id)
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            val space = Modifier.widthIn(max = WIDTH).padding(16.dp)
+                            // A parah that starts within the surah has its own title alone.
+                            if (part.first == 1) SurahCard(part.chapter, space, text, part.parah) else ParahCard(text, part.parah, part.chapter, part.first, space)
+                            if (listening.isShown && part.lines == null && its is Written.Failed) {
+                                Text("The translation needs internet the first time.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
+                                TextButton({ written.clear(); tries++ }) { Text("Try Again") }
+                            }
                         }
                     }
+                    if (part.lines != null) items(part.lines, { it.words.first().id }, { "line" }) { line ->
+                        LineRow(line, part.setting!!, listening.look.factor, text, selected.takeIf { !isOn }, bookmarks, recitation, letters, look, onTap = ::choose, onHold = { held = it })
+                    } else items(part.size, { -1 - part.firstVerse - it }, { "ayah" }) { index ->
+                        val verse = part.firstVerse + index
+                        AyahRow(
+                            verse, text, listening, writtenOf(part.chapter.id), font, madinah, verse in bookmarks, verse == selected && !isOn, recitation, letters, look,
+                            onTap = { choose(verse) },
+                            onHold = { held = verse },
+                        )
+                    }
                 }
-                fun choose(verse: Int) { if (isOn) { follows = true; listen.player.play(verse) } else selected = verse.takeIf { it != selected } }
-                if (rows.lines != null) items(rows.lines, { it.words.first().id }, { "line" }) { line ->
-                    LineRow(line, rows.setting!!, listening.look.factor, text, selected.takeIf { !isOn }, bookmarks, recitation, letters, look, onTap = ::choose, onHold = { held = it })
-                } else items(rows.size, { it + rows.first }, { "ayah" }) { index ->
-                    val verse = chapter.firstVerse + rows.first - 1 + index
-                    AyahRow(
-                        verse, text, listening, written, font, madinah, verse in bookmarks, verse == selected && !isOn, recitation, letters, look,
-                        onTap = { choose(verse) },
-                        onHold = { held = verse },
-                    )
-                }
-                item(contentType = "foot") {
+                if (runsOn) {
+                    if (page.parts.last().lastVerse < text.verseCount - 1) item(contentType = "more") { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator() } }
+                } else item(contentType = "foot") {
                     Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                        // The ayat before the parah.
-                        if (rows.first > 1) OutlinedButton({ if (isOn) follows = false; reads = true; model.open(chapter.id) }, Modifier.weight(1f)) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "From the start of the surah"); Text(chapter.name, Modifier.padding(start = 8.dp))
-                        } else text.chapter(chapter.id - 1)?.let { before ->
+                        text.chapter(chapter.id - 1)?.let { before ->
                             OutlinedButton({ if (isOn) follows = false; reads = true; model.open(before.id) }, Modifier.weight(1f)) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Previous surah"); Text(before.name, Modifier.padding(start = 8.dp))
                             }
