@@ -825,14 +825,19 @@ meaning, and a Reference with the book, number and grade. Only sahih and hasan o
 - **The green card** can be closed, in Duas and Hadith apart, and comes back after five days. The pronunciation is off until it is chosen.
 - [ ] Reading a hadith changes nothing in Duas, and the other way round.
 
-**Books**, the second tab, shows each book as its cover, three across on a phone and six on a wide tablet. The six of Sihah Sitta are green; any others in the file come after them in gold. It has the six books complete, 34,178 hadith in Arabic, English and, but for 210, Urdu. `core/content/.../hadith/`, `HadithBookScreens.kt`.
+**Books**, the second tab, shows each book as its cover, three across on a phone and six on a wide tablet. The six of Sihah Sitta are green; the eight after them are gold, and there are no headings. It has the six books complete, 34,178 hadith in Arabic, English and, but for 210, Urdu. `core/content/.../hadith/`, `HadithBookScreens.kt`.
 
 - **The file** (16 MB) is the one of the iOS app, and how it is made is in [`ios/README.md`](../../../ios/README.md). It is downloaded once when Hadith is opened (with
   Data Saver only when the tab is opened), and checked by its SHA-256. `VERSION` and `CHECKSUM` in `HadithLibrary.kt` change together with those of iOS.
+- **More books** (7 to 14: Riyad as-Salihin, Bulugh al-Maram, Forty Hadith, Al-Adab al-Mufrad, Mishkat, Muwatta Malik, Shama'il, Hisn al-Muslim) are each a small file
+  of their own at `content.mujassir.com/hadith/`, the same as on iOS, downloaded when the book is first opened. A mark beside the number of hadith shows that it is not on
+  the phone yet. `HadithBook.more` changes together with that of iOS. They are kept in `HadithMoreBooks`, as the folder of the six is emptied for a new file, and each has
+  an index of its own. Hadith without a grade say "Not graded", and the Urdu of HadeethEnc.com says where it is from. Ask AI suggests only from the six.
 - **The search** has an index of the words, made on the phone. Android 10 has no FTS5, so the app brings its own SQLite (`androidx.sqlite:sqlite-bundled`).
 - **Memory:** a low-cost phone gives the app 48 MB, and a search finds hadith in very many chapters. Never keep more than one chapter unpacked.
 - [ ] Search "patience" in Books, open a result, and go back: on Android 10 too.
 - [ ] In flight mode the tab says that the download did not finish, and "Try Again" gets it later. What was downloaded is read and searched in flight mode.
+- [ ] A gold book opens after a short download, and is then in the search: "Nawawi 5". In flight mode it says that the download did not finish, with "Try Again".
 
 ### The earlier list
 

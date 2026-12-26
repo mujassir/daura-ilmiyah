@@ -1,6 +1,7 @@
 package com.mujassir.daura.feature.prayer
 
 import android.content.ClipData
+import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
@@ -117,6 +119,7 @@ import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.data.settings.setting
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.ArabicText
+import com.mujassir.daura.core.design.Badge
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.DauraCard
 import com.mujassir.daura.core.design.DauraScreen
@@ -141,7 +144,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// The six hadith books in Learn: the second tab of Hadith (LearnDuaScreens.kt), a book's chapters, and a chapter to read. The same
+// The hadith books in Learn: the second tab of Hadith (LearnDuaScreens.kt), a book's chapters, and a chapter to read. The same
 // as the iPhone app's `HadithBookViews.swift`.
 
 /** The tabs of Hadith. */
@@ -200,7 +203,7 @@ private fun percent(share: Float?) = "${((share ?: 0f) * 100).toInt()}%"
 @Composable
 internal fun foundHadith(library: HadithLibrary, state: HadithLibrary.State, query: String): List<HadithEntry>? {
     val wanted = query.trim()
-    val found by produceState<Pair<String, List<HadithEntry>>?>(null, wanted, state.canSearch, state.text) {
+    val found by produceState<Pair<String, List<HadithEntry>>?>(null, wanted, state.searched) {
         if (wanted.isEmpty()) return@produceState
         kotlinx.coroutines.delay(250)
         value = wanted to library.find(wanted)
@@ -209,10 +212,10 @@ internal fun foundHadith(library: HadithLibrary, state: HadithLibrary.State, que
 }
 
 /** What is under the tab "Books": a loader until the books are here, then the books, or what the search found. */
-internal fun LazyListScope.hadithBooks(state: HadithLibrary.State, query: String, found: List<HadithEntry>?, language: SalahLanguage, columns: Int, onRetry: () -> Unit, onOpen: (Any) -> Unit) {
+internal fun LazyListScope.hadithBooks(state: HadithLibrary.State, more: List<HadithBook>, query: String, found: List<HadithEntry>?, language: SalahLanguage, columns: Int, onRetry: () -> Unit, onOpen: (Any) -> Unit) {
     val text = state.text ?: return item("loader") { Loader(state, onRetry) }
     if (query.isNotBlank()) return results(text, state, query.trim(), found, language, onOpen)
-    shelves(text.books, columns) { onOpen(Routes.HadithBook(it.id)) }
+    shelves(text.books.filter { it.isSihahSitta } + more, columns, state) { onOpen(Routes.HadithBook(it.id)) }
     state.indexing?.let { share ->
         item("indexing") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +224,7 @@ internal fun LazyListScope.hadithBooks(state: HadithLibrary.State, query: String
             }
         }
     }
-    item("grades") { Small("Each hadith shows its number and its grade. The books of Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah also have weak hadith, which are marked.") }
+    item("grades") { Small("Each hadith shows its number and its grade. The books of Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah also have weak hadith, which are marked.\n\nEach of the other books is downloaded when you first open it. Many of their hadith have no grade here and are marked “Not graded”; they can be weak too.") }
 }
 
 private fun LazyListScope.results(text: HadithText, state: HadithLibrary.State, wanted: String, found: List<HadithEntry>?, language: SalahLanguage, onOpen: (Any) -> Unit) {
@@ -277,34 +280,25 @@ private fun Loader(state: HadithLibrary.State, onRetry: () -> Unit) = DauraCard(
 /** Three books across, or six where there is [room], so that Sihah Sitta fills its rows. Fewer in the largest text sizes. */
 internal fun bookColumns(room: Dp, fontScale: Float) = (if (room >= 680.dp) 6 else 3).let { if (fontScale >= 1.6f) it / 2 + it % 2 else it }
 
-/** Each book as its cover: Sihah Sitta, and then the others the file has. */
-internal fun LazyListScope.shelves(books: List<HadithBook>, columns: Int, onOpen: (HadithBook) -> Unit) {
-    val (six, more) = books.partition { it.isSihahSitta }
-    for ((title, all) in listOf("Sihah Sitta" to six, "More books" to more)) {
-        if (all.isEmpty()) continue
-        item(title) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp).semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("${all.size} books", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
-            }
-        }
-        val rows = all.chunked(columns)
-        items(rows.size, { "$title $it" }) { index ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                for (book in rows[index]) BookTile(book, if (columns > 3) 100.dp else 88.dp, Modifier.weight(1f)) { onOpen(book) }
-                repeat(columns - rows[index].size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
+/** Each book as its cover, without headings: the colour tells Sihah Sitta from the others. */
+internal fun LazyListScope.shelves(books: List<HadithBook>, columns: Int, state: HadithLibrary.State, onOpen: (HadithBook) -> Unit) = itemsIndexed(books.chunked(columns), { index, _ -> "books-$index" }) { _, row ->
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        for (book in row) BookTile(book, state.has(book), book.id in state.getting, if (columns > 3) 100.dp else 88.dp, Modifier.weight(1f)) { onOpen(book) }
+        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 /** A book on the shelf: its cover, and under it its name and how many hadith it has. */
 @Composable
-private fun BookTile(book: HadithBook, width: Dp, modifier: Modifier, onOpen: () -> Unit) = Box(modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 4.dp)) {
-    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "${book.short}, ${whole(book.count)} hadith" }, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun BookTile(book: HadithBook, isHere: Boolean, isGetting: Boolean, width: Dp, modifier: Modifier, onOpen: () -> Unit) = Box(modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "${book.short}, ${whole(book.count)} ${book.unit}${if (isHere) "" else ", not downloaded yet"}" }, horizontalAlignment = Alignment.CenterHorizontally) {
         BookCover(book, Modifier.padding(bottom = 6.dp).width(width))
         Text(book.short, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        Small(whole(book.count), TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Small(whole(book.count))
+            if (isGetting) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            else if (!isHere) Icon(Icons.Rounded.DownloadForOffline, null, Modifier.size(16.dp), Daura.colors.muted)
+        }
     }
 }
 
@@ -356,6 +350,7 @@ private fun BookCover(book: HadithBook, modifier: Modifier) {
 private fun Named(entry: HadithEntry, more: @Composable () -> Unit = {}) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Daura.colors.goldDeep)
     entry.hadith.strength?.let { HadithGrade(it.title, it.ordinal) }
+    entry.withoutGrade?.let { Badge(it, Daura.colors.muted) }
     more()
 }
 
@@ -371,7 +366,8 @@ fun HadithBookScreen(id: Int, onBack: () -> Unit, onOpen: (Any) -> Unit, model: 
     val state by model.library.state.collectAsStateWithLifecycle()
     val last by model.last.collectAsStateWithLifecycle()
     val text = state.text
-    val book = text?.book(id)
+    val book = text?.book(id) ?: model.library.more.firstOrNull { it.id == id }
+    LaunchedEffect(book, text != null) { book?.let(model.library::get) }
     DauraScreen(book?.short.orEmpty(), onBack, widest = Dp.Infinity) { padding ->
         if (text == null || book == null) return@DauraScreen Opening(state, padding, model.library::prepare)
         val chapters = remember(text, book) { text.chapters(book) }
@@ -385,17 +381,34 @@ fun HadithBookScreen(id: Int, onBack: () -> Unit, onOpen: (Any) -> Unit, model: 
                             Text(book.en, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Nastaliq(book.ur, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
                         }
-                        Text("${chapters.size} chapters · ${whole(book.count)} hadith", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
+                        Text((if (chapters.isEmpty()) "" else "${chapters.size} chapters · ") + "${whole(book.count)} ${book.unit}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
                     }
                 }
-                cards(chapters, columns) { chapter, modifier -> ChapterCard(chapter, chapter.id == current, modifier) { onOpen(Routes.HadithChapter(chapter.id)) } }
+                if (chapters.isEmpty()) item("loader") { BookLoader(book, state.failed[id]) { model.library.get(book) } }
+                cards(chapters, columns) { chapter, modifier -> ChapterCard(chapter, book.unit, chapter.id == current, modifier) { onOpen(Routes.HadithChapter(chapter.id)) } }
             }
         }
     }
 }
 
+/** While a book that is a file of its own is on its way. */
 @Composable
-private fun ChapterCard(chapter: HadithChapter, isCurrent: Boolean, modifier: Modifier, onOpen: () -> Unit) = DauraCard(modifier.semantics(mergeDescendants = true) {}, onOpen, 14.dp) {
+private fun BookLoader(book: HadithBook, error: String?, onRetry: () -> Unit) = DauraCard(padding = 20.dp) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        if (error != null) {
+            Icon(Icons.Rounded.WifiOff, null, Modifier.size(40.dp), Daura.colors.goldDeep)
+            Text(error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Button(onRetry) { Text("Try Again") }
+        } else {
+            CircularProgressIndicator()
+            Text("Downloading this book", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Small("${Formatter.formatShortFileSize(LocalContext.current, (book.file?.bytes ?: 0).toLong())}, only once. After this it opens without internet.", TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun ChapterCard(chapter: HadithChapter, unit: String, isCurrent: Boolean, modifier: Modifier, onOpen: () -> Unit) = DauraCard(modifier.semantics(mergeDescendants = true) {}, onOpen, 14.dp) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (chapter.number.toIntOrNull() != null) Number(chapter.number, isCurrent)
         else Box(Modifier.size(40.dp).background(if (isCurrent) Color(0xFF835D18) else Daura.colors.gold.copy(alpha = 0.14f), MaterialTheme.shapes.medium), Alignment.Center) {
@@ -404,8 +417,8 @@ private fun ChapterCard(chapter: HadithChapter, isCurrent: Boolean, modifier: Mo
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(chapter.en, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Small("${chapter.count} hadith · ${chapter.span}") }
-                if (chapter.ar.isNotEmpty()) ArabicLabel(chapter.ar, Modifier.weight(1.2f, fill = false), 17.sp, Daura.colors.green)
+                Box(Modifier.weight(1f)) { Small("${chapter.count} ${if (chapter.count == 1) unit.removeSuffix("s") else unit} · ${chapter.span}") }
+                if (chapter.ar.isNotEmpty()) ArabicLabel(chapter.ar, Modifier.weight(1.2f, fill = false), 17.sp, Daura.colors.green, maxLines = 2)
             }
         }
         Chevron()
@@ -422,7 +435,7 @@ fun HadithChapterScreen(id: Int, hadith: Int, onBack: () -> Unit, model: HadithB
     val text = state.text
     val chapter = text?.chapter(id)
     val entries by produceState<List<HadithEntry>?>(null, text, id) {
-        if (text != null && chapter != null) value = withContext(Dispatchers.IO) { runCatching { text.entries(chapter) }.getOrDefault(emptyList()) }
+        if (text != null) value = if (chapter == null) emptyList() else withContext(Dispatchers.IO) { runCatching { text.entries(chapter) }.getOrDefault(emptyList()) }
     }
     DauraScreen(chapter?.en.orEmpty(), onBack, { Languages(language, model::choose) }, widest = Dp.Infinity) { padding ->
         if (text == null) return@DauraScreen Opening(state, padding, model.library::prepare)
@@ -467,8 +480,10 @@ private fun HadithCard(entry: HadithEntry, language: SalahLanguage, showsHeading
         if (hadith.ar.isNotEmpty()) ArabicText(hadith.ar, Modifier.padding(top = 4.dp), 23.sp)
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Daura.colors.line)
         val urdu = hadith.ur
-        if (language == SalahLanguage.Urdu && urdu != null) Nastaliq(urdu, Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge)
-        else {
+        if (language == SalahLanguage.Urdu && urdu != null) {
+            Nastaliq(urdu, Modifier.fillMaxWidth(), MaterialTheme.typography.bodyLarge)
+            hadith.us?.let { Small("Urdu: $it") }
+        } else {
             if (language == SalahLanguage.Urdu) Small("No Urdu for this hadith yet.")
             Text(hadith.en.ifEmpty { "No English for this hadith." }, style = MaterialTheme.typography.bodyLarge, color = if (hadith.en.isEmpty()) Daura.colors.muted else Daura.colors.ink)
         }

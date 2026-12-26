@@ -161,11 +161,11 @@ private fun ArabicBlock(styled: AnnotatedString, modifier: Modifier, size: TextU
 /** A short piece of Arabic beside other text: a name, a title, a single letter. As wide as it needs. */
 @Composable
 fun ArabicLabel(
-    text: String, modifier: Modifier = Modifier, size: TextUnit = 20.sp, color: Color = Daura.colors.ink, font: ArabicFont = LocalArabicFont.current,
+    text: String, modifier: Modifier = Modifier, size: TextUnit = 20.sp, color: Color = Daura.colors.ink, font: ArabicFont = LocalArabicFont.current, maxLines: Int = Int.MAX_VALUE,
 ) {
     val assets = LocalContext.current.assets
     val styled = remember(text, size, font) { font.styled(text, size, assets) }
-    Text(styled, modifier, color = color, style = arabicStyle(size, font, TextAlign.Center))
+    Text(styled, modifier, color = color, style = arabicStyle(size, font, TextAlign.Center), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 /** Urdu. The language is named, so that the phone uses its Nastaliq letters where it has them. */
