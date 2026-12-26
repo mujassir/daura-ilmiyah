@@ -49,7 +49,7 @@ import kotlin.math.min
 class MushafFaces(val indoPak: Typeface, val hafs: Typeface, val page: Typeface? = null)
 
 /** One word on a page, measured at size [MEASURED]. */
-class InkWord(val id: Int, val verse: Int, val text: String, val width: Float, /** The sign that ends the ayah. */ val isEnd: Boolean)
+class InkWord(val id: Int, val verse: Int, val text: String, val width: Float, /** The sign that ends the ayah. */ val isEnd: Boolean, /** The ayah starts with it. */ val isStart: Boolean = false)
 class InkLine(val line: MushafLine, val words: List<InkWord>, val surahName: String, val ayat: Int, /** Set in the title box, where the page has no line for it. */ val basmala: Boolean)
 
 /**
@@ -78,7 +78,7 @@ class PageInk(val kind: MushafKind, val page: Int, val lines: List<InkLine>, val
                     // Three places have no word in the Madinah text: nothing is drawn, and no space is left.
                     val word = (if (kind.isIndoPak) text.word(id) else if (own) madinah!!.glyph(id) else madinah!!.hafs(id)).ifEmpty { return@mapNotNull null }
                     val verse = text.verseOfWord(id)
-                    InkWord(id, verse, word, paint.run(word), id == text.lastWord(verse))
+                    InkWord(id, verse, word, paint.run(word), id == text.lastWord(verse), id == text.firstWord(verse))
                 }
                 val chapter = text.chapter(line.surah)
                 val next = rows.getOrNull(index + 1) ?: if (page < layout.pages) layout.lines(page + 1).firstOrNull() else null
@@ -183,7 +183,7 @@ class PageGeometry(val ink: PageInk, val width: Float, val height: Float, privat
 
 /** What is marked on a page. Kept apart from the letters, so that a new word does not draw them again. */
 @Immutable
-data class PageMarks(/** An ayah as a verse index. */ val verse: Int? = null, /** The word being recited, by its id. */ val word: Int? = null)
+data class PageMarks(/** An ayah as a verse index. */ val verse: Int? = null, /** The word being recited, by its id. */ val word: Int? = null, /** How strong the ayah's band is. */ val shade: Float = 0.28f)
 
 /** What can be done with an ayah, for TalkBack too. */
 interface AyahActions {
@@ -211,20 +211,20 @@ fun MushafPage(
                 )
             }),
     ) {
-        // In Reading Mode the word has the same gloss as in the surahs.
+        // The word has the same gloss as in the surahs.
         val mark = LocalReadingMark.current
         /** Around the words that are marked, as far as they are in their first line, or in the one after it. */
         fun place(next: Int): ReadPlace? {
             val more = 2 * density.density
-            val cells = marks.value.word?.let { word -> (word until word + mark!!.words).mapNotNull(geometry::cell) }.orEmpty()
+            val cells = marks.value.word?.let { word -> (word until word + (mark?.words ?: 1)).mapNotNull(geometry::cell) }.orEmpty()
             val inLine = cells.filter { it.line == cells.first().line + next }.map(geometry::box)
             if (inLine.isEmpty()) return null
             return ReadPlace(Rect(inLine.minOf { it.left } - more, inLine[0].top - more, inLine.maxOf { it.right } + more, inLine[0].bottom + more), cells.first().line + next)
         }
-        val gloss = if (mark != null) rememberReadGloss { place(0) } to rememberReadGloss { place(1) } else null
+        val gloss = listOf(rememberReadGloss { place(0) }, rememberReadGloss { place(1) })
         Canvas(Modifier.matchParentSize()) {
-            if (gloss == null) { drawMarks(geometry, marks.value, colors); return@Canvas }
-            for (one in gloss.toList()) with(one) { draw(colors.isDark, mark!!.glow) }
+            drawMarks(geometry, marks.value, colors)
+            for (one in gloss) with(one) { draw(colors.isDark, mark?.glow ?: 1f) }
         }
         val brush = remember(geometry) { PagePaints(geometry) }
         Canvas(Modifier.matchParentSize()) { drawPage(geometry, brush, bookmarked, colors) }
@@ -245,11 +245,13 @@ fun MushafPage(
     }
 }
 
+/** The band behind an ayah. The word recited in it has its [ReadGloss]. */
 internal fun DrawScope.drawMarks(geometry: PageGeometry, marks: PageMarks, colors: DauraColors) {
-    marks.verse?.let { verse -> geometry.bands(verse).forEach { drawRect(colors.gold.copy(alpha = if (marks.word == null) 0.28f else 0.2f), it.topLeft, it.size) } }
-    marks.word?.let(geometry::cell)?.let(geometry::box)?.let {
-        val more = 2.dp.toPx()
-        drawRoundRect(colors.green.copy(alpha = 0.32f), Offset(it.left, it.top - more), Size(it.width, it.height + 2 * more), CornerRadius(6.dp.toPx()))
+    val verse = marks.verse?.takeIf { marks.shade > 0f } ?: return
+    val words = geometry.cells.filter { it.word.verse == verse }
+    val bands = geometry.bands(verse)
+    bands.forEachIndexed { index, band ->
+        drawBand(colors.gold.copy(alpha = marks.shade), band, starts = index == 0 && words.first().word.isStart, ends = index == bands.lastIndex && words.last().word.isEnd)
     }
 }
 

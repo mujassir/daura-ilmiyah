@@ -90,29 +90,26 @@ private fun ReaderBar(title: @Composable ColumnScope.() -> Unit, onBack: () -> U
 
 /** The same with the surah's name in Arabic, in the chosen font, and below it in the supporting language with the [ayah] (0: the surah's top). */
 @Composable
-fun SurahBar(chapter: Chapter, ayah: Int, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) = ReaderBar({
+fun SurahBar(chapter: Chapter, ayah: Int, onBack: () -> Unit, /** While its card is at the top; 0: none. */ parah: Int = 0, actions: @Composable RowScope.() -> Unit) = ReaderBar({
     // The Qur'an fonts are tall. The name takes the height of its letters, and the rest may reach over it.
     ArabicLabel(chapter.arabic, Modifier.height(30.dp).wrapContentHeight(unbounded = true), 22.sp)
     val small = MaterialTheme.typography.bodySmall
-    if (inUrdu) Text(if (ayah > 0) chapter.inUrdu(ayah) else chapter.urdu, Modifier.height(24.dp).wrapContentHeight(unbounded = true), Daura.colors.muted, style = small.inNastaliq(), maxLines = 1)
-    else Text(if (ayah > 0) "${chapter.name} · Ayah $ayah" else chapter.name, style = small, color = Daura.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (inUrdu) Text(if (parah > 0) "پارہ $parah · ${chapter.urdu}" else if (ayah > 0) chapter.inUrdu(ayah) else chapter.urdu, Modifier.height(24.dp).wrapContentHeight(unbounded = true), Daura.colors.muted, style = small.inNastaliq(), maxLines = 1)
+    else Text(if (parah > 0) "Parah $parah · ${chapter.name}" else if (ayah > 0) "${chapter.name} · Ayah $ayah" else chapter.name, style = small, color = Daura.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }, onBack, actions)
-
-@Composable
-fun IndexButton(onClick: () -> Unit) = IconButton(onClick) { Icon(Icons.AutoMirrored.Rounded.List, "Surahs, juz and bookmarks") }
 
 /** The switch of the tajweed colours. [turn]: null where the Arabic font cannot show them. */
 class Colours(val isOn: Boolean, val turn: ((Boolean) -> Unit)?)
 
-/** Reading Mode, one action, the tajweed colours where the reader has them, and practice of the surah being read, for the places a parent chose for a child. */
+/** The reader's own actions, the tajweed colours where the reader has them, and practice of the surah being read, for the places a parent chose for a child. */
 @Composable
-fun MoreMenu(title: String, icon: ImageVector, surah: Int, listen: ListenViewModel, nav: NavController, colours: Colours? = null, onAction: () -> Unit) {
+fun MoreMenu(title: String, icon: ImageVector, surah: Int, listen: ListenViewModel, nav: NavController, colours: Colours? = null, /** The list of surahs, juz and bookmarks, in a mushaf. */ onIndex: (() -> Unit)? = null, onAction: () -> Unit) {
     val practice by listen.practice.collectAsStateWithLifecycle(emptyList())
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "More") }
         DropdownMenu(open, { open = false }) {
-            // Reading Mode has no player, so what plays stops.
+            if (onIndex != null) DropdownMenuItem({ Text("Surahs, Juz and Bookmarks") }, { open = false; onIndex() }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null) })
             DropdownMenuItem({ Text(title) }, { open = false; onAction() }, leadingIcon = { Icon(icon, null) })
             if (colours != null) DropdownMenuItem(
                 { Column { Text("Tajweed Colours"); if (colours.turn == null) Text("Not in this Arabic font", style = MaterialTheme.typography.bodySmall) } },

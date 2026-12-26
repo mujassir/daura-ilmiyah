@@ -34,6 +34,9 @@ fun SupportTitle(section: LearnSection, modifier: Modifier = Modifier, style: Te
 /** Whether tajweed is explained in Urdu. The names of its rules are in Arabic then, without the English. */
 val inUrdu: Boolean @Composable get() = LocalSupportLanguage.current == SupportLanguage.Urdu
 
+/** Whether the parahs start where Indo-Pak mushafs start them: with the Indo-Pak font, or Urdu as the supporting language. */
+val indoPakParahs: Boolean @Composable get() = LocalArabicFont.current == ArabicFont.IndoPak || inUrdu
+
 /** An explanation in the supporting language. [align] is for the English: Urdu starts from the right. */
 @Composable
 fun ExplanationText(text: Explained, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Daura.colors.muted, align: TextAlign = TextAlign.Start) {

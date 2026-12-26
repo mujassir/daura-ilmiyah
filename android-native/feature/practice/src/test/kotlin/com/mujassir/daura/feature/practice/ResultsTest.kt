@@ -185,11 +185,16 @@ class ResultsTest {
 
     @Test fun `what a quiz covers`() {
         val form = QuizForm(surah = 67, to = 30, fromSurah = 67, toSurah = 69, ask = 5, carry = 3)
-        assertEquals("Al-Mulk" to 30, covered(form, lines, text).let { it.name to it.count })
-        assertEquals("Al-Mulk · Ayat 1–10" to 10, covered(form.copy(to = 10), lines, text).let { it.name to it.count })
-        assertEquals(30 + 52 + 52, covered(form.copy(scope = QuranQuiz.Scope.Surahs), lines, text).count)
-        assertEquals("Parah 30" to 564, covered(form.copy(scope = QuranQuiz.Scope.Parah), lines, text).let { it.name to it.count })
-        assertEquals(6236, covered(form.copy(scope = QuranQuiz.Scope.Parah, fromParah = 30, toParah = 1), lines, text).count)
+        assertEquals("Al-Mulk" to 30, covered(form, lines, text, indoPak = true).let { it.name to it.count })
+        assertEquals("Al-Mulk · Ayat 1–10" to 10, covered(form.copy(to = 10), lines, text, indoPak = true).let { it.name to it.count })
+        assertEquals(30 + 52 + 52, covered(form.copy(scope = QuranQuiz.Scope.Surahs), lines, text, indoPak = true).count)
+        assertEquals("Parah 30" to 564, covered(form.copy(scope = QuranQuiz.Scope.Parah), lines, text, indoPak = true).let { it.name to it.count })
+        assertEquals(6236, covered(form.copy(scope = QuranQuiz.Scope.Parah, fromParah = 30, toParah = 1), lines, text, indoPak = true).count)
+        // 3:92 or 3:93 to the end of 4:23, which is where parah 5 starts everywhere.
+        val fourth = form.copy(scope = QuranQuiz.Scope.Parah, fromParah = 4, toParah = 4)
+        assertEquals(listOf("3:92" to "4:23", "3:93" to "4:23"), listOf(true, false).map { indoPak -> covered(fourth, lines, text, indoPak).let { text.key(it.from) to text.key(it.to) } })
+        // Parah 3 ends where the fourth starts.
+        assertEquals("3:91", text.key(covered(fourth.copy(fromParah = 3, toParah = 3), lines, text, indoPak = true).to))
     }
 
     @Test fun `the questions of a quiz that was left are found, in their order`() {

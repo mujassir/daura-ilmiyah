@@ -18,7 +18,7 @@ object Routes {
 
     // Qur'an
     /** 0: the last place read. */
-    @Serializable data class FlowingReader(val surah: Int = 0, val ayah: Int = 0, /** Where the recitation is or was: the reading place stays. */ val listening: Boolean = false, /** At once in Reading Mode, where reading stopped. */ val reading: Boolean = false)
+    @Serializable data class FlowingReader(val surah: Int = 0, val ayah: Int = 0, /** Where the recitation is or was: the reading place stays. */ val listening: Boolean = false, /** At once in Reading Mode, where reading stopped. */ val reading: Boolean = false, /** The parah that starts at the ayah, as a page of its own; 0: none. */ val parah: Int = 0)
     /** [kind]: `15`, `16` or `madinah`. [page] 0: the last page read. [verse]: a verse index from 0, or -1. */
     @Serializable data class Mushaf(val kind: String, val page: Int = 0, val verse: Int = -1, val listening: Boolean = false, val reading: Boolean = false)
     @Serializable data object OfflineRecitations

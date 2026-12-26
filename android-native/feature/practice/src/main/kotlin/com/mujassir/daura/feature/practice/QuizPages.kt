@@ -59,6 +59,7 @@ import com.mujassir.daura.core.design.DauraScreen
 import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.SettingsGroup
+import com.mujassir.daura.core.design.indoPakParahs
 import com.mujassir.daura.core.media.rememberCameraAccess
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -78,8 +79,8 @@ internal data class QuizForm(
 /** What a quiz covers, counted through the whole Qur'an from 0. */
 internal class Covered(val from: Int, val to: Int, val name: String) { val count get() = to - from + 1 }
 
-/** [lines]: those of Nazra, also for Hifz. */
-internal fun covered(form: QuizForm, lines: QuranLines, text: QuranText): Covered {
+/** [lines]: those of Nazra, also for Hifz. [indoPak]: the parahs start as in Indo-Pak mushafs. */
+internal fun covered(form: QuizForm, lines: QuranLines, text: QuranText, indoPak: Boolean): Covered {
     fun name(surah: Int) = text.chapter(surah)?.name ?: "Surah $surah"
     fun count(surah: Int) = text.chapter(surah)?.ayat ?: 1
     return when (form.scope) {
@@ -93,8 +94,9 @@ internal fun covered(form: QuizForm, lines: QuranLines, text: QuranText): Covere
         }
         QuranQuiz.Scope.Parah -> {
             val (first, last) = minOf(form.fromParah, form.toParah) to maxOf(form.fromParah, form.toParah)
-            val end = if (last == 30) lines.count else text.juz.first { it.number == last + 1 }.let { lines.place(it.surah, it.ayah) }
-            Covered(text.juz.first { it.number == first }.let { lines.place(it.surah, it.ayah) }, end - 1, if (first == last) "Parah $first" else "Parah $first–$last")
+            fun start(parah: Int) = text.parahs(indoPak).first { it.number == parah }.let { lines.place(it.surah, it.ayah) }
+            val end = if (last == 30) lines.count else start(last + 1)
+            Covered(start(first), end - 1, if (first == last) "Parah $first" else "Parah $first–$last")
         }
     }
 }
@@ -115,7 +117,8 @@ internal fun NewQuizScreen(nav: NavController, model: FormModel = hiltViewModel(
         forms = listOf(QuizForm(surah = surah, to = to, fromSurah = surah, toSurah = if (hifz) 114 else surah, ask = minOf(if (hifz) 10 else 5, to), carry = if (hifz) 10 else 3, tajweed = false))
     }
     val form = forms.firstOrNull()
-    val covers = remember(form, lines, ground) { val now = lines; if (form == null || now == null) null else ground?.let { covered(form, now, it.text) } }
+    val indoPak = indoPakParahs
+    val covers = remember(form, lines, ground, indoPak) { val now = lines; if (form == null || now == null) null else ground?.let { covered(form, now, it.text, indoPak) } }
     val access = rememberCameraAccess { given -> if (!given) forms = forms.map { it.copy(camera = false) } }
     val student = model.child?.firstName ?: "The student"
 

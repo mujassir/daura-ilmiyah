@@ -288,6 +288,18 @@ class ReadText(private val script: Script) {
     /** The letters of each word; empty for a word that is not drawn. */
     var words: List<IntRange> = emptyList()
 
+    /** A line of the text: its number, and where it is down a page. */
+    class Line(val number: Int, val top: Float, val height: Float)
+
+    /** The line of the word heard, on [page]. null: it is not drawn yet. */
+    fun line(verse: Int, position: Int, page: LayoutCoordinates, text: QuranText): Line? {
+        val (at, layout) = (at?.takeIf { it.isAttached } ?: return null) to (layout ?: return null)
+        val letters = words.getOrNull(text.wordAt(verse, maxOf(1, position), script) - 1)?.takeIf { !it.isEmpty() && it.last < layout.layoutInput.text.length } ?: return null
+        val number = layout.getLineForOffset(letters.first)
+        val top = layout.getLineTop(number)
+        return Line(number, page.localPositionOf(at, Offset(0f, top)).y, layout.getLineBottom(number) - top)
+    }
+
     /** The words to mark for a finger on [page], at the nearest word. */
     fun marked(verse: Int, finger: Offset, page: LayoutCoordinates, text: QuranText): MarkedWords? {
         val (at, layout) = (at?.takeIf { it.isAttached } ?: return null) to (layout ?: return null)
