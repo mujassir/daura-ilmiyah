@@ -6,7 +6,7 @@ struct QuranListView: View {
     @State private var query = ""
     @State private var error: String?
     @State private var loading = true
-    @State private var tab = QuranListTab.surah
+    @ChosenQuranList private var tab
     @State private var searching = false
 
     @IndoPakParahs private var indoPak
@@ -60,13 +60,14 @@ struct QuranListView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 if !searching {
                     Button("Search", systemImage: "magnifyingglass") {
-                        tab = .surah // what is mostly looked for; Parah is still a tap away
+                        _tab.searchStarted()
                         searching = true
                     }
                 }
             }
         }
         .modifier(SearchWhenAsked(query: $query, isSearching: $searching, prompt: tab.prompt))
+        .onChange(of: searching) { _, isOn in if !isOn { _tab.searchEnded() } }
         .task { await MushafModel.shared.loadText() }
         .task { if chapters.isEmpty { await load() } }
         .refreshable { await load() }
@@ -139,11 +140,32 @@ private struct SearchWhenAsked: ViewModifier {
 }
 
 /// The two ways the Qur'an tab lists where to start reading.
-enum QuranListTab: Hashable {
+enum QuranListTab: String {
     case surah, parah
+
+    /// Readers of Indo-Pak mushafs go by parah first.
+    static func inOrder(indoPak: Bool) -> [QuranListTab] { indoPak ? [.parah, .surah] : [.surah, .parah] }
 
     var title: String { self == .surah ? "Surah" : "Parah (Juz)" }
     var prompt: String { self == .surah ? "Surah name or number" : "Parah number or surah name" }
+}
+
+/// The tab last chosen, kept for the next time; until one is, the first of the two.
+@propertyWrapper @MainActor
+struct ChosenQuranList: DynamicProperty {
+    @AppStorage("quran.list") private var chosen: QuranListTab?
+    /// What a search shows, which is not a choice to keep.
+    @State private var searched: QuranListTab?
+    @IndoPakParahs private var indoPak
+
+    var wrappedValue: QuranListTab { searched ?? chosen ?? QuranListTab.inOrder(indoPak: indoPak)[0] }
+    var projectedValue: Binding<QuranListTab> {
+        Binding(get: { wrappedValue }, set: { chosen = $0; searched = nil })
+    }
+
+    /// A search starts with the surahs, what is mostly looked for; Parah is still a tap away.
+    func searchStarted() { searched = .surah }
+    func searchEnded() { searched = nil }
 }
 
 struct QuranListPicker: View {
@@ -152,8 +174,7 @@ struct QuranListPicker: View {
 
     var body: some View {
         Picker("List by", selection: $tab) {
-            // Readers of Indo-Pak mushafs go by parah first.
-            ForEach(indoPak ? [QuranListTab.parah, .surah] : [.surah, .parah], id: \.self) { Text($0.title) }
+            ForEach(QuranListTab.inOrder(indoPak: indoPak), id: \.self) { Text($0.title) }
         }
         .pickerStyle(.segmented)
     }
