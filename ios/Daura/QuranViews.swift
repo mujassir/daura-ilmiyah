@@ -181,14 +181,14 @@ struct Parah: Identifiable {
         }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return all }
-        // By the surahs it starts in, unless a number was typed, which is the parah's own.
-        let surahs = Int(q) == nil ? Set(SurahSearch.shared?.find(q) ?? []) : []
-        return all.filter {
-            String($0.id) == q
-                || $0.title.localizedCaseInsensitiveCompare(q) == .orderedSame
-                || "Juz \($0.id)".localizedCaseInsensitiveCompare(q) == .orderedSame
-                || surahs.contains($0.surah.id)
+        if let number = Int(q) { return all.filter { $0.id == number } }
+        // First, or a guess at a misspelled name would find Baraah for "Parah".
+        let named = all.filter { parah in
+            [parah.title, "Juz \(parah.id)"].contains { $0.localizedCaseInsensitiveCompare(q) == .orderedSame }
         }
+        guard named.isEmpty else { return named }
+        let surahs = Set(SurahSearch.shared?.find(q) ?? [])
+        return all.filter { surahs.contains($0.surah.id) }
     }
 
     /// Opens at the surah's card when the parah starts with the surah.
