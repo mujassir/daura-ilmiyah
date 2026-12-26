@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The word being read in Reading Mode, behind its letters: a piece of clear glass with a bright rim, which glides whole from
+/// The word being read in Reading Mode, or recited in a mushaf, behind its letters: a piece of clear glass with a bright rim, which glides whole from
 /// word to word. On a new line it comes up at the first word.
 struct ReadGloss: View, Animatable {
     var box: CGRect

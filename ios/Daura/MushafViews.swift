@@ -950,7 +950,7 @@ struct MushafPageView: View {
     private func ayahLine(_ line: MushafLine, size: CGFloat, width: CGFloat, height: CGFloat) -> some View {
         // The highlighted ayah is one continuous band, gaps between its words included.
         let band = height * 0.84
-        let bandColor = Palette.gold.opacity(activeWord == nil ? 0.28 : 0.2)
+        let bandColor = Palette.gold.opacity(activeWord == nil ? 0.28 : 0.09)
         return HStack(spacing: 0) {
             ForEach(line.first...max(line.first, line.last), id: \.self) { id in
                 if id > line.first {
@@ -976,15 +976,9 @@ struct MushafPageView: View {
                     .padding(.horizontal, 1)
                     .frame(height: band)
                     .background {
-                        if id == activeWord, ear == nil {
-                            RoundedRectangle(cornerRadius: 6).fill(Palette.green.opacity(0.32))
-                                .padding(.vertical, -2)
-                        }
-                    }
-                    .background {
                         if verse == highlight { Rectangle().fill(bandColor) }
                     }
-                    .readWord(ear != nil && activeWord.map { ($0..<$0 + span).contains(id) } == true)
+                    .readWord(activeWord.map { ($0..<$0 + span).contains(id) } == true)
                     .contentShape(Rectangle())
                     .onTapGesture { onTapWord(id) }
                     .contextMenu {
