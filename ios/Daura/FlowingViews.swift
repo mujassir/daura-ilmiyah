@@ -197,6 +197,8 @@ struct FlowingReaderView: View {
     @State private var version = 0
     @State private var pendingAyah: Int?
     @State private var highlight: FlowingAyah?
+    /// The band behind the ayah being recited, which is there only as the ayah begins.
+    @State private var showsBand = true
     @State private var practice: QuranPractice?
     @Environment(\.dismiss) private var dismiss
     @State private var showLook = false
@@ -226,7 +228,7 @@ struct FlowingReaderView: View {
         let savedAyah = max(1, UserDefaults.standard.integer(forKey: "flowing.ayah"))
         _surah = State(initialValue: startSurah ?? saved)
         _pendingAyah = State(initialValue: startSurah == nil ? savedAyah : startAyah)
-        _highlight = State(initialValue: startSurah.flatMap { surah in startAyah.map { FlowingAyah(surah: surah, ayah: $0) } })
+        _highlight = State(initialValue: listening ? nil : startSurah.flatMap { surah in startAyah.map { FlowingAyah(surah: surah, ayah: $0) } })
         _follows = State(initialValue: listening)
         _reads = State(initialValue: !listening)
         _opensReading = State(initialValue: reading)
@@ -309,6 +311,10 @@ struct FlowingReaderView: View {
 
     private var ayahBookmarks: Set<Int> { Set(ayahBookmarksRaw.split(separator: ",").compactMap { Int($0) }) }
 
+    private var recitedVerse: Int? {
+        audio.state == .idle ? nil : audio.word.flatMap { model.text?.verseIndex(forWord: $0) }
+    }
+
     /// The word being recited: its ayah and its position in that ayah.
     private var active: (surah: Int, ayah: Int, position: Int)? {
         guard audio.state != .idle, let word = audio.word, let text = model.text else { return nil }
@@ -362,9 +368,17 @@ struct FlowingReaderView: View {
         }
         .task(id: "\(surah)-\(translation)-\(parah?.id ?? 0)") { await load() }
         .task(id: colouring) { if colouring { await TajweedLetters.shared.load() } }
+        .task(id: recitedVerse) {
+            showsBand = true
+            guard recitedVerse != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            withAnimation(.easeOut(duration: 0.6)) { showsBand = false }
+        }
         .onChange(of: audio.word) { _, word in follow(word) }
         .onChange(of: audio.state) { old, new in
-            if old == .idle || old == .paused, new == .loading || new == .playing { listen() }
+            if old == .idle || old == .paused, new == .loading || new == .playing {
+                highlight = nil // where it began; the band goes with the reciter now
+                listen()
+            }
         }
         .onChange(of: top) {
             // On a page that runs on, a title is its first ayah's place.
@@ -410,6 +424,7 @@ struct FlowingReaderView: View {
                 }
             }
             .scrollTargetLayout()
+            .environment(\.isReadingAloud, true) // the glossy highlight of Reading Mode, on the reciter's word
             .background { ScrollFinder { scroll.view = $0 } }
         }
         // The whole width, as the reader asked for; margins, not padding: keeping the place would shift the page sideways.
@@ -507,7 +522,7 @@ struct FlowingReaderView: View {
         .background {
             if highlight == FlowingAyah(surah: surah, ayah: verse.ayah) || playing {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Palette.gold.opacity(playing ? 0.1 : 0.14))
+                    .fill(Palette.gold.opacity(!playing ? 0.14 : showsBand ? 0.09 : 0))
             }
         }
         .padding(.horizontal, -8)
@@ -523,7 +538,7 @@ struct FlowingReaderView: View {
 
     private func lineRow(_ line: FlowingLine, surah: Int, height: CGFloat, text: MushafText) -> some View {
         FlowingLineView(line: line, setting: setting, height: height, current: active.flatMap { $0.surah == surah ? ($0.ayah, $0.position) : nil },
-                        chosen: highlight.flatMap { $0.surah == surah ? $0.ayah : nil },
+                        chosen: highlight.flatMap { $0.surah == surah ? $0.ayah : nil }, showsBand: showsBand,
                         isBookmarked: { ayahBookmarks.contains(text.verseIndex(surah: surah, ayah: $0) ?? -1) },
                         onTap: { choose(FlowingAyah(surah: surah, ayah: $0), text: text) }) { ayah in
             if let verse = stretches.first(where: { $0.surah == surah && $0.ayat.contains(ayah) })?.verses.first(where: { $0.ayah == ayah }) {
@@ -1026,7 +1041,7 @@ struct FlowingHeader: View {
     }
 }
 
-/// The ayah's Arabic, with the word being recited in green. (Shading behind joined Arabic letters
+/// The ayah's Arabic, with the glossy highlight behind the word being recited. (Shading behind joined Arabic letters
 /// breaks into stripes, so the ayah itself is shaded by its card instead.)
 struct FlowingArabic: View {
     let verse: FlowingVerse

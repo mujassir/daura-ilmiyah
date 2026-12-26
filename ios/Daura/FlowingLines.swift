@@ -273,6 +273,8 @@ struct FlowingLineView<Actions: View>: View {
     var current: (ayah: Int, position: Int)?
     /// The ayah that was chosen.
     var chosen: Int?
+    /// The band behind the ayah being recited, which is there only as the ayah begins.
+    var showsBand = false
     var isBookmarked: (Int) -> Bool = { _ in false }
     var onTap: ((Int) -> Void)?
     @ViewBuilder var actions: (Int) -> Actions
@@ -295,7 +297,7 @@ struct FlowingLineView<Actions: View>: View {
                     }
                 }
                 .frame(height: height)
-                .background { shade(part.ayah) }
+                .background { shade(part, isLast: part.id == line.parts.last?.id) }
                 .contentShape(Rectangle())
                 if let onTap {
                     words.onTapGesture { onTap(part.ayah) }.contextMenu { actions(part.ayah) }
@@ -311,8 +313,16 @@ struct FlowingLineView<Actions: View>: View {
         .accessibilityLabel(line.text)
     }
 
-    @ViewBuilder private func shade(_ ayah: Int) -> some View {
-        if isReadingAloud { EmptyView() } else if current?.ayah == ayah { Palette.gold.opacity(0.1) } else if chosen == ayah { Palette.gold.opacity(0.18) }
+    /// Round where the ayah starts and ends, and straight where it goes on in another line.
+    @ViewBuilder private func shade(_ part: FlowingLine.Part, isLast: Bool) -> some View {
+        if current?.ayah == part.ayah || chosen == part.ayah {
+            let radius = min(height * 0.2, 16)
+            let start = part.words.first?.position == 1 ? radius : 0, end = part.words.last?.isSign == true ? radius : 0
+            UnevenRoundedRectangle(topLeadingRadius: start, bottomLeadingRadius: start, bottomTrailingRadius: end, topTrailingRadius: end, style: .continuous)
+                .fill(Palette.gold.opacity(chosen == part.ayah ? 0.18 : showsBand ? 0.09 : 0))
+                .padding(.vertical, height * 0.06)
+                .padding(.trailing, end > 0 && !isLast ? line.gap / 2 : 0)
+        }
     }
 
     private func isCurrent(_ word: FlowingLine.Word) -> Bool {
