@@ -176,24 +176,27 @@ struct FlowingReaderView: View {
     @AppStorage(FlowingLook.numbersKey) private var numbers = false
     @AppStorage(FlowingLook.lineHeightKey) private var lineHeight = FlowingLook.standard
     @AppStorage(FlowingLook.continuousKey) private var continuous = false
+    @IndoPakParahs private var indoPak
 
     @State private var surah: Int
-    /// The parah the page begins with: its card is at the top, and the surah's ayat before it are left out.
+    /// The parah the page begins with: the surah's ayat before it are left out, and the page runs on through
+    /// the surahs and the parahs after it.
     @State private var parah: Parah?
-    @State private var verses: [FlowingVerse] = []
+    /// What the page has: one surah, or the stretches of a page that runs on, as far as they are there.
+    @State private var stretches: [FlowingStretch] = []
+    @State private var isExtending = false
     @State private var loadError: String?
     /// The Arabic is showing while its translation is still on the way.
     @State private var fetching = false
-    /// The row at the top: 0 for the surah's card, an ayah, or a line of the running text.
+    /// The row at the top: see `FlowingRow`.
     @State private var top: Int?
-    @State private var lines: [FlowingLine] = []
-    /// How `lines` are set; until then nothing of the text shows.
+    /// How the lines are set; until then nothing of the text shows.
     @State private var isSet: FlowingSetting?
     @State private var width: CGFloat = 0
     /// Counts the times the text came.
     @State private var version = 0
     @State private var pendingAyah: Int?
-    @State private var highlight: Int?
+    @State private var highlight: FlowingAyah?
     @State private var practice: QuranPractice?
     @Environment(\.dismiss) private var dismiss
     @State private var showLook = false
@@ -223,7 +226,7 @@ struct FlowingReaderView: View {
         let savedAyah = max(1, UserDefaults.standard.integer(forKey: "flowing.ayah"))
         _surah = State(initialValue: startSurah ?? saved)
         _pendingAyah = State(initialValue: startSurah == nil ? savedAyah : startAyah)
-        _highlight = State(initialValue: startAyah)
+        _highlight = State(initialValue: startSurah.flatMap { surah in startAyah.map { FlowingAyah(surah: surah, ayah: $0) } })
         _follows = State(initialValue: listening)
         _reads = State(initialValue: !listening)
         _opensReading = State(initialValue: reading)
@@ -248,30 +251,69 @@ struct FlowingReaderView: View {
             : FlowingSetting(isContinuous: false, face: .system, size: 0, width: 0, colouring: false)
     }
 
-    /// The lines of the running text have the ids of their first words, above those of the ayat.
-    fileprivate static let lineIDs = 1000
+    private var verses: [FlowingVerse] { stretches.first?.verses ?? [] }
 
-    /// The ayah at the top, or 0 at the surah's card.
-    private var topAyah: Int? {
-        guard let top, top >= Self.lineIDs else { return top }
-        return lines.first { $0.id == top - Self.lineIDs }?.place
+    /// The stretch of the page from an ayah, by its place in the Qur'an: to the end of its surah, or to the next parah
+    /// on a page that runs on.
+    private func stretch(from first: Int, text: MushafText) -> FlowingStretch {
+        let surah = text.verseSurah[first]
+        let end = first + (text.chapter(surah)?.ayahs ?? 1) - text.verseAyah[first]
+        guard parah != nil else { return FlowingStretch(first: first, surah: surah, ayat: 1...(end - first + 1)) }
+        let parahs = Parah.all(matching: "", indoPak: indoPak).map { ($0, text.verseIndex(surah: $0.surah.id, ayah: $0.ayah) ?? 0) }
+        let last = min(end, (parahs.first { $0.1 > first }?.1 ?? .max) - 1)
+        return FlowingStretch(first: first, surah: surah, ayat: text.verseAyah[first]...text.verseAyah[last], parah: parahs.first { $0.1 == first }?.0)
     }
 
-    private func rowID(_ ayah: Int) -> Int {
-        guard ayah > firstAyah else { return 0 }
-        guard isSet?.isContinuous == true else { return ayah }
-        let line = lines.first { $0.parts.contains { $0.ayah == ayah && $0.words[0].position == 1 } }
-        return line.map { $0.id + Self.lineIDs } ?? 0
+    /// The one that the page begins with, also before its text is there.
+    private func firstStretch(_ text: MushafText) -> FlowingStretch {
+        stretches.first ?? stretch(from: text.verseIndex(surah: surah, ayah: firstAyah) ?? 0, text: text)
+    }
+
+    /// The rows of the page. A title shows before its text is there.
+    private func rows(_ text: MushafText) -> [FlowingRow] {
+        (stretches.isEmpty ? [firstStretch(text)] : stretches).flatMap { stretch -> [FlowingRow] in
+            let title = FlowingRow(id: stretch.titleID, stretch: stretch)
+            if isSet?.isContinuous == true { return [title] + stretch.lines.map { FlowingRow(id: $0.rowID, stretch: stretch, line: $0) } }
+            if continuous { return [title] }
+            return [title] + stretch.verses.map { FlowingRow(id: stretch.verse($0.ayah) + 1, stretch: stretch, verse: $0) }
+        }
+    }
+
+    /// The ayah at a row, by its place in the Qur'an. A title stands for the first ayah below it.
+    private func verse(at row: Int?) -> Int? {
+        guard let row else { return nil }
+        if row < 0 { return -row - 1 }
+        if row < FlowingRow.lineIDs { return row - 1 }
+        for stretch in stretches {
+            if let line = stretch.lines.first(where: { $0.rowID == row }) { return stretch.verse(line.place) }
+        }
+        return nil
+    }
+
+    private var isAtTitle: Bool { top.map { $0 < 0 } ?? true }
+
+    /// The surah and the ayah at the top.
+    private var here: FlowingAyah {
+        guard let verse = verse(at: top), let text = model.text else { return FlowingAyah(surah: surah, ayah: firstAyah) }
+        return FlowingAyah(surah: text.verseSurah[verse], ayah: text.verseAyah[verse])
+    }
+
+    /// The row where an ayah starts. The first one of a stretch is shown with the title.
+    private func rowID(_ verse: Int) -> Int? {
+        guard let stretch = stretches.first(where: { $0.has(verse) }) else { return nil }
+        guard verse > stretch.first else { return stretch.titleID }
+        guard isSet?.isContinuous == true else { return verse + 1 }
+        let ayah = stretch.ayat.lowerBound + verse - stretch.first
+        return stretch.lines.first { $0.parts.contains { $0.ayah == ayah && $0.words[0].position == 1 } }?.rowID ?? stretch.titleID
     }
 
     private var ayahBookmarks: Set<Int> { Set(ayahBookmarksRaw.split(separator: ",").compactMap { Int($0) }) }
 
-    /// The word being recited in this surah: its ayah and its position in that ayah.
-    private var active: (ayah: Int, position: Int)? {
+    /// The word being recited: its ayah and its position in that ayah.
+    private var active: (surah: Int, ayah: Int, position: Int)? {
         guard audio.state != .idle, let word = audio.word, let text = model.text else { return nil }
         let verse = text.verseIndex(forWord: word)
-        guard text.verseSurah[verse] == surah else { return nil }
-        return (text.verseAyah[verse], word - text.verseFirst[verse] + 1)
+        return (text.verseSurah[verse], text.verseAyah[verse], word - text.verseFirst[verse] + 1)
     }
 
     var body: some View {
@@ -294,7 +336,7 @@ struct FlowingReaderView: View {
         .navigationDestination(item: $practice) { $0.screen }
         .fullScreenCover(isPresented: $isReading) {
             if let text = model.text {
-                FlowingReadingView(text: text, surah: begin.map { text.verseSurah[$0] } ?? surah, ayah: begin.map { text.verseAyah[$0] } ?? max(firstAyah, topAyah ?? 1), begin: begin.map { ReadingAyah.begin(in: $0, text: text) },
+                FlowingReadingView(text: text, surah: begin.map { text.verseSurah[$0] } ?? here.surah, ayah: begin.map { text.verseAyah[$0] } ?? here.ayah, begin: begin.map { ReadingAyah.begin(in: $0, text: text) },
                                    translation: translation, showTranslation: showTranslation) { readTo = $0 }
             }
         }
@@ -318,18 +360,16 @@ struct FlowingReaderView: View {
             if colouring { await TajweedLetters.shared.load() } // the text would change under Reading Mode
             await openReading { startReading(at: verse) }
         }
-        .task(id: "\(surah)-\(translation)-\(firstAyah)") { await load() }
+        .task(id: "\(surah)-\(translation)-\(parah?.id ?? 0)") { await load() }
         .task(id: colouring) { if colouring { await TajweedLetters.shared.load() } }
         .onChange(of: audio.word) { _, word in follow(word) }
         .onChange(of: audio.state) { old, new in
             if old == .idle || old == .paused, new == .loading || new == .playing { listen() }
         }
         .onChange(of: top) {
-            // The card of a parah is its first ayah's place.
-            if reads, let ayah = topAyah, ayah > 0 || parah != nil {
-                savedSurah = surah
-                savedAyah = max(firstAyah, ayah)
-            }
+            // On a page that runs on, a title is its first ayah's place.
+            if reads, verse(at: top) != nil, !isAtTitle || parah != nil { (savedSurah, savedAyah) = (here.surah, here.ayah) }
+            Task { await extend() }
         }
         .onAppear {
             if reads, let parah, top == nil { (savedSurah, savedAyah) = (parah.surah.id, parah.ayah) }
@@ -352,49 +392,22 @@ struct FlowingReaderView: View {
     private func page(text: MushafText) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                VStack(spacing: 4) {
-                    if firstAyah == 1 {
-                        FlowingHeader(surah: surah, text: text, parah: parah)
-                    } else if let parah {
-                        ParahHeader(parah: parah)
+                let height = FlowingLook.lineHeight(lineHeight, face: face, size: arabicSize)
+                // Their own ids, not ones given with `.id`: a page is only found by those before its lines are drawn.
+                ForEach(rows(text)) { row in
+                    if let line = row.line {
+                        lineRow(line, surah: row.stretch.surah, height: height, text: text)
+                    } else if let verse = row.verse {
+                        self.row(verse, surah: row.stretch.surah, text: text)
+                    } else {
+                        title(row.stretch, text: text)
                     }
                 }
-                .padding(.bottom, 12)
-                .id(0)
-                if verses.isEmpty && loadError == nil {
+                if parah == nil {
+                    if !verses.isEmpty { surahNavigation(text: text).padding(.vertical, 24) }
+                } else if !stretches.isEmpty, stretches.last?.end != text.verseSurah.count - 1 {
                     ProgressView().frame(maxWidth: .infinity).padding(40)
                 }
-                if loadError != nil, !verses.isEmpty, showTranslation {
-                    HStack {
-                        Label("The translation needs internet the first time.", systemImage: "wifi.slash")
-                            .font(.footnote).foregroundStyle(Palette.muted)
-                        Spacer()
-                        Button("Try Again") { Task { await load() } }.font(.footnote.weight(.semibold))
-                    }
-                    .padding(.vertical, 8)
-                }
-                if let loadError, verses.isEmpty {
-                    ContentUnavailableView {
-                        Label("Could not load this surah", systemImage: "wifi.slash")
-                    } description: {
-                        Text(loadError)
-                    } actions: {
-                        Button("Try Again") { Task { await load() } }
-                    }
-                }
-                if isSet?.isContinuous == true {
-                    let height = FlowingLook.lineHeight(lineHeight, face: face, size: arabicSize)
-                    // Their own ids, not ones given with `.id`: a page is only found by those before its lines are drawn.
-                    ForEach(lines, id: \.rowID) { line in
-                        lineRow(line, height: height, text: text)
-                    }
-                } else if !continuous {
-                    ForEach(verses) { verse in
-                        row(verse, text: text)
-                            .id(verse.ayah)
-                    }
-                }
-                if !verses.isEmpty { surahNavigation(text: text).padding(.vertical, 24) }
             }
             .scrollTargetLayout()
             .background { ScrollFinder { scroll.view = $0 } }
@@ -417,10 +430,46 @@ struct FlowingReaderView: View {
         }
     }
 
-    private func row(_ verse: FlowingVerse, text: MushafText) -> some View {
+    /// The title of a surah, a parah, or both where they start together. The first one also tells how the loading goes.
+    private func title(_ stretch: FlowingStretch, text: MushafText) -> some View {
+        VStack(spacing: 0) {
+            if stretch.ayat.lowerBound == 1 {
+                FlowingHeader(surah: stretch.surah, text: text, parah: stretch.parah)
+            } else if let parah = stretch.parah {
+                ParahHeader(parah: parah)
+            }
+            if stretch.first == firstStretch(text).first {
+                if verses.isEmpty && loadError == nil {
+                    ProgressView().frame(maxWidth: .infinity).padding(40)
+                }
+                if loadError != nil, !verses.isEmpty, showTranslation {
+                    HStack {
+                        Label("The translation needs internet the first time.", systemImage: "wifi.slash")
+                            .font(.footnote).foregroundStyle(Palette.muted)
+                        Spacer()
+                        Button("Try Again") { Task { await load() } }.font(.footnote.weight(.semibold))
+                    }
+                    .padding(.top, 20)
+                }
+                if let loadError, verses.isEmpty {
+                    ContentUnavailableView {
+                        Label("Could not load this surah", systemImage: "wifi.slash")
+                    } description: {
+                        Text(loadError)
+                    } actions: {
+                        Button("Try Again") { Task { await load() } }
+                    }
+                }
+            }
+        }
+        .padding(.top, stretch.first == firstStretch(text).first ? 0 : 20)
+        .padding(.bottom, 12)
+    }
+
+    private func row(_ verse: FlowingVerse, surah: Int, text: MushafText) -> some View {
         let global = text.verseIndex(surah: surah, ayah: verse.ayah) ?? 0
         let marked = ayahBookmarks.contains(global)
-        let playing = active?.ayah == verse.ayah
+        let playing = active.map { $0.surah == surah && $0.ayah == verse.ayah } ?? false
         return VStack(alignment: .leading, spacing: 12) {
             // The number and the bookmark stand in the corner, beside the Arabic.
             HStack(alignment: .top, spacing: 8) {
@@ -456,7 +505,7 @@ struct FlowingReaderView: View {
         .padding(.vertical, 16)
         .padding(.horizontal, 8)
         .background {
-            if highlight == verse.ayah || playing {
+            if highlight == FlowingAyah(surah: surah, ayah: verse.ayah) || playing {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Palette.gold.opacity(playing ? 0.1 : 0.14))
             }
@@ -468,28 +517,31 @@ struct FlowingReaderView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { choose(verse.ayah, text: text) }
-        .contextMenu { actions(verse, text: text) }
+        .onTapGesture { choose(FlowingAyah(surah: surah, ayah: verse.ayah), text: text) }
+        .contextMenu { actions(verse, surah: surah, text: text) }
     }
 
-    private func lineRow(_ line: FlowingLine, height: CGFloat, text: MushafText) -> some View {
-        FlowingLineView(line: line, setting: setting, height: height, current: active, chosen: highlight,
+    private func lineRow(_ line: FlowingLine, surah: Int, height: CGFloat, text: MushafText) -> some View {
+        FlowingLineView(line: line, setting: setting, height: height, current: active.flatMap { $0.surah == surah ? ($0.ayah, $0.position) : nil },
+                        chosen: highlight.flatMap { $0.surah == surah ? $0.ayah : nil },
                         isBookmarked: { ayahBookmarks.contains(text.verseIndex(surah: surah, ayah: $0) ?? -1) },
-                        onTap: { choose($0, text: text) }) { ayah in
-            if let verse = verses.first(where: { $0.ayah == ayah }) { actions(verse, text: text) }
+                        onTap: { choose(FlowingAyah(surah: surah, ayah: $0), text: text) }) { ayah in
+            if let verse = stretches.first(where: { $0.surah == surah && $0.ayat.contains(ayah) })?.verses.first(where: { $0.ayah == ayah }) {
+                actions(verse, surah: surah, text: text)
+            }
         }
     }
 
-    private func choose(_ ayah: Int, text: MushafText) {
+    private func choose(_ ayah: FlowingAyah, text: MushafText) {
         if audio.state == .playing || audio.state == .paused {
             listen()
-            Task { await audio.play(fromVerse: text.verseIndex(surah: surah, ayah: ayah) ?? 0, text: text) }
+            Task { await audio.play(fromVerse: text.verseIndex(surah: ayah.surah, ayah: ayah.ayah) ?? 0, text: text) }
         } else {
             withAnimation(.snappy) { highlight = highlight == ayah ? nil : ayah }
         }
     }
 
-    @ViewBuilder private func actions(_ verse: FlowingVerse, text: MushafText) -> some View {
+    @ViewBuilder private func actions(_ verse: FlowingVerse, surah: Int, text: MushafText) -> some View {
         let global = text.verseIndex(surah: surah, ayah: verse.ayah) ?? 0
         let marked = ayahBookmarks.contains(global)
         Group {
@@ -515,11 +567,11 @@ struct FlowingReaderView: View {
                 }
             }
             Button {
-                UIPasteboard.general.string = share(verse, text: text)
+                UIPasteboard.general.string = share(verse, surah: surah, text: text)
             } label: {
                 Label("Copy Ayah", systemImage: "doc.on.doc")
             }
-            ShareLink(item: share(verse, text: text)) {
+            ShareLink(item: share(verse, surah: surah, text: text)) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
         }
@@ -527,13 +579,7 @@ struct FlowingReaderView: View {
 
     private func surahNavigation(text: MushafText) -> some View {
         HStack {
-            if firstAyah > 1, let whole = text.chapter(surah) {
-                // The ayat before the parah.
-                Button { read(); open(surah, ayah: nil) } label: {
-                    Label(whole.name, systemImage: "chevron.left")
-                }
-                .accessibilityLabel("\(whole.name) from its start")
-            } else if surah > 1, let previous = text.chapter(surah - 1) {
+            if surah > 1, let previous = text.chapter(surah - 1) {
                 Button { read(); open(surah - 1, ayah: nil) } label: {
                     Label(previous.name, systemImage: "chevron.left")
                 }
@@ -552,10 +598,12 @@ struct FlowingReaderView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            FlowingTitle(surah: surah, chapter: model.text?.chapter(surah), ayah: topAyah.flatMap { $0 > 0 ? $0 : nil }, parah: (topAyah ?? 0) == 0 ? parah?.id : nil)
+            let title = isAtTitle ? stretches.first { $0.titleID == top } : nil
+            FlowingTitle(surah: here.surah, chapter: model.text?.chapter(here.surah), ayah: isAtTitle ? nil : here.ayah,
+                         parah: title.map { $0.parah?.id } ?? (isAtTitle ? parah?.id : nil))
         }
         ToolbarItem(placement: .topBarTrailing) {
-            QuranMoreMenu(title: "View Options", symbol: "textformat.size", surah: surah,
+            QuranMoreMenu(title: "View Options", symbol: "textformat.size", surah: here.surah,
                           hasTajweed: true,
                           action: { showLook = true }, open: { practice = $0 })
         }
@@ -596,49 +644,103 @@ struct FlowingReaderView: View {
         let whole = await FlowingStore.kept(surah, translation: translation)
         guard !Task.isCancelled else { return }
         if let whole {
-            show(whole)
+            await show(whole)
             await goToPending()
+            await goOn()
             return
         }
         // The Arabic at once; the rest when it arrives.
         let arabic = await FlowingStore.builtIn(surah)
         guard !Task.isCancelled else { return }
-        show(arabic)
+        await show(arabic)
         fetching = true
         await goToPending()
         do {
             let loaded = try await FlowingStore.fetch(surah, translation: translation)
             guard !Task.isCancelled else { return }
-            show(loaded)
+            await show(loaded)
         } catch {
             guard !Task.isCancelled else { return }
             loadError = error.localizedDescription
         }
         fetching = false
+        await goOn()
     }
 
-    private func show(_ loaded: [FlowingVerse]) {
-        verses = firstAyah > 1 ? loaded.filter { $0.ayah >= firstAyah } : loaded
+    private func show(_ loaded: [FlowingVerse]) async {
+        // The text of the page tells where the surahs and the parahs start.
+        while model.text == nil { do { try await Task.sleep(for: .milliseconds(20)) } catch { return } }
+        guard let text = model.text else { return }
+        var first = firstStretch(text)
+        first.verses = loaded.filter { first.ayat.contains($0.ayah) }
+        first.translation = translation
+        if stretches.isEmpty { stretches = [first] } else { stretches[0] = first }
         version += 1
+    }
+
+    /// Brings another translation to the stretches after the first, and keeps enough ayat below the one at the top.
+    private func goOn() async {
+        guard parah != nil else { return }
+        var changed = false
+        for old in stretches.dropFirst() where old.translation != translation {
+            let loaded = await FlowingStore.forReading(old.surah, translation: translation)
+            guard !Task.isCancelled else { return }
+            guard !loaded.isEmpty, let index = stretches.firstIndex(where: { $0.first == old.first }) else { continue }
+            stretches[index].verses = loaded.filter { old.ayat.contains($0.ayah) }
+            stretches[index].translation = translation
+            changed = true
+        }
+        if changed { version += 1 }
+        // On its own: the task of the loading stops with every change.
+        Task { await extend() }
+    }
+
+    /// Adds the stretches after the last one, until enough ayat are below the one at the top to fill the screen.
+    /// Each is added whole, with its translation: text that came later would move the page.
+    private func extend() async {
+        guard let page = parah?.id, !isExtending, let text = model.text else { return }
+        isExtending = true
+        defer { isExtending = false }
+        while parah?.id == page, let last = stretches.last, last.end + 1 < text.verseSurah.count {
+            let at = verse(at: top) ?? stretches[0].first
+            guard stretches.lazy.filter({ $0.first > at }).map(\.ayat.count).reduce(0, +) < 25 else { return }
+            var next = stretch(from: last.end + 1, text: text)
+            let chosen = translation
+            let loaded = await FlowingStore.forReading(next.surah, translation: chosen)
+            guard !loaded.isEmpty else { return }
+            next.verses = loaded.filter { next.ayat.contains($0.ayah) }
+            next.translation = chosen
+            let set = isSet
+            if let set, set.isContinuous { next.lines = await set.lines(next.verses, surah: next.surah, text: text) }
+            // Something was chosen or opened meanwhile, or the running text is not set yet.
+            guard set == isSet, continuous == (set?.isContinuous ?? false), chosen == translation, stretches.last?.first == last.first else {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                continue
+            }
+            stretches.append(next)
+        }
     }
 
     private func goToPending() async {
         // The running text goes there itself, once its lines are set.
-        if !continuous, let pendingAyah {
-            self.pendingAyah = nil
+        if !continuous, let verse = pendingVerse {
+            pendingAyah = nil
             try? await Task.sleep(for: .milliseconds(80))
-            await place(at: pendingAyah)
+            await place(at: verse)
         }
     }
+
+    /// The ayah to go to, by its place in the Qur'an.
+    private var pendingVerse: Int? { pendingAyah.flatMap { model.text?.verseIndex(surah: surah, ayah: $0) } }
 
     /// Sets the text as it was chosen, and stays at the ayah it was at.
     private func setText(_ new: FlowingSetting) async {
         guard new != isSet else { return }
         guard new.isContinuous else {
-            let place = topAyah
+            let place = verse(at: top)
             let was = isSet
             isSet = new
-            lines = []
+            for index in stretches.indices { stretches[index].lines = [] }
             guard was != nil, let place, !verses.isEmpty else { return }
             await stay(at: place)
             return
@@ -647,23 +749,33 @@ struct FlowingReaderView: View {
         // The sliders pass many sizes on their way.
         if isSet?.isContinuous == true, isSet?.version == new.version { try? await Task.sleep(for: .milliseconds(60)) }
         guard !Task.isCancelled else { return }
-        let set = await new.lines(verses, surah: surah, text: text)
-        guard !Task.isCancelled else { return }
-        let place = pendingAyah ?? topAyah
+        // Also those that are added meanwhile.
+        var set: [Int: [FlowingLine]] = [:]
+        while let next = stretches.first(where: { set[$0.first] == nil }) {
+            set[next.first] = await new.lines(next.verses, surah: next.surah, text: text)
+            guard !Task.isCancelled else { return }
+        }
+        let place = pendingVerse ?? verse(at: top)
         pendingAyah = nil
-        lines = set
+        for index in stretches.indices { stretches[index].lines = set[stretches[index].first] ?? [] }
         isSet = new
         if let place { await stay(at: place) }
+        Task { await extend() }
     }
 
-    private func stay(at ayah: Int) async {
+    private func stay(at verse: Int) async {
         top = nil
         try? await Task.sleep(for: .milliseconds(50))
-        guard !Task.isCancelled else { pendingAyah = ayah; return }
-        await place(at: ayah)
+        guard !Task.isCancelled else {
+            if stretches.first?.has(verse) == true { pendingAyah = model.text?.verseAyah[verse] } else { top = rowID(verse) }
+            return
+        }
+        await place(at: verse)
     }
 
-    private func place(at ayah: Int) async { await go(to: rowID(ayah)) }
+    private func place(at verse: Int) async {
+        if let row = rowID(verse) { await go(to: row) }
+    }
 
     /// To a row. `top` alone tells which row it is, but may leave a page of new rows at its start. Twice: the first time, the heights
     /// of the rows above are guesses.
@@ -676,16 +788,17 @@ struct FlowingReaderView: View {
         }
     }
 
+    /// A surah of its own, unless the page has the ayah already.
     private func open(_ target: Int, ayah: Int?) {
         highlight = nil
-        guard target != surah || (ayah ?? 1) < firstAyah else {
-            withAnimation(.snappy) { top = rowID(ayah ?? 1) }
+        if let row = model.text?.verseIndex(surah: target, ayah: ayah ?? 1).flatMap(rowID) {
+            withAnimation(.snappy) { top = row }
             return
         }
         pendingAyah = ayah ?? 1
+        guard target != surah || parah != nil else { return } // it is on its way
         top = nil
-        verses = []
-        lines = []
+        stretches = []
         parah = nil
         surah = target
     }
@@ -694,22 +807,23 @@ struct FlowingReaderView: View {
     private func follow(_ word: Int?) {
         guard follows, let word, let text = model.text else { return }
         let verse = text.verseIndex(forWord: word)
-        let target = text.verseSurah[verse]
-        let ayah = text.verseAyah[verse]
-        if target != surah || ayah < firstAyah {
-            open(target, ayah: ayah)
-        } else if isSet?.isContinuous == true {
+        guard let stretch = stretches.first(where: { $0.has(verse) }) else {
+            open(text.verseSurah[verse], ayah: text.verseAyah[verse])
+            return
+        }
+        if isSet?.isContinuous == true {
             // Line by line, as an ayah may be longer than the screen.
-            guard let line = lines.last(where: { $0.id <= word }), line.id + Self.lineIDs != top, line.id != lines.first?.id || top != 0 else { return }
-            withAnimation(.snappy) { top = line.id == lines.first?.id ? 0 : line.id + Self.lineIDs }
+            guard let line = stretch.lines.last(where: { $0.id <= word }) else { return }
+            let row = line.id == stretch.lines.first?.id ? stretch.titleID : line.rowID
+            if row != top { withAnimation(.snappy) { top = row } }
         } else if word == text.verseFirst[verse] || top == nil {
-            withAnimation(.snappy) { top = rowID(ayah) }
+            withAnimation(.snappy) { top = rowID(verse) }
         }
     }
 
     private func startVerse(text: MushafText) -> Int {
-        let ayah = highlight ?? max(firstAyah, topAyah ?? 1)
-        return text.verseIndex(surah: surah, ayah: ayah) ?? text.verseIndex(surah: surah, ayah: 1) ?? 0
+        let start = highlight ?? here
+        return text.verseIndex(surah: start.surah, ayah: start.ayah) ?? text.verseIndex(surah: surah, ayah: 1) ?? 0
     }
 
     private func toggleBookmark(_ verse: Int) {
@@ -718,14 +832,49 @@ struct FlowingReaderView: View {
         ayahBookmarksRaw = set.sorted().map(String.init).joined(separator: ",")
     }
 
-    private func share(_ verse: FlowingVerse, text: MushafText) -> String {
+    private func share(_ verse: FlowingVerse, surah: Int, text: MushafText) -> String {
         let name = text.chapter(surah)?.name ?? ""
         return "\(verse.arabic)\n\n\(verse.translation)\n— \(name) \(surah):\(verse.ayah)"
     }
 }
 
+private struct FlowingAyah: Equatable {
+    let surah: Int, ayah: Int
+}
+
+/// Ayat of one surah under one title: all of them, or on a page that runs on, as far as the next parah.
+private struct FlowingStretch {
+    /// Its first ayah's place in the Qur'an.
+    let first: Int
+    let surah: Int
+    let ayat: ClosedRange<Int>
+    /// The parah that starts here.
+    var parah: Parah?
+    var verses: [FlowingVerse] = []
+    var lines: [FlowingLine] = []
+    /// The one that `verses` have.
+    var translation = 0
+
+    var end: Int { first + ayat.count - 1 }
+    var titleID: Int { -(first + 1) }
+    func has(_ verse: Int) -> Bool { (first...end).contains(verse) }
+    func verse(_ ayah: Int) -> Int { first + ayah - ayat.lowerBound }
+}
+
+/// A title, an ayah, or a line of the running text.
+private struct FlowingRow: Identifiable {
+    /// An ayah's place in the Qur'an, from 1; the same below zero for the title above it; and for a line, the place of
+    /// its first word above all those.
+    let id: Int
+    let stretch: FlowingStretch
+    var verse: FlowingVerse?
+    var line: FlowingLine?
+
+    static let lineIDs = 10_000
+}
+
 private extension FlowingLine {
-    var rowID: Int { id + FlowingReaderView.lineIDs }
+    var rowID: Int { id + FlowingRow.lineIDs }
 }
 
 /// Holds the reader's scroll view.
