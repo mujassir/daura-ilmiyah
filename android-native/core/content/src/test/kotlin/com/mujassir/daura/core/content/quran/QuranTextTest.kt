@@ -134,4 +134,17 @@ class QuranTextTest {
         for (typed in listOf("cow", "baqarah", "2", "البقرة", "البقره")) assertTrue(typed, search.surahs(typed).any { it.id == 2 })
         assertEquals(listOf(1), search.surahs("الفاتحه").map { it.id })
     }
+
+    @Test fun `the parahs start as in the mushaf of the font`() {
+        val madinah = text.parahs(indoPak = false)
+        val indoPak = text.parahs(indoPak = true)
+        assertEquals(text.juz, madinah)
+        assertEquals((1..30).toList(), indoPak.map { it.number })
+        val moved = indoPak.filter { it !in madinah }.associate { it.number to text.key(it.verse) }
+        assertEquals(mapOf(4 to "3:92", 7 to "5:83", 11 to "9:94", 14 to "15:2", 20 to "27:60", 21 to "29:45", 23 to "36:22"), moved)
+        assertEquals(listOf("3:93", "5:82", "9:93", "15:1", "27:56", "29:46", "36:28"), moved.keys.map { number -> text.key(madinah[number - 1].verse) })
+        for (parah in indoPak) assertEquals("${parah.surah}:${parah.ayah}", text.key(parah.verse))
+        // The mushaf pages keep their own.
+        assertEquals(3, text.juzOf(text.verse(3, 92)!!))
+    }
 }

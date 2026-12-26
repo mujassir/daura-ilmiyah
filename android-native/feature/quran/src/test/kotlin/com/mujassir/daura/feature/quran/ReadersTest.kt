@@ -1,5 +1,11 @@
 package com.mujassir.daura.feature.quran
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.width
@@ -161,6 +167,7 @@ class ReadersTest {
     private val tajweed by lazy { TajweedViewModel(settings, quran, files).also { runBlocking { it.letters() } } }
 
     private fun show(dark: Boolean = false, font: ArabicFont = ArabicFont.IndoPak, language: SupportLanguage = SupportLanguage.English, content: @Composable () -> Unit) = compose.setContent {
+        dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         DauraTheme(dark) { CompositionLocalProvider(LocalArabicFont provides font, LocalSupportLanguage provides language) { Surface { content() } } }
     }
     private fun wait(text: String) = compose.waitUntil(20_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -178,9 +185,52 @@ class ReadersTest {
         show { QuranScreen(rememberNavController(), model) }
         wait("Al-Fatihah")
         save("list")
-        compose.onNodeWithText("Surah name or number").performTextInput("cow")
-        wait("Results")
+        compose.onNodeWithText("Read").assertDoesNotExist()
+        compose.onNodeWithText("Surahs").assertDoesNotExist()
+        // The field opens from its button.
+        compose.onNodeWithText("Surah name or number").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search").performClick()
+        val field = compose.onNodeWithText("Surah name or number")
+        field.performTextInput("cow")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Al-Fatihah").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Al-Baqarah").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("yaseen")
+        wait("Ya-Sin")
+        save("list-search")
+        compose.onNodeWithContentDescription("Close search").performClick()
+        wait("Al-Fatihah")
+        compose.onNodeWithText("15-Line Mushaf").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search").assertExists()
+    }
+
+    @Test fun `the parahs, and a search that starts with the surahs`() {
+        val model = QuranViewModel(SavedStateHandle(), quran, places)
+        show { QuranScreen(rememberNavController(), model) }
+        wait("Al-Fatihah")
+        compose.onNodeWithText("Parah (Juz)").performClick()
+        wait("Al-Baqarah · Ayah 142")
+        compose.onNodeWithText("Ali 'Imran · Ayah 92").assertExists()
+        compose.onNodeWithText("Makkah · 7 ayat").assertDoesNotExist()
+        save("list-parah")
+        compose.onNodeWithContentDescription("Search").performClick()
+        wait("Makkah · 7 ayat")
+        // The parahs are searched too, once they are chosen.
+        compose.onNodeWithText("Parah (Juz)").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("bakara")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Parah 1").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Parah 2").assertIsDisplayed()
+        compose.onNodeWithText("Parah 3").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("xyz")
+        wait("No Results")
+        compose.onNodeWithText("Surah").assertIsDisplayed()
+    }
+
+    @Test fun `the parahs start as in the Madinah Mushaf with its font, unless the language is Urdu`() {
+        val language = mutableStateOf(SupportLanguage.English)
+        compose.setContent { DauraTheme(false) { CompositionLocalProvider(LocalArabicFont provides ArabicFont.Madinah, LocalSupportLanguage provides language.value) { Surface { key(language.value) { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(mapOf("list" to QuranList.Parah)), quran, places)) } } } } }
+        wait("Ali 'Imran · Ayah 93")
+        language.value = SupportLanguage.Urdu
+        wait("Ali 'Imran · Ayah 92")
     }
 
     @Test fun `opening a surah is the reading place at once`() {
@@ -314,6 +364,9 @@ class ReadersTest {
         compose.onNodeWithContentDescription("Reading Mode").performClick()
         run(3)
     }
+    /** The phone's Back. */
+    private fun back() = compose.runOnUiThread { dispatcher!!.onBackPressed() }
+    private var dispatcher: OnBackPressedDispatcher? = null
     private val said get() = runBlocking { quran.text() }.let { text -> ear.reading.value.verse?.let(text::key) }
 
     @Test fun `reading mode follows the voice in place of a speed`() {
@@ -403,7 +456,8 @@ class ReadersTest {
         assertEquals(false, sidebar.isShown)
         compose.onRoot().performTouchInput { click(center) }
         run(1)
-        compose.onNodeWithContentDescription("Close Reading Mode").performClick()
+        compose.onNodeWithContentDescription("Close Reading Mode").assertExists()
+        back()
         compose.mainClock.autoAdvance = true
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("More").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(true, sidebar.isShown)
@@ -463,7 +517,7 @@ class ReadersTest {
         val stopped = own(Settings.lastPlace)
         run(5)
         assertEquals(stopped, own(Settings.lastPlace))
-        compose.onNodeWithContentDescription("Close Reading Mode").performClick()
+        back()
         compose.mainClock.autoAdvance = true
         // The surah in the middle of the screen, which may have begun below the top.
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("More").fetchSemanticsNodes().isNotEmpty() }
@@ -520,7 +574,7 @@ class ReadersTest {
         assertTrue(own(Settings.heardPlace).startsWith("2:25"))
         compose.onRoot().performTouchInput { click(center) }
         run(1)
-        compose.onNodeWithContentDescription("Close Reading Mode").performClick()
+        back()
         run(2)
         compose.onNodeWithContentDescription("Reading Mode").assertExists()
     }
@@ -634,7 +688,26 @@ class ReadersTest {
     }
 
     /** Deep in the longest ayah, which is longer than the screen. */
-    @Test fun `closing reading mode leaves the page where it was`() {
+    @Test fun `the cross of reading mode goes to the Qur'an screen, and keeps the place`() {
+        var shown = 0
+        show { FlowingReader(rememberNavController(), flowing(112, 1), listen, tajweed, ear, onShowQuran = { shown++ }) }
+        wait("translation of ayah 1,")
+        read()
+        repeat(7) { compose.onNodeWithContentDescription("Faster").performClick(); run(1) }
+        run(7)
+        compose.onRoot().performTouchInput { click(center) }
+        run(1)
+        assertEquals(0, shown)
+        compose.onNodeWithContentDescription("Close Reading Mode").performClick()
+        run(1)
+        assertEquals(1, shown)
+        val place = own(Settings.lastPlace)
+        assertTrue(place, place.substringBefore(':') in listOf("113", "114"))
+        assertEquals("flowing", own(Settings.lastReader))
+        assertEquals("closed by hand", null, places.again())
+    }
+
+    @Test fun `going back from reading mode leaves the page where it was`() {
         settings[LS.readingSpeed] = 1
         show { FlowingReader(rememberNavController(), flowing(2, 282), listen, tajweed, ear) }
         wait("translation of ayah 282,")
@@ -647,7 +720,8 @@ class ReadersTest {
         compose.onRoot().performTouchInput { click(center) }
         run(1)
         val stopped = end()
-        compose.onNodeWithContentDescription("Close Reading Mode").performClick()
+        compose.onNodeWithContentDescription("Close Reading Mode").assertExists()
+        back()
         compose.mainClock.autoAdvance = true
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("More").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -771,7 +845,16 @@ class ReadersTest {
         wait("Al-Fatihah")
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
         assertEquals(top("Al-Fatihah"), top("Ali 'Imran"), 1f)
+        // The field is always there.
+        compose.onNodeWithText("Surah name or number").assertExists()
         save("list-wide")
+        compose.onNodeWithText("Parah (Juz)").performClick()
+        wait("Al-Baqarah · Ayah 142")
+        compose.onNodeWithText("Al-Fatihah").assertDoesNotExist()
+        save("list-wide-parah")
+        compose.onNode(hasSetTextAction()).performTextInput("yaseen")
+        wait("Ya-Sin")
+        compose.onNodeWithText("Parah 1").assertDoesNotExist()
     }
 
     @Test fun `the player opens up, and the translations`() {

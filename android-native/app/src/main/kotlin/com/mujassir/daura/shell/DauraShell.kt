@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -142,6 +143,7 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
     // A phone on its side is wide too, but has no height to spare.
     val isWide = maxWidth >= 720.dp && maxHeight >= 480.dp
     val sidebar = rememberSaveable(saver = Sidebar.Saver) { Sidebar() }
+    val wide = rememberUpdatedState(isWide)
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val asked by model.asked.collectAsStateWithLifecycle()
@@ -191,7 +193,7 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
                     nav, startDestination = start.graph, Modifier.padding(padding).consumeWindowInsets(padding),
                     enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
                 ) {
-                    for (tab in Tab.entries) tab(tab, nav)
+                    for (tab in Tab.entries) tab(tab, nav) { nav.showQuran(wide.value) }
                 }
             }
         }
@@ -218,10 +220,10 @@ private fun TabBar(current: Tab?, isChild: Boolean, onOpen: (Tab) -> Unit) = Nav
 }
 
 /** Each tab keeps its own place. Every screen is in every tab, so that Back returns to where it was opened. */
-private fun NavGraphBuilder.tab(tab: Tab, nav: NavHostController) {
+private fun NavGraphBuilder.tab(tab: Tab, nav: NavHostController, onShowQuran: () -> Unit) {
     val content: NavGraphBuilder.() -> Unit = {
         todayGraph(nav)
-        quranGraph(nav)
+        quranGraph(nav, onShowQuran)
         qaidaGraph(nav)
         practiceGraph(nav)
         prayerGraph(nav)
@@ -243,6 +245,17 @@ private fun NavHostController.switchTo(tab: Tab) = navigate(tab.graph) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
     restoreState = true
+}
+
+/** From a reader to the Qur'an tab's lists. In that tab they are right behind it, as they were left. */
+private fun NavHostController.showQuran(isWide: Boolean) {
+    if (currentDestination?.hierarchy?.any { it.hasRoute(Tab.Quran.graphClass) } != true) {
+        if (isWide) return open(Section.Surahs)
+        // The reader does not stay behind in the tab it was opened in.
+        popBackStack()
+        switchTo(Tab.Quran)
+    }
+    popBackStack(Tab.Quran.first, inclusive = false)
 }
 
 /** Marks the screen that a section opened with. */

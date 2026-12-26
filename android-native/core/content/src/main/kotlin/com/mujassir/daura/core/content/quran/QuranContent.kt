@@ -59,6 +59,11 @@ class QuranContent @Inject constructor(private val files: ContentFiles, @AppScop
         return once("search") { QuranSearch(text) }
     }
 
+    suspend fun surahSearch(): SurahSearch {
+        val text = text()
+        return once("surahSearch") { SurahSearch(text.chapters) }
+    }
+
     /** Screens that ask at the same time wait for one reading, which goes on if they leave. */
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T : Any> once(name: String, read: suspend () -> T): T {

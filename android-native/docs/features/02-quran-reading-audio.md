@@ -111,9 +111,9 @@ All of this is parsed off the main thread, once, and kept in memory. Text loads 
 
 ### On screen
 
-Title "Qur'an" and a search field: "Surah name or number". On iPhone the field opens from a search button at the top right, and closing it clears the search.
+Title "Qur'an" and a search field: "Surah name or number". On a phone the field opens from a search button at the top right, and closing it clears the search (on Android the phone's Back closes it too). On a tablet it is always there.
 
-**The mushafs**, without a title on iOS ("Read" on Android), hidden while the search field has text:
+**The mushafs**, without a title, hidden while the search field has text:
 
 | Title | Subtitle, first time |
 |---|---|
@@ -123,15 +123,15 @@ Title "Qur'an" and a search field: "Surah name or number". On iPhone the field o
 
 After page 1 the subtitle becomes "Continue from page 57".
 
-**Two tabs on iOS, "Surah" and "Parah (Juz)"**, above the list. Parah lists the 30 juz from `mushaf-text.json`, so it works offline: number, "Parah 2", "Al-Baqarah · Ayah 142" and the surah's Arabic name. Tapping one opens the flowing reader at that ayah. With the Indo-Pak font, or Urdu as the supporting language, seven parahs start where Indo-Pak mushafs start them (`MushafText.parahs`): 4 at 3:92, 7 at 5:83, 11 at 9:94, 14 at 15:2, 20 at 27:60, 21 at 29:45 and 23 at 36:22. A Qur'an quiz by parah uses the same starts. A search starts in the Surah tab, and then searches the chosen one.
+**Two tabs, "Surah" and "Parah (Juz)"**, above the list. Parah lists the 30 juz from `mushaf-text.json`, so it works offline: number, "Parah 2", "Al-Baqarah · Ayah 142" and the surah's Arabic name. Tapping one opens the flowing reader at that ayah. With the Indo-Pak font, or Urdu as the supporting language, seven parahs start where Indo-Pak mushafs start them (`MushafText.parahs`; on Android `QuranText.parahs` and `indoPakParahs`): 4 at 3:92, 7 at 5:83, 11 at 9:94, 14 at 15:2, 20 at 27:60, 21 at 29:45 and 23 at 36:22. A Qur'an quiz by parah uses the same starts. The mushaf pages and their index keep those of the Madinah Mushaf. A search starts in the Surah tab, and then searches the chosen one.
 
-**Surahs** (a section with that title on Android, "Results" while searching). Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
+**Surahs.** Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
 
 ### Workflow
 
 1. On first display the list is fetched from Quran.com and kept only while the screen lives. Pull down to refresh.
 2. Tapping a mushaf opens it at its last page. Tapping a surah opens the [flowing reader](#3-flowing-reader) at its start.
-3. Search filters as you type: English name or meaning (any case), Arabic name (exact characters), or the exact number. **On iOS** it goes by sound, best match first ([SurahSearch.swift](../../../ios/Daura/SurahSearch.swift)): "Ya-sin", "Yaasin" and "yaseen" are one name, so are "Al Bakara" and "Al-Baqarah". "Surah" and the article can be left out. It knows other names in use ("Lahab" is Al-Masad) and Arabic and Urdu spellings, and when nothing fits it allows a wrong letter, or two in a long name. The Parah tab finds the parahs that start in those surahs.
+3. Search filters as you type: name, English meaning, Arabic name, or the exact number. It goes by sound, best match first ([SurahSearch.swift](../../../ios/Daura/SurahSearch.swift), [SurahSearch.kt](../../core/content/src/main/kotlin/com/mujassir/daura/core/content/quran/SurahSearch.kt), with the same rules and names; change both together): "Ya-sin", "Yaasin" and "yaseen" are one name, so are "Al Bakara" and "Al-Baqarah". "Surah" and the article can be left out. It knows other names in use ("Lahab" is Al-Masad) and Arabic and Urdu spellings, and when nothing fits it allows a wrong letter, or two in a long name. The Parah tab finds the parahs that start in those surahs.
 
 | State | Shown |
 |---|---|
@@ -152,7 +152,7 @@ After page 1 the subtitle becomes "Continue from page 57".
 ### Acceptance checks
 
 - In airplane mode on a fresh install the 114 surahs are listed, and all three mushafs open.
-- "cow", "baqarah" and "2" each find Al-Baqarah.
+- "cow", "baqarah", "Al Bakara" and "2" each find Al-Baqarah; "yaseen" finds Ya-Sin.
 
 **Source:** [QuranViews.swift](../../../ios/Daura/QuranViews.swift): `QuranListView`, `SurahRow` · [API.swift](../../../ios/Daura/API.swift): `QuranAPI.chapters`
 
@@ -195,8 +195,7 @@ For both readers: the ayat, and the pages of every mushaf. Opened with the round
   - A tap, a phone call or leaving the app closes the microphone; the word stays marked.
 - **A tap** stops it, and shows a close button beside those at the foot, and "Tap the page to go on"; another tap goes on. A finger can move the page at any time, and it goes on from there.
 - The screen stays on while it moves. With a screen reader it does not start by itself.
-- **On iOS, closing it in the ayah reader** goes to the Qur'an tab's lists, wherever it was opened from. The place is kept. In a mushaf, and on Android, it goes back to the reader:
-- Closing leaves the page where it was: the same line of the ayat, or the mushaf page in the middle of the screen. With the microphone, the page of the word being read.
+- **Closing it in the ayah reader** with the cross goes to the Qur'an tab's lists, wherever it was opened from. The place is kept. In a mushaf, and with the phone's Back on Android, it goes back to the reader, which is where reading stopped: the same line of the ayat, or the mushaf page in the middle of the screen. With the microphone, the page of the word being read.
 
 ### Two places
 
@@ -204,7 +203,7 @@ Reading and listening each remember their own place, for each person.
 
 - **Reading** (`quran.lastPlace`, the page of each mushaf): saved while the user reads. A page that the reciter brings along is not saved; once a finger moves it, or another surah is opened, it is.
 - **Listening** (`listen.place`, "surah:ayah"): each ayah the reciter reaches, except in a lesson or a part played in practice. Before anything was played, listening starts at the reading place.
-- "Continue Reading" opens Reading Mode at once, over the last reader, and pauses what plays. It begins at the ayah reached last, with that ayah's first word marked: the ayah the microphone heard last (`quran.heardPlace`) while it is still on that page, or else the one at the top of the page, in a mushaf the first that begins on it (`ReadingPlaces.start`). Closing it shows the reader there.
+- "Continue Reading" opens Reading Mode at once, over the last reader, and pauses what plays. It begins at the ayah reached last, with that ayah's first word marked: the ayah the microphone heard last (`quran.heardPlace`) while it is still on that page, or else the one at the top of the page, in a mushaf the first that begins on it (`ReadingPlaces.start`). Closing it goes to the Qur'an tab, or to the mushaf page.
 - **Long press in Reading Mode, with the microphone off**: marks the word under the finger and the next one in its line (or the one before it) with the clear gloss, and the page stops (`quran.readingMark`). A large green ring with a tick draws itself in the middle of the screen and fades after 1.7 seconds. A long press on the same words again takes the mark away; one elsewhere moves it. The words stay marked until Reading Mode closes or the microphone goes on. "Continue Reading" begins there while the ayah is still on the page.
 - **The app closed in Reading Mode** (`quran.readingOpen`) opens in it again, over Today: at the marked words with the microphone off, and at the ayah heard last with it on, which then listens again by itself. The speed stays. Not after a link or in a child's profile, nor when Reading Mode was closed first. The microphone also goes on when the app comes back from the background.
 - Reading Mode that begins at an ayah marks its first three words (fewer in a shorter ayah), or the marked words, and the mark blinks twice. With the microphone off it then goes away; the place is still kept. They stand just above the middle of the screen (40% from the top), but the first ayah of a surah at the top.
@@ -306,7 +305,7 @@ Saved as `Application Support/FlowingText-1/<surah>-<translationId>.json`: a lis
 
 **What and who.** Pages set line for line like the printed book, in three mushafs. For everyone.
 
-**Entry points:** the "Read" section of the Qur'an tab, "Open in Mushaf" in the flowing reader, the Qur'an card on Today.
+**Entry points:** the mushafs at the top of the Qur'an tab, "Open in Mushaf" in the flowing reader, the Qur'an card on Today.
 
 ### On screen
 

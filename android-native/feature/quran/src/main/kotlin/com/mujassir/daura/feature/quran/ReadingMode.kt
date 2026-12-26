@@ -132,7 +132,7 @@ object ReadingSpeed {
  * the way out. [lineHeight]: the height of one printed line's words. [isWhole]: nothing comes after the [rows] there are.
  */
 @Composable
-private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: ReadingEar, text: QuranText, places: ReadingPlace, lineHeight: Dp, isWhole: Boolean, /** The ayah to mark at first. */ begin: Int?, /** The ayah heard, or null once the page is moved in another way. */ onHeard: (Int?) -> Unit, /** The words marked to come back to. */ marked: () -> MarkedWords?, onMark: (MarkedWords?) -> Unit, onOpen: (Boolean) -> Unit, onClose: () -> Unit, rows: LazyListScope.() -> Unit) {
+private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: ReadingEar, text: QuranText, places: ReadingPlace, lineHeight: Dp, isWhole: Boolean, /** The ayah to mark at first. */ begin: Int?, /** The ayah heard, or null once the page is moved in another way. */ onHeard: (Int?) -> Unit, /** The words marked to come back to. */ marked: () -> MarkedWords?, onMark: (MarkedWords?) -> Unit, onOpen: (Boolean) -> Unit, onClose: () -> Unit, /** Closed with the cross, and not with Back. */ onLeave: () -> Unit = onClose, rows: LazyListScope.() -> Unit) {
     val withMic by ear.isOn.collectAsStateWithLifecycle()
     val isOpen by ear.isOpen.collectAsStateWithLifecycle()
     val problem by ear.problem.collectAsStateWithLifecycle()
@@ -193,13 +193,13 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
     }
     LaunchedEffect(Unit) { ear.reading.collect { now -> if (ear.isOpen.value && now.position > 0) keep.value(now.verse) } }
     LaunchedEffect(isMoving, withMic) { if (isMoving && !withMic) keep.value(null) }
-    fun close() {
+    fun close(leave: () -> Unit) {
         if (!withMic || wordPlace()?.let { it in 0f..1f } != true) keep.value(null)
         onOpen(false)
-        onClose()
+        leave()
     }
     val asking = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() else ear.refused() }
-    BackHandler { close() }
+    BackHandler { close(onClose) }
     LaunchedEffect(isMoving, withMic) {
         when {
             !isMoving || !withMic -> ear.close()
@@ -273,7 +273,7 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             hint?.let { Surface(shape = CircleShape, color = Daura.colors.card, shadowElevation = 3.dp) { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = Daura.colors.ink) } }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!isMoving) Surface(shape = CircleShape, color = Daura.colors.card, shadowElevation = 3.dp) { IconButton({ close() }) { Icon(Icons.Rounded.Close, "Close Reading Mode", tint = Daura.colors.ink) } }
+                if (!isMoving) Surface(shape = CircleShape, color = Daura.colors.card, shadowElevation = 3.dp) { IconButton({ close(onLeave) }) { Icon(Icons.Rounded.Close, "Close Reading Mode", tint = Daura.colors.ink) } }
                 MicButton(withMic, isOpen, name = HIGHLIGHT.takeIf { !isMoving && (withMic || roomy) } ?: "Highlight".takeIf { !isMoving }) {
                     ear.use(!withMic)
                     showGloss()
@@ -464,7 +464,7 @@ private const val PAGE_HEIGHT = 1.55f
 @Composable
 internal fun FlowingReading(
     text: QuranText, start: Int, /** The start is the surah's card. */ atCard: Boolean, /** The start is marked at first. */ marked: Boolean, model: FlowingViewModel, listen: ListenViewModel, ear: ReadingEar, font: ArabicFont, madinah: MadinahSet?,
-    letters: TajweedLetters?, look: TajweedLook, onPlace: (Int) -> Unit, onClose: (ReadingLeft?) -> Unit,
+    letters: TajweedLetters?, look: TajweedLook, onPlace: (Int) -> Unit, /** The cross. */ onLeave: (ReadingLeft?) -> Unit, /** Back, to the reader. */ onClose: (ReadingLeft?) -> Unit,
 ) = BoxWithConstraints(Modifier.background(Daura.colors.canvas)) {
     // Also while the text is being set for the width that this gives.
     WholeWindow()
@@ -553,7 +553,7 @@ internal fun FlowingReading(
     }
     if (parts.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() } else {
     val line = ReadingSpeed.lineHeight(listening.arabicSize * font.lineHeight() * listening.look.factor, listening.arabicSize.toFloat(), min(maxWidth, WIDTH).value - 32, listening.isShown && setting == null)
-    ReadingRoll(list, listen, ear, text, places, line.dp, isWhole = parts.last().first.chapter.id == 114, begin.takeIf { it == start }, { model.heard(text, it) }, { model.marked(text) }, { model.mark(text, it) }, model::setOpen, { onClose(left()) }) {
+    ReadingRoll(list, listen, ear, text, places, line.dp, isWhole = parts.last().first.chapter.id == 114, begin.takeIf { it == start }, { model.heard(text, it) }, { model.marked(text) }, { model.mark(text, it) }, model::setOpen, { onClose(left()) }, { onLeave(left()) }) {
         for ((rows, written) in parts) {
             val chapter = rows.chapter
             item("card ${chapter.id}", "card") { Box(Modifier.fillMaxWidth(), Alignment.Center) { SurahCard(chapter, Modifier.widthIn(max = WIDTH).padding(16.dp)) } }

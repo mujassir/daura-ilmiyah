@@ -169,7 +169,7 @@ class FlowingViewModel @Inject constructor(
 /** One surah, ayah by ayah, with its translation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(), listen: ListenViewModel = hiltViewModel(), tajweed: TajweedViewModel = hiltViewModel(), ear: ReadingEar = hiltViewModel()) {
+fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(), listen: ListenViewModel = hiltViewModel(), tajweed: TajweedViewModel = hiltViewModel(), ear: ReadingEar = hiltViewModel(), /** Shows the Qur'an tab in place of this reader. */ onShowQuran: () -> Unit = {}) {
     val quran by model.text.collectAsStateWithLifecycle()
     val place by model.place.collectAsStateWithLifecycle()
     val text = quran
@@ -210,6 +210,8 @@ fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(),
                 FlowingReading(
                     text, verse, atCard = fromCard && text.ayahOf(verse) == 1, marked = opened, model, listen, ear, font, madinah, letters, remember(profile) { TajweedLook(profile) },
                     onPlace = { reading = it; model.reached(text.surahOf(it), text.ayahOf(it)) },
+                    // Reading Mode stays until the lists are there. The place is kept for next time.
+                    onLeave = { at -> (at?.verse ?: verse).let { model.reached(text.surahOf(it), text.ayahOf(it)) }; onShowQuran() },
                 ) { at ->
                     reading = null
                     opened = false
