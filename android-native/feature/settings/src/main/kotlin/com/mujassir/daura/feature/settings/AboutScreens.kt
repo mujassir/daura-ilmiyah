@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.FormatLineSpacing
@@ -73,6 +74,14 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.6",
+        News("Hadith tab, 14 books", "The books of hadith have a tab of their own, and eight more join the first six, such as Riyad as-Salihin and Mishkat. Each downloads when you first open it.", Icons.Rounded.AutoStories, gold),
+        News("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", Icons.Rounded.Share, Tints.purple),
+        News("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", Icons.AutoMirrored.Rounded.MenuBook, Tints.teal),
+        News("Search from Today", "Tap the search button on Today to look in the Qur’an and hadith. One button turns the AI on or off, and your recent searches are kept on this device.", Icons.Rounded.TravelExplore, Tints.blue),
+        News("More duas", "23 more duas from the hadith, 103 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
+    )
     News(
         "Version 1.1.5",
         News("Six hadith books", "Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah, in Arabic, English and Urdu. They download once and then open without internet. In Learn, under Hadith.", Icons.Rounded.AutoStories, gold),

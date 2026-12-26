@@ -304,6 +304,13 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.6") {
+                whatsNew("Hadith tab, 14 books", "The books of hadith have a tab of their own, and eight more join the first six, such as Riyad as-Salihin and Mishkat. Each downloads when you first open it.", "books.vertical.fill", Palette.gold)
+                whatsNew("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", "square.and.arrow.up", .purple)
+                whatsNew("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", "book.fill", .teal)
+                whatsNew("Search from Today", "Tap the search button on Today to look in the Qur’an and hadith. One button turns the AI on or off, and your recent searches are kept on this device.", "magnifyingglass", .blue)
+                whatsNew("More duas", "23 more duas from the hadith, 103 in all.", "hands.sparkles.fill", .orange)
+            }
             Section("Version 1.1.5") {
                 whatsNew("Six hadith books", "Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah, in Arabic, English and Urdu. They download once and then open without internet. In Learn, under Hadith.", "books.vertical.fill", Palette.gold)
                 whatsNew("Hadith in Ask AI", "Ask in your own words, and Ask AI also suggests sahih and hasan hadith from the six books.", "sparkles", .purple)
