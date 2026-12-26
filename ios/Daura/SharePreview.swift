@@ -693,7 +693,6 @@ struct SharePreview: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Undo Shuffle", systemImage: "arrow.uturn.backward", action: undo) }
                 }
                 ToolbarItem(placement: .primaryAction) { Button("Shuffle", systemImage: "shuffle", action: shuffle) }
-                ToolbarItem(placement: .confirmationAction) { Button("Share", action: share).fontWeight(.semibold).disabled(!canSend) }
             }
         }
         .tint(Palette.green)
@@ -709,7 +708,7 @@ struct SharePreview: View {
         .alert(item: $problem) { problem in
             switch problem {
             case .photos:
-                Alert(title: Text("Daura may not add to Photos"), message: Text("Allow it in Settings, or use Copy Picture."),
+                Alert(title: Text("Daura may not add to Photos"), message: Text("Allow it in Settings, or use Share and Copy."),
                       primaryButton: .default(Text("Open Settings")) { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } },
                       secondaryButton: .cancel())
             case .picture: Alert(title: Text("Could not make the picture"), message: Text("Please try again."))
@@ -976,10 +975,12 @@ struct SharePreview: View {
 
     private var actions: some View {
         HStack(spacing: 8) {
+            action("Share", "square.and.arrow.up", perform: share).buttonStyle(.borderedProminent).disabled(!canSend)
             action(done == "save" ? "Saved" : "Save to Photos", done == "save" ? "checkmark" : "square.and.arrow.down") { Task { await savePicture() } }.disabled(!canSend)
-            action(done == "copy" ? "Copied" : "Copy Picture", done == "copy" ? "checkmark" : "doc.on.doc", perform: copyPicture).disabled(!canSend)
             action("Share Text", "text.alignleft") { sharing = [content.plain] }.disabled(!isReady)
         }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
     }
 
     private func action(_ title: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
@@ -990,8 +991,6 @@ struct SharePreview: View {
             }
             .frame(maxWidth: .infinity, minHeight: 50)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
     }
 
     // MARK: Backgrounds
@@ -1086,12 +1085,6 @@ struct SharePreview: View {
             try data.write(to: url, options: .atomic)
             sharing = [url]
         } catch { problem = .picture }
-    }
-
-    private func copyPicture() {
-        guard let picture = picture() else { return }
-        UIPasteboard.general.image = picture
-        done = "copy"
     }
 
     private func savePicture() async {

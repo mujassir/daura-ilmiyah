@@ -9,7 +9,7 @@ plan, Share opens a preview of a picture card, and the mushafs get Share too. Co
 ## The preview
 
 The card stays in view above four tabs: Background, Translation, Text and Layout (Android still has Layout first). Choices show on it at once and are
-remembered for the next share. The buttons are Cancel, Shuffle and Share, with Save to Photos and Copy Picture beside Share.
+remembered for the next share. Cancel and Shuffle are at the top; Share, Save to Photos and Share Text at the bottom. (Android still has Share at the top, and Copy Picture.)
 
 | Part | Choices | Starts as |
 |---|---|---|
@@ -55,7 +55,7 @@ On an iPad the preview is a page of its own, and on its side the tabs are beside
 
 - **Save to Photos** adds the finished card to the library. iOS asks once for "add only" access, which does not let the
   app see any photo. It needs `NSPhotoLibraryAddUsageDescription` in `project.yml`.
-- **Copy Picture** puts the card on the clipboard, to paste into a chat. It needs no permission.
+- **Copy Picture** (Android; on iPhone and iPad it is Copy in the share sheet) puts the card on the clipboard, to paste into a chat. It needs no permission.
 
 ### Favourite styles
 
