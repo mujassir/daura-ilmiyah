@@ -1,14 +1,15 @@
 import Photos
+import PhotosUI
 import SwiftUI
 
 // Share for an ayah, a hadith or a dua: a preview of the picture card it is sent as, with its choices (docs/share-preview.md).
-// For now the cards are plain ones. The photos, and the styles made for them, come later.
+// The photos behind them are in SharePhoto.swift.
 
 // MARK: - What is shared
 
 /// An ayah, a hadith or a dua, as the card and the text show it.
 struct SharePiece: Identifiable {
-    enum Kind: String { case ayah, hadith, dua }
+    enum Kind: String, Codable { case ayah, hadith, dua }
 
     /// A part said by itself; most have one.
     struct Part {
@@ -118,6 +119,27 @@ enum ShareShape: String, CaseIterable, Identifiable, Codable {
     var smallest: Double { self == .horizontal ? 0.8 : 0.62 }
 }
 
+enum ShareStyle: String, CaseIterable, Identifiable, Codable {
+    case photo, panel, page, plain
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .photo: "Full Photo"
+        case .panel: "Panel"
+        case .page: "Page"
+        case .plain: "Plain"
+        }
+    }
+    /// What each kind starts with.
+    static func first(for kind: SharePiece.Kind) -> ShareStyle {
+        switch kind {
+        case .ayah: .photo
+        case .hadith: .panel
+        case .dua: .page
+        }
+    }
+}
+
 enum ShareBackground: String, CaseIterable, Identifiable, Codable {
     case green, cream, dark
     var id: String { rawValue }
@@ -131,10 +153,13 @@ enum ShareBackground: String, CaseIterable, Identifiable, Codable {
         case .dark: Color(red: 0.075, green: 0.082, blue: 0.098)
         }
     }
-    var accent: Color { isLight ? Color(red: 0.514, green: 0.365, blue: 0.094) : Palette.goldOnGreen }
-    /// The text colours that can be read on it.
-    var inks: [(name: String, color: Color)] {
-        isLight ? [("Dark", Color(red: 0.137, green: 0.161, blue: 0.188)), ("Green", Color(red: 0.122, green: 0.392, blue: 0.220)), ("Brown", accent)]
+    var accent: Color { Self.accent(isLight: isLight) }
+
+    static func accent(isLight: Bool) -> Color { isLight ? Color(red: 0.514, green: 0.365, blue: 0.094) : Palette.goldOnGreen }
+    /// The text colours that can be read on a light or a dark ground.
+    static func inks(isLight: Bool) -> [(name: String, color: Color)] {
+        let accent = accent(isLight: isLight)
+        return isLight ? [("Dark", Color(red: 0.137, green: 0.161, blue: 0.188)), ("Green", Color(red: 0.122, green: 0.392, blue: 0.220)), ("Brown", accent)]
             : [("White", .white), ("Cream", Color(red: 0.965, green: 0.941, blue: 0.878)), ("Gold", accent)]
     }
 }
@@ -154,10 +179,19 @@ enum ShareLettering: String, CaseIterable, Identifiable, Codable {
 
 /// The choices of the preview, kept for the next share.
 struct ShareLook: Codable, Equatable {
+    /// The kind of what is shared: each remembers its own style.
+    var kind = SharePiece.Kind.ayah
+    var styles: [String: ShareStyle] = [:]
     var shape = ShareShape.vertical
+    /// By its id: the last one chosen, also while a plain card is shown.
+    var photoID = "sunrise"
+    /// From 0, just dark enough to read the text, to 1.
+    var shade = 0.0
+    var blur = 0.0
+    /// Of a plain card.
     var background = ShareBackground.green
     var pattern = false
-    /// Its place among the background's inks.
+    /// Its place among the inks.
     var ink = 0
     var centred = true
     var arabicSize = 1.0
@@ -167,7 +201,6 @@ struct ShareLook: Codable, Equatable {
     var lettering = ShareLettering.standard
     var showsMeaning = true
     var showsPronunciation = false
-    var showsMark = true
     /// nil until one is chosen here: the translation or the language the app is read with.
     var translation: Int?
     var language: String?
@@ -183,7 +216,37 @@ struct ShareLook: Codable, Equatable {
     }
 
     var face: ArabicFont { .resolve(arabicFont ?? UserDefaults.standard.string(forKey: ArabicFont.storageKey) ?? "") }
-    var inkColor: Color { background.inks[min(max(ink, 0), background.inks.count - 1)].color }
+
+    var style: ShareStyle {
+        get { styles[kind.rawValue] ?? .first(for: kind) }
+        set { styles[kind.rawValue] = newValue }
+    }
+    var photo: SharePhoto? { SharePhoto.find(photoID) ?? SharePhoto.library.first }
+
+    /// The ground the text is on.
+    var isLight: Bool {
+        switch style {
+        case .photo: false
+        case .panel, .page: true
+        case .plain: background.isLight
+        }
+    }
+    var accent: Color { ShareBackground.accent(isLight: isLight) }
+    var inks: [(name: String, color: Color)] { ShareBackground.inks(isLight: isLight) }
+    var inkColor: Color { inks[min(max(ink, 0), inks.count - 1)].color }
+
+    /// The photo's share of a card with a panel: beside it in a horizontal one, else above it, where it takes the room the words leave.
+    var isSideBySide: Bool { style == .panel && shape == .horizontal }
+    static let sidePhoto: CGFloat = 230
+    /// Around the page, over the photo.
+    static let pageMargin: CGFloat = 24
+    var wordsWidth: CGFloat {
+        switch style {
+        case .photo, .plain: shape.size.width
+        case .panel: isSideBySide ? shape.size.width - Self.sidePhoto : shape.size.width
+        case .page: shape.size.width - Self.pageMargin * 2
+        }
+    }
 }
 
 // MARK: - The card
@@ -218,68 +281,145 @@ struct ShareCardContent {
     }
 }
 
+/// How the words fit on the card.
+struct ShareFit: Equatable {
+    var scale: Double
+    /// Of the words, in points.
+    var height: CGFloat
+}
+
 struct ShareCard: View {
     let content: ShareCardContent
     let look: ShareLook
-    let scale: Double
+    let fit: ShareFit
+
+    private var size: CGSize { look.shape.size }
+    private var words: some View { ShareCardWords(content: content, look: look, scale: fit.scale) }
 
     var body: some View {
         // In overlays, so that nothing on the card can make it larger.
+        Color.black
+            .frame(width: size.width, height: size.height)
+            .overlay {
+                switch look.style {
+                case .photo: photo
+                case .panel: panel
+                case .page: page
+                case .plain: plain
+                }
+            }
+            .clipped()
+            // A picture is the same whatever the device is set to.
+            .environment(\.colorScheme, .light)
+            .environment(\.dynamicTypeSize, .large)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var plain: some View {
         look.background.color
-            .frame(width: look.shape.size.width, height: look.shape.size.height)
             .overlay {
                 if look.pattern {
-                    GeometricPattern().stroke(look.background.accent.opacity(0.13), lineWidth: 1)
-                        .frame(width: look.shape.size.width * 1.35, height: look.shape.size.width * 1.35)
+                    GeometricPattern().stroke(look.accent.opacity(0.13), lineWidth: 1)
+                        .frame(width: size.width * 1.35, height: size.width * 1.35)
                 }
             }
-            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(look.background.accent.opacity(0.65), lineWidth: 1).padding(12) }
-            .overlay {
-                ShareCardWords(content: content, look: look, scale: scale)
-                    .padding(.bottom, look.showsMark ? Self.markRoom - Self.margin : 0)
-            }
-            .overlay(alignment: .bottom) {
-                if look.showsMark {
-                    HStack(spacing: 6) {
-                        Image("Logo").resizable().frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
-                        Text(verbatim: "Daura").font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(look.inkColor.opacity(0.9))
-                    .padding(.bottom, 24)
-                }
-            }
-        .clipped()
-        // A picture is the same whatever the device is set to.
-        .environment(\.colorScheme, .light)
-        .environment(\.dynamicTypeSize, .large)
-        .environment(\.layoutDirection, .leftToRight)
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(look.accent.opacity(0.65), lineWidth: 1).padding(12) }
+            .overlay { words }
     }
 
+    /// The text over the upper part, and the shade no darker or longer than it needs.
+    @ViewBuilder private var photo: some View {
+        if let photo = look.photo {
+            let light = photo.light(in: size, subject: Self.photoSubject)
+            let top = Self.photoTop(look.shape), end = top + fit.height
+            let upper = Self.stronger(light.shade(from: top - 10, to: end + 10), by: look.shade)
+            let rest = min(upper, 0.12 + look.shade * 0.3)
+            // Down to the words' end it is even; then it fades, as far as there is room.
+            let solid = min((end + 10) / size.height, 1), faded = min(solid + 0.16, 1)
+            SharePhotoFill(photo: photo, size: size, subject: Self.photoSubject, blur: look.blur)
+                .overlay {
+                    LinearGradient(stops: [.init(color: .black.opacity(upper), location: 0), .init(color: .black.opacity(upper), location: solid),
+                                           .init(color: .black.opacity(rest), location: faded), .init(color: .black.opacity(rest), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .overlay(alignment: .top) { words.padding(.top, top) }
+        }
+    }
+
+    private static func stronger(_ shade: Double, by more: Double) -> Double { shade + max(0.9 - shade, 0) * more }
+
+    @ViewBuilder private var panel: some View {
+        let paper = ShareBackground.cream.color
+        if let photo = look.photo {
+            if look.isSideBySide {
+                HStack(spacing: 0) {
+                    SharePhotoFill(photo: photo, size: CGSize(width: ShareLook.sidePhoto, height: size.height), subject: 0.6)
+                    look.accent.frame(width: 2)
+                    paper.overlay { words }
+                }
+            } else {
+                let height = max(size.height - fit.height - Self.around(look), Self.leastPhoto(look.shape))
+                VStack(spacing: 0) {
+                    SharePhotoFill(photo: photo, size: CGSize(width: size.width, height: height), subject: 0.6)
+                    look.accent.frame(height: 2)
+                    paper.overlay { words }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        if let photo = look.photo {
+            SharePhotoFill(photo: photo, size: size, subject: Self.photoSubject, blur: look.blur)
+                .overlay {
+                    words.padding(.vertical, 28).background {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white)
+                            .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(look.accent.opacity(0.7), lineWidth: 1).padding(7) }
+                            .shadow(color: .black.opacity(0.3), radius: 10, y: 3)
+                    }
+                }
+        }
+    }
+
+    // MARK: Room
+
+    /// How far down the photo's subject is, below the text.
+    private static let photoSubject = 0.75
     /// Between the text and the edge.
     private static let margin: CGFloat = 30
-    /// At the foot, with Daura's mark.
-    private static let markRoom: CGFloat = 62
-
-    /// The largest scale at which all the words are on the card; nil where they would be too small to read.
-    @MainActor static func scale(_ content: ShareCardContent, _ look: ShareLook) -> Double? {
-        let room = look.shape.size.height - margin - (look.showsMark ? markRoom : margin)
-        func fits(_ scale: Double) -> Bool {
-            var height = CGFloat.infinity
-            ImageRenderer(content: ShareCardWords(content: content, look: look, scale: scale).environment(\.dynamicTypeSize, .large)).render { size, _ in height = size.height }
-            return height <= room
+    private static func photoTop(_ shape: ShareShape) -> CGFloat { shape == .vertical ? 56 : margin }
+    private static func leastPhoto(_ shape: ShareShape) -> CGFloat { shape.size.height * (shape == .vertical ? 0.24 : 0.2) }
+    /// All that is above and below the words, without the photo of a panel.
+    private static func around(_ look: ShareLook) -> CGFloat {
+        switch look.style {
+        case .plain: margin * 2
+        case .photo: photoTop(look.shape) + margin
+        case .panel: 26 * 2 + 2
+        case .page: ShareLook.pageMargin * 2 + 28 * 2
         }
-        var low = look.shape.smallest, high = 1.5
-        guard fits(low) else { return nil }
-        if fits(high) { return high }
-        for _ in 0..<5 {
-            let middle = (low + high) / 2
-            if fits(middle) { low = middle } else { high = middle }
-        }
-        return low
     }
 
-    @MainActor static func picture(_ content: ShareCardContent, _ look: ShareLook, scale: Double) -> UIImage? {
-        let renderer = ImageRenderer(content: ShareCard(content: content, look: look, scale: scale))
+    /// The largest scale at which all the words are on the card; nil where they would be too small to read.
+    @MainActor static func fit(_ content: ShareCardContent, _ look: ShareLook) -> ShareFit? {
+        let room = look.shape.size.height - around(look) - (look.style == .panel && !look.isSideBySide ? leastPhoto(look.shape) : 0)
+        func measure(_ scale: Double) -> ShareFit? {
+            var height = CGFloat.infinity
+            ImageRenderer(content: ShareCardWords(content: content, look: look, scale: scale).environment(\.dynamicTypeSize, .large)).render { size, _ in height = size.height }
+            return height <= room ? ShareFit(scale: scale, height: height) : nil
+        }
+        // Over a photo, or with one above, short words leave some of it to see.
+        var low = look.shape.smallest, high = look.style == .plain || look.isSideBySide ? 1.5 : 1.2
+        guard var best = measure(low) else { return nil }
+        if let largest = measure(high) { return largest }
+        for _ in 0..<5 {
+            let middle = (low + high) / 2
+            if let fit = measure(middle) { low = middle; best = fit } else { high = middle }
+        }
+        return best
+    }
+
+    @MainActor static func picture(_ content: ShareCardContent, _ look: ShareLook, fit: ShareFit) -> UIImage? {
+        let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit))
         renderer.scale = 3
         renderer.isOpaque = true
         return renderer.uiImage
@@ -296,11 +436,11 @@ private struct ShareCardWords: View {
 
     var body: some View {
         VStack(alignment: look.centred ? .center : content.isUrdu ? .trailing : .leading, spacing: 12 * scale) {
-            if let title = content.title { label(title, size: 14, weight: .semibold).foregroundStyle(look.background.accent) }
+            if let title = content.title { label(title, size: 14, weight: .semibold).foregroundStyle(look.accent) }
             ForEach(Array(content.parts.enumerated()), id: \.offset) { _, part in words(part) }
             VStack(alignment: look.centred ? .center : content.isUrdu ? .trailing : .leading, spacing: 4 * scale) {
                 HStack(spacing: 8 * scale) {
-                    label(content.source, size: 13, weight: .semibold).foregroundStyle(look.background.accent)
+                    label(content.source, size: 13, weight: .semibold).foregroundStyle(look.accent)
                     if let grade = content.grade {
                         Text(grade).font(.system(size: 11 * scale, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 8 * scale).padding(.vertical, 3 * scale)
@@ -314,8 +454,8 @@ private struct ShareCardWords: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 32)
-        .frame(width: look.shape.size.width)
+        .padding(.horizontal, look.style == .page || look.isSideBySide ? 24 : 32)
+        .frame(width: look.wordsWidth)
     }
 
     /// Dark enough for white letters on every background.
@@ -330,7 +470,7 @@ private struct ShareCardWords: View {
     }
 
     @ViewBuilder private func words(_ part: ShareCardContent.Part) -> some View {
-        if let heading = part.heading { label(heading, size: 12, weight: .medium).foregroundStyle(look.background.accent) }
+        if let heading = part.heading { label(heading, size: 12, weight: .medium).foregroundStyle(look.accent) }
         if !part.arabic.isEmpty {
             let size = 29 * scale * look.arabicSize
             Group {
@@ -348,7 +488,7 @@ private struct ShareCardWords: View {
                 .frame(maxWidth: .infinity, alignment: look.centred ? .center : .leading)
         }
         if let meaning = part.meaning {
-            if !part.arabic.isEmpty { Capsule().fill(look.background.accent).frame(width: 40 * scale, height: 1.5) }
+            if !part.arabic.isEmpty { Capsule().fill(look.accent).frame(width: 40 * scale, height: 1.5) }
             Group {
                 if content.code == "ur" {
                     UrduText(meaning, size: .fixed(18 * scale * look.meaningSize)).lineSpacing(7 * scale * look.meaningSize)
@@ -397,7 +537,7 @@ struct SharePreview: View {
 
     private enum Tab: String, CaseIterable { case layout = "Layout", background = "Background", text = "Text", translation = "Translation" }
 
-    @State private var look = ShareLook.saved
+    @State private var look: ShareLook
     @State private var tab = Tab.layout
     /// The ayah's words for the fonts other than Indo-Pak.
     @State private var uthmani: String?
@@ -408,15 +548,34 @@ struct SharePreview: View {
     @State private var isFailed = false
     @State private var attempt = 0
     /// How large the words are on the card; nil where they do not fit.
-    @State private var scale: Double? = 1
+    @State private var fitted: ShareFit? = ShareFit(scale: 1, height: 200)
     @State private var sharing: [Any] = []
     @State private var done: String?
     @State private var problem: Problem?
     @AppStorage("quran.translation") private var appTranslation = 20
     @Environment(\.dismiss) private var dismiss
+    /// Which backgrounds are open to choose from, and Shuffle keeps to.
+    @State private var group: Group
+    @State private var own = SharePhoto.own
+    @State private var picked: PhotosPickerItem?
+    @State private var isPicking = false
+    /// The look before Shuffle.
+    @State private var before: ShareLook?
+    /// The photos Shuffle has not shown yet, for each group.
+    @State private var waiting: [Group: [String]] = [:]
+
+    private enum Group: String, CaseIterable { case all = "All", sky = "Sky", nature = "Nature", plain = "Plain" }
+
+    init(piece: SharePiece) {
+        self.piece = piece
+        var look = ShareLook.saved
+        look.kind = piece.kind
+        _look = State(initialValue: look)
+        _group = State(initialValue: look.style == .plain ? .plain : .all)
+    }
 
     private enum Problem: Identifiable {
-        case picture, photos, save
+        case picture, photos, save, own
         var id: Self { self }
     }
 
@@ -495,6 +654,10 @@ struct SharePreview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if before != nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Undo Shuffle", systemImage: "arrow.uturn.backward", action: undo) }
+                }
+                ToolbarItem(placement: .primaryAction) { Button("Shuffle", systemImage: "shuffle", action: shuffle) }
                 ToolbarItem(placement: .confirmationAction) { Button("Share", action: share).fontWeight(.semibold).disabled(!canSend) }
             }
         }
@@ -503,6 +666,8 @@ struct SharePreview: View {
         .task(id: "\(translation?.id ?? 0)-\(look.showsMeaning)-\(needsHafs)-\(attempt)") { await load() }
         .onAppear(perform: fit)
         .onChange(of: look) { look.save(); fit() }
+        .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
+        .onChange(of: picked) { if let picked { Task { await keep(picked) } } }
         .onChange(of: content.plain) { fit() }
         .onChange(of: isReady) { fit() }
         .sheet(isPresented: Binding(get: { !sharing.isEmpty }, set: { if !$0 { sharing = [] } })) { ShareSheet(items: sharing).ignoresSafeArea() }
@@ -513,27 +678,30 @@ struct SharePreview: View {
                       primaryButton: .default(Text("Open Settings")) { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } },
                       secondaryButton: .cancel())
             case .picture: Alert(title: Text("Could not make the picture"), message: Text("Please try again."))
+            case .own: Alert(title: Text("Could not open that photo"), message: Text("Please try another one."))
             case .save: Alert(title: Text("Could not save the picture"), message: Text("Please try again."))
             }
         }
         .sensoryFeedback(.success, trigger: done) { _, new in new != nil }
     }
 
-    private var canSend: Bool { isReady && scale != nil }
+    private var canSend: Bool { isReady && fitted != nil }
 
     private var card: some View {
         GeometryReader { room in
             let size = look.shape.size, fit = min(room.size.width / size.width, room.size.height / size.height)
-            ShareCard(content: content, look: look, scale: scale ?? look.shape.smallest)
+            ShareCard(content: content, look: look, fit: fitted ?? ShareFit(scale: look.shape.smallest, height: size.height))
                 .scaleEffect(fit)
                 .frame(width: size.width * fit, height: size.height * fit)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                 .overlay { if !isReady, !isFailed { ProgressView().controlSize(.large).tint(look.inkColor) } }
-                .opacity(scale == nil ? 0.35 : 1)
+                .opacity(fitted == nil ? 0.35 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                // Its own element, as a photo is larger than the card it is cut to.
+                .overlay { Color.clear.accessibilityElement().accessibilityLabel("Picture card: \(content.plain)").accessibilityAddTraits(.isImage) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Picture card: \(content.plain)")
         }
         .padding(.top, 8)
     }
@@ -546,7 +714,7 @@ struct SharePreview: View {
                 Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
             }
             .font(.footnote).foregroundStyle(Palette.muted)
-        } else if scale == nil {
+        } else if fitted == nil {
             Text("Too long for this picture. \(ways), or use Share Text.")
                 .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
@@ -556,6 +724,7 @@ struct SharePreview: View {
     private var ways: String {
         var ways: [String] = []
         if look.shape != .vertical { ways.append("Vertical") }
+        if look.style != .plain { ways.append("the Plain style") }
         ways.append("smaller Arabic")
         if look.showsMeaning { ways.append("no translation") }
         return "Try " + ways.formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))
@@ -594,30 +763,98 @@ struct SharePreview: View {
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
-            Toggle("Daura’s name at the foot", isOn: $look.showsMark).optionRow()
+            row("Style") {
+                Picker("Style", selection: Binding(get: { look.style }, set: { use($0) })) { ForEach(ShareStyle.allCases) { Text($0.name).tag($0) } }
+            }
         }
     }
 
     private var background: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                ForEach(ShareBackground.allCases) { background in
-                    let isOn = look.background == background
-                    Button { look.background = background } label: {
-                        VStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 12).fill(background.color)
-                                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? Palette.green : Palette.line, lineWidth: isOn ? 3 : 1) }
-                                .overlay { if isOn { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(background.accent) } }
-                                .frame(height: 72)
-                            Text(background.name).font(.footnote.weight(isOn ? .semibold : .regular)).foregroundStyle(Palette.ink)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                ForEach(Group.allCases, id: \.self) { one in
+                    Button(one.rawValue) { group = one }
+                        .font(.footnote.weight(group == one ? .semibold : .regular))
+                        .foregroundStyle(group == one ? Color.white : Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(group == one ? Palette.greenDeep : Palette.card, in: Capsule())
+                        .contentShape(Capsule())
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(group == one ? .isSelected : [])
                 }
             }
-            Toggle("Pattern", isOn: $look.pattern).optionRow()
+            if group == .plain {
+                HStack(spacing: 10) {
+                    ForEach(ShareBackground.allCases) { background in
+                        tile(background.name, isOn: look.style == .plain && look.background == background) {
+                            look.background = background
+                            look.style = .plain
+                        } picture: { background.color }
+                    }
+                }
+                if look.style == .plain { Toggle("Pattern", isOn: $look.pattern).optionRow() }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        yours.frame(width: 76)
+                        ForEach(photos) { photo in
+                            tile(photo.name, isOn: look.style != .plain && look.photo == photo) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
+                        }
+                    }
+                }
+                if look.style == .photo { slider("Shade", $look.shade, in: 0...1, step: 0.1) }
+                if look.style == .photo || look.style == .page { slider("Blur", $look.blur, in: 0...12, step: 1) }
+            }
         }
+    }
+
+    private var photos: [SharePhoto] { SharePhoto.library.filter { group == .all || $0.group?.rawValue == group.rawValue.lowercased() } }
+
+    /// The user's own photo. Tapping it again picks another.
+    private var yours: some View {
+        let isOn = look.style != .plain && own != nil && look.photo == own
+        return tile("Your Photo", isOn: isOn) {
+            if let own, !isOn { use(own) } else { isPicking = true }
+        } picture: {
+            if let own { thumbnail(own) } else {
+                Palette.card.overlay { Image(systemName: "photo.badge.plus").font(.title3).foregroundStyle(Palette.green) }
+            }
+        }
+        .contextMenu {
+            if own != nil {
+                Button("Choose Another", systemImage: "photo.on.rectangle") { isPicking = true }
+                Button("Remove", systemImage: "trash", role: .destructive) {
+                    SharePhoto.removeOwn()
+                    if look.photoID == own?.id { look.photoID = SharePhoto.library.first?.id ?? "" }
+                    own = nil
+                    before = nil
+                }
+            }
+        }
+    }
+
+    private func thumbnail(_ photo: SharePhoto) -> some View {
+        Color.clear.overlay { if let picture = photo.thumbnail { Image(uiImage: picture).resizable().scaledToFill() } }
+    }
+
+    private func tile(_ name: String, isOn: Bool, choose: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
+        Button(action: choose) {
+            VStack(spacing: 5) {
+                picture()
+                    .frame(maxWidth: .infinity).frame(height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? Palette.green : Palette.line, lineWidth: isOn ? 3 : 1) }
+                    .overlay(alignment: .topTrailing) {
+                        if isOn { Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Palette.green).padding(6) }
+                    }
+                Text(name).font(.caption.weight(isOn ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 
     private var text: some View {
@@ -633,8 +870,8 @@ struct SharePreview: View {
                 Picker("Translation font", selection: $look.lettering) { ForEach(ShareLettering.allCases) { Text($0.name).tag($0) } }
             }
             row("Colour") {
-                Picker("Colour", selection: Binding(get: { min(look.ink, look.background.inks.count - 1) }, set: { look.ink = $0 })) {
-                    ForEach(look.background.inks.indices, id: \.self) { Text(look.background.inks[$0].name).tag($0) }
+                Picker("Colour", selection: Binding(get: { min(look.ink, look.inks.count - 1) }, set: { look.ink = $0 })) {
+                    ForEach(look.inks.indices, id: \.self) { Text(look.inks[$0].name).tag($0) }
                 }
             }
             Toggle("Centred", isOn: $look.centred).optionRow()
@@ -673,6 +910,14 @@ struct SharePreview: View {
         .optionRow()
     }
 
+    private func slider(_ title: String, _ value: Binding<Double>, in range: ClosedRange<Double>, step: Double) -> some View {
+        HStack(spacing: 12) {
+            Text(title).frame(width: 60, alignment: .leading)
+            Slider(value: value, in: range, step: step) { Text(title) }
+        }
+        .optionRow()
+    }
+
     private func row(_ title: String, @ViewBuilder _ picker: () -> some View) -> some View {
         HStack { Text(title); Spacer(); picker().labelsHidden().fixedSize() }.optionRow()
     }
@@ -697,12 +942,60 @@ struct SharePreview: View {
         .buttonBorderShape(.roundedRectangle(radius: 14))
     }
 
+    // MARK: Backgrounds
+
+    private func use(_ style: ShareStyle) {
+        look.style = style
+        group = style == .plain ? .plain : group == .plain ? .all : group
+    }
+
+    private func use(_ photo: SharePhoto) {
+        look.photoID = photo.id
+        if look.style == .plain { look.style = .first(for: piece.kind) }
+    }
+
+    /// Another photo of the open group, and none twice before all were shown.
+    private func shuffle() {
+        if group == .plain { group = .all }
+        let now = look.style == .plain ? nil : look.photoID
+        var left = (waiting[group] ?? []).filter { $0 != now }
+        if left.isEmpty { left = photos.map(\.id).filter { $0 != now }.shuffled() }
+        guard let next = left.popLast().flatMap(SharePhoto.find) else { return }
+        waiting[group] = left
+        before = look
+        look.shade = 0
+        look.blur = 0
+        look.ink = 0
+        use(next)
+    }
+
+    /// Brings back the background from before Shuffle, and nothing else that was changed since.
+    private func undo() {
+        guard let before else { return }
+        look.photoID = before.photoID
+        look.shade = before.shade
+        look.blur = before.blur
+        look.ink = before.ink
+        look.style = before.style
+        if look.style == .plain { group = .plain }
+        self.before = nil
+    }
+
+    private func keep(_ item: PhotosPickerItem) async {
+        picked = nil // so that the same one can be picked again
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let photo = await Task.detached(operation: { SharePhoto.keep(data) }).value else { problem = .own; return }
+        own = photo
+        before = nil
+        use(photo)
+    }
+
     // MARK: Doing it
 
     private func fit() {
         done = nil
         guard isReady else { return }
-        scale = ShareCard.scale(content, look)
+        fitted = ShareCard.fit(content, look)
     }
 
     private func load() async {
@@ -726,7 +1019,7 @@ struct SharePreview: View {
     }
 
     private func picture() -> UIImage? {
-        guard let scale, let picture = ShareCard.picture(content, look, scale: scale) else {
+        guard let fitted, let picture = ShareCard.picture(content, look, fit: fitted) else {
             problem = .picture
             return nil
         }

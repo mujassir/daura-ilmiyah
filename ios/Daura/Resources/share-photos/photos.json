@@ -1,0 +1,104 @@
+{
+ "licence": "Pexels licence, https://www.pexels.com/license/ (free to use and change, no credit required). Read and downloaded on 2026-12-26. No people in any photo, so no releases.",
+ "photos": [
+  {
+   "id": "sunrise",
+   "name": "Sunrise",
+   "group": "sky",
+   "by": "Harsh Kumar",
+   "page": "https://www.pexels.com/photo/sea-at-dawn-16030870/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "sunset",
+   "name": "Sunset",
+   "group": "sky",
+   "by": "afjapa",
+   "page": "https://www.pexels.com/photo/silhouette-of-mountain-during-sunset-3653524/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "night",
+   "name": "Night",
+   "group": "sky",
+   "by": "Leticia Signorin",
+   "page": "https://www.pexels.com/photo/crescent-moon-over-silhouetted-trees-at-twilight-32403234/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "clouds",
+   "name": "Clouds",
+   "group": "sky",
+   "by": "Andre Moura",
+   "page": "https://www.pexels.com/photo/crescent-moon-in-evening-sky-20640454/",
+   "focus": {
+    "vertical": 0.8,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "waterfall",
+   "name": "Waterfall",
+   "group": "nature",
+   "by": "Vadimsadovski",
+   "page": "https://www.pexels.com/photo/beautiful-waterfalls-on-mountain-under-white-cloudy-sky-7052771/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "mountains",
+   "name": "Mountains",
+   "group": "nature",
+   "by": "Nandu Vasudevan",
+   "page": "https://www.pexels.com/photo/scenic-view-of-the-foggy-mountains-13554745/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "sea",
+   "name": "Sea",
+   "group": "nature",
+   "by": "Matheus Bertelli",
+   "page": "https://www.pexels.com/photo/body-of-water-2868228/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "desert",
+   "name": "Desert",
+   "group": "nature",
+   "by": "El habib El aabbassi",
+   "page": "https://www.pexels.com/photo/expansive-sahara-desert-dunes-at-sunrise-35752257/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  },
+  {
+   "id": "forest",
+   "name": "Forest",
+   "group": "nature",
+   "by": "Peter Steiner",
+   "page": "https://www.pexels.com/photo/fog-over-forest-17013280/",
+   "focus": {
+    "vertical": 0.75,
+    "horizontal": 0.75
+   }
+  }
+ ]
+}

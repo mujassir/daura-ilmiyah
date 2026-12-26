@@ -516,6 +516,8 @@ private struct Credits: View {
 
     Noorani Qaida pages: original by Qamar Apps (qamarapps.com), cover redesigned and some pages removed, licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).
 
+    Photos of the share cards: \(SharePhoto.library.map { "\($0.name) by \($0.by)" }.joined(separator: ", ")), all from Pexels (pexels.com).
+
     Prayer times: Umm al-Qura method, calculated on this device.
     """
 

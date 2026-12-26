@@ -33,6 +33,7 @@ targets:
           - Resources/recite-model
           - Resources/reciter-times
           - Resources/arabic
+          - Resources/share-photos
       # Every surah's words and sounds (made by recite/export_ios.py), copied as one folder.
       - path: Daura/Resources/recite-sounds
         type: folder
@@ -44,6 +45,9 @@ targets:
         type: folder
       # The Arabic course (made by tools/arabic_course.py).
       - path: Daura/Resources/arabic
+        type: folder
+      # The photos of the share cards (made by tools/share_photos.py).
+      - path: Daura/Resources/share-photos
         type: folder
       # Code the app shares with its widgets.
       - path: Shared

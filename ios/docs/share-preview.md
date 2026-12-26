@@ -1,6 +1,6 @@
 # Share with a preview: ayat, hadith and duas
 
-A plan. Step 1 of the order of work is built (`SharePreview.swift`); the rest is not. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
+A plan. Steps 1 and 2 of the order of work are built (`SharePreview.swift`, `SharePhoto.swift`); the rest is not. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
 
 Before this, every Share button sent plain text straight to the iOS share sheet, and the mushafs had only Copy. With this
 plan, Share opens a preview of a picture card, and the mushafs get Share too. Copy stays as it is: one tap, plain text.
@@ -14,17 +14,18 @@ remembered for the next share. The buttons are Cancel, Shuffle and Share, with S
 |---|---|---|
 | Layout: shape | Vertical 9:16, horizontal 16:9, square, portrait 4:5 | Vertical |
 | Layout: style | Full photo, photo and panel, framed page, plain (below) | By what is shared |
-| Background | A photo from the library below, a plain colour or pattern, or the user's own picture | A plain one until the photos are in |
-| Shade | How strong the layer between photo and text is, and blur | Set for each photo |
+| Background | A photo from the library below, a plain colour or pattern, or the user's own picture | Sunrise |
+| Shade | How strong the layer between photo and text is, and blur | Just dark enough to read the text |
 | Text size | One slider for the Arabic, one for the translation | Auto, to fit the card |
 | Arabic font | The app's own list (`ArabicFont`) | The font chosen in the app |
 | Translation font | Standard, Serif, Rounded; Nastaliq for Urdu | Standard |
-| Text colour and side | White, cream, gold, dark; centred or to the side | Set for each photo, centred |
+| Text colour and side | White, cream or gold over a photo and on dark; dark, green or brown on light. Centred or to the side | The first, centred |
 | Translation | On or off, language, and for ayat the translator | On, as chosen in the app |
 | Pronunciation | On or off, for duas | Off |
 
 - **Translators** are for ayat only: the ones the app offers (`QuranTranslation.offered`), two each in English, Urdu and
   Tamil. One not on the device yet needs the internet. Hadith have English and, for most, Urdu; Learn Duas also has Roman Urdu.
+- **Not on the card:** the app's name. It was in step 1, and was taken out.
 - **Always on the card:** the reference, a hadith's grade where there is one, and the translator's name.
 - **Never cut off:** text too long for one card goes over several numbered pictures (step 3), or is shared as text. Until then the
   preview says what would make room, and only Share Text stays on.
@@ -36,7 +37,7 @@ remembered for the next share. The buttons are Cancel, Shuffle and Share, with S
 | A. Full photo | The photo fills the card. The text is over its upper part, with the shade behind it | Ayat |
 | B. Photo and panel | The photo above, the text on a plain panel below it; side by side in horizontal | Hadith |
 | C. Framed page | A white page with a gold line, over the photo. Has the dua's title, and its pronunciation when that is on | Duas |
-| D. Plain | Green, cream or dark with a gold line, no photo | All three, until the photos are in |
+| D. Plain | Green, cream or dark with a gold line, no photo | None |
 
 - Every style can be chosen for an ayah, a hadith or a dua. The style last used is remembered for each of the three by itself.
 - Choosing a photo while in D goes to the style that kind starts with. Choosing a plain background goes to D.
@@ -70,7 +71,7 @@ do not copy them into the app: they are Apple's.
 ## The photo library
 
 Real photos: nine in the first version, of sky and nature, with no people in them. Worship comes later. Each is chosen for a calm upper half, where the text goes in style A: in the middle it would cover the sun or the waterfall.
-Clouds is the hardest to read on, and needs a darker photo or a stronger shade.
+The vertical cuts leave out what is under a subject that is too high, so that it comes below the text.
 
 | Group | Photos | When |
 |---|---|---|
@@ -110,13 +111,14 @@ Read on 26 December 2026 from each site's own page. This is not legal advice.
 
 - Each photo has a vertical and a horizontal crop; square and portrait are cut from these. HEIC, 2,160 pixels on the long side.
   At an estimated 300 KB a crop, the nine photos are about 5 MB.
-- A small file beside them gives each photo's group, its calm area, its shade and its text colour.
-- White text must have a contrast of at least 4.5 to 1 with the shaded photo, checked for each crop by a script.
+- They are made by `tools/share_photos.py`, and take 3.7 MB. `photos.json` beside them is the record of each, with its group and where its subject is.
+- The app works out the shade itself, for the user's own photo too: it finds the brightest spot behind the text, and darkens that part until every
+  text colour has a contrast of at least 4.5 to 1. The slider can only make it stronger.
 
 ## Order of work
 
 1. Built: the preview for all three, the four shapes, style D, text and translation, Save to Photos and Copy Picture. Share in the mushafs.
-2. The nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
+2. Built: the nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
 3. Favourite styles, several ayat on one card, long text over several pictures, two translations together.
 4. Later: the seven worship photos.
 5. Later: a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
