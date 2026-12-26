@@ -23,40 +23,70 @@ import org.junit.Test
 class ShareRulesTest {
     private val photo = SharePhoto("sea", "Sea", "nature", focus = mapOf("vertical" to 0.75f, "horizontal" to 0.75f))
     private val english = Translation.offered.first()
-    private fun state(piece: SharePiece, look: ShareLook = ShareLook(), translation: Translation = english) = ShareState(piece, look, ArabicFont.IndoPak, translation, listOf(photo))
+    private fun state(piece: SharePiece, look: ShareLook = ShareLook(), support: SupportLanguage = SupportLanguage.English) =
+        ShareState(piece, look, ArabicFont.IndoPak, support, look.translation(support, english.id), listOf(photo))
 
-    @Test fun `each kind starts with its style, and remembers its own`() {
-        val look = ShareLook().with(SharePiece.Kind.Dua, ShareStyle.Plain)
-        assertEquals(listOf(ShareStyle.Photo, ShareStyle.Panel, ShareStyle.Plain), SharePiece.Kind.entries.map(look::style))
+    @Test fun `it starts with a full photo, and keeps what is chosen`() {
+        assertEquals(ShareStyle.Photo, ShareLook().style)
+        val look = ShareLook(style = ShareStyle.Page, shape = ShareShape.Square, meaningSize = 1.3f)
         assertEquals(look, Json.decodeFromString<ShareLook>(Json.encodeToString(look)))
     }
 
-    @Test fun `the verse of the day in the language it is read in`() {
+    @Test fun `the translation is in the supporting language until another is chosen`() {
+        val (english, urdu) = SupportLanguage.entries
+        fun Translation.isIn(language: String) = assertEquals(language, this.language)
+        val look = ShareLook()
+        assertEquals(20, look.translation(english, 20).id)
+        assertEquals("The reader's own, where it is in the language", 54, look.translation(urdu, 54).id)
+        look.translation(urdu, 20).isIn("Urdu")
+        look.translation(english, 9001).isIn("English")
+        assertEquals(SalahLanguage.Urdu to SalahLanguage.English, look.language(urdu) to look.language(english))
+
+        val chosen = look.choose(Translation.find(9001)!!, urdu).choose(SalahLanguage.Roman, urdu)
+        assertEquals(9001 to SalahLanguage.Roman, chosen.translation(urdu, 20).id to chosen.language(urdu))
+        // Another supporting language starts afresh, for both.
+        assertEquals(20 to SalahLanguage.English, chosen.translation(english, 20).id to chosen.language(english))
+        assertEquals(20, chosen.choose(SalahLanguage.Urdu, english).translation(english, 20).id)
+    }
+
+    @Test fun `the photo stays in the same part of the day, and is that time's in another`() {
+        assertEquals("sunrise", ShareLook(photo = "forest").openedAt(6).photo) // the first time
+        val morning = ShareLook().openedAt(6).copy(photo = "forest", arabicSize = 1.2f)
+        for (hour in 5..10) assertEquals("forest", morning.openedAt(hour).photo)
+        assertEquals(listOf("sea", "sunset", "night", "night"), listOf(11, 17, 20, 4).map { morning.openedAt(it).photo })
+        assertEquals("The rest is kept", 1.2f, morning.openedAt(17).arabicSize)
+        assertEquals("Past midnight is the same night", "forest", ShareLook().openedAt(22).copy(photo = "forest").openedAt(1).photo)
+        assertEquals("forest", Json.decodeFromString<ShareLook>(Json.encodeToString(morning)).openedAt(9).photo)
+        // The look of the version before this one, which kept no time.
+        assertEquals("night", Json.decodeFromString<ShareLook>("{\"photo\":\"forest\"}").openedAt(23).photo)
+    }
+
+    @Test fun `the verse of the day in the supporting language`() {
         val verse = DailyVerse.all.first()
-        val urdu = state(SharePiece.daily(verse, SupportLanguage.Urdu))
-        assertEquals("${verse.arabic}\n\n${verse.urdu}\n\n— ${verse.urduReference}\nTranslation: Muhammad Junagarhi", urdu.content.plain)
+        val urdu = state(SharePiece.daily(verse), support = SupportLanguage.Urdu)
+        assertEquals("${verse.arabic}\n\n${verse.urdu}\n\n— ${verse.urduReference}", urdu.content.plain)
         assertTrue(urdu.isReady)
-        val other = state(SharePiece.daily(verse, SupportLanguage.English))
+        val other = state(SharePiece.daily(verse))
         assertEquals("${verse.arabic}\n\n${verse.english}\n\n— Al-Baqarah 2:152", other.content.plain)
     }
 
     @Test fun `a hadith with its grade and who gave it`() {
         val book = HadithBook(1, "ibnmajah", "Sunan Ibn Majah", "ع", "ابن ماجہ", 1)
-        val piece = SharePiece.hadith(HadithEntry(1, book, FullHadith("224", "ع", "Meaning", null, g = listOf(listOf("Zubair", "Daif")), k = 2)), SalahLanguage.Urdu)
+        val piece = SharePiece.hadith(HadithEntry(1, book, FullHadith("224", "ع", "Meaning", null, g = listOf(listOf("Zubair", "Daif")), k = 2)))
         // There is no Urdu for it, so it goes in English.
-        assertEquals("ع\n\nMeaning\n\n— Ibn Majah 224 (Weak)\nDaif, by Zubair", state(piece).content.plain)
-        assertFalse(state(piece).content.isUrdu)
+        assertEquals("ع\n\nMeaning\n\n— Ibn Majah 224 (Weak)\nDaif, by Zubair", state(piece, support = SupportLanguage.Urdu).content.plain)
+        assertFalse(state(piece, support = SupportLanguage.Urdu).content.isUrdu)
     }
 
     @Test fun `an ayah waits for its words and its translation`() {
-        val piece = SharePiece(SharePiece.Kind.Ayah, parts = listOf(SharePiece.Part(arabic = "")), source = com.mujassir.daura.core.content.prayer.SalahText("a", "b", "a"), verse = 5)
+        val piece = SharePiece(parts = listOf(SharePiece.Part(arabic = "")), source = com.mujassir.daura.core.content.prayer.SalahText("a", "b", "a"), verse = 5)
         val words = mapOf(ArabicFont.IndoPak to "ع", ArabicFont.Madinah to "ح", ArabicFont.System to "س")
         assertFalse(state(piece).isReady)
         assertFalse(state(piece).copy(arabic = words).isReady)
         assertTrue(state(piece, ShareLook(showsMeaning = false)).copy(arabic = words).isReady)
         val ready = state(piece).copy(arabic = words, translated = mapOf(english.id to "Meaning"))
         assertTrue(ready.isReady)
-        assertEquals("ع\n\nMeaning\n\n— a\nTranslation: Saheeh International", ready.content.plain)
+        assertEquals("ع\n\nMeaning\n\n— a", ready.content.plain)
         // The Mushaf's own spelling is drawn, and not sent as text.
         val part = ready.copy(font = ArabicFont.Madinah).content.parts.single()
         assertEquals("س" to "ح", part.arabic to part.hafs)
@@ -102,6 +132,7 @@ class ShareRulesTest {
         val credits = File("../../feature/settings/src/main/kotlin/com/mujassir/daura/feature/settings/AboutScreens.kt").readText()
         val photos = Json.parseToJsonElement(File(folder, "photos.json").readText()).jsonObject.getValue("photos").jsonArray.map { it.jsonObject }
         assertEquals(9, photos.size)
+        assertTrue(photos.map { it.getValue("id").jsonPrimitive.content }.containsAll(PartOfDay.entries.map { it.photo }))
         for (one in photos) {
             fun text(name: String) = one.getValue(name).jsonPrimitive.content
             for (cut in listOf("vertical", "horizontal")) assertTrue(File(folder, "${text("id")}-$cut.heic").exists())

@@ -117,10 +117,10 @@ Share on an ayah (the surah reader and the mushafs), the verse of the day, a had
 to choose, kept for the next time in `ShareLook`, and sends the picture or the text, saves it to Photos or copies it.
 
 - The words are made as large as fits the card. Where they would be too small to read, nothing is cut off: only the text can be shared.
-- The styles are a full photo, a photo with a panel, a page over a photo, and plain. Ayat, hadith and duas each remember their own.
+- The styles are a full photo, a photo with a panel, a page over a photo, and plain. It starts with the full photo, and then with the one chosen last.
 - The nine photos (`SharePhoto.swift`, `Resources/share-photos`) are from Pexels; `photos.json` has the photographer and the page of each, and
   `tools/share_photos.py` cuts them. The shade over a photo is worked out from what is behind the text. The user's own photo is a small copy on the device.
-- The reference, a hadith's grade and the translator's name are always on the card.
+- The reference and a hadith's grade are always on the card; the translator's name is not. The translation starts in the supporting language.
 - An ayah in the Madinah font needs the King Fahd Complex's spelling (`FlowingVerse.hafs`), fetched with the surah. The other spelling shows wrong signs in it.
 
 ## Tajweed colours

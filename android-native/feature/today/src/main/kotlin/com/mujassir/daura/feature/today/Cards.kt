@@ -370,7 +370,7 @@ internal fun VerseCard(verse: DailyVerse) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (language == SupportLanguage.Urdu) Badge(verse.urduReference, Daura.colors.goldDeep, style = MaterialTheme.typography.labelSmall.inNastaliq())
             else Badge(verse.reference, Daura.colors.goldDeep)
-            IconButton({ SharePreviews.open(SharePiece.daily(verse, language)) }) { Icon(Icons.Rounded.Share, "Share verse", tint = Daura.colors.green) }
+            IconButton({ SharePreviews.open(SharePiece.daily(verse)) }) { Icon(Icons.Rounded.Share, "Share verse", tint = Daura.colors.green) }
         }
     }
 }
