@@ -232,7 +232,7 @@ Off until turned on in Settings → Qur'an → "Tajweed Colours" (`quran.tajweed
 
 Menu: "Bookmark Ayah 2:255" or "Remove Ayah Bookmark" · "Play from This Ayah" · "Tajweed in This Ayah" (while coloured) · "Copy Ayah" · "Share".
 
-Copied and shared text:
+Copied text:
 
 ```
 <Arabic>
@@ -241,7 +241,7 @@ Copied and shared text:
 — Al-Baqarah 2:255
 ```
 
-The translation is included even when it is hidden.
+The translation is included even when it is hidden. "Share", here and in the mushafs, opens the [share preview](../../../ios/docs/share-preview.md).
 
 ### Loading a surah
 
@@ -290,7 +290,7 @@ Saved as `Application Support/FlowingText-1/<surah>-<translationId>.json`: a lis
 
 - `LazyColumn` with one item per ayah, `rememberLazyListState`, and `animateScrollToItem` to follow the reciter. Pause following while the reader is dragging.
 - Build one `AnnotatedString` per ayah; change only the colour span of the current word, so the text is not measured again for each word.
-- Long press: a Material bottom sheet or `DropdownMenu`. Share with the Android Sharesheet.
+- Long press: a Material bottom sheet or `DropdownMenu`. Share with `SharePreviews.open(SharePiece.ayah(…))`.
 - Storage: Room, or files with the same content.
 
 ### Acceptance checks

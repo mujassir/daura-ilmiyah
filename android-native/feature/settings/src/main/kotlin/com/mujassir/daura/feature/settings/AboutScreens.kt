@@ -210,6 +210,8 @@ private val credits = listOf(
     "The six hadith books: Arabic, English and numbers from Sunnah.com; grades by the scholars named with each hadith. Urdu translations: Maulana Dawud Raz (Bukhari), Sultan Mahmood Jalalpuri (Muslim) and Dr. Abdur Rahman Farywai (Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah), by way of the Hadith API of fawazahmed0 and IslamicUrduBooks.com.",
     "Noorani Qaida pages: original by Qamar Apps (qamarapps.com), cover redesigned and some pages removed, licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).",
     "Prayer times: Umm al-Qura method, calculated on this phone.",
+    // The names in share-photos/photos.json.
+    "Photos of the share cards: Sunrise by Harsh Kumar, Sunset by afjapa, Night by Leticia Signorin, Clouds by Andre Moura, Waterfall by Vadimsadovski, Mountains by Nandu Vasudevan, Sea by Matheus Bertelli, Desert by El habib El aabbassi, Forest by Peter Steiner, all from Pexels (pexels.com).",
 )
 
 /** The licences of the speech model, the Qur'an font and the Urdu font, which ask to be shown with them. */

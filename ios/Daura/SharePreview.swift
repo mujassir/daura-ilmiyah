@@ -528,7 +528,8 @@ private struct ShareCardWords: View {
 extension View {
     /// Opens the preview for what is set here.
     func sharePreview(_ piece: Binding<SharePiece?>) -> some View {
-        sheet(item: piece) { SharePreview(piece: $0) }
+        // On an iPad a page, large enough to see the card well.
+        sheet(item: piece) { SharePreview(piece: $0).presentationSizing(.page) }
     }
 }
 
@@ -561,6 +562,8 @@ struct SharePreview: View {
     @State private var isPicking = false
     /// The look before Shuffle.
     @State private var before: ShareLook?
+    /// There is room for the options beside the card.
+    @State private var isWide = false
     /// The photos Shuffle has not shown yet, for each group.
     @State private var waiting: [Group: [String]] = [:]
 
@@ -634,21 +637,29 @@ struct SharePreview: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                card
-                notice
-                Picker("Options", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented)
-                ScrollView { options.padding(.vertical, 4).frame(maxWidth: .infinity) }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollIndicatorsFlash(trigger: tab) // there may be more below
-                    .frame(height: 218)
-                actions
+            // The same views in both, so that nothing starts again when an iPad is turned.
+            let layout = isWide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 12))
+            layout {
+                VStack(spacing: 12) {
+                    card
+                    notice
+                }
+                VStack(spacing: 12) {
+                    Picker("Options", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
+                        .pickerStyle(.segmented)
+                    ScrollView { options.padding(.vertical, 4).frame(maxWidth: .infinity) }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollIndicatorsFlash(trigger: tab) // there may be more below
+                        .frame(height: isWide ? nil : 218)
+                    actions
+                }
+                .frame(width: isWide ? 380 : nil)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            .frame(maxWidth: 620)
+            .padding(.horizontal, isWide ? 24 : 16)
+            .padding(.bottom, isWide ? 20 : 8)
+            .frame(maxWidth: isWide ? .infinity : 620)
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 700 && $0.size.width > $0.size.height } action: { isWide = $0 }
             .background(Palette.canvas.ignoresSafeArea())
             .navigationTitle("Preview")
             .navigationBarTitleDisplayMode(.inline)

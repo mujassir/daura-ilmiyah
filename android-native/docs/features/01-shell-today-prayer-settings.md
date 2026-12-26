@@ -286,9 +286,9 @@ index = floor((unix seconds + UTC offset in seconds) / 86400) mod 7
 ```
 
 so it changes at local midnight. Order: 0 Al-Baqarah 2:152, 1 Ash-Sharh 94:6, 2 Ar-Ra'd 13:28, 3 Ta-Ha 20:114, 4 At-Talaq 65:3, 5 Al-Baqarah 2:286,
-6 Az-Zumar 39:53. Shared text: Arabic, blank line, the English in curly quotes, then "— reference".
+6 Az-Zumar 39:53. Share opens the [share preview](../../../ios/docs/share-preview.md), whose Share Text sends: Arabic, blank line, the English, blank line, then "— reference".
 
-With Urdu as the supporting language, the card, the shared text (without quotes) and the widget have Muhammad Junagarhi's translation
+With Urdu as the supporting language, the card, what is shared and the widget have Muhammad Junagarhi's translation
 instead of the English one, and the reference in Urdu: "سورۃ البقرہ 2:152". The heading stays English.
 
 ### Workflow: opening Today
@@ -328,7 +328,7 @@ Every card has text for first use, as above. Today needs no network and shows no
   "Move down" as accessibility actions. Because long-press on the prayer card opens the size menu on iOS, move the size choice to the sheet or an overflow button.
 - `ModalBottomSheet` or a full screen for Customize Today; saved in DataStore.
 - Update at midnight by waiting until the next local midnight, and again on time or zone changes.
-- Share with `Intent.ACTION_SEND` through the system share sheet.
+- Share with `SharePreviews.open(SharePiece.daily(…))`.
 
 ### Acceptance checks
 
@@ -847,7 +847,7 @@ Where Ask AI opens a dua, and all that a child's view can reach.
 - Title "Duas"; a search field that is always visible, "Search duas"; a row of chips, one chosen at a time:
   All, Morning & evening, After salah, Mosque, Home, Food, Travel, Sleep, Knowledge, From the Qur'an.
 - Each dua: title; a badge such as "3 times" when it has one; Arabic; pronunciation in italics; meaning; source.
-- Long-press: "Copy" (Arabic, new line, meaning) and "Share" (title, blank line, Arabic, blank line, meaning, new line, "— source"). Text can also be selected.
+- Long-press: "Copy" (Arabic, new line, meaning) and "Share", which opens the [share preview](../../../ios/docs/share-preview.md). Its Share Text has a blank line between title, Arabic, meaning and "— source". Text can also be selected.
 - Nothing found: the system's standard "no results" page with the words searched for.
 
 ### Rules

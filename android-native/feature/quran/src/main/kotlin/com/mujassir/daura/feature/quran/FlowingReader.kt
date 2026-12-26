@@ -427,7 +427,7 @@ private fun Page(
         }
     }
 
-    held?.let { verse -> AyahSheet(verse, text, listen, canShare = true, onRules = if (letters == null) null else ({ ruled = verse }), onPlay = { selected = null; follows = true }) { held = null } }
+    held?.let { verse -> AyahSheet(verse, text, listen, withTranslation = true, onRules = if (letters == null) null else ({ ruled = verse }), onPlay = { selected = null; follows = true }) { held = null } }
     if (letters != null) ruled?.let { TajweedAyahSheet(it, text, letters, font, profile) { ruled = null } }
 }
 

@@ -29,8 +29,6 @@ class PrayerContentTest {
     @Test fun `search looks in title and meaning, inside the category`() {
         assertTrue(duas.search("EATING ", null).isNotEmpty())
         assertEquals(emptyList<Dua>(), duas.search("eating", "Travel"))
-        val dua = duas.first()
-        assertEquals("${dua.title}\n\n${dua.arabic}\n\n${dua.meaning}\n— ${dua.source}", dua.shared)
     }
 
     @Test fun `marks in the book's text`() {

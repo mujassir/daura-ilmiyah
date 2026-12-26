@@ -1,6 +1,7 @@
 # Share with a preview: ayat, hadith and duas
 
-A plan. Steps 1 and 2 of the order of work are built (`SharePreview.swift`, `SharePhoto.swift`); the rest is not. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
+A plan. Steps 1 and 2 of the order of work are built, for iPhone, iPad (`SharePreview.swift`, `SharePhoto.swift`), and Android phones and tablets
+([On Android](#on-android)); the rest is not. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
 
 Before this, every Share button sent plain text straight to the iOS share sheet, and the mushafs had only Copy. With this
 plan, Share opens a preview of a picture card, and the mushafs get Share too. Copy stays as it is: one tap, plain text.
@@ -29,6 +30,8 @@ remembered for the next share. The buttons are Cancel, Shuffle and Share, with S
 - **Always on the card:** the reference, a hadith's grade where there is one, and the translator's name.
 - **Never cut off:** text too long for one card goes over several numbered pictures (step 3), or is shared as text. Until then the
   preview says what would make room, and only Share Text stays on.
+
+On an iPad the preview is a page of its own, and on its side the tabs are beside the card.
 
 ### The four styles
 
@@ -111,9 +114,25 @@ Read on 26 December 2026 from each site's own page. This is not legal advice.
 
 - Each photo has a vertical and a horizontal crop; square and portrait are cut from these. HEIC, 2,160 pixels on the long side.
   At an estimated 300 KB a crop, the nine photos are about 5 MB.
+- The clouds photo had a small moon in its empty sky, which looked like a mark on the Arabic over it. The script takes it out.
 - They are made by `tools/share_photos.py`, and take 3.7 MB. `photos.json` beside them is the record of each, with its group and where its subject is.
 - The app works out the shade itself, for the user's own photo too: it finds the brightest spot behind the text, and darkens that part until every
   text colour has a contrast of at least 4.5 to 1. The slider can only make it stronger.
+
+## On Android
+
+`android-native/core/share`, opened from anywhere with `SharePreviews.open(SharePiece…)` and shown once, over the whole app, by `SharePreviewHost`.
+It has the same choices, styles, measures and photos (taken from `ios/Daura/Resources` when it is built). What differs:
+
+| | iPhone and iPad | Android |
+|---|---|---|
+| Save | Save to Photos, after iOS asks for "add only" | Save Picture, to Pictures/Daura. No permission |
+| Third translation font | Rounded | Condensed, as Android has no rounded one |
+| Your Photo | `PhotosPicker` | The system photo picker; its copy is not in the phone's backup |
+| Beside the card | iPad on its side | Tablet on its side, and phone on its side |
+
+The card is drawn once, at the size it is sent in, and the preview shows that picture. `ShareCardsTest` draws every photo in every style and shape on a
+device and measures the contrast behind the text.
 
 ## Order of work
 

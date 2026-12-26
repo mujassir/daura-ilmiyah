@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,8 +81,9 @@ import com.mujassir.daura.core.design.SupportTitle
 import com.mujassir.daura.core.design.Tints
 import com.mujassir.daura.core.design.inNastaliq
 import com.mujassir.daura.core.design.rememberHaptics
+import com.mujassir.daura.core.share.SharePiece
+import com.mujassir.daura.core.share.SharePreviews
 import com.mujassir.daura.feature.prayer.TimeFormat
-import com.mujassir.daura.feature.prayer.shareText
 import com.mujassir.daura.feature.quran.ReciterAvatar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -361,7 +361,6 @@ internal fun ShortcutsCard(places: List<Stage>, isChild: Boolean, across: Int, o
 
 @Composable
 internal fun VerseCard(verse: DailyVerse) {
-    val context = LocalContext.current
     val language = LocalSupportLanguage.current
     DauraCard(padding = 18.dp) {
         ArabicText(verse.arabic, size = 28.sp)
@@ -371,7 +370,7 @@ internal fun VerseCard(verse: DailyVerse) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (language == SupportLanguage.Urdu) Badge(verse.urduReference, Daura.colors.goldDeep, style = MaterialTheme.typography.labelSmall.inNastaliq())
             else Badge(verse.reference, Daura.colors.goldDeep)
-            IconButton({ shareText(context, verse.shared(language)) }) { Icon(Icons.Rounded.Share, "Share verse", tint = Daura.colors.green) }
+            IconButton({ SharePreviews.open(SharePiece.daily(verse, language)) }) { Icon(Icons.Rounded.Share, "Share verse", tint = Daura.colors.green) }
         }
     }
 }

@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).parent.parent / "Daura/Resources/share-photos"
 LONG = 2160
@@ -20,6 +20,19 @@ SUBJECT = {
     "sunrise": (0.50, 0.66), "sunset": (0.50, 0.50), "night": (0.53, 0.54), "clouds": (0.42, 0.80), "waterfall": (0.62, 0.50),
     "mountains": (0.50, 0.60), "sea": (0.50, 0.385), "desert": (0.50, 0.52), "forest": (0.45, 0.55),
 }
+# Specks that could be read as a mark on the Arabic over them: where, and a half of how large, as parts of the original's width and height.
+SPECKS = {"clouds": [(0.698, 0.186, 0.022)]}
+
+
+def clean(image, x, y, half):
+    """Lays the even sky from beside a speck over it, with a soft edge."""
+    w, h = image.size
+    r = round(half * w)
+    box = (round(x * w) - r, round(y * h) - r, round(x * w) + r, round(y * h) + r)
+    sky = image.crop((box[0] - 3 * r, box[1], box[2] - 3 * r, box[3]))
+    mask = Image.new("L", sky.size)
+    ImageDraw.Draw(mask).ellipse((r * 0.3, r * 0.3, r * 1.7, r * 1.7), fill=255)
+    image.paste(sky, box[:2], mask.filter(ImageFilter.GaussianBlur(r * 0.12)))
 
 
 def cut(image, ratio, x, y):
@@ -41,6 +54,8 @@ with tempfile.TemporaryDirectory() as scratch:
     for photo in record["photos"]:
         name = photo["id"]
         image = Image.open(Path(sys.argv[1]) / f"{name}.jpg").convert("RGB")
+        for speck in SPECKS.get(name, []):
+            clean(image, *speck)
         photo["focus"] = {}
         for kind, ratio in (("vertical", 9 / 16), ("horizontal", 16 / 9)):
             part, photo["focus"][kind] = cut(image, ratio, *SUBJECT[name])
