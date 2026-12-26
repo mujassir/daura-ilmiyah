@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -171,23 +172,23 @@ fun LearnDuasScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookM
     val last by model.last.collectAsStateWithLifecycle()
     val showsCover by model.showsCover.collectAsStateWithLifecycle()
     val library = model.library
-    val sitta = library?.state?.collectAsStateWithLifecycle()?.value
+    val books = library?.state?.collectAsStateWithLifecycle()?.value
     var query by rememberSaveable { mutableStateOf("") }
-    /** The search is behind a button, beside the tabs of Hadith and the heading of Duas. The field opens at the top. */
+    /** The search is behind a button, beside the title of Hadith and the heading of Duas. The field opens at the top. */
     var searches by rememberSaveable { mutableStateOf(false) }
     // Hadith opens at Day to Day every time.
     var tab by rememberSaveable { mutableStateOf(HadithTab.Day) }
     var asksReset by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val book = model.book
     val closeSearch = { query = ""; searches = false }
     BackHandler(searches) { closeSearch() }
     // The six books come in the background, so that they are there when the other tab is opened.
     LaunchedEffect(library) { library?.prepare(inBackground = true) }
     // Whoever comes to the tab wants the books: try again what did not work in the background.
-    LaunchedEffect(tab) { if (tab == HadithTab.Sitta) library?.prepare() }
+    LaunchedEffect(tab) { if (tab == HadithTab.Books) library?.prepare() }
     DauraScreen(book.title, onBack, {
+        if (library != null && !searches) IconButton({ searches = true }) { Icon(Icons.Rounded.Search, "Search") }
         DuaMenu(model, last = { close ->
             if (read.topics.isNotEmpty()) {
                 HorizontalDivider(color = Daura.colors.line)
@@ -197,32 +198,25 @@ fun LearnDuasScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookM
     }, widest = Dp.Infinity) { padding ->
         val duas = duas ?: return@DauraScreen LoadingState("Opening the ${model.book.many}…")
         val current = remember(duas, last, read) { duas.current(last, read) }
-        val isDaily = tab == HadithTab.Day || library == null || sitta == null
+        val isDaily = tab == HadithTab.Day || library == null || books == null
         val found = remember(duas, query, isDaily) { if (query.isBlank() || !isDaily) null else duas.find(query) }
-        val foundInBooks = if (isDaily) null else foundHadith(library, sitta, query)
+        val foundInBooks = if (isDaily) null else foundHadith(library, books, query)
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Stays in place while the results scroll.
             if (searches) LearnSearchField(query, if (isDaily) "Search ${book.many}" else "Search the six books", Modifier.widthIn(max = 1180.dp).padding(horizontal = 16.dp, vertical = 4.dp), { query = it }, closeSearch)
             if (found?.isEmpty() == true) return@Column MessageState("No results for “${query.trim()}”", "Check the spelling, or try another word.", icon = Icons.Rounded.Search)
             BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
                 val columns = (maxWidth / 320.dp).toInt().coerceIn(1, 3)
-                LazyColumn(Modifier.widthIn(max = 1180.dp), list, PaddingValues(16.dp, 12.dp, 16.dp, padding.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val shelf = bookColumns(maxWidth - 32.dp, LocalDensity.current.fontScale)
+                LazyColumn(Modifier.widthIn(max = if (isDaily) 1180.dp else 960.dp), list, PaddingValues(16.dp, 12.dp, 16.dp, padding.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (found != null) return@LazyColumn cards(found, columns) { dua, modifier -> DuaCard(dua, duas, options.language, read, null, book, modifier) { onOpen(book.route(dua.id)) } }
                     if (!searches) {
-                        if (showsCover) item("cover") { Cover(duas, options, read, book, model::closeCover) }
-                        if (library != null) item("tabs") {
-                            Row(Modifier.widthIn(max = 580.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                                HadithTabs(tab) { chosen ->
-                                    tab = chosen
-                                    // The books, or how far their download is, come into view below the card.
-                                    if (chosen == HadithTab.Sitta && showsCover) scope.launch { list.animateScrollToItem(1) }
-                                }
-                                SearchButton { searches = true }
-                            }
-                        }
+                        // The books begin right under the tabs.
+                        if (showsCover && isDaily) item("cover") { Cover(duas, options, read, book, model::closeCover) }
+                        if (library != null) item("tabs") { HadithTabs(tab) { tab = it } }
                         else duas.next(last, read)?.let { dua -> item("next") { GoOn(dua.title, "${book.one} ${duas.number(dua)}", options.language, last.isEmpty()) { onOpen(book.route(dua.id)) } } }
                     }
-                    if (!isDaily) return@LazyColumn sihahSitta(sitta, query, foundInBooks, options.language, columns, library::prepare, onOpen)
+                    if (!isDaily) return@LazyColumn hadithBooks(books, query, foundInBooks, options.language, shelf, library::prepare, onOpen)
                     item("title") {
                         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
