@@ -797,7 +797,7 @@ Material 3 list items in cards. The profile button is an `AssistChip` or avatar 
 
 ## 12. Duas
 
-80 duas in 19 sets (54 from the Qur'an), in the look of Learn Salah: the sets, a set, and each dua on a page with its sound, pronunciation,
+103 duas in 19 sets (54 from the Qur'an), in the look of Learn Salah: the sets, a set, and each dua on a page with its sound, pronunciation,
 meaning (English, Roman Urdu or Urdu) and a Reference: ayah or hadith, and who graded it. Going on to the next marks a dua as read. Search
 looks in every language, whatever the vowel marks. Everyone but a child, from Learn and the "Duas" shortcut.
 

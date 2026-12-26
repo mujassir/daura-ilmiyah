@@ -19,12 +19,14 @@ GRADES_RO = {
     "Al-Albani": "Shaykh Albani", "Al-Tirmidhi": "Imam Tirmidhi", "Zubair Ali Zai": "Shaykh Zubair Ali Zai",
     "sahih": "sahih", "hasan": "hasan", "hasan sahih gharib": "hasan sahih gharib", "sahih chain": "sanad sahih hai",
     "sahih, without its ending": "sahih, aakhri hisse ke siwa",
+    "hasan gharib": "hasan gharib", "hasan chain": "sanad hasan hai", "weak": "zaeef",
     "weak chain, supported by another report": "sanad zaeef hai, doosri riwayat se is ki taaeed hoti hai",
 }
 GRADES_UR = {
     "Al-Albani": "شیخ البانی", "Al-Tirmidhi": "امام ترمذی", "Zubair Ali Zai": "شیخ زبیر علی زئی",
     "sahih": "صحیح", "hasan": "حسن", "hasan sahih gharib": "حسن صحیح غریب", "sahih chain": "سند صحیح ہے",
     "sahih, without its ending": "صحیح، آخری حصے کے سوا",
+    "hasan gharib": "حسن غریب", "hasan chain": "سند حسن ہے", "weak": "ضعیف",
     "weak chain, supported by another report": "سند ضعیف ہے، دوسری روایت سے اس کی تائید ہوتی ہے",
 }
 

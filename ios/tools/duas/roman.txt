@@ -25,12 +25,37 @@
 - Aye Allah! Teri hi madad se hum ne subah ki aur teri hi madad se shaam ki, tere hi hukm se hum jeete hain aur tere hi hukm se marenge, aur teri hi taraf uth kar jaana hai.
 # evening | Shaam ki dua | Shaam ke waqt
 - Aye Allah! Teri hi madad se hum ne shaam ki aur teri hi madad se subah ki, tere hi hukm se hum jeete hain aur tere hi hukm se marenge, aur teri hi taraf lautna hai.
+# day-begins | Din ke aaghaz ki dua | Har subah
+- Hum ne subah ki aur saari badshahi Allah ki hai, aur sab ta'reef Allah ke liye hai. Allah ke siwa koi ma'bood nahin, woh akela hai, us ka koi shareek nahin, usi ki badshahi hai aur usi ke liye ta'reef hai, aur woh har cheez par qaadir hai.
+- Aye mere Rab! Main tujh se is din ki bhalai aur is ke baad ki bhalai maangta hoon, aur is din ke shar aur is ke baad ke shar se teri panah maangta hoon.
+- Aye mere Rab! Main susti aur budhape ki takleef se teri panah maangta hoon. Aye mere Rab! Main aag ke azaab aur qabr ke azaab se teri panah maangta hoon.
+~ Hadith mein shaam ke alfaaz poore aaye hain, aur subah ke liye shuru ke alfaaz bataye gaye hain. Shaam ko "amsayna wa amsal mulku lillah" kahein, aur is din ki jagah is raat kahein.
 # protection | Hifazat ki dua | Har subah aur shaam
 - Allah ke naam se, jis ke naam ke saath zameen aur aasman ki koi cheez nuqsan nahin pahuncha sakti, aur woh khoob sunne wala, khoob jaanne wala hai.
+# health | Sehat o aafiyat ki dua | Har subah aur shaam
+- Aye Allah! Mere badan mein aafiyat de. Aye Allah! Mere kaanon mein aafiyat de. Aye Allah! Meri aankhon mein aafiyat de. Tere siwa koi ma'bood nahin.
+~ Is ki sanad ke baare mein ulama ka ikhtilaf hai.
+# hundred-tasbih | Sau baar tasbeeh | Har subah aur shaam
+- Allah paak hai aur usi ki ta'reef hai.
+# as-many-as-creation | Makhlooq ki ta'daad ke barabar tasbeeh | Subah ke waqt
+- Allah paak hai aur usi ki ta'reef hai: us ki makhlooq ki ta'daad ke barabar, us ki raza ke barabar, us ke arsh ke wazan ke barabar, aur us ke kalimaat ki siyahi ke barabar.
 # best-forgiveness | Sayyidul Istighfar | Har subah aur shaam, maafi maangne ke liye
 - Aye Allah! Tu mera Rab hai, tere siwa koi ma'bood nahin. Tu ne mujhe paida kiya aur main tera banda hoon, aur jahan tak ho sake main tere ahd aur wa'de par qaim hoon. Main apne kiye ke shar se teri panah maangta hoon. Main apne upar teri ne'mat ka iqraar karta hoon aur apne gunah ka bhi iqraar karta hoon, pas mujhe bakhsh de, kyunke tere siwa koi gunah nahin bakhshta.
 # before-sleeping | Sone ki dua | Sone ke liye lette waqt
 - Aye Allah! Tere hi naam se main marta hoon aur jeeta hoon.
+# lying-down | Bistar par letne ki dua | Bistar par lette waqt
+- Aye mere Rab! Tere naam se main ne apna pehlu rakha aur teri hi madad se ise uthaoonga. Agar tu meri jaan rok le to us par rahm farma, aur agar use wapas bhej de to us ki hifazat farma jaise tu apne nek bandon ki hifazat farmata hai.
+# sleep-tasbih | Sone se pehle ki tasbeeh | Bistar par jaate waqt
+- Allah paak hai.
+- Sab ta'reef Allah ke liye hai.
+- Allah sab se bada hai.
+# last-words-before-sleep | Sone se pehle ke aakhri kalimaat | Sone se pehle, sab se aakhir mein
+- Aye Allah! Main ne apni jaan tere supurd ki, apna mu'amla tere hawale kiya, apna rukh teri taraf kiya, aur tujhe apna sahara banaya, teri raghbat aur tere khauf ke saath.
+- Tujh se bachne ki koi panah aur koi najaat ki jagah nahin magar tere hi paas. Main teri us kitaab par iman laaya jo tu ne utaari, aur tere us Nabi par jinhein tu ne bheja.
+# waking-at-night | Raat ko aankh khulne ki dua | Jab raat ko aankh khul jaye
+- Allah ke siwa koi ma'bood nahin, woh akela hai, us ka koi shareek nahin, usi ki badshahi hai aur usi ke liye ta'reef hai, aur woh har cheez par qaadir hai.
+- Sab ta'reef Allah ke liye hai, Allah paak hai, Allah ke siwa koi ma'bood nahin, Allah sab se bada hai, aur Allah ke baghair na koi taaqat hai aur na koi quwwat.
+- Aye Allah! Mujhe bakhsh de.
 # waking | Jaagne ki dua | Neend se jaagte waqt
 - Sab ta'reef Allah ke liye hai jis ne hamein maut dene ke baad zindagi di, aur usi ki taraf uth kar jaana hai.
 # leaving-house | Ghar se nikalne ki dua | Ghar se nikalte waqt
@@ -41,6 +66,8 @@
 - Main teri bakhshish maangta hoon.
 # after-wudu | Wuzu ke baad ki dua | Wuzu mukammal karne ke baad
 - Main gawahi deta hoon ke Allah ke siwa koi ma'bood nahin, woh akela hai, us ka koi shareek nahin, aur main gawahi deta hoon ke Muhammad ﷺ us ke bande aur Rasool hain.
+# new-clothes | Naya kapda pehenne ki dua | Naya kapda pehente waqt
+- Aye Allah! Sab ta'reef tere liye hai, tu ne hi mujhe yeh pehnaya. Main tujh se is ki bhalai aur jis ke liye yeh banaya gaya us ki bhalai maangta hoon, aur is ke shar aur jis ke liye yeh banaya gaya us ke shar se teri panah maangta hoon.
 # before-eating | Khane se pehle ki dua | Khana shuru karne se pehle
 - Allah ke naam se.
 # forgot-bismillah | Shuru mein bhool jayein to | Khane ke dauran, agar shuru mein Bismillah bhool gaye hon
@@ -48,9 +75,16 @@
 ~ Abu Dawood 3767 mein yeh lafz "fi" ke baghair hai.
 # after-eating | Khane ke baad ki dua | Khana khatam karne ke baad
 - Sab ta'reef Allah ke liye hai jis ne mujhe yeh khilaya aur meri kisi taaqat aur quwwat ke baghair mujhe ata kiya.
+# for-the-host | Khana khilane wale ke liye dua | Kisi ke haan khana khane ke baad
+- Aye Allah! Tu ne unhein jo rizq diya hai us mein barkat de, unhein bakhsh de, aur un par rahm farma.
+# breaking-fast | Iftar ki dua | Roza iftar karne ke baad
+- Pyaas bujh gayi, ragein tar ho gayin, aur in sha Allah ajr saabit ho gaya.
 # after-adhan | Azaan ke baad ki dua | Azaan khatam hone ke baad
 - Aye Allah! Is kaamil pukaar aur qaim hone wali namaz ke Rab! Muhammad ﷺ ko waseela aur fazeelat ata farma, aur unhein us maqam-e-mahmood par pahuncha jis ka tu ne un se wa'da kiya hai.
 ~ Aakhir mein "innaka la tukhliful mee'aad" Bukhari mein nahin, aur is ke baare mein ulama ka ikhtilaf hai.
+# walking-to-mosque | Masjid jaate hue ki dua | Masjid ki taraf jaate hue
+- Aye Allah! Mere dil mein noor aur meri zabaan mein noor daal de, mere kaanon mein noor daal de, aur meri aankhon mein noor daal de.
+- Mere peechhe noor aur mere aage noor kar de, aur mere upar noor aur mere neeche noor kar de. Aye Allah! Mujhe noor ata farma.
 # entering-mosque | Masjid mein dakhil hone ki dua | Masjid mein dakhil hote waqt
 - Aye Allah! Mere liye apni rahmat ke darwaze khol de.
 # leaving-mosque | Masjid se nikalne ki dua | Masjid se nikalte waqt
@@ -63,22 +97,43 @@
 - Sab ta'reef Allah ke liye hai.
 - Allah sab se bada hai.
 - Allah ke siwa koi ma'bood nahin, woh akela hai, us ka koi shareek nahin, usi ki badshahi hai aur usi ke liye ta'reef hai, aur woh har cheez par qaadir hai.
+# none-can-withhold | Jo tu de use koi rok nahin sakta | Har farz namaz ke baad
+- Allah ke siwa koi ma'bood nahin, woh akela hai, us ka koi shareek nahin, usi ki badshahi hai aur usi ke liye ta'reef hai, aur woh har cheez par qaadir hai.
+- Aye Allah! Jo tu de use koi rokne wala nahin, jo tu rok le use koi dene wala nahin, aur kisi maal wale ko us ka maal tere muqable mein faida nahin deta.
 # help-me-remember | Zikr aur shukr ki dua | Har namaz ke aakhir mein
 - Aye Allah! Apne zikr, apne shukr aur apni achhi ibadat mein meri madad farma.
 # riding | Sawari ki dua | Sawari par baithte ya safar shuru karte waqt
 - Paak hai woh zaat jis ne ise hamare qaabu mein kar diya, halanke hum khud ise qaabu mein nahin la sakte the, aur hum apne Rab hi ki taraf lautne wale hain.
+# stopping-somewhere | Kisi jagah thehrne ki dua | Jab kisi jagah thehrein ya aaraam karein
+- Main Allah ke kaamil kalimaat ki panah maangta hoon har us cheez ke shar se jo us ne paida ki.
+# returning | Safar se wapsi ki dua | Safar se wapas aate waqt
+- Hum lautne wale hain, tauba karne wale hain, ibadat karne wale hain, aur apne Rab ki ta'reef karne wale hain.
+~ Pehle safar ki dua dobara padhi jaati hai, phir yeh alfaaz us mein badhaye jaate hain.
 # visiting-sick | Beemar ki iyadat ki dua | Jab kisi beemar se milne jayein
 - Koi harj nahin, in sha Allah yeh (gunahon se) paak karne wali hai.
+# in-pain | Dard ki dua | Dard ki jagah par haath rakh kar
+- Allah ke naam se.
+- Main Allah aur us ki qudrat ki panah maangta hoon us takleef ke shar se jo mujhe hai aur jis ka mujhe dar hai.
 # sneezing | Chheenk ki dua aur jawab | Jab aap ko ya aap ke paas kisi ko chheenk aaye
 - [Chheenkne wala] Sab ta'reef Allah ke liye hai.
 - [Sunne wala] Allah tum par rahm kare.
 - [Chheenkne wale ka jawab] Allah tumhein hidayat de aur tumhare halaat durust kare.
+# newlyweds | Nikah ki mubarak baad | Kisi ko shaadi ki mubarak baad dete waqt
+- Allah tumhein barkat de, tum par barkat naazil kare, aur tum donon ko bhalai mein jama rakhe.
 # rain | Baarish ki dua | Baarish dekhte waqt
 - Aye Allah! Ise faida dene wali baarish bana.
+# strong-wind | Tez hawa ki dua | Jab tez hawa chale
+- Aye Allah! Main tujh se is ki bhalai, jo is mein hai us ki bhalai, aur jis ke saath yeh bheji gayi us ki bhalai maangta hoon. Aur main teri panah maangta hoon is ke shar se, jo is mein hai us ke shar se, aur jis ke saath yeh bheji gayi us ke shar se.
 # worry | Fikr aur gham ki dua | Jab fikr ya gham ho
 - Aye Allah! Main teri panah maangta hoon fikr aur gham se, aajizi aur susti se, kanjoosi aur buzdili se, qarz ke bojh se aur logon ke ghalbe se.
 # distress | Sakht pareshani ki dua | Jab sakht pareshani ho
 - Allah ke siwa koi ma'bood nahin jo azmat wala, burdbaar hai. Allah ke siwa koi ma'bood nahin jo Arsh-e-Azeem ka Rab hai. Allah ke siwa koi ma'bood nahin jo aasmanon ka Rab, zameen ka Rab aur Arsh-e-Kareem ka Rab hai.
+# loss | Museebat ke waqt ki dua | Jab koi museebat ya nuqsan pahunche
+- Beshak hum Allah hi ke hain aur hum usi ki taraf lautne wale hain. Aye Allah! Mujhe meri museebat mein ajr de, aur mujhe is ke badle is se behtar ata farma.
+# debt | Qarz se najaat ki dua | Jab qarz ada karna ho
+- Aye Allah! Apna halal de kar mujhe apne haram se bacha le, aur apne fazl se mujhe apne siwa sab se beniyaz kar de.
+# anger | Ghusse ke waqt ki dua | Jab ghussa aaye
+- Main shaitan se Allah ki panah maangta hoon.
 # istikharah | Istikhare ki dua | Kisi faisle se pehle, do nafl rak'aton ke baad
 - Aye Allah! Main tere ilm ke zariye tujh se bhalai maangta hoon, teri qudrat ke zariye tujh se taaqat maangta hoon, aur tere bade fazl ka sawal karta hoon. Tu qudrat rakhta hai aur main nahin rakhta, tu jaanta hai aur main nahin jaanta, aur tu sab chhupi baaton ko khoob jaanta hai.
 - Aye Allah! Agar tu jaanta hai ke yeh kaam mere deen, meri zindagi aur mere anjaam ke liye behtar hai to ise mere liye muqaddar kar de, ise mere liye aasan kar de, phir is mein mere liye barkat daal de.
@@ -87,6 +142,11 @@
 # trusting-allah | Allah par bharosa | Jab Allah par bharosa karna ho
 - Mujhe Allah kaafi hai, us ke siwa koi ma'bood nahin, main ne usi par bharosa kiya aur wohi Arsh-e-Azeem ka Rab hai.
 ~ Subah o shaam saat baar padhne ki riwayat (Abu Dawood 5081) ke baare mein ulama ka ikhtilaf hai.
+# firm-heart | Dil ki saabit qadmi ki dua | Kasrat se, deen par qaim rehne ke liye
+- Aye dilon ko pherne wale! Mere dil ko apne deen par qaim rakh.
+~ Is ki sanad ke baare mein ulama ka ikhtilaf hai.
+# guidance | Hidayat aur taqwa ki dua | Jab Allah se hidayat maangni ho
+- Aye Allah! Main tujh se hidayat aur taqwa, paak daamni aur beniyazi maangta hoon.
 # useful-knowledge | Nafa dene wale ilm ki dua | Jab Allah se nafa dene wala ilm maangna ho
 - Aye Allah! Jo tu ne mujhe sikhaya us se mujhe nafa de, mujhe woh sikha jo mujhe nafa de, aur mere ilm mein izafa farma.
 ~ Is ki sanad ke baare mein ulama ka ikhtilaf hai. Ma'ni durust hain.
