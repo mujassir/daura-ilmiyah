@@ -71,7 +71,7 @@ import com.mujassir.daura.core.design.rememberSlots
 /** What the sidebar of a wide window opens, as on iPad: a tab's first screen, or a [route] of its own. */
 enum class Section(val title: String, val group: String, val icon: ImageVector, private val color: Color?, val tab: Tab?, val route: Any? = null, val learn: LearnSection? = null) {
     Today("Today", "", Icons.Rounded.WbTwilight, Tints.orange, Tab.Today),
-    Ask("Ask AI", "", Icons.Rounded.TravelExplore, null, Tab.Ask),
+    Ask("Search", "", Icons.Rounded.TravelExplore, null, Tab.Ask),
     Surahs("Surahs", "Qur’an", Icons.AutoMirrored.Rounded.MenuBook, null, Tab.Quran),
     Fifteen(MushafKind.Fifteen.title, "Qur’an", Icons.Rounded.Book, null, null, Routes.Mushaf(MushafKind.Fifteen.key)),
     Sixteen(MushafKind.Sixteen.title, "Qur’an", Icons.AutoMirrored.Rounded.LibraryBooks, Tints.brown, null, Routes.Mushaf(MushafKind.Sixteen.key)),
@@ -81,7 +81,7 @@ enum class Section(val title: String, val group: String, val icon: ImageVector, 
     Hifz(Stage.Hifz.title, "Learn", Icons.Rounded.Psychology, Tints.purple, null, Routes.Hifz(), LearnSection.Hifz),
     Arabic("Learn Arabic", "Learn", Icons.Rounded.Translate, Tints.indigo, null, Routes.LearnArabic, LearnSection.Arabic),
     Duas("Duas", "Learn", Icons.Rounded.VolunteerActivism, Tints.teal, null, Routes.LearnDuas, LearnSection.Duas),
-    Hadith("Hadith", "Learn", Icons.Rounded.FormatQuote, Tints.sea, null, Routes.LearnHadith, LearnSection.Hadith),
+    Hadith("Hadith", "Learn", Icons.Rounded.FormatQuote, Tints.sea, Tab.Hadith, learn = LearnSection.Hadith),
     Salah("Learn Salah", "Learn", Icons.Rounded.Mosque, Tints.orange, null, Routes.LearnSalah, LearnSection.Salah),
     Prayer("Prayer Times", "Prayer", Icons.Rounded.Schedule, null, null, Routes.Prayer),
     Tracker("Prayer Tracker", "Prayer", Icons.Rounded.CheckCircle, Tints.teal, null, Routes.Tracker),
@@ -90,10 +90,10 @@ enum class Section(val title: String, val group: String, val icon: ImageVector, 
 
     /** White on it is readable in light and dark. */
     val tint: Color get() = color ?: Color(0xFF1F6438)
-    fun title(isChild: Boolean) = if (this == Ask) Tab.Ask.title(isChild) else title
 
     /** A child has the places to learn in that a parent chose. */
     fun isFor(who: Who) = when (this) {
+        Ask -> who.canSearch
         Qaida -> Stage.Qaida in who.places
         Nazra -> Stage.Nazra in who.places
         Hifz -> Stage.Hifz in who.places
@@ -131,13 +131,13 @@ internal fun SectionList(chosen: Section?, who: Who, width: Dp, onHide: () -> Un
                 if (group.isBlank()) Spacer(Modifier.height(16.dp))
                 else Text(group, Modifier.padding(start = 12.dp, top = 18.dp, bottom = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
             }
-            SectionRow(section, section == chosen, who.isChildView) { onOpen(section) }
+            SectionRow(section, section == chosen) { onOpen(section) }
         }
     }
 }
 
 @Composable
-private fun SectionRow(section: Section, isChosen: Boolean, isChild: Boolean, onOpen: () -> Unit) = Row(
+private fun SectionRow(section: Section, isChosen: Boolean, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).selectable(isChosen, role = Role.Tab, onClick = onOpen)
         .then(if (isChosen) Modifier.background(Daura.colors.ink.copy(alpha = 0.1f)) else Modifier).heightIn(min = 48.dp).padding(horizontal = 12.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
@@ -145,7 +145,7 @@ private fun SectionRow(section: Section, isChosen: Boolean, isChild: Boolean, on
     IconTile(section.icon, section.tint, size = 28.dp)
     // The name in the supporting language is left out where there is no room for both.
     FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp), maxLines = 1, itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(section.title(isChild), style = MaterialTheme.typography.bodyLarge, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal, color = Daura.colors.ink)
+        Text(section.title, style = MaterialTheme.typography.bodyLarge, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal, color = Daura.colors.ink)
         section.learn?.let { SupportTitle(it) }
     }
 }

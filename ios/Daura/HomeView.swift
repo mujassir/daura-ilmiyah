@@ -35,6 +35,7 @@ struct HomeView: View {
     @State private var showQaida = false
     @State private var showNazra = false
     @State private var showHifz = false
+    @State private var showSearch = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var isWide: Bool { sizeClass == .regular }
 
@@ -132,10 +133,14 @@ struct HomeView: View {
         .navigationDestination(isPresented: $showQaida) { QaidaHomeView() }
         .navigationDestination(isPresented: $showNazra) { NazraView() }
         .navigationDestination(isPresented: $showHifz) { HifzView() }
+        .navigationDestination(isPresented: $showSearch) { AskView(startsTyping: true) }
         .navigationDestination(isPresented: $showPrayer) { PrayerTimesView() }
-        // Also at the end of the screen; here it is seen without scrolling there.
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !AskModel.parts.isEmpty {
+                    Button { showSearch = true } label: { Label("Search", systemImage: "magnifyingglass") }
+                }
+                // Also at the end of the screen; here it is seen without scrolling there.
                 Button { showCustomize = true } label: { Label("Customize Today", systemImage: "slider.horizontal.3") }
             }
         }

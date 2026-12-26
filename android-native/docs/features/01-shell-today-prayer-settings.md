@@ -50,15 +50,17 @@ What the iPhone app does today, written so that it can be built again in Kotlin,
 
 ### What it does and who sees it
 
-Five tabs, the same for everyone. There is no onboarding, no sign-in and no welcome screen: a new install opens on Today.
+Five tabs, the same for everyone but a child, who has no Hadith. There is no onboarding, no sign-in and no welcome screen: a new install opens on Today.
 
 | Order | Tab | iOS symbol | First screen |
 |---|---|---|---|
 | 1 | "Today" | `sun.horizon` | Today |
 | 2 | "Qur'an" | `book` | Surah list (other document) |
 | 3 | "Learn" | `graduationcap` | Learn hub |
-| 4 | "Ask AI" ("Search" for a child) | `magnifyingglass` | [Ask AI](#18-ask-ai) |
+| 4 | "Hadith" | `quote.bubble` | [Hadith](#hadith) |
 | 5 | "Settings" | `gearshape` | Settings, without a Done button |
+
+[Ask AI](#18-ask-ai), titled "Search with AI" while the AI is allowed and "Search" otherwise, opens from the search button on Today, with the keyboard up and a back button. The sidebar of a wide window lists it too.
 
 Each tab has its own navigation stack, so changing tab keeps the place in each. On iOS 26 the bar shrinks when scrolling down.
 
@@ -103,7 +105,7 @@ Each tab has its own navigation stack, so changing tab keeps the place in each. 
 | `daura://quran` | Qur'an tab |
 | `daura://learn`, `daura://qaida`, `daura://nazra`, `daura://hifz` | Learn tab (the tab only, not the lesson screen) |
 | `daura://prayer`, `daura://tracker`, `daura://qibla` | Today, with that screen open |
-| `daura://ask` | Ask AI tab |
+| `daura://ask` | Ask AI, over Today |
 | `daura://pair?code=ABCD2345` | Connect a device, only when the build has a family service and this device has no family role. Otherwise nothing |
 
 Unknown links are ignored. A pairing link and a tapped "finished a lesson" alert are **for the parent**:
@@ -226,7 +228,7 @@ The first tab: a scrolling page of cards that each person can show, hide and reo
 
 ### Screen
 
-Title "Today", then a date line, the cards, then the button "Customize Today".
+Title "Today" with "Search" and "Customize Today" at the top right, then a date line, the cards, then the button "Customize Today".
 
 **Date line:** weekday, day and month, such as "Tuesday, 22 December" in the phone's format. When the prayer card is hidden or not
 Big, the Hijri date comes first: "13 Rajab 1448 AH · Tuesday, 22 December".
@@ -775,7 +777,6 @@ the name of the person ("Myself" or the child's first name) that returns to the 
 | "Qur'an" | "Nazra Quran" ناظرہ قرآن | "Practice Tilawat: listen, repeat and improve" | Nazra (other document) |
 | | "Practice Hifz" حفظ قرآن | "Recite from memory and check each word" | Hifz (other document) |
 | "Prayer and Sunnah" | "Duas" | "Daily duas with sound, meaning and source" | [Duas](#12-duas) |
-| | "Hadith" احادیث | "Sahih and hasan, with sound and source" | [Hadith](#hadith) |
 | | "Learn Salah" | "The prayer step by step" | [Learn Salah](#13-learn-salah-text-book) |
 
 No loading, no network, no stored data.
@@ -1249,8 +1250,8 @@ Things that look like mistakes, gaps or choices. None were changed on iOS.
 
 ### What it does and who sees it
 
-A question in one's own words, typed or spoken, in English, Roman Urdu, Urdu or Arabic. The app shows the ayat, hadith, duas and lessons that cover
-it, and a tap opens the exact place. **The AI only names places; every word shown is the app's own.** The service is in
+A question in one's own words, typed or spoken, in English, Roman Urdu, Urdu or Arabic. The app shows the ayat and hadith that cover
+it (for now nothing else: duas and lessons that the service names are left out, `AskModel.parts`), and a tap opens the exact place. **The AI only names places; every word shown is the app's own.** The service is in
 [`search/`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/search/README.md). On Android it is the module `feature:ask`; the address is `daura.askApiUrl` in `gradle.properties`,
 and without one the app searches by words.
 
@@ -1264,7 +1265,7 @@ and without one the app searches by words.
 - **Known without asking:** an ayah by its number (2:255), and three or more words of the Qur'an, whatever their spelling and vowels.
 - **By words** (`AskLibrary`): titles count three times as much as texts, and rare words more than common ones. Also when the service cannot be
   reached or the day's limit is used up; a line says so. An adult's words also go to Daura's own server, which finds them in translations.
-- **A child's view** is named "Search", never uses a server, and finds only what is in the places a parent chose.
+- **A child's view** never uses a server, and finds only the Qur'an. Without Nazra or Hifz among their places a child has no search.
 - **Voice** is the phone's own speech recognition (`SpeechRecognizer`), in English, Urdu or Arabic. Not every phone has all three; it then says so.
 
 ### Acceptance checks
@@ -1272,7 +1273,7 @@ and without one the app searches by words.
 - [ ] Nothing is sent before "Allow".
 - [ ] "Where does the Qur'an speak about patience?", then "and in hardship?" as a follow-up, then Show More.
 - [ ] In flight mode the results are by words, with the line that says so.
-- [ ] A child finds a Qaida lesson, but no dua or hadith, and no request leaves the phone.
+- [ ] A child finds a surah, but no hadith, and no request leaves the phone.
 - [ ] Asking by voice in each language, and with the microphone refused.
 
 ### Source

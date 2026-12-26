@@ -70,10 +70,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -116,11 +119,12 @@ import com.mujassir.daura.core.media.rememberMicrophoneAccess
 import com.mujassir.daura.feature.ask.AskModel.Note
 import kotlinx.coroutines.delay
 
-fun NavGraphBuilder.askGraph(nav: NavController) {
-    composable<Routes.Ask> { AskScreen({ nav.navigate(it) { launchSingleTop = true } }) }
+/** [isFirst]: it is the first screen of its section. Opened from Today, it has a way back and the keyboard up. */
+fun NavGraphBuilder.askGraph(nav: NavController, isFirst: Boolean) {
+    composable<Routes.Ask> { AskScreen({ nav.navigate(it) { launchSingleTop = true } }, onBack = if (isFirst) null else ({ nav.popBackStack() })) }
 }
 
-private val EXAMPLES = listOf("Where does the Qur'an speak about patience?", "safar ki dua", "نماز میں ہاتھ کہاں رکھیں", "Learn Arabic for shopping")
+private val EXAMPLES = listOf("Where does the Qur'an speak about patience?", "Hadith about good character", "والدین کے بارے میں آیات", "2:255")
 /** For a question that names nothing to look for. */
 private val TOPICS = listOf("patience", "gratitude", "kindness to parents", "prayer", "charity", "forgiveness").map { "Ayat about $it" }
 
@@ -134,7 +138,7 @@ internal fun route(place: AskPlace, library: AskLibrary): Any = when (place) {
 }
 
 @Composable
-fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel()) {
+fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel(), onBack: (() -> Unit)? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val isChild by model.isChild.collectAsStateWithLifecycle()
     val permission by model.permission.collectAsStateWithLifecycle()
@@ -166,14 +170,14 @@ fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel()) {
     LaunchedEffect(state.asked) { list.scrollToItem(0) }
     LifecycleStartEffect(model) { onStopOrDispose { model.voice.stop() } }
 
-    DauraScreen(if (isChild) "Search" else "Ask AI", actions = {
+    DauraScreen(if (hasAi && permission == AskPermission.Allowed) "Search with AI" else "Search", onBack, actions = {
         if (hasAi) Options(permission == AskPermission.Allowed) { on -> if (on) asksPermission = true else { question = ""; model.allow(false) } }
     }, widest = Dp.Infinity) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(), list, PaddingValues(16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.asked.isEmpty()) welcome(isChild, ::ask) else results(state, books, isChild, model, onOpen, { onOpen(route(it, state.library ?: return@results)) }, ::ask, ::startOver)
             }
-            QuestionBar(question, { question = it }, ::submit, isChild, state.canFollowUp, model, voice)
+            QuestionBar(question, { question = it }, ::submit, isChild, state.canFollowUp, model, voice, startsTyping = onBack != null)
         }
     }
     if (asksPermission) PermissionSheet { allowed ->
@@ -200,7 +204,7 @@ private fun LazyListScope.welcome(isChild: Boolean, onAsk: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.Search, null, Modifier.size(48.dp), tint = Daura.colors.green)
             Text(if (isChild) "What are you looking for?" else "Ask in your own words", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(if (isChild) "Type the name of a lesson or a surah." else "Daura takes you to the ayah, hadith, dua or lesson. It finds places in the app and does not write answers.",
+            Text(if (isChild) "Type the name of a surah." else "Daura takes you to the ayah or hadith. It finds places in the app and does not write answers.",
                 style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted, textAlign = TextAlign.Center)
         }
     }
@@ -325,18 +329,18 @@ private fun Searching(isChild: Boolean) {
     LaunchedEffect(Unit) { delay(2000); isSlow = true }
     Row(Modifier.fillMaxWidth().padding(vertical = 40.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
-        Text(if (isChild) "Finding your lesson…" else if (isSlow) "Finding the right place…" else "Searching the Qur'an, hadith, duas and lessons…", color = Daura.colors.muted)
+        Text(if (isChild) "Finding your surah…" else if (isSlow) "Finding the right place…" else "Searching the Qur'an and hadith…", color = Daura.colors.muted)
     }
 }
 
 /** Nothing was found: what Daura can help with, and questions to start from. */
 private fun LazyListScope.guidance(note: Note?, isChild: Boolean, onAsk: (String) -> Unit) {
     val (title, text) = when {
-        isChild -> "Nothing found" to "Try the name of a lesson or a surah."
+        isChild -> "Nothing found" to "Try the name of a surah."
         note == Note.Broad -> "That's a big topic" to "Ask AI finds places about one subject at a time. Try one of these, or name your own."
         note == Note.Count -> "Sorry, I can't count or give statistics" to "Ask AI can only find places in Daura. Name a subject, and it will show you places about it."
         note == Note.NotFound -> "Sorry, I can't help with that yet" to
-            "For now, Ask AI can only find places in Daura: ayat of the Qur'an, hadith, duas, and lessons in Learn Salah, Learn Arabic and the Noorani Qaida. For a religious ruling, please ask a scholar."
+            "For now, Ask AI can only find places in Daura: ayat of the Qur'an, and hadith. For a religious ruling, please ask a scholar."
         else -> return
     }
     item("guidance") {
@@ -434,7 +438,20 @@ private const val LONG = 40
 // The question
 
 @Composable
-private fun QuestionBar(question: String, onChange: (String) -> Unit, onSubmit: () -> Unit, isChild: Boolean, canFollowUp: Boolean, model: AskModel, voice: AskVoice.State) {
+private fun QuestionBar(
+    question: String, onChange: (String) -> Unit, onSubmit: () -> Unit, isChild: Boolean, canFollowUp: Boolean, model: AskModel, voice: AskVoice.State,
+    startsTyping: Boolean,
+) {
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Once: not again on the way back from a result.
+    var typed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!startsTyping || typed) return@LaunchedEffect
+        typed = true
+        field.requestFocus()
+        keyboard?.show()
+    }
     val language by model.language.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val microphone = rememberMicrophoneAccess { allowed -> if (allowed) { focus.clearFocus(); onChange(""); model.speak() } else model.voice.refused() }
@@ -447,7 +464,7 @@ private fun QuestionBar(question: String, onChange: (String) -> Unit, onSubmit: 
         Surface(Modifier.widthIn(max = 728.dp), RoundedCornerShape(28.dp), Daura.colors.card, border = BorderStroke(1.dp, Daura.colors.line)) {
             Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextField(
-                    question, { onChange(it.take(AskService.LONGEST)) }, Modifier.weight(1f), placeholder = { Text(if (isChild) "Lesson or surah" else if (canFollowUp) "Ask a follow-up, or something new" else "Find an ayah, hadith, dua or lesson", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    question, { onChange(it.take(AskService.LONGEST)) }, Modifier.weight(1f).focusRequester(field), placeholder = { Text(if (isChild) "Name of a surah" else if (canFollowUp) "Ask a follow-up, or something new" else "Find an ayah or hadith", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { onSubmit() },
                     trailingIcon = if (question.isNotEmpty() && !voice.isListening) { { IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Clear", tint = Daura.colors.muted) } } } else null,
                     colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),

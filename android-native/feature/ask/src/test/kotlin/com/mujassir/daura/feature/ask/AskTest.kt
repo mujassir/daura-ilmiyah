@@ -218,6 +218,23 @@ class AskTest {
         assertTrue(""""earlier":[]""" in asked.last())
     }
 
+    @Test fun `only the Qur'an and hadith are searched for now`() {
+        // By words, on the phone.
+        for (question in listOf("Learn Arabic for shopping", "tanween", "safar ki dua")) assertTrue(question, search(question).places.all { it is AskPlace.Ayah })
+        model.allow(true)
+        wait { model.permission.value == AskPermission.Allowed }
+        answer = { reply("arabic:b1u01:2", "quran:2:153", "dua:in-the-morning", "salah:4:24-5", "qaida:3", more = true) }
+        assertEquals(listOf("quran:2:153"), ids(search("patience").places))
+        // Those left out are not sent again.
+        answer = { reply("arabic:b1u01", "quran:3:200") }
+        model.addMore()
+        wait { !model.state.value.isAdding }
+        assertEquals(listOf("quran:2:153", "quran:3:200"), ids(model.state.value.places))
+        assertTrue(asked.last(), "arabic:b1u01:2" in Json.parseToJsonElement(asked.last()).jsonObject.getValue("shown").toString())
+        answer = { reply("arabic:b1u01:2") }
+        assertEquals(AskModel.Note.NotFound, search("Learn Arabic").note)
+    }
+
     @Test fun `what is said when the AI cannot help`() {
         model.allow(true)
         wait { model.permission.value == AskPermission.Allowed }
@@ -312,13 +329,15 @@ class AskTest {
 
     @Test fun `a child finds only what was chosen, and nothing leaves the phone`() {
         model.allow(true)
-        val child = Child(name = "Ali", age = 7).withPlaces(setOf(Stage.Qaida))
+        val child = Child(name = "Ali", age = 7).withPlaces(setOf(Stage.Nazra))
         people.save(child); people.share(); people.open(child)
         wait { model.isChild.value }
-        assertTrue(search("tanween").places.all { it is AskPlace.Qaida } && model.state.value.places.isNotEmpty())
+        assertEquals(listOf("quran:18:1"), ids(search("surah kahf").places))
+        assertEquals(emptyList<AskPlace>(), search("tanween").places)
         assertEquals(emptyList<AskPlace>(), search("safar ki dua").places)
         assertEquals(AskModel.Note.NotFound, model.state.value.note)
-        assertEquals(emptyList<AskPlace>(), search("2:255").places)
+        assertEquals(listOf("quran:2:255"), ids(search("2:255").places))
+        search("tanween")
         assertTrue(asked.isEmpty() && searched.isEmpty())
         show()
         compose.onNodeWithText("Nothing found").assertExists()
@@ -367,6 +386,7 @@ class AskTest {
         answer = { reply("quran:2:153", "dua:in-the-morning", "salah:4:24-5", "arabic:b1u01:2", "qaida:3", more = true) }
         show()
         save("welcome")
+        compose.onNodeWithText("Search").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("patience in hardship")
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNodeWithText("Use AI to search?").assertExists()
@@ -375,6 +395,7 @@ class AskTest {
         compose.onNodeWithText("Allow").performClick()
         wait { model.state.value.places.isNotEmpty() }
         assertEquals(1, asked.size)
+        compose.onNodeWithText("Search with AI").assertExists()
         save("results")
         compose.onNodeWithText("Al-Baqarah", substring = true).performClick()
         assertEquals(Routes.FlowingReader(2, 153), opened.last())

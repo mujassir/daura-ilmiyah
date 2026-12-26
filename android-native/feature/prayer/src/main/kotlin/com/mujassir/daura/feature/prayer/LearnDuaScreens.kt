@@ -166,7 +166,7 @@ private fun LearnBook.route(id: String, quranOnly: Boolean = false): Any = if (t
 // The sets
 
 @Composable
-fun LearnDuasScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookModel = hiltViewModel<LearnDuaModel>()) {
+fun LearnDuasScreen(onBack: (() -> Unit)?, onOpen: (Any) -> Unit, model: LearnBookModel = hiltViewModel<LearnDuaModel>()) {
     val duas by model.duas.collectAsStateWithLifecycle()
     val options by model.options.collectAsStateWithLifecycle()
     val read by model.read.collectAsStateWithLifecycle()

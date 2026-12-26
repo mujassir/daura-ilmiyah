@@ -130,6 +130,8 @@ data class Who(
     val isChildView: Boolean get() = isPaired || isLimited
     /** Lessons may be planned, changed and deleted. */
     val canPlan: Boolean get() = !isChildView
+    /** Search finds the Qur'an: nothing for a child who learns neither Nazra nor Hifz. */
+    val canSearch: Boolean get() = !isChildView || Stage.Nazra in places || Stage.Hifz in places
     /** The one child this view belongs to, whether or not a parent is visiting. */
     val only: UUID? get() = when {
         role is FamilyRole.OwnDevice -> role.child

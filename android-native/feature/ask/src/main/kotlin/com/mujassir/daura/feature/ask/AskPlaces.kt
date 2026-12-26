@@ -19,6 +19,13 @@ import kotlin.math.ln
 /** A place in the app that search can open. Its [id] is the one the service uses (`search/contents.mjs`). */
 sealed interface AskPlace {
     val id: String
+    val part: AskLibrary.Part get() = when (this) {
+        is Ayah -> AskLibrary.Part.Quran
+        is OneDua -> AskLibrary.Part.Duas
+        is Salah -> AskLibrary.Part.Salah
+        is Arabic -> AskLibrary.Part.Arabic
+        is Qaida -> AskLibrary.Part.Qaida
+    }
 
     data class Ayah(val surah: Int, val ayah: Int) : AskPlace { override val id get() = "quran:$surah:$ayah" }
     data class OneDua(val slug: String) : AskPlace { override val id get() = "dua:$slug" }

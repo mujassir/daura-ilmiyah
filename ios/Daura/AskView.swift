@@ -38,16 +38,15 @@ final class AskModel {
     /// What came before the question on screen.
     @ObservationIgnored private var earlier: [AskService.Turn] = []
     var canFollowUp: Bool { !talk.isEmpty }
+    /// Places the AI named that are not searched for now. It is told of them, so that Show More does not get them again.
+    @ObservationIgnored private var hidden: [AskPlace] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// What may be searched: a child only finds what is in the places chosen for them.
+    /// What may be searched: for now the Qur'an, and the hadith books beside it. A child who learns neither Nazra nor Hifz
+    /// has nothing to search.
     static var parts: Set<AskLibrary.Part> {
-        guard Family.isChildDevice else { return Set(AskLibrary.Part.allCases) }
         let places = ChildStore.shared.places
-        var parts: Set<AskLibrary.Part> = []
-        if places.contains(.qaida) { parts.insert(.qaida) }
-        if places.contains(.nazra) || places.contains(.hifz) { parts.insert(.quran) }
-        return parts
+        return !Family.isChildDevice || places.contains(.nazra) || places.contains(.hifz) ? [.quran] : []
     }
 
     func load() async {
@@ -60,14 +59,14 @@ final class AskModel {
         (asked, places, note, searching) = ("", [], nil, false)
         (hasMore, addingMore, trouble) = (false, false, nil)
         (hadith, findingHadith) = ([], false)
-        (talk, earlier) = ([], [])
+        (talk, earlier, hidden) = ([], [], [])
     }
 
     func search(_ question: String, ai: Bool) {
         task?.cancel()
         (asked, places, note, searching) = (question, [], nil, true)
         (hasMore, addingMore, trouble) = (false, false, nil)
-        (hadith, findingHadith) = ([], false)
+        (hadith, findingHadith, hidden) = ([], false, [])
         let books = Family.isChildDevice ? nil : HadithLibrary.shared
         let ai = ai && !Family.isChildDevice
         // Nothing asked without the AI is told to it later.
@@ -87,6 +86,7 @@ final class AskModel {
             guard !Task.isCancelled else { return }
             if let places = result.places {
                 findingHadith = !result.words.isEmpty
+                hidden = result.hidden
                 show(places, result.note)
                 hasMore = result.more
                 if let books, findingHadith { await findHadith(question, result.words, in: books) }
@@ -133,9 +133,11 @@ final class AskModel {
         (addingMore, trouble) = (true, nil)
         task = Task {
             do {
-                let answer = try await AskService.ask(asked, earlier: earlier, shown: places)
+                let answer = try await AskService.ask(asked, earlier: earlier, shown: Array((places + hidden).prefix(AskService.most)))
                 guard !Task.isCancelled else { return }
-                let new = library.known(answer.places, besides: places)
+                let known = library.known(answer.places, besides: places + hidden)
+                let new = known.filter { $0.isIn(Self.parts) }
+                hidden += known.filter { !$0.isIn(Self.parts) }
                 places += new
                 hasMore = answer.more && !new.isEmpty && places.count < AskService.most
                 if new.isEmpty { trouble = "No more places were found." }
@@ -155,20 +157,21 @@ final class AskModel {
     private func show(_ places: [AskPlace], _ note: Note?) { (self.places, self.note, searching) = (places, note, false) }
 
     /// The places known for certain or named by the AI; nil when neither could be used, and why.
-    private static func answer(_ question: String, ai: Bool, earlier: [AskService.Turn], parts: Set<AskLibrary.Part>, hadith: Bool, library: AskLibrary) async -> (places: [AskPlace]?, more: Bool, note: Note?, words: [String]) {
+    private static func answer(_ question: String, ai: Bool, earlier: [AskService.Turn], parts: Set<AskLibrary.Part>, hadith: Bool, library: AskLibrary) async -> (places: [AskPlace]?, hidden: [AskPlace], more: Bool, note: Note?, words: [String]) {
         if parts.contains(.quran) {
             let exact = await Task.detached { library.exact(question) }.value
-            if !exact.isEmpty { return (exact, false, nil, []) }
+            if !exact.isEmpty { return (exact, [], false, nil, []) }
         }
-        guard ai else { return (nil, false, .byWords, []) }
+        guard ai else { return (nil, [], false, .byWords, []) }
         do {
             let answer = try await AskService.ask(question, earlier: earlier, hadith: hadith)
-            let places = library.known(answer.places)
-            return (places, answer.more, answer.count ? .count : !places.isEmpty ? nil : answer.broad ? .broad : .notFound, answer.words)
+            let known = library.known(answer.places)
+            let places = known.filter { $0.isIn(parts) }
+            return (places, known.filter { !$0.isIn(parts) }, answer.more, answer.count ? .count : !places.isEmpty ? nil : answer.broad ? .broad : .notFound, answer.words)
         } catch AskService.Failure.limit {
-            return (nil, false, .limit, [])
+            return (nil, [], false, .limit, [])
         } catch {
-            return (nil, false, .unreachable, [])
+            return (nil, [], false, .unreachable, [])
         }
     }
 
@@ -182,6 +185,8 @@ final class AskModel {
 }
 
 struct AskView: View {
+    /// Opens with the keyboard up, once.
+    @State var startsTyping = false
     @State private var model = AskModel()
     @State private var voice = AskVoice()
     @State private var question = ""
@@ -207,7 +212,7 @@ struct AskView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .dauraScreen()
-        .navigationTitle(isChild ? "Search" : "Ask AI")
+        .navigationTitle(hasAI && permission == .allowed ? "Search with AI" : "Search")
         .safeAreaInset(edge: .bottom, spacing: 0) { bar }
         .toolbar {
             if hasAI {
@@ -232,6 +237,13 @@ struct AskView: View {
             }
         }
         .task { await model.load() }
+        .task {
+            guard startsTyping else { return }
+            startsTyping = false
+            // The field takes the keyboard only once the screen is there.
+            try? await Task.sleep(for: .milliseconds(150))
+            typing = true
+        }
         // Books that are here already are opened; they are only downloaded when someone asks for them.
         .onAppear { if !isChild, HadithLibrary.isDownloaded { books.prepare() } }
         .task { await voice.findLanguages() }
@@ -265,7 +277,7 @@ struct AskView: View {
     // MARK: Before a question
 
     private var examples: [String] {
-        isChild ? [] : ["Where does the Qur'an speak about patience?", "safar ki dua", "نماز میں ہاتھ کہاں رکھیں", "Learn Arabic for shopping"]
+        isChild ? [] : ["Where does the Qur'an speak about patience?", "Hadith about good character", "والدین کے بارے میں آیات", "2:255"]
     }
 
     /// For a question that names nothing to look for.
@@ -279,7 +291,7 @@ struct AskView: View {
                 .accessibilityHidden(true)
             Text(isChild ? "What are you looking for?" : "Ask in your own words")
                 .font(.title2.weight(.bold))
-            Text(isChild ? "Type or say the name of a lesson or a surah." : "Daura takes you to the ayah, hadith, dua or lesson. It finds places in the app and does not write answers.")
+            Text(isChild ? "Type or say the name of a surah." : "Daura takes you to the ayah or hadith. It finds places in the app and does not write answers.")
                 .font(.subheadline)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
@@ -394,7 +406,7 @@ struct AskView: View {
     /// Nothing was found: what Daura can help with, and questions to start from.
     @ViewBuilder private var guidance: some View {
         if isChild {
-            ContentUnavailableView("Nothing found", systemImage: "magnifyingglass", description: Text("Try the name of a lesson or a surah."))
+            ContentUnavailableView("Nothing found", systemImage: "magnifyingglass", description: Text("Try the name of a surah."))
         } else if model.note == .broad {
             ContentUnavailableView("That's a big topic", systemImage: "book",
                                    description: Text("Ask AI finds places about one subject at a time. Try one of these, or name your own."))
@@ -405,7 +417,7 @@ struct AskView: View {
             list(examples)
         } else if model.note == .notFound {
             ContentUnavailableView("Sorry, I can't help with that yet", systemImage: "book",
-                                   description: Text("For now, Ask AI can only find places in Daura: ayat of the Qur'an, hadith, duas, and lessons in Learn Salah, Learn Arabic and the Noorani Qaida. For a religious ruling, please ask a scholar."))
+                                   description: Text("For now, Ask AI can only find places in Daura: ayat of the Qur'an, and hadith. For a religious ruling, please ask a scholar."))
             Text("You could ask")
                 .font(.headline)
                 .foregroundStyle(Palette.ink)
@@ -440,7 +452,7 @@ struct AskView: View {
                 .onChange(of: language) { Task { await voice.start(language) } }
             }
             HStack(spacing: 8) {
-                TextField(isChild ? "Lesson or surah" : model.canFollowUp ? "Ask a follow-up, or something new" : "Find an ayah, hadith, dua or lesson", text: $question)
+                TextField(isChild ? "Name of a surah" : model.canFollowUp ? "Ask a follow-up, or something new" : "Find an ayah or hadith", text: $question)
                     .focused($typing)
                     .submitLabel(.search)
                     .onSubmit(submit)
@@ -496,7 +508,7 @@ private struct AskSearching: View {
     var body: some View {
         HStack(spacing: 10) {
             ProgressView()
-            Text(isChild ? "Finding your lesson…" : isSlow ? "Finding the right place…" : "Searching the Qur'an, hadith, duas and lessons…")
+            Text(isChild ? "Finding your surah…" : isSlow ? "Finding the right place…" : "Searching the Qur'an and hadith…")
                 .foregroundStyle(Palette.muted)
                 .contentTransition(.opacity)
         }

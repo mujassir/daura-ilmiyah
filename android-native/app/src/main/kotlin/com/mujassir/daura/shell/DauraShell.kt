@@ -19,10 +19,12 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -84,6 +86,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object TodayTab
 @Serializable data object QuranTab
 @Serializable data object LearnTab
+@Serializable data object HadithTab
 @Serializable data object AskTab
 @Serializable data object SettingsTab
 
@@ -91,16 +94,17 @@ enum class Tab(val key: String, val title: String, val icon: ImageVector, val ch
     Today("today", "Today", Icons.Outlined.WbTwilight, Icons.Rounded.WbTwilight, TodayTab, Routes.Today),
     Quran("quran", "Qur’an", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Rounded.MenuBook, QuranTab, Routes.Quran),
     Learn("learn", "Learn", Icons.Outlined.School, Icons.Rounded.School, LearnTab, Routes.Learn),
-    Ask("ask", "Ask AI", Icons.Outlined.TravelExplore, Icons.Rounded.TravelExplore, AskTab, Routes.Ask),
+    Hadith("hadith", "Hadith", Icons.Outlined.FormatQuote, Icons.Rounded.FormatQuote, HadithTab, Routes.LearnHadith),
+    Ask("ask", "Search", Icons.Outlined.TravelExplore, Icons.Rounded.TravelExplore, AskTab, Routes.Ask),
     Settings("settings", "Settings", Icons.Outlined.Settings, Icons.Rounded.Settings, SettingsTab, Routes.Settings);
 
     val graphClass: KClass<out Any> get() = graph::class
     val firstClass: KClass<out Any> get() = first::class
-    /** A child has search without the AI. */
-    fun title(isChild: Boolean) = if (this == Ask && isChild) "Search" else title
+    /** Search opens from Today on a phone; only the sections of a wide window list it. A child has no Hadith. */
+    fun isInBar(isChild: Boolean) = this != Ask && !(this == Hadith && isChild)
 }
 
-/** The profile screen, or the five tabs. */
+/** The profile screen, or the tabs. */
 @Composable
 fun DauraShell(model: ShellViewModel) {
     val ready by model.ready.collectAsStateWithLifecycle()
@@ -205,14 +209,14 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
 /** [onOpen] gets the chosen tab again too: it returns to its first screen. */
 @Composable
 private fun TabBar(current: Tab?, isChild: Boolean, onOpen: (Tab) -> Unit) = NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-    for (tab in Tab.entries) NavigationBarItem(
+    for (tab in Tab.entries) if (tab.isInBar(isChild)) NavigationBarItem(
         selected = tab == current,
         onClick = { onOpen(tab) },
         icon = { Icon(if (tab == current) tab.chosen else tab.icon, null) },
         label = {
-            // Five tabs share the width: a large text size shrinks to fit rather than being cut off.
+            // The tabs share the width: a large text size shrinks to fit rather than being cut off.
             val size = MaterialTheme.typography.labelMedium.fontSize
-            Text(tab.title(isChild), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, size, 0.5.sp))
+            Text(tab.title, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, size, 0.5.sp))
         },
         colors = NavigationBarItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedTextColor = Daura.colors.green,
@@ -230,7 +234,7 @@ private fun NavGraphBuilder.tab(tab: Tab, nav: NavHostController, onShowQuran: (
         practiceGraph(nav)
         prayerGraph(nav)
         arabicGraph(nav)
-        askGraph(nav)
+        askGraph(nav, isFirst = tab == Tab.Ask)
         familyGraph(nav)
         settingsGraph(nav)
     }
@@ -238,6 +242,7 @@ private fun NavGraphBuilder.tab(tab: Tab, nav: NavHostController, onShowQuran: (
         Tab.Today -> navigation<TodayTab>(startDestination = tab.first, builder = content)
         Tab.Quran -> navigation<QuranTab>(startDestination = tab.first, builder = content)
         Tab.Learn -> navigation<LearnTab>(startDestination = tab.first, builder = content)
+        Tab.Hadith -> navigation<HadithTab>(startDestination = tab.first, builder = content)
         Tab.Ask -> navigation<AskTab>(startDestination = tab.first, builder = content)
         Tab.Settings -> navigation<SettingsTab>(startDestination = tab.first, builder = content)
     }
