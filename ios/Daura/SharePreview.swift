@@ -151,19 +151,6 @@ enum ShareBackground: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum ShareLettering: String, CaseIterable, Identifiable, Codable {
-    case standard, serif, rounded
-    var id: String { rawValue }
-    var name: String { rawValue.capitalized }
-    var design: Font.Design {
-        switch self {
-        case .standard: .default
-        case .serif: .serif
-        case .rounded: .rounded
-        }
-    }
-}
-
 /// The choices of the preview, kept for the next share.
 struct ShareLook: Codable, Equatable {
     /// A part of the day has its own photo to start with.
@@ -209,7 +196,6 @@ struct ShareLook: Codable, Equatable {
     var meaningSize = 1.0
     /// nil for the app's own Arabic font.
     var arabicFont: String?
-    var lettering = ShareLettering.standard
     var showsMeaning = true
     var showsPronunciation = false
     /// nil until one is chosen here: a translation or a language other than the supporting one's.
@@ -524,7 +510,7 @@ private struct ShareCardWords: View {
                 .environment(\.layoutDirection, .rightToLeft)
         }
         if let pronunciation = part.pronunciation {
-            Text(pronunciation).font(.system(size: 13 * scale * look.meaningSize, design: look.lettering.design).italic())
+            Text(pronunciation).font(.system(size: 13 * scale * look.meaningSize).italic())
                 .foregroundStyle(look.inkColor.opacity(0.85)).multilineTextAlignment(look.centred ? .center : .leading)
                 .frame(maxWidth: .infinity, alignment: look.centred ? .center : .leading)
         }
@@ -535,7 +521,7 @@ private struct ShareCardWords: View {
                     UrduText(meaning, size: .fixed(18 * scale * look.meaningSize)).lineSpacing(7 * scale * look.meaningSize)
                 } else {
                     let size = 15.5 * scale * look.meaningSize
-                    Text(plain(meaning, size: size)).font(.system(size: size, design: look.lettering.design)).lineSpacing(3 * scale)
+                    Text(plain(meaning, size: size)).font(.system(size: size)).lineSpacing(3 * scale)
                         .typesettingLanguage(.init(identifier: content.code))
                 }
             }
@@ -577,10 +563,10 @@ extension View {
 struct SharePreview: View {
     let piece: SharePiece
 
-    private enum Tab: String, CaseIterable { case layout = "Layout", background = "Background", text = "Text", translation = "Translation" }
+    private enum Tab: String, CaseIterable { case background = "Background", translation = "Translation", text = "Text", layout = "Layout" }
 
     @State private var look: ShareLook
-    @State private var tab = Tab.layout
+    @State private var tab = Tab.background
     /// The ayah's words for the fonts other than Indo-Pak.
     @State private var uthmani: String?
     /// And for the Madinah font.
@@ -783,10 +769,10 @@ struct SharePreview: View {
 
     @ViewBuilder private var options: some View {
         switch tab {
-        case .layout: layout
         case .background: background
-        case .text: text
         case .translation: meaning
+        case .text: text
+        case .layout: layout
         }
     }
 
@@ -910,14 +896,7 @@ struct SharePreview: View {
         VStack(spacing: 8) {
             size("Arabic", $look.arabicSize)
             size("Translation", $look.meaningSize)
-            row("Arabic font") {
-                Picker("Arabic font", selection: Binding(get: { look.face }, set: { look.arabicFont = $0.rawValue })) {
-                    ForEach(ArabicFont.available) { Text($0.title).tag($0) }
-                }
-            }
-            row("Translation font") {
-                Picker("Translation font", selection: $look.lettering) { ForEach(ShareLettering.allCases) { Text($0.name).tag($0) } }
-            }
+            faces
             row("Colour") {
                 Picker("Colour", selection: Binding(get: { min(look.ink, look.inks.count - 1) }, set: { look.ink = $0 })) {
                     ForEach(look.inks.indices, id: \.self) { Text(look.inks[$0].name).tag($0) }
@@ -925,6 +904,30 @@ struct SharePreview: View {
             }
             Toggle("Centred", isOn: $look.centred).optionRow()
         }
+    }
+
+    /// The Arabic fonts, each with its name under a word in it.
+    private var faces: some View {
+        ScrollViewReader { row in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(ArabicFont.available) { face in
+                        tile(face.title, isOn: look.face == face) { look.arabicFont = face.rawValue } picture: {
+                            Palette.card.overlay {
+                                Text(face.bismillah.split(separator: " ").prefix(2).joined(separator: " ")).font(face.font(size: 24)).foregroundStyle(Palette.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 8)
+                                    .environment(\.layoutDirection, .rightToLeft)
+                            }
+                        }
+                        .frame(width: 112)
+                        .id(face)
+                    }
+                }
+            }
+            .onAppear { row.scrollTo(look.face, anchor: .center) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Arabic font")
     }
 
     private var meaning: some View {
