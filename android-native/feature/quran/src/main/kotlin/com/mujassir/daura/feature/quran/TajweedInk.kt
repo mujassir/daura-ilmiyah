@@ -190,8 +190,7 @@ internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: T
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val brush = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val mark = LocalReadingMark.current
-    val isOwn = mark != null
-    val gloss = if (mark != null) rememberReadGloss { current()?.takeIf { it in words.indices }?.let { layout?.takeIf { set -> set.layoutInput.text == text }?.let { set -> (it + mark.words - 1).coerceAtMost(words.lastIndex).let { last -> set.wordAt(starts[it] until starts[last] + words[last].text.length) } } } } else null
+    val gloss = rememberReadGloss { current()?.takeIf { it in words.indices }?.let { layout?.takeIf { set -> set.layoutInput.text == text }?.let { set -> (it + (mark?.words ?: 1) - 1).coerceAtMost(words.lastIndex).let { last -> set.wordAt(starts[it] until starts[last] + words[last].text.length) } } } }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BasicText(
             text,
@@ -199,7 +198,7 @@ internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: T
                 val now = layout?.takeIf { it.layoutInput.text == text } ?: return@drawWithContent
                 val at = current()
                 val scale = size.toPx() / TajweedLetters.UNIT
-                if (gloss != null) with(gloss) { draw(isDark, mark?.glow ?: 1f) }
+                with(gloss) { draw(isDark, mark?.glow ?: 1f) }
                 drawIntoCanvas { canvas ->
                     val native = canvas.nativeCanvas
                     words.forEachIndexed { index, word ->
@@ -210,7 +209,7 @@ internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: T
                         native.scale(scale, scale)
                         for ((colour, path) in pieces[index]) {
                             val color = if (colour == null) ink else look.profile.color(colour, isDark)
-                            brush.color = (if (at != null && at != index && !isOwn) color.copy(alpha = 0.35f) else color).toArgb()
+                            brush.color = color.toArgb()
                             native.drawPath(path, brush)
                         }
                         native.restoreToCount(saved)

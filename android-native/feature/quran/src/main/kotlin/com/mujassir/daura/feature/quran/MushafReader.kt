@@ -37,14 +37,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -219,10 +216,12 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
     val pages by model.pageBookmarks.collectAsStateWithLifecycle()
     val marked = remember(ayat) { ayat.toSet() }
     val script = model.kind.script
+    val verseHeard by remember { derivedStateOf { recitation.value.forReaders.verse } }
+    val band = rememberBand(verseHeard)
     val marks = remember { derivedStateOf {
         val now = recitation.value.forReaders
         val verse = now.verse
-        if (verse == null) PageMarks(selected) else PageMarks(verse, if (now.position > 0) text.wordId(verse, now.position, script) else null)
+        if (verse == null) PageMarks(selected) else PageMarks(verse, if (now.position > 0) text.wordId(verse, now.position, script) else null, BAND_ALPHA * band.value)
     } }
     /** The page being recited, or 0. */
     val heard by remember { derivedStateOf { marks.value.word?.let(layout::pageOfWord) ?: recitation.value.forReaders.verse?.let { layout.pageOfWord(text.firstWord(it)) } ?: 0 } }
@@ -296,11 +295,7 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
             Box(Modifier.onSizeChanged { topHeight = it.height }) {
                 val at = layout.verseAt(page, text)
                 ReaderBar(text.chapterOf(at).name, if (open.first == open.last) "Page $page of ${layout.pages}" else "Pages ${open.first}–${open.last} of ${layout.pages}", { nav.popBackStack() }) {
-                    MoreMenu("Search the Mushaf", Icons.Rounded.Search, text.surahOf(at), listen, nav) { over = Over.Search }
-                    IndexButton { over = Over.Index }
-                    IconButton({ model.toggle(page) }) {
-                        if (page in pages) Icon(Icons.Rounded.Bookmark, "Remove Page Bookmark", tint = Daura.colors.goldDeep) else Icon(Icons.Rounded.BookmarkBorder, "Bookmark Page $page")
-                    }
+                    MoreMenu("Search the Mushaf", Icons.Rounded.Search, text.surahOf(at), listen, nav, onIndex = { over = Over.Index }) { over = Over.Search }
                 }
             }
         }

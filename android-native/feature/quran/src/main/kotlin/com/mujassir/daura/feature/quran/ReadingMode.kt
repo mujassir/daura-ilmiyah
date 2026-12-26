@@ -558,9 +558,9 @@ internal fun FlowingReading(
             val chapter = rows.chapter
             item("card ${chapter.id}", "card") { Box(Modifier.fillMaxWidth(), Alignment.Center) { SurahCard(chapter, Modifier.widthIn(max = WIDTH).padding(16.dp)) } }
             if (rows.lines != null) items(rows.lines, { it.words.first().id }, { "line" }) { line ->
-                LineRow(line, rows.setting!!, listening.look.factor, text, null, emptySet(), heard, letters, look, onTap = null, onHold = null)
+                LineRow(line, rows.setting!!, listening.look.factor, text, null, emptySet(), heard, letters, look, band = null, onTap = null, onHold = null)
             } else items(chapter.ayat, { -1 - chapter.firstVerse - it }, { "ayah" }) { index ->
-                AyahRow(chapter.firstVerse + index, text, listening, written, font, madinah, marked = false, selected = false, heard, letters, look, onTap = null, onHold = null)
+                AyahRow(chapter.firstVerse + index, text, listening, written, font, madinah, marked = false, selected = false, heard, letters, look, band = null, onTap = null, onHold = null)
             }
         }
     }

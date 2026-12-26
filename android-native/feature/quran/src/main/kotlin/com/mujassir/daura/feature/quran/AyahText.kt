@@ -99,27 +99,22 @@ internal fun rememberFaces(verse: Int, quran: QuranText, madinah: MadinahSet?): 
 }
 
 /**
- * An ayah that reads from the right. The word heard is green: it is only drawn again, not measured, so the list never
- * moves, and a colour rather than a shade behind it, as shades break up under joined letters.
+ * An ayah that reads from the right. The word heard has the gloss of Reading Mode behind it: it is only drawn again, not
+ * measured, so the list never moves.
  */
 @Composable
 fun AyahText(ayah: SetAyah, size: TextUnit, quran: QuranText, /** The word's position in the ayah, or 0. */ position: State<Int>, modifier: Modifier = Modifier, read: ReadText? = null) {
-    val (ink, green) = Daura.colors.ink to Daura.colors.green
+    val ink = Daura.colors.ink
     val mark = LocalReadingMark.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val gloss = if (mark != null) rememberReadGloss { ayah.heard(position.value, quran, mark.words)?.let { layout?.wordAt(it) } } else null
+    val gloss = rememberReadGloss { ayah.heard(position.value, quran, mark?.words ?: 1)?.let { layout?.wordAt(it) } }
     val isDark = Daura.colors.isDark
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BasicText(
             ayah.text,
             modifier.fillMaxWidth().drawWithContent {
-                if (gloss != null) { with(gloss) { draw(isDark, mark?.glow ?: 1f) }; drawContent(); return@drawWithContent }
-                val now = layout
-                val word = ayah.heard(position.value, quran)
-                if (now == null || word == null || word.last >= now.layoutInput.text.length || word.isEmpty()) { drawContent(); return@drawWithContent }
-                val path = now.getPathForRange(word.first, word.last + 1)
-                clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
-                clipPath(path) { drawText(now, color = green) }
+                with(gloss) { draw(isDark, mark?.glow ?: 1f) }
+                drawContent()
             },
             style = TextStyle(
                 color = ink, fontSize = size, lineHeight = ayah.lineHeight, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),

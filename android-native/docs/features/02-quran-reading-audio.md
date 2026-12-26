@@ -123,7 +123,7 @@ Title "Qur'an" and a search field: "Surah name or number". On a phone the field 
 
 After page 1 the subtitle becomes "Continue from page 57".
 
-**Two tabs, "Surah" and "Parah (Juz)"**, above the list. Parah lists the 30 juz from `mushaf-text.json`, so it works offline: number, "Parah 2", "Al-Baqarah · Ayah 142" and the surah's Arabic name. Tapping one opens the flowing reader at that ayah. With the Indo-Pak font, or Urdu as the supporting language, seven parahs start where Indo-Pak mushafs start them (`MushafText.parahs`; on Android `QuranText.parahs` and `indoPakParahs`): 4 at 3:92, 7 at 5:83, 11 at 9:94, 14 at 15:2, 20 at 27:60, 21 at 29:45 and 23 at 36:22. A Qur'an quiz by parah uses the same starts. The mushaf pages and their index keep those of the Madinah Mushaf. A search starts in the Surah tab, and then searches the chosen one.
+**Two tabs, "Surah" and "Parah (Juz)"**, above the list. With the Indo-Pak font, or Urdu as the supporting language, "Parah (Juz)" is the first of the two. The screen opens on the first tab until somebody chooses, and then on the one last chosen (`quran.list`); what a search shows is not a choice. Parah lists the 30 juz from `mushaf-text.json`, so it works offline: number, "Parah 2", "Al-Baqarah · Ayah 142" and the surah's Arabic name. Tapping one opens the flowing reader at that ayah. With the Indo-Pak font, or Urdu as the supporting language, seven parahs start where Indo-Pak mushafs start them (`MushafText.parahs`; on Android `QuranText.parahs` and `indoPakParahs`): 4 at 3:92, 7 at 5:83, 11 at 9:94, 14 at 15:2, 20 at 27:60, 21 at 29:45 and 23 at 36:22. A Qur'an quiz by parah uses the same starts. The mushaf pages and their index keep those of the Madinah Mushaf. A search starts in the Surah tab, and then searches the chosen one.
 
 **A parah opens as a page of its own.** At the top is its title, between two green lines: its number in an eight-pointed star, from where to where it goes ("Ali 'Imran 92 – An-Nisa 23") and its name, such as لن تنالوا. The names are those of Indo-Pak mushafs, in either font. Its first ayah follows, and the surah's ayat before it are left out. The page runs on, without buttons for the surahs before and after: the next surah follows with its title and Bismillah, and at the end of the parah the next parah's title, to the end of the Qur'an. It loads as it is read, with at least 25 ayat ready below. When a parah starts with a surah both titles are in one frame, with a thin line between; a parah that starts within a surah has its own title alone. A surah opened from the Surah tab is still that surah alone, with the buttons at its foot. The lists have the same gold outline star, smaller. Every surah's title has its number in a gold outline star, "سورة الملك" over "Al-Mulk" and a soft gold label, مكية or مدنية, how many ayat it has, and the Bismillah below (not for Al-Fatihah and At-Tawbah). Reading Mode has the surah's title too, but not the parah's. While the parah's title is at the top, the bar says "Parah 4 · Ali 'Imran". The reading place is the parah's first ayah at once. The page follows the reciter through the surahs; when he goes to an ayah before the parah, it is the ordinary reader again, as it is from Continue Reading.
 
@@ -177,7 +177,7 @@ After page 1 the subtitle becomes "Continue from page 57".
 
 **View Options** leaves the ayat in view while it changes them:
 
-- **Continuous / New Line** (`flowing.continuous`, default New Line). Continuous sets the ayat as running text, each line filled to both edges.
+- **Continuous / New Line** (`flowing.continuous`, default Continuous). Continuous sets the ayat as running text, each line filled to both edges.
 - **Font size:** a slider, 20 to 52 in steps of 1, default 28.
 - **Line height** (`flowing.lineHeight`): 1 to 5.
 - **Only with New Line:** the ayah number (`flowing.ayahNumbers`) and the translation (`quran.showTranslation`), both off until switched on. Continuous never shows a translation.
@@ -260,7 +260,8 @@ Changing surah or translation cancels the earlier load.
 ### Rules
 
 - The place is saved (`flowing.surah`, `flowing.ayah`) when an ayah reaches the top, not when the header does. See open point 4.
-- **While reciting:** the ayah gets a gold tint (10%), a tapped one 14%, and the current word turns green. The list scrolls to an ayah when its **first word** starts, and turns to the next surah with the reciter. Word highlighting is a **text colour, never a background**: shading behind joined Arabic letters breaks into stripes.
+- **While reciting:** the current word has the clear gloss of Reading Mode behind it. The ayah has a gold band (9%) with round corners where it starts and ends; it shows for a second and then fades in 0.6 seconds, and comes again with the next ayah. A tapped ayah has a stronger one, which stays until something plays.
+- **The line being recited stays in the second row**, with the line before it above, in Continuous and in New Line, so the page also moves within a long ayah. While the first line of a parah or surah is recited, its title is above it. The list turns to the next surah with the reciter, and stops following when the user drags it.
 - **Play starts from** the highlighted ayah, otherwise the one at the top.
 - **Which words are drawn** depends on the font:
 
@@ -311,7 +312,7 @@ Saved as `Application Support/FlowingText-1/<surah>-<translationId>.json`: a lis
 
 ### On screen
 
-1. **Top bar:** the surah of the page's first ayah line, and "Page 293 of 610". Buttons: More (⋯, with "Search the Mushaf" and Practice, as in the flowing reader), list (index), and a bookmark for this page.
+1. **Top bar:** the surah of the page's first ayah line, and "Page 293 of 610". One button: More (⋯), with "Surahs, Juz and Bookmarks" (the index), "Search the Mushaf" and Practice. A page is bookmarked from the menu of a touch and hold.
 2. **The page:** "Juz 15" at the left and the surah's Arabic name at the right; a double gold frame with the lines; the page number below.
 3. **Bottom:** the [translation card](#10-written-translations) while listening; the player bar.
 
@@ -361,9 +362,9 @@ Points on iOS; use dp.
 
 | Mark | Look |
 |---|---|
-| Highlighted ayah, nothing playing | One continuous band, gaps included, 0.84 × `H` tall, gold at 28% |
-| Ayah being recited | The same band, gold at 20% |
-| Word being recited | Rounded box (radius 6), green at 32%, slightly taller than the band |
+| Highlighted ayah, nothing playing | One continuous band, gaps included, 0.84 × `H` tall, gold at 28%, with round corners where the ayah starts and ends |
+| Ayah being recited | The same band, gold at 9%: for a second, and then it fades in 0.6 seconds |
+| Word being recited | The clear gloss of Reading Mode, slightly taller than the band |
 | Bookmarked ayah | Its end sign in deep gold and bold |
 
 **Surah title line.** A box 0.78 × `H` tall, gold at 13%, with two gold borders. Centre: `سُوْرَةُ` and the name, at the smaller of 0.9 × size and 0.48 × box height, shrinking to 60% if needed. Right: the ayah count under `آیات`. Left: the surah number under `سورۃ`. The numbers are written with 0 to 9.
@@ -474,7 +475,7 @@ Opened with the list button in either reader. A sheet with three tabs:
 
 - The current page's number is green.
 - The flowing reader has no pages: page numbers and page bookmarks are hidden.
-- Empty: "No bookmarks", "Touch and hold any word to bookmark its ayah or page, or tap the bookmark button."
+- Empty: "No bookmarks", "Touch and hold any word to bookmark its ayah or page."
 - Footer, Indo-Pak: "Page layouts and Indo-Pak text from the Quranic Universal Library (qul.tarteel.ai)." Madinah: "The King Fahd Complex's Madinah Mushaf, with its page layout and lettering from Quran.com."
 
 ### Bookmarks
@@ -983,9 +984,10 @@ All in the app's standard `UserDefaults`; shared by all profiles on the phone.
 | `mushaf.<kind>.bookmarks` | text | empty | Page bookmarks |
 | `mushaf.ayahBookmarks` | text | empty | Ayah bookmarks (verse indexes) |
 | `flowing.surah`, `flowing.ayah` | number | 1 | Last place |
+| `quran.list` | text | empty | The tab last chosen on the Qur'an screen; empty: the first one |
 | `quran.arabicSize` | number | 28 | 20 to 52 |
 | `quran.showTranslation` | yes/no | no | Flowing reader, New Line only |
-| `flowing.continuous` | yes/no | no | Flowing reader: ayat run on |
+| `flowing.continuous` | yes/no | yes | Flowing reader: ayat run on |
 | `flowing.lineHeight` | number | 3 | Flowing reader, 1 to 5 |
 | `flowing.ayahNumbers` | yes/no | no | Flowing reader, New Line only |
 | `quran.translation` | number | 20 | Flowing reader |

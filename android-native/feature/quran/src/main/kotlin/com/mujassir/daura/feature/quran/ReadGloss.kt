@@ -1,5 +1,8 @@
 package com.mujassir.daura.feature.quran
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.State
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
@@ -80,6 +83,20 @@ internal fun rememberReadGloss(place: () -> ReadPlace?): ReadGloss {
     LaunchedEffect(gloss) { gloss.follow { now() } }
     return gloss
 }
+
+/** How clearly the band behind the recited ayah shows, 1 to 0: for a second after it begins, and then it fades. */
+@Composable
+internal fun rememberBand(verse: Int?): State<Float> {
+    val band = remember { Animatable(1f) }
+    LaunchedEffect(verse) {
+        band.snapTo(1f)
+        if (verse != null) { delay(1_000); band.animateTo(0f, tween(600, easing = LinearOutSlowInEasing)) }
+    }
+    return band.asState()
+}
+
+/** How strong the gold of that band is. */
+internal const val BAND_ALPHA = 0.09f
 
 private val DEEP = Color(0.05f, 0.27f, 0.16f)
 private val WATER = Color(0.28f, 0.69f, 0.53f)

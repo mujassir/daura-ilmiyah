@@ -55,6 +55,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.mujassir.daura.core.audio.Recitation
 import com.mujassir.daura.core.audio.RecitationPlayer
 import com.mujassir.daura.core.audio.RecitationSource
 import com.mujassir.daura.core.audio.ReciterPhotos
@@ -138,7 +139,15 @@ class ReadersTest {
     private val player = RecitationPlayer(context, http, RecitationSource(context, http, quran, offline), offline, quran, places, settings, messages, photos)
     private val listen = ListenViewModel(player, photos, settings, quran, texts, places, people)
 
-    init { settings[LS.showTranslation] = true }
+    init { settings[LS.showTranslation] = true; settings[LS.continuous] = false }
+
+    /** The reciter is at a word. */
+    private fun recite(verse: Int, position: Int) {
+        @Suppress("UNCHECKED_CAST")
+        val state = RecitationPlayer::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(player) as MutableStateFlow<Recitation>
+        state.value = Recitation(Recitation.Status.Playing, verse, position)
+        compose.waitForIdle()
+    }
 
     /** A reader who says a word of the Qur'an with every piece of sound, from where they are expected to begin. */
     private inner class Reader : Hearing {
@@ -183,7 +192,7 @@ class ReadersTest {
     private fun <T : Any> own(setting: com.mujassir.daura.core.data.settings.Setting<T>) = settings[setting.of(Who.MYSELF)]
 
     @Test fun `the list finds surahs offline`() {
-        val model = QuranViewModel(SavedStateHandle(), quran, places)
+        val model = QuranViewModel(SavedStateHandle(), quran, places, settings)
         show { QuranScreen(rememberNavController(), model) }
         wait("Al-Fatihah")
         save("list")
@@ -206,7 +215,7 @@ class ReadersTest {
     }
 
     @Test fun `the parahs, and a search that starts with the surahs`() {
-        val model = QuranViewModel(SavedStateHandle(), quran, places)
+        val model = QuranViewModel(SavedStateHandle(), quran, places, settings)
         show { QuranScreen(rememberNavController(), model) }
         wait("Al-Fatihah")
         compose.onNodeWithText("Parah (Juz)").performClick()
@@ -229,10 +238,74 @@ class ReadersTest {
 
     @Test fun `the parahs start as in the Madinah Mushaf with its font, unless the language is Urdu`() {
         val language = mutableStateOf(SupportLanguage.English)
-        compose.setContent { DauraTheme(false) { CompositionLocalProvider(LocalArabicFont provides ArabicFont.Madinah, LocalSupportLanguage provides language.value) { Surface { key(language.value) { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(mapOf("list" to QuranList.Parah)), quran, places)) } } } } }
+        compose.setContent { DauraTheme(false) { CompositionLocalProvider(LocalArabicFont provides ArabicFont.Madinah, LocalSupportLanguage provides language.value) { Surface { key(language.value) { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(), quran, places, settings)) } } } } }
+        wait("Makkah · 7 ayat")
+        compose.onNodeWithText("Parah (Juz)").performClick()
         wait("Ali 'Imran · Ayah 93")
+        assertTrue(left("Surah") < left("Parah (Juz)"))
         language.value = SupportLanguage.Urdu
         wait("Ali 'Imran · Ayah 92")
+        assertTrue(left("Parah (Juz)") < left("Surah"))
+    }
+
+    private fun left(tab: String) = compose.onNodeWithText(tab).getUnclippedBoundsInRoot().left
+
+    @Test fun `the first tab shows, and then the one last chosen, whatever a search shows`() {
+        show(font = ArabicFont.IndoPak) { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(), quran, places, settings)) }
+        wait("Al-Baqarah · Ayah 142")
+        assertTrue(left("Parah (Juz)") < left("Surah"))
+        save("list-indopak")
+        compose.onNodeWithContentDescription("Search").performClick()
+        wait("Makkah · 7 ayat")
+        compose.onNodeWithContentDescription("Close search").performClick()
+        wait("Al-Baqarah · Ayah 142")
+        assertEquals("", settings[LS.quranList])
+        compose.onNodeWithText("Surah").performClick()
+        wait("Makkah · 7 ayat")
+        assertEquals("Surah", settings[LS.quranList])
+        assertEquals("the next time", QuranList.Surah, QuranViewModel(SavedStateHandle(), quran, places, settings).list.value)
+    }
+
+    @Test fun `the line recited is the second one, in the running text`() {
+        assertTrue("until somebody chooses", LS.continuous.default)
+        settings[LS.continuous] = true
+        show { FlowingReader(rememberNavController(), parah(3, 2, 253), listen, tajweed, ear) }
+        val text = runBlocking { quran.text() }
+        val verse = text.verse(2, 253)!!
+        waitSaid("Parah 3, تلك الرسل, Al-Baqarah 253 – Ali 'Imran 91, 125 ayat")
+        fun title() = compose.onAllNodesWithContentDescription("Parah 3, تلك الرسل, Al-Baqarah 253 – Ali 'Imran 91, 125 ayat")
+        recite(verse, 1)
+        title().assertCountEquals(1)
+        save("recited-title")
+        val tops = listOf(20, 30, 40).map { position ->
+            recite(verse, position)
+            val said = text.words(verse).slice(position - 1..position).joinToString(" ")
+            title().assertCountEquals(0)
+            val lines = compose.onAllNodes(hasContentDescription(said, substring = true))
+            if (lines.fetchSemanticsNodes().isEmpty()) null else lines[0].getUnclippedBoundsInRoot().top.value
+        }.filterNotNull()
+        assertTrue("$tops", tops.size >= 2 && tops.all { kotlin.math.abs(it - tops[0]) < 2 })
+        save("recited-continuous")
+    }
+
+    @Test fun `the page moves within a long ayah, and shows the line before the one recited`() {
+        val text = runBlocking { quran.text() }
+        val verse = text.verse(2, 282)!!
+        settings[LS.showTranslation] = false
+        show { FlowingReader(rememberNavController(), flowing(2, 281), listen, tajweed, ear) }
+        wait("Ayah 281")
+        fun top() = compose.onNodeWithContentDescription(text.plain(verse)).getUnclippedBoundsInRoot().top.value
+        recite(verse, 1)
+        val first = top()
+        save("recited-new-line")
+        recite(verse, 40)
+        val later = top()
+        save("recited-new-line-later")
+        recite(verse, 80)
+        assertTrue("$first $later ${top()}", first > 100 && later < first - 100 && top() < later - 100)
+        // The second row: the ayah before it is above its first line.
+        recite(verse + 1, 1)
+        assertEquals(first, compose.onNodeWithContentDescription(text.plain(verse + 1)).getUnclippedBoundsInRoot().top.value, 2f)
     }
 
     @Test fun `opening a surah is the reading place at once`() {
@@ -915,7 +988,11 @@ class ReadersTest {
         wait("Al-Baqarah 2:255")
         compose.waitUntil(5_000) { compose.onAllNodesWithText("From Al-Baqarah 2:255").fetchSemanticsNodes().isNotEmpty() }
         save("mushaf-madinah")
-        compose.onNodeWithContentDescription("Surahs, juz and bookmarks").performClick()
+        // One button at the top, with the list in its menu.
+        compose.onNodeWithContentDescription("Bookmark Page 42").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Search the Mushaf").assertIsDisplayed()
+        compose.onNodeWithText("Surahs, Juz and Bookmarks").performClick()
         wait("Bookmarks")
         save("index")
     }
@@ -938,8 +1015,10 @@ class ReadersTest {
     }
 
     @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `on a tablet the surahs are cards in a grid`() {
-        show { CompositionLocalProvider(LocalSidebar provides Sidebar()) { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(), quran, places)) } }
-        wait("Al-Fatihah")
+        show { CompositionLocalProvider(LocalSidebar provides Sidebar()) { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(), quran, places, settings)) } }
+        wait("Al-Baqarah · Ayah 142")
+        compose.onNodeWithText("Surah").performClick()
+        wait("Makkah · 7 ayat")
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
         assertEquals(top("Al-Fatihah"), top("Ali 'Imran"), 1f)
         // The field is always there.
@@ -1013,7 +1092,7 @@ class ReadersTest {
     }
 
     @Test @Config(fontScale = 2f) fun `with the largest text`() {
-        show { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(), quran, places)) }
+        show { QuranScreen(rememberNavController(), QuranViewModel(SavedStateHandle(), quran, places, settings)) }
         wait("Al-Fatihah")
         save("list-large")
     }

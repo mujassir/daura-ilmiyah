@@ -1,5 +1,9 @@
 package com.mujassir.daura.feature.quran
 
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.DisposableEffect
 import com.mujassir.daura.core.content.quran.MarkedWords
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -283,6 +287,7 @@ private fun Page(
     val recitation = listen.player.state.collectAsStateWithLifecycle()
     val heard by remember { derivedStateOf { recitation.value.forReaders.verse } }
     val isOn by remember { derivedStateOf { recitation.value.forReaders.isOn } }
+    val band = rememberBand(heard)
     val top by remember { derivedStateOf { page.verseAt(list.firstVisibleItemIndex) } }
     /** The part at the top, while its title is there. */
     val title by remember { derivedStateOf { page.at(list.firstVisibleItemIndex).let { (part, row) -> part.takeIf { row == 0 } } } }
@@ -313,18 +318,44 @@ private fun Page(
     LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) { follows = false; model.heard(text, null) } } }
     fun inSight(verse: Int) = list.layoutInfo.visibleItemsInfo.any { page.has(it.index, verse) }
     LaunchedEffect(heard, isOn) { if (!isOn || heard?.let(::inSight) == true) follows = true }
-    // The running text goes line by line, as an ayah may be longer than the screen.
+    // Line by line, as an ayah may be longer than the screen. The line being recited is the second one, with the line before it above.
     val heardRow by remember { derivedStateOf { recitation.value.forReaders.let { now -> now.verse?.let { page.rowOf(it, maxOf(1, text.wordAt(it, now.position, page.setting?.script ?: Script.IndoPak))) } } } }
     LaunchedEffect(heard, heardRow, follows) {
         val verse = heard ?: return@LaunchedEffect
         if (!follows) return@LaunchedEffect
         val row = heardRow
         if (page.rowOf(verse) == null) model.open(text.surahOf(verse), text.ayahOf(verse), reads = false)
+        else if (page.setting == null) return@LaunchedEffect // below
         // The first row of a part is shown with its title, if it fits.
         else if (row != null && page.at(row).second == 1) {
             if (list.firstVisibleItemIndex != row - 1) list.animateScrollToItem(row - 1)
             if (!inSight(verse)) list.animateScrollToItem(row)
-        } else if (row != null) list.animateScrollToItem(row)
+        } else if (row != null) list.animateScrollToItem(row - 1)
+    }
+    /** The texts of the ayat on the screen, and where the list is, for the lines within an ayah. */
+    val texts = remember(list) { mutableMapOf<Int, ReadText>() }
+    var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val between = with(LocalDensity.current) { ROOM.toPx() * 2 }
+    if (page.setting == null) LaunchedEffect(list) {
+        var last: Pair<Int, Int>? = null
+        snapshotFlow { recitation.value.forReaders.let { Triple(it.verse, it.position, follows) } }.collectLatest { (verse, position, goes) ->
+            if (verse == null || !goes) { last = null; return@collectLatest }
+            fun line() = placed?.takeIf { it.isAttached }?.let { texts[verse]?.line(verse, position, it, text) }
+            val row = page.rowOf(verse, 1) ?: return@collectLatest
+            val isFirst = page.at(row).second == 1
+            if (!inSight(verse)) list.animateScrollToItem(if (isFirst) row - 1 else row)
+            // A row that has just come is drawn a moment later.
+            var line = line()
+            for (wait in 1..10) if (line == null) { withFrameNanos {}; line = line() }
+            // Only as the line changes. A scroll that the next word cut short goes on.
+            val now = line?.takeIf { verse to it.number != last } ?: return@collectLatest
+            if (isFirst && now.number == 0) {
+                list.animateScrollToItem(row - 1)
+                val shown = list.layoutInfo.let { it.viewportEndOffset - it.afterContentPadding }
+                line()?.takeIf { it.top + it.height > shown }?.let { list.animateScrollBy(it.top - it.height) }
+            } else list.animateScrollBy(now.top - now.height - if (now.number == 0) between else 0f)
+            last = verse to now.number
+        }
     }
 
     fun read() = onRead(top)
@@ -342,7 +373,7 @@ private fun Page(
         containerColor = Daura.colors.canvas,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = with(LocalDensity.current) { foot.toDp() } + 12.dp)) {
+            LazyColumn(Modifier.fillMaxSize().onPlaced { placed = it }, list, PaddingValues(bottom = with(LocalDensity.current) { foot.toDp() } + 12.dp)) {
                 fun choose(verse: Int) { if (isOn) { follows = true; listen.player.play(verse) } else selected = verse.takeIf { it != selected } }
                 for (part in page.parts) {
                     item("title ${part.firstVerse}", "title") {
@@ -358,11 +389,11 @@ private fun Page(
                         }
                     }
                     if (part.lines != null) items(part.lines, { it.words.first().id }, { "line" }) { line ->
-                        LineRow(line, part.setting!!, listening.look.factor, text, selected.takeIf { !isOn }, bookmarks, recitation, letters, look, onTap = ::choose, onHold = { held = it })
+                        LineRow(line, part.setting!!, listening.look.factor, text, selected.takeIf { !isOn }, bookmarks, recitation, letters, look, band, onTap = ::choose, onHold = { held = it })
                     } else items(part.size, { -1 - part.firstVerse - it }, { "ayah" }) { index ->
                         val verse = part.firstVerse + index
                         AyahRow(
-                            verse, text, listening, writtenOf(part.chapter.id), font, madinah, verse in bookmarks, verse == selected && !isOn, recitation, letters, look,
+                            verse, text, listening, writtenOf(part.chapter.id), font, madinah, verse in bookmarks, verse == selected && !isOn, recitation, letters, look, band, texts,
                             onTap = { choose(verse) },
                             onHold = { held = verse },
                         )
@@ -402,6 +433,9 @@ private fun Page(
 
 /** The text's widest, for tablets. */
 internal val WIDTH = 720.dp
+
+/** The room above an ayah on lines of its own, and below it. */
+private val ROOM = 14.dp
 
 /** The title of a parah's page. [first]: the ayah it starts at. */
 @Composable
@@ -498,6 +532,7 @@ internal fun SurahCard(chapter: Chapter, modifier: Modifier, text: QuranText? = 
 internal fun AyahRow(
     verse: Int, text: QuranText, listening: Listening, written: Written, font: ArabicFont, madinah: MadinahSet?, marked: Boolean, selected: Boolean, recitation: State<Recitation>,
     /** null: not coloured. */ letters: TajweedLetters?, look: TajweedLook,
+    /** From [rememberBand]. null: the ayah heard has no band. */ band: State<Float>?, /** Where its text is, for a page that follows the reciter. */ texts: MutableMap<Int, ReadText>? = null,
     /** Both null where a tap is for the page. */ onTap: (() -> Unit)?, onHold: (() -> Unit)?,
 ) {
     val colors = Daura.colors
@@ -507,14 +542,18 @@ internal fun AyahRow(
     val translating by remember(verse) { derivedStateOf { recitation.value.forReaders.let { it.verse == verse && it.translating } } }
     val position = remember(verse) { derivedStateOf { recitation.value.forReaders.let { if (it.verse == verse) it.position else 0 } } }
     val mark = LocalReadingMark.current
-    val tint = when { heard && mark == null -> colors.gold.copy(alpha = 0.10f); selected -> colors.gold.copy(alpha = 0.14f); ayah % 2 == 0 -> colors.stripe; else -> Color.Transparent }
     Box(
-        Modifier.fillMaxWidth().background(tint)
+        Modifier.fillMaxWidth().background(if (ayah % 2 == 0) colors.stripe else Color.Transparent)
+            .drawBehind {
+                val shade = if (heard && band != null) BAND_ALPHA * band.value else if (selected) 0.14f else 0f
+                val side = 6.dp.toPx()
+                if (shade > 0) drawRoundRect(colors.gold.copy(alpha = shade), Offset(side, 0f), Size(size.width - 2 * side, size.height), CornerRadius(14.dp.toPx()))
+            }
             .then(if (onTap == null) Modifier else Modifier.combinedClickable(onLongClickLabel = "More for this ayah", onLongClick = onHold, onClickLabel = "Choose", onClick = onTap))
             .semantics { if (selected) stateDescription = "Chosen" },
         Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = WIDTH).fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.widthIn(max = WIDTH).fillMaxWidth().padding(horizontal = 16.dp, vertical = ROOM), Arrangement.spacedBy(8.dp)) {
             val size = listening.arabicSize.sp
             // The number and the bookmark stand in the corner, beside the Arabic.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -523,9 +562,10 @@ internal fun AyahRow(
                     if (marked) Icon(Icons.Rounded.Bookmark, "Bookmarked", tint = colors.gold)
                 }
                 Box(Modifier.weight(1f).then(if (mark != null && heard) Modifier.onPlaced { mark.arabic = it.size.height } else Modifier)) {
-            /** For a finger held on a word in Reading Mode. */
-            val read = if (mark == null) null else remember(verse, font, letters != null, madinah != null) { ReadText(if (font == ArabicFont.IndoPak) Script.IndoPak else if (font == ArabicFont.Madinah && (letters != null || madinah != null)) Script.Madinah else Script.Uthmani) }
-            if (read != null) DisposableEffect(read) { mark!!.texts[verse] = read; onDispose { if (mark.texts[verse] === read) mark.texts.remove(verse) } }
+            /** For a finger held on a word in Reading Mode, and to follow the reciter. */
+            val kept = mark?.texts ?: texts
+            val read = if (kept == null) null else remember(verse, font, letters != null, madinah != null) { ReadText(if (font == ArabicFont.IndoPak) Script.IndoPak else if (font == ArabicFont.Madinah && (letters != null || madinah != null)) Script.Madinah else Script.Uthmani) }
+            if (read != null) DisposableEffect(read) { kept!![verse] = read; onDispose { if (kept[verse] === read) kept.remove(verse) } }
             val said = Modifier.semantics { contentDescription = text.plain(verse) }.then(if (read == null) Modifier else Modifier.onPlaced { read.at = it })
             if (letters != null) {
                 val words = remember(verse, letters, font) { (text.firstWord(verse)..text.lastWord(verse)).mapNotNull { letters.word(it, font) } }

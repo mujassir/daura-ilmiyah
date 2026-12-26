@@ -1,5 +1,8 @@
 package com.mujassir.daura.feature.quran
 
+import kotlinx.coroutines.flow.combine
+import com.mujassir.daura.core.data.settings.AppSettings
+import com.mujassir.daura.core.audio.ListenSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -129,20 +132,24 @@ data class QuranLists(val surahs: List<Chapter>, private val madinah: List<Parah
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class QuranViewModel @Inject constructor(private val saved: SavedStateHandle, private val quran: QuranContent, places: ReadingPlaces) : ViewModel() {
+class QuranViewModel @Inject constructor(private val saved: SavedStateHandle, private val quran: QuranContent, places: ReadingPlaces, private val settings: AppSettings) : ViewModel() {
     val query = saved.getStateFlow("query", "")
-    val list = saved.getStateFlow("list", QuranList.Surah)
+    private fun chosen(name: String) = QuranList.entries.find { it.name == name }
+    /** The one that a search goes through until another is chosen, or else the one last chosen. null: the first tab. */
+    val list = combine(saved.getStateFlow<QuranList?>("searched", null), settings.flow(ListenSettings.quranList)) { searched, name -> searched ?: chosen(name) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, saved.get<QuranList>("searched") ?: chosen(settings[ListenSettings.quranList]))
     /** The search field is open. In a wide window it always is. */
     val isSearching = saved.getStateFlow("searching", false)
 
-    fun show(list: QuranList) { saved["list"] = list }
+    fun show(list: QuranList) { saved["searched"] = null; settings[ListenSettings.quranList] = list.name }
     /** [startsAtSurahs]: a search that begins goes through the surahs, what is mostly looked for. */
     fun search(text: String, startsAtSurahs: Boolean) {
-        if (startsAtSurahs && query.value.isEmpty() && text.isNotEmpty()) show(QuranList.Surah)
+        if (startsAtSurahs && query.value.isEmpty() && text.isNotEmpty()) saved["searched"] = QuranList.Surah
+        if (startsAtSurahs && text.isEmpty()) saved["searched"] = null
         saved["query"] = text
     }
-    fun openSearch() { show(QuranList.Surah); saved["searching"] = true }
-    fun closeSearch() { saved["query"] = ""; saved["searching"] = false }
+    fun openSearch() { saved["searched"] = QuranList.Surah; saved["searching"] = true }
+    fun closeSearch() { saved["query"] = ""; saved["searching"] = false; saved["searched"] = null }
 
     /** null while the text files open. */
     val lists = query.mapLatest { typed ->
@@ -160,7 +167,8 @@ class QuranViewModel @Inject constructor(private val saved: SavedStateHandle, pr
 @Composable
 fun QuranScreen(nav: NavController, model: QuranViewModel = hiltViewModel()) {
     val query by model.query.collectAsStateWithLifecycle()
-    val tab by model.list.collectAsStateWithLifecycle()
+    val chosen by model.list.collectAsStateWithLifecycle()
+    val tab = chosen ?: quranLists()[0]
     val isSearching by model.isSearching.collectAsStateWithLifecycle()
     val lists by model.lists.collectAsStateWithLifecycle()
     val pages by model.pages.collectAsStateWithLifecycle()
@@ -224,11 +232,16 @@ private fun NoResults(tab: QuranList) = Box(Modifier.fillMaxWidth().height(260.d
     MessageState("No Results", if (tab == QuranList.Surah) "Check the spelling, or type a surah's number." else "Type a parah's number, or the surah it starts in.", icon = Icons.Rounded.Search)
 }
 
+/** In the order of their tabs. Readers of Indo-Pak mushafs go by parah first. */
+@Composable
+private fun quranLists() = if (indoPakParahs) QuranList.entries.reversed() else QuranList.entries
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListPicker(chosen: QuranList, modifier: Modifier, onChoose: (QuranList) -> Unit) = SingleChoiceSegmentedButtonRow(modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-    QuranList.entries.forEachIndexed { index, one ->
-        SegmentedButton(one == chosen, { onChoose(one) }, SegmentedButtonDefaults.itemShape(index, QuranList.entries.size), Modifier.heightIn(min = 48.dp), icon = {}) { Text(one.title) }
+    val lists = quranLists()
+    lists.forEachIndexed { index, one ->
+        SegmentedButton(one == chosen, { onChoose(one) }, SegmentedButtonDefaults.itemShape(index, lists.size), Modifier.heightIn(min = 48.dp), icon = {}) { Text(one.title) }
     }
 }
 

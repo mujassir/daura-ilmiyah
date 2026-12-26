@@ -1,5 +1,8 @@
 package com.mujassir.daura.feature.quran
 
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Rect
@@ -255,6 +258,7 @@ internal suspend fun rowsOf(chapter: Chapter, text: QuranText, setting: FlowingS
 @Composable
 internal fun LineRow(
     line: FlowingLine, setting: FlowingSetting, factor: Float, text: QuranText, selected: Int?, bookmarks: Collection<Int>, recitation: State<Recitation>, letters: TajweedLetters?, look: TajweedLook,
+    /** From [rememberBand]. null: the ayah heard has no band. */ band: State<Float>?,
     /** Both null where a tap is for the page. */ onTap: ((Int) -> Unit)?, onHold: ((Int) -> Unit)?,
 ) {
     val colors = Daura.colors
@@ -263,22 +267,21 @@ internal fun LineRow(
     val shapes = remember(line, letters, look) { if (letters == null) null else line.words.map { word -> letters.word(word.id, setting.font)?.let { letters.pieces(it, look) } } }
     val brush = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val mark = LocalReadingMark.current
-    val isOwn = mark != null
     // Each line looks only for itself, so that a new word touches one line or two.
     val heard by remember(line) { derivedStateOf { recitation.value.forReaders.verse?.takeIf(line::has) } }
     val place by remember(line, setting) { derivedStateOf { recitation.value.forReaders.let { now -> now.verse?.takeIf { now.position > 0 && line.has(it) }?.let { text.wordAt(it, now.position, setting.script) } ?: 0 } } }
     val height = with(LocalDensity.current) { lineHeight(setting, factor).toDp() }
     val high = lineHeight(setting, factor)
     val wider = with(LocalDensity.current) { 4.dp.toPx() }
-    val gloss = if (mark != null) rememberReadGloss {
+    val gloss = rememberReadGloss {
         var right = setting.width
         var found: ReadPlace? = null
         for (word in line.words) {
-            if (word.verse == heard && place > 0 && word.place in place until place + mark.words) found = ReadPlace(androidx.compose.ui.geometry.Rect(right - word.width - wider, 0f, found?.box?.right ?: (right + wider), high))
+            if (word.verse == heard && place > 0 && word.place in place until place + (mark?.words ?: 1)) found = ReadPlace(ComposeRect(right - word.width - wider, 0f, found?.box?.right ?: (right + wider), high))
             right -= word.width + line.gap
         }
         found
-    } else null
+    }
     val (tap, hold) = rememberUpdatedState(onTap) to rememberUpdatedState(onHold)
 
     fun verseAt(x: Float) = line.wordAt(x, setting.width).verse
@@ -293,12 +296,16 @@ internal fun LineRow(
         ) {
             val baseline = pens.baseline(size.height)
             var right = size.width
-            if (gloss != null) with(gloss) { draw(colors.isDark, mark?.glow ?: 1f) }
-            // The shade first, whole for each ayah, so that it does not lie over a neighbour's marks.
-            line.words.forEachIndexed { index, word ->
-                val left = right - word.width - if (index < line.words.lastIndex) line.gap else 0f
-                val shade = if (word.verse == heard && !isOwn) 0.10f else if (word.verse == selected) 0.18f else 0f
-                if (shade > 0) drawRect(colors.gold.copy(alpha = shade), Offset(left, 0f), Size(right - left, size.height))
+            with(gloss) { draw(colors.isDark, mark?.glow ?: 1f) }
+            // The shade first, whole for each ayah, so that it does not lie over a neighbour's marks. Round where the ayah starts and ends.
+            var index = 0
+            while (index < line.words.size) {
+                val first = line.words[index]
+                var left = right
+                while (index < line.words.size && line.words[index].verse == first.verse) { left -= line.words[index].width + line.gap; index++ }
+                val last = line.words[index - 1]
+                val shade = if (first.verse == heard && band != null) BAND_ALPHA * band.value else if (first.verse == selected) 0.18f else 0f
+                if (shade > 0) drawBand(colors.gold.copy(alpha = shade), ComposeRect(if (index == line.words.size) left + line.gap else left + line.gap / 2, size.height * 0.06f, right, size.height * 0.94f), first.place == 1, last.isSign)
                 right = left
             }
             right = size.width
@@ -306,7 +313,6 @@ internal fun LineRow(
                 val native = canvas.nativeCanvas
                 line.words.forEachIndexed { index, word ->
                     val left = right - word.advance
-                    val isNow = word.verse == heard && word.place == place && !isOwn
                     val pieces = shapes?.get(index)
                     // As in the mushafs, a bookmarked ayah has its sign in gold.
                     val isMarked = word.isSign && word.verse in bookmarks
@@ -316,13 +322,13 @@ internal fun LineRow(
                         native.scale(setting.size / TajweedLetters.UNIT, setting.size / TajweedLetters.UNIT)
                         for ((colour, path) in pieces) {
                             val color = if (colour == null) colors.ink else look.profile.color(colour, colors.isDark)
-                            brush.color = (if (place > 0 && word.verse == heard && !isNow && !isOwn) color.copy(alpha = 0.35f) else color).toArgb()
+                            brush.color = color.toArgb()
                             native.drawPath(path, brush)
                         }
                         native.restoreToCount(saved)
                     } else {
                         val pen = pens.of(word.text, word.isSign)
-                        pen.color = when { isMarked -> colors.gold; isNow -> colors.green; word.isSign && setting.script == Script.Uthmani -> colors.goldDeep; else -> colors.ink }.toArgb()
+                        pen.color = when { isMarked -> colors.gold; word.isSign && setting.script == Script.Uthmani -> colors.goldDeep; else -> colors.ink }.toArgb()
                         native.drawText(fromTheRight(word.text), left, baseline, pen)
                     }
                     right -= word.width + line.gap
@@ -330,6 +336,13 @@ internal fun LineRow(
             }
         }
     }
+}
+
+/** The part of an ayah's band that is in one line, with round corners where the ayah [starts], at the right, and where it [ends]. */
+internal fun DrawScope.drawBand(color: Color, at: ComposeRect, starts: Boolean, ends: Boolean) {
+    val round = CornerRadius(minOf(at.height * 0.22f, 16.dp.toPx(), at.width / 2))
+    val (right, left) = (if (starts) round else CornerRadius.Zero) to (if (ends) round else CornerRadius.Zero)
+    drawPath(Path().apply { addRoundRect(RoundRect(at, topLeft = left, topRight = right, bottomRight = right, bottomLeft = left)) }, color)
 }
 
 /** In pixels. */
