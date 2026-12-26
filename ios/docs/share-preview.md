@@ -14,20 +14,25 @@ remembered for the next share. The buttons are Cancel, Shuffle and Share, with S
 | Part | Choices | Starts as |
 |---|---|---|
 | Layout: shape | Vertical 9:16, horizontal 16:9, square, portrait 4:5 | Vertical |
-| Layout: style | Full photo, photo and panel, framed page, plain (below) | By what is shared |
-| Background | A photo from the library below, a plain colour or pattern, or the user's own picture | Sunrise |
+| Layout: style | Full photo, photo and panel, framed page, plain (below) | Full photo |
+| Background | A photo from the library below, a plain colour or pattern, or the user's own picture | By the time of day (below) |
 | Shade | How strong the layer between photo and text is, and blur | Just dark enough to read the text |
 | Text size | One slider for the Arabic, one for the translation | Auto, to fit the card |
 | Arabic font | The app's own list (`ArabicFont`) | The font chosen in the app |
 | Translation font | Standard, Serif, Rounded; Nastaliq for Urdu | Standard |
 | Text colour and side | White, cream or gold over a photo and on dark; dark, green or brown on light. Centred or to the side | The first, centred |
-| Translation | On or off, language, and for ayat the translator | On, as chosen in the app |
+| Translation | On or off, language, and for ayat the translator | On, in the supporting language |
 | Pronunciation | On or off, for duas | Off |
 
+- **All choices are kept** for the next share. Only the photo goes with the time: shared again in the same part of the day, it is the one used last; at another
+  time, and the first time, it is that time's: sunrise in the morning (from 5), the sea by day (from 11), sunset in the evening (from 16), the crescent at
+  night (from 20). The plain style stays plain.
+- **The first language** is the supporting one of Settings, for all that is shared. For an ayah it is the reader's own translation where that is in this
+  language, or else the first one offered in it. Another choice is kept for the next share, until the supporting language is changed.
 - **Translators** are for ayat only: the ones the app offers (`QuranTranslation.offered`), two each in English, Urdu and
   Tamil. One not on the device yet needs the internet. Hadith have English and, for most, Urdu; Learn Duas also has Roman Urdu.
-- **Not on the card:** the app's name. It was in step 1, and was taken out.
-- **Always on the card:** the reference, a hadith's grade where there is one, and the translator's name.
+- **Not on the card,** nor in Share Text: the app's name and the translator's. Both were in step 1, and were taken out.
+- **Always on the card:** the reference, and a hadith's grade where there is one, with who gave it.
 - **Never cut off:** text too long for one card goes over several numbered pictures (step 3), or is shared as text. Until then the
   preview says what would make room, and only Share Text stays on.
 
@@ -35,15 +40,15 @@ On an iPad the preview is a page of its own, and on its side the tabs are beside
 
 ### The four styles
 
-| Style | Look | Starts for |
-|---|---|---|
-| A. Full photo | The photo fills the card. The text is over its upper part, with the shade behind it | Ayat |
-| B. Photo and panel | The photo above, the text on a plain panel below it; side by side in horizontal | Hadith |
-| C. Framed page | A white page with a gold line, over the photo. Has the dua's title, and its pronunciation when that is on | Duas |
-| D. Plain | Green, cream or dark with a gold line, no photo | None |
+| Style | Look |
+|---|---|
+| A. Full photo | The photo fills the card. The text is over its upper part, with the shade behind it |
+| B. Photo and panel | The photo above, the text on a plain panel below it; side by side in horizontal |
+| C. Framed page | A white page with a gold line, over the photo. Has the dua's title, and its pronunciation when that is on |
+| D. Plain | Green, cream or dark with a gold line, no photo |
 
-- Every style can be chosen for an ayah, a hadith or a dua. The style last used is remembered for each of the three by itself.
-- Choosing a photo while in D goes to the style that kind starts with. Choosing a plain background goes to D.
+- Every style can be chosen for an ayah, a hadith or a dua. The full photo comes the first time, and then the style chosen last, whichever of the three is shared.
+- Choosing a photo while in D goes to A. Choosing a plain background goes to D.
 - The shade is for A only, as the text of the others is not on the photo.
 
 ### Save to Photos and Copy Picture
@@ -144,7 +149,8 @@ device and measures the contrast behind the text.
 
 ## Before release
 
-- The terms of each Qur'an, hadith and dua translation for sharing: the app's own notes call them for personal study.
+- The terms of each Qur'an, hadith and dua translation for sharing: the app's own notes call them for personal study, and some may ask for
+  the translator to be named, which the cards do not do.
 - The licence record is complete for every photo in the build.
 - The longest ayah (2:282), a long hadith, a dua in several parts, and Urdu, in every layout.
 - A child's profile: whether Share is shown there at all.

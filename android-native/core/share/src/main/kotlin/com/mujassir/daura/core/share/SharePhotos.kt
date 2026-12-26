@@ -75,8 +75,11 @@ class SharePhotos @Inject constructor(@ApplicationContext private val context: C
         return pictures[key] ?: read(photo, cut, 2160).also { pictures.put(key, it) }
     }
 
-    private fun read(photo: SharePhoto, cut: String, most: Int) =
-        decode(if (photo.isOwn) ImageDecoder.createSource(file(photo.id)) else ImageDecoder.createSource(context.assets, "share-photos/${photo.id}-$cut.heic"), most)
+    private fun read(photo: SharePhoto, cut: String, most: Int): Bitmap {
+        fun source() = if (photo.isOwn) ImageDecoder.createSource(file(photo.id)) else ImageDecoder.createSource(context.assets, "share-photos/${photo.id}-$cut.heic")
+        // The device's HEIC decoder can fail while it is starting or busy: once more before it counts.
+        return try { decode(source(), most) } catch (_: IOException) { decode(source(), most) }
+    }
 
     /** Upright, in sRGB, and at most [most] pixels long. */
     private fun decode(source: ImageDecoder.Source, most: Int): Bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->

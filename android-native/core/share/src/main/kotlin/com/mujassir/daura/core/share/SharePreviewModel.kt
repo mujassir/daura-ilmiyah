@@ -20,12 +20,15 @@ import com.mujassir.daura.core.content.quran.Translation
 import com.mujassir.daura.core.content.quran.TranslationTexts
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
+import com.mujassir.daura.core.data.settings.SupportLanguage
+import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.media.SharedFiles
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +69,7 @@ internal enum class ShareProblem(val title: String, val text: String) {
 }
 
 internal data class ShareState(
-    val piece: SharePiece, val look: ShareLook, val font: ArabicFont, /** The app's own, until one is chosen here. */ val translation: Translation,
+    val piece: SharePiece, val look: ShareLook, val font: ArabicFont, val support: SupportLanguage, val translation: Translation,
     val library: List<SharePhoto> = emptyList(), val own: SharePhoto? = null, val group: ShareGroup = ShareGroup.All,
     /** An ayah's words in the letters of the font, and in the Madinah Mushaf's own spelling. */
     val arabic: Map<ArabicFont, String> = emptyMap(),
@@ -75,9 +78,9 @@ internal data class ShareState(
     /** The look before Shuffle. */
     val before: ShareLook? = null, val done: ShareDone? = null, val problem: ShareProblem? = null,
 ) {
-    val design = ShareDesign(look, piece.kind, font)
+    val design = ShareDesign(look, font)
     val photo get() = own?.takeIf { it.id == look.photo } ?: library.firstOrNull { it.id == look.photo } ?: library.firstOrNull()
-    val language get() = (look.language?.let(SalahLanguage::of) ?: piece.language).takeIf { it in piece.languages } ?: piece.languages.firstOrNull() ?: SalahLanguage.English
+    val language get() = look.language(support).takeIf { it in piece.languages } ?: piece.languages.firstOrNull() ?: SalahLanguage.English
     val photos get() = library.filter { group == ShareGroup.All || it.group == group.name.lowercase() }
 
     /** Nothing is sent before all that was asked for is on it. */
@@ -88,13 +91,6 @@ internal data class ShareState(
         val isUrdu = look.showsMeaning && if (isAyah) translation.code == "ur" else language == SalahLanguage.Urdu
         val labels = if (isUrdu) SalahLanguage.Urdu else if (language == SalahLanguage.Urdu) SalahLanguage.English else language
         fun com.mujassir.daura.core.content.prayer.SalahText.label() = this[labels].ifEmpty { en }
-        val credits = listOfNotNull(
-            piece.gradeBy?.label(),
-            if (!look.showsMeaning || piece.kind != SharePiece.Kind.Ayah) null
-            else if (isAyah) "Translation: ${translation.translator}"
-            // The Urdu of the verse of the day is his; its English is the app's own.
-            else if (language == SalahLanguage.Urdu) "Translation: Muhammad Junagarhi" else null,
-        )
         val parts = piece.parts.map { part ->
             val words = if (isAyah) arabic[font].orEmpty() else part.arabic
             ShareContent.Part(
@@ -105,7 +101,7 @@ internal data class ShareState(
                 (if (!look.showsMeaning) null else if (isAyah) translated[translation.id] else part.meaning[language]).takeIf { !it.isNullOrEmpty() },
             )
         }
-        return ShareContent(piece.title?.label(), parts, piece.source.label(), piece.grade, piece.strength, credits, if (isAyah) translation.code else if (language == SalahLanguage.Urdu) "ur" else if (language == SalahLanguage.Roman) "ur-Latn" else "en", isUrdu)
+        return ShareContent(piece.title?.label(), parts, piece.source.label(), piece.grade, piece.strength, listOfNotNull(piece.gradeBy?.label()), if (isAyah) translation.code else if (language == SalahLanguage.Urdu) "ur" else if (language == SalahLanguage.Roman) "ur-Latn" else "en", isUrdu)
     }
 }
 
@@ -114,7 +110,7 @@ internal val Translation.code get() = when (language) { "Urdu" -> "ur"; "Tamil" 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SharePreviewModel @Inject constructor(
-    @ApplicationContext private val context: Context, private val settings: AppSettings, private val quran: QuranContent, private val texts: TranslationTexts,
+    @ApplicationContext private val context: Context, private val settings: AppSettings, private val support: SupportLanguages, private val quran: QuranContent, private val texts: TranslationTexts,
     private val photos: SharePhotos, private val cards: ShareCards,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ShareState?>(null)
@@ -126,14 +122,14 @@ class SharePreviewModel @Inject constructor(
     private val waiting = mutableMapOf<ShareGroup, List<String>>()
     private val drawing = Dispatchers.Default.limitedParallelism(1)
 
-    private data class Drawn(val content: ShareContent, val look: ShareLook, val kind: SharePiece.Kind, val font: ArabicFont, val photo: SharePhoto)
+    private data class Drawn(val content: ShareContent, val look: ShareLook, val font: ArabicFont, val photo: SharePhoto)
 
     init {
         viewModelScope.launch { SharePreviews.piece.collectLatest(::open) }
         viewModelScope.launch {
-            _state.map { state -> state?.photo?.let { Drawn(state.content, state.look, state.piece.kind, state.font, it) } }.distinctUntilChanged().conflate().collect { drawn ->
+            _state.map { state -> state?.photo?.let { Drawn(state.content, state.look, state.font, it) } }.distinctUntilChanged().conflate().collect { drawn ->
                 _picture.value = if (drawn == null) null else try {
-                    withContext(drawing) { cards.draw(drawn.content, ShareDesign(drawn.look, drawn.kind, drawn.font), drawn.photo) }
+                    withContext(drawing) { cards.draw(drawn.content, ShareDesign(drawn.look, drawn.font), drawn.photo) }
                 } catch (reason: CancellationException) { throw reason } catch (error: Exception) { failed(ShareProblem.Picture, error); null }
             }
         }
@@ -141,9 +137,10 @@ class SharePreviewModel @Inject constructor(
 
     private suspend fun open(piece: SharePiece?) {
         if (piece == null) { _state.value = null; return }
-        val look = try { json.decodeFromString<ShareLook>(settings[ShareLook.setting]) } catch (_: SerializationException) { ShareLook() }
+        val look = try { json.decodeFromString<ShareLook>(settings[ShareLook.setting]) } catch (_: SerializationException) { ShareLook() }.openedAt(LocalTime.now().hour)
+        settings[ShareLook.setting] = json.encodeToString(look)
         _state.value = ShareState(
-            piece, look, font(look), translation(look), photos.library(), photos.own(), if (look.style(piece.kind) == ShareStyle.Plain) ShareGroup.Plain else ShareGroup.All,
+            piece, look, font(look), support.now, translation(look), photos.library(), photos.own(), if (look.style == ShareStyle.Plain) ShareGroup.Plain else ShareGroup.All,
         )
         val verse = piece.verse ?: return
         val text = quran.text()
@@ -173,7 +170,7 @@ class SharePreviewModel @Inject constructor(
     }
 
     private fun font(look: ShareLook) = ArabicFont.of(look.arabicFont ?: settings[Settings.arabicFont])
-    private fun translation(look: ShareLook) = Translation.find(look.translation ?: settings[ListenSettings.translation]) ?: Translation.offered.first()
+    private fun translation(look: ShareLook) = look.translation(support.now, settings[ListenSettings.translation])
 
     internal fun change(edit: (ShareLook) -> ShareLook) {
         val state = _state.updateAndGetOrNull { it.copy(look = edit(it.look), done = null).let { new -> new.copy(font = font(new.look), translation = translation(new.look)) } } ?: return
@@ -188,16 +185,13 @@ class SharePreviewModel @Inject constructor(
 
     internal fun use(style: ShareStyle) {
         val state = _state.value ?: return
-        change { it.with(state.piece.kind, style) }
+        change { it.copy(style = style) }
         open(if (style == ShareStyle.Plain) ShareGroup.Plain else if (state.group == ShareGroup.Plain) ShareGroup.All else state.group)
     }
 
-    internal fun use(ground: ShareGround) = _state.value?.let { state -> change { it.copy(ground = ground).with(state.piece.kind, ShareStyle.Plain) } }
+    internal fun use(ground: ShareGround) = change { it.copy(ground = ground, style = ShareStyle.Plain) }
 
-    internal fun use(photo: SharePhoto) = _state.value?.let { state ->
-        val kind = state.piece.kind
-        change { it.copy(photo = photo.id).run { if (style(kind) == ShareStyle.Plain) with(kind, ShareStyle.first(kind).takeIf { first -> first != ShareStyle.Plain } ?: ShareStyle.Photo) else this } }
-    }
+    internal fun use(photo: SharePhoto) = change { it.copy(photo = photo.id, style = if (it.style == ShareStyle.Plain) ShareStyle.Photo else it.style) }
 
     /** Another photo of the open group, and none twice before all were shown. */
     internal fun shuffle() {
@@ -216,7 +210,7 @@ class SharePreviewModel @Inject constructor(
     internal fun undo() {
         val state = _state.value ?: return
         val before = state.before ?: return
-        change { it.copy(photo = before.photo, shade = before.shade, blur = before.blur, ink = before.ink).with(state.piece.kind, before.style(state.piece.kind)) }
+        change { it.copy(photo = before.photo, shade = before.shade, blur = before.blur, ink = before.ink, style = before.style) }
         _state.update { it?.copy(before = null, group = if (it.design.style == ShareStyle.Plain) ShareGroup.Plain else it.group) }
     }
 

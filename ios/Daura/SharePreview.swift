@@ -9,7 +9,6 @@ import SwiftUI
 
 /// An ayah, a hadith or a dua, as the card and the text show it.
 struct SharePiece: Identifiable {
-    enum Kind: String, Codable { case ayah, hadith, dua }
 
     /// A part said by itself; most have one.
     struct Part {
@@ -21,7 +20,6 @@ struct SharePiece: Identifiable {
     }
 
     let id = UUID()
-    let kind: Kind
     var title: DuaText?
     var parts: [Part]
     var source: DuaText
@@ -29,10 +27,8 @@ struct SharePiece: Identifiable {
     var grade: DuaText?
     var gradeBy: DuaText?
     var strength: FullHadith.Strength?
-    /// Its place in the Qur'an, for a whole ayah: its translations are the reader's.
+    /// Its place in the Qur'an, for a whole ayah: it has the translations of the reader.
     var verse: Int?
-    /// The meaning it is read with in the app.
-    var language: DuaMeaning = .standard
 
     /// The languages there is a meaning in.
     var languages: [DuaMeaning] {
@@ -46,42 +42,41 @@ extension SharePiece {
     static func ayah(_ verse: Int, text: MushafText) -> SharePiece {
         let chapter = text.chapter(text.verseSurah[verse]), place = "\(text.verseSurah[verse]):\(text.verseAyah[verse])"
         let name = "\(chapter?.name ?? "Surah") \(place)"
-        return SharePiece(kind: .ayah, parts: [Part(arabic: "")],
+        return SharePiece(parts: [Part(arabic: "")],
                           source: DuaText(en: name, ro: name, ur: "\(chapter?.urdu ?? "سورۃ") \u{2068}\(place)\u{2069}"), verse: verse)
     }
 
     /// The verse of the day, often a part of its ayah, with the translations it comes with.
     static func daily(_ verse: Verse) -> SharePiece {
-        SharePiece(kind: .ayah, parts: [Part(arabic: verse.arabic, meaning: DuaText(en: verse.english, ro: "", ur: verse.urdu))],
+        SharePiece(parts: [Part(arabic: verse.arabic, meaning: DuaText(en: verse.english, ro: "", ur: verse.urdu))],
                    source: DuaText(en: verse.reference, ro: verse.reference, ur: verse.urduReference))
     }
 
-    static func hadith(_ entry: HadithEntry, meaning: DuaMeaning) -> SharePiece {
+    static func hadith(_ entry: HadithEntry) -> SharePiece {
         let hadith = entry.hadith, first = hadith.g?.first { $0.count > 1 }
         // The grade the app shows beside the hadith, or else the first scholar's own words.
         let grade = hadith.k?.name ?? first?[1]
-        return SharePiece(kind: .hadith, parts: [Part(arabic: hadith.ar, meaning: DuaText(en: hadith.en, ro: "", ur: hadith.ur ?? ""))],
+        return SharePiece(parts: [Part(arabic: hadith.ar, meaning: DuaText(en: hadith.en, ro: "", ur: hadith.ur ?? ""))],
                           source: DuaText(en: entry.name, ro: entry.name, ur: "\(entry.book.ur) \u{2068}\(hadith.n)\u{2069}"),
                           grade: grade.map { DuaText(en: $0, ro: $0, ur: $0) },
                           gradeBy: first.map { DuaText(en: "\($0[1]), by \($0[0])", ro: "\($0[1]), by \($0[0])", ur: "\($0[1]), by \($0[0])") },
-                          strength: hadith.k, language: meaning)
+                          strength: hadith.k)
     }
 
     /// From Learn Duas, or the hadith of Learn.
-    static func learn(_ dua: LearnDua, book: LearnBook, meaning: DuaMeaning) -> SharePiece {
+    static func learn(_ dua: LearnDua) -> SharePiece {
         func by(_ grades: [[String]]) -> String { grades.map { "\($0[0]): \($0[1])" }.joined(separator: " · ") }
-        return SharePiece(kind: book == .duas ? .dua : .hadith, title: dua.title,
+        return SharePiece(title: dua.title,
                           parts: dua.lines.map { Part(who: $0.who, times: $0.times.map { "\($0) times" }, arabic: $0.ar, pronunciation: $0.tr, meaning: $0.meaning) },
                           source: DuaText(en: dua.source.joined(separator: ", "), ro: dua.source.joined(separator: ", "), ur: dua.sourceUr.joined(separator: "، ")),
-                          gradeBy: dua.grades.isEmpty ? nil : DuaText(en: by(dua.grades), ro: by(dua.gradesRo), ur: by(dua.gradesUr)),
-                          language: meaning)
+                          gradeBy: dua.grades.isEmpty ? nil : DuaText(en: by(dua.grades), ro: by(dua.gradesRo), ur: by(dua.gradesUr)))
     }
 
     static func dua(_ dua: Dua) -> SharePiece {
         func same(_ text: String) -> DuaText { DuaText(en: text, ro: "", ur: "") }
-        return SharePiece(kind: .dua, title: same(dua.title),
+        return SharePiece(title: same(dua.title),
                           parts: [Part(times: dua.times, arabic: dua.arabic, pronunciation: dua.translit, meaning: same(dua.meaning))],
-                          source: same(dua.source), language: .english)
+                          source: same(dua.source))
     }
 }
 
@@ -130,14 +125,6 @@ enum ShareStyle: String, CaseIterable, Identifiable, Codable {
         case .plain: "Plain"
         }
     }
-    /// What each kind starts with.
-    static func first(for kind: SharePiece.Kind) -> ShareStyle {
-        switch kind {
-        case .ayah: .photo
-        case .hadith: .panel
-        case .dua: .page
-        }
-    }
 }
 
 enum ShareBackground: String, CaseIterable, Identifiable, Codable {
@@ -179,12 +166,36 @@ enum ShareLettering: String, CaseIterable, Identifiable, Codable {
 
 /// The choices of the preview, kept for the next share.
 struct ShareLook: Codable, Equatable {
-    /// The kind of what is shared: each remembers its own style.
-    var kind = SharePiece.Kind.ayah
-    var styles: [String: ShareStyle] = [:]
+    /// A part of the day has its own photo to start with.
+    enum PartOfDay: String, Codable {
+        case morning, day, evening, night
+
+        init(hour: Int) {
+            switch hour {
+            case 5..<11: self = .morning
+            case 11..<16: self = .day
+            case 16..<20: self = .evening
+            default: self = .night
+            }
+        }
+
+        var photoID: String {
+            switch self {
+            case .morning: "sunrise"
+            case .day: "sea"
+            case .evening: "sunset"
+            case .night: "night"
+            }
+        }
+    }
+
+    /// nil until one is chosen.
+    private var chosenStyle: ShareStyle?
     var shape = ShareShape.vertical
     /// By its id: the last one chosen, also while a plain card is shown.
     var photoID = "sunrise"
+    /// When that was; nil before the first share.
+    private var partOfDay: PartOfDay?
     /// From 0, just dark enough to read the text, to 1.
     var shade = 0.0
     var blur = 0.0
@@ -201,9 +212,11 @@ struct ShareLook: Codable, Equatable {
     var lettering = ShareLettering.standard
     var showsMeaning = true
     var showsPronunciation = false
-    /// nil until one is chosen here: the translation or the language the app is read with.
-    var translation: Int?
-    var language: String?
+    /// nil until one is chosen here: a translation or a language other than the supporting one's.
+    private var translation: Int?
+    private var language: String?
+    /// The supporting language they were chosen with. With another one they no longer count.
+    private var chosenWith: String?
 
     private static let key = "share.look"
 
@@ -215,11 +228,39 @@ struct ShareLook: Codable, Equatable {
         if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
 
+    /// The photo of the last share stays in the same part of the day. At another time, and the first time, it is that time's.
+    mutating func open(hour: Int) {
+        let now = PartOfDay(hour: hour)
+        if partOfDay != now { photoID = now.photoID }
+        partOfDay = now
+    }
+
+    /// An ayah's translation: in the supporting language, and the reader's own one where that is in it.
+    func translation(_ support: SupportLanguage, reader: Int) -> QuranTranslation? {
+        if chosenWith == support.rawValue, let translation, let chosen = QuranTranslation.find(translation) { return chosen }
+        if let own = QuranTranslation.find(reader), own.code == support.rawValue { return own }
+        return QuranTranslation.languages.flatMap(\.translations).first { $0.code == support.rawValue }
+    }
+
+    /// The meaning of a hadith, a dua or the verse of the day.
+    func language(_ support: SupportLanguage) -> DuaMeaning {
+        if chosenWith == support.rawValue, let language, let chosen = DuaMeaning(rawValue: language) { return chosen }
+        return support == .urdu ? .urdu : .english
+    }
+
+    mutating func choose(translation id: Int, _ support: SupportLanguage) { keep(support); translation = id }
+    mutating func choose(language meaning: DuaMeaning, _ support: SupportLanguage) { keep(support); language = meaning.rawValue }
+
+    private mutating func keep(_ support: SupportLanguage) {
+        if chosenWith != support.rawValue { translation = nil; language = nil }
+        chosenWith = support.rawValue
+    }
+
     var face: ArabicFont { .resolve(arabicFont ?? UserDefaults.standard.string(forKey: ArabicFont.storageKey) ?? "") }
 
     var style: ShareStyle {
-        get { styles[kind.rawValue] ?? .first(for: kind) }
-        set { styles[kind.rawValue] = newValue }
+        get { chosenStyle ?? .photo }
+        set { chosenStyle = newValue }
     }
     var photo: SharePhoto? { SharePhoto.find(photoID) ?? SharePhoto.library.first }
 
@@ -266,7 +307,7 @@ struct ShareCardContent {
     var source: String
     var grade: String?
     var strength: FullHadith.Strength?
-    /// The scholar who graded it, and the translator.
+    /// The scholar who graded it.
     var credits: [String]
     /// The meaning's language: its code, for the lettering and the direction.
     var code: String
@@ -554,6 +595,7 @@ struct SharePreview: View {
     @State private var done: String?
     @State private var problem: Problem?
     @AppStorage("quran.translation") private var appTranslation = 20
+    @AppStorage(SupportLanguage.key) private var support = SupportLanguage.english
     @Environment(\.dismiss) private var dismiss
     /// Which backgrounds are open to choose from, and Shuffle keeps to.
     @State private var group: Group
@@ -572,7 +614,7 @@ struct SharePreview: View {
     init(piece: SharePiece) {
         self.piece = piece
         var look = ShareLook.saved
-        look.kind = piece.kind
+        look.open(hour: Calendar.current.component(.hour, from: .now))
         _look = State(initialValue: look)
         _group = State(initialValue: look.style == .plain ? .plain : .all)
     }
@@ -584,10 +626,10 @@ struct SharePreview: View {
 
     // MARK: What is on the card
 
-    private var translation: QuranTranslation? { .find(look.translation ?? appTranslation) }
+    private var translation: QuranTranslation? { look.translation(support, reader: appTranslation) }
 
     private var language: DuaMeaning {
-        let wanted = look.language.flatMap(DuaMeaning.init) ?? piece.language
+        let wanted = look.language(support)
         return piece.languages.contains(wanted) ? wanted : piece.languages.first ?? .english
     }
 
@@ -605,10 +647,6 @@ struct SharePreview: View {
         let labels: DuaMeaning = isUrdu ? .urdu : language == .urdu ? .english : language
         var credits: [String] = []
         if let by = piece.gradeBy { credits.append(labels.of(by)) }
-        if look.showsMeaning {
-            if isAyah { if let translation { credits.append("Translation: \(translation.translator)") } }
-            else if piece.kind == .ayah, language == .urdu { credits.append("Translation: Muhammad Junagarhi") }
-        }
         let parts = piece.parts.map { part in
             var meaning: String?
             if look.showsMeaning {
@@ -675,7 +713,7 @@ struct SharePreview: View {
         .tint(Palette.green)
         .presentationDragIndicator(.hidden)
         .task(id: "\(translation?.id ?? 0)-\(look.showsMeaning)-\(needsHafs)-\(attempt)") { await load() }
-        .onAppear(perform: fit)
+        .onAppear { look.save(); fit() }
         .onChange(of: look) { look.save(); fit() }
         .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .onChange(of: picked) { if let picked { Task { await keep(picked) } } }
@@ -895,7 +933,7 @@ struct SharePreview: View {
             if look.showsMeaning {
                 if piece.verse != nil {
                     row("Translator") {
-                        Picker("Translator", selection: Binding(get: { look.translation ?? appTranslation }, set: { look.translation = $0 })) {
+                        Picker("Translator", selection: Binding(get: { translation?.id ?? appTranslation }, set: { look.choose(translation: $0, support) })) {
                             ForEach(QuranTranslation.languages) { language in
                                 Section(language.name) { ForEach(language.translations) { Text($0.translator).tag($0.id) } }
                             }
@@ -903,7 +941,7 @@ struct SharePreview: View {
                     }
                 } else if piece.languages.count > 1 {
                     row("Language") {
-                        Picker("Language", selection: Binding(get: { language }, set: { look.language = $0.rawValue })) {
+                        Picker("Language", selection: Binding(get: { language }, set: { look.choose(language: $0, support) })) {
                             ForEach(piece.languages, id: \.self) { Text($0.name).tag($0) }
                         }
                     }
@@ -962,7 +1000,7 @@ struct SharePreview: View {
 
     private func use(_ photo: SharePhoto) {
         look.photoID = photo.id
-        if look.style == .plain { look.style = .first(for: piece.kind) }
+        if look.style == .plain { look.style = .photo }
     }
 
     /// Another photo of the open group, and none twice before all were shown.
