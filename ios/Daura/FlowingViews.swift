@@ -175,7 +175,7 @@ struct FlowingReaderView: View {
     @AppStorage(TajweedProfile.key) private var tajweedProfile = TajweedProfile.tarteel.rawValue
     @AppStorage(FlowingLook.numbersKey) private var numbers = false
     @AppStorage(FlowingLook.lineHeightKey) private var lineHeight = FlowingLook.standard
-    @AppStorage(FlowingLook.continuousKey) private var continuous = false
+    @AppStorage(FlowingLook.continuousKey) private var continuous = true
     @IndoPakParahs private var indoPak
 
     @State private var surah: Int

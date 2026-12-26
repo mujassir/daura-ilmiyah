@@ -94,7 +94,7 @@ extension View {
 struct FlowingLookView: View {
     @AppStorage("quran.arabicSize") private var arabicSize = 28.0
     @AppStorage(FlowingLook.lineHeightKey) private var lineHeight = FlowingLook.standard
-    @AppStorage(FlowingLook.continuousKey) private var continuous = false
+    @AppStorage(FlowingLook.continuousKey) private var continuous = true
     @AppStorage(FlowingLook.numbersKey) private var numbers = false
     @AppStorage(FlowingLook.translationKey) private var translation = false
     @Environment(\.dismiss) private var dismiss
