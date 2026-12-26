@@ -30,7 +30,7 @@ from hadith_books import FABRICATED, HASAN, SAHIH, SERVER, TABLES, WEAK, each, l
 import hadith_urdu
 from hadith_urdu import SITE, text
 
-VERSION = 2
+VERSION = 3
 HADEETHENC = "https://hadeethenc.com/api/v1/hadeeths/"
 # In the order they are shown: those with more sahih and hasan hadith first, and last the one of duas. The last two: the book there, and its translator.
 BOOKS = {
@@ -212,7 +212,8 @@ def site(folder, slug, translator):
             for tab, name in re.findall(r"href='#(tabcontent\w+)' role='tab'>([^<]*)<", part):
                 if translator in name:
                     found = re.search(rf"id='{tab}'[^>]*>\s*<div[^>]*>(.*?)</div>", part, re.S)
-                    if arabic and found and len(urdu := text(found[1])) >= 20:
+                    # Without the site's own label at the end, such as "[بلوغ المرام/حدیث: 14]".
+                    if arabic and found and len(urdu := re.sub(r"\s*\[[^\[\]]*/حدیث:[^\[\]]*\]\s*$", "", text(found[1]))) >= 20:
                         out.setdefault((number[1] if number else "", text(arabic[1])), urdu)
                     break
     return [(number, arabic, urdu) for (number, arabic), urdu in out.items()]

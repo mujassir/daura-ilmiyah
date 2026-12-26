@@ -44,21 +44,21 @@ extension HadithBook {
     /// The books after the six, those with more sahih and hasan hadith first. The lines are those tools/hadith_more.py prints.
     static let more = [
         HadithBook(id: 7, slug: "riyadussalihin", en: "Riyad as-Salihin", ar: "رياض الصالحين", ur: "ریاض الصالحین", count: 1896,
-                   file: File(name: "riyadussalihin-v2", bytes: 552960, checksum: "9119c353d45421136450aeac5cf98a35c32ef3202985bb97ecd2b34119121148")),
+                   file: File(name: "riyadussalihin-v3", bytes: 708608, checksum: "7b2e43a544121cc5ef1b1a9c0ad99ee2df5d0ed623137f293c23c69e15e19985")),
         HadithBook(id: 8, slug: "bulugh", en: "Bulugh al-Maram", ar: "بلوغ المرام", ur: "بلوغ المرام", count: 1490,
-                   file: File(name: "bulugh-v2", bytes: 503808, checksum: "c63a7fe4d7d81fd52b2f600299df15eca59935b6720c3744bf1907efc970c96e")),
+                   file: File(name: "bulugh-v3", bytes: 495616, checksum: "3eb23cec2147258788f13a504d7a267930745741216ae50ea9e4ccb613574f1b")),
         HadithBook(id: 9, slug: "forty", en: "Forty Hadith", ar: "الأربعينات", ur: "اربعین", count: 122,
-                   file: File(name: "forty-v2", bytes: 57344, checksum: "b6db228d843b02788456505f9d1cfd19745c030887b10cac24465fcbca808b2d")),
+                   file: File(name: "forty-v3", bytes: 69632, checksum: "2ffd3541ea78ae3a4a938f353d049cc425bc574934784e44361e4b59df7f7ba5")),
         HadithBook(id: 10, slug: "adab", en: "Al-Adab al-Mufrad", ar: "الأدب المفرد", ur: "الادب المفرد", count: 1326,
-                   file: File(name: "adab-v2", bytes: 704512, checksum: "22968c012a093732976f1827923d8afa48704cae93e10f7412c70aba27053590")),
+                   file: File(name: "adab-v3", bytes: 704512, checksum: "2eb9810a358bce2cbab48a5309892a8e3c27166c755f56ac8fdb62ae7e0b6fa5")),
         HadithBook(id: 11, slug: "mishkat", en: "Mishkat al-Masabih", ar: "مشكاة المصابيح", ur: "مشکوٰۃ المصابیح", count: 5014,
-                   file: File(name: "mishkat-v2", bytes: 1957888, checksum: "d18ea19b14066c7cd73d8652e02a68f30ec88c811666ef4e9a6e338a9673677e")),
+                   file: File(name: "mishkat-v3", bytes: 2015232, checksum: "a210f63edb89ef03306ed73be3b08c992cfd64ab356c05e069c13d80fe03c296")),
         HadithBook(id: 12, slug: "malik", en: "Muwatta Malik", ar: "موطأ مالك", ur: "موطا امام مالک", count: 1829,
-                   file: File(name: "malik-v2", bytes: 737280, checksum: "ca638d524054aaec4795bc2d4f943ba719e69353c832f1fce899f64803413b94")),
+                   file: File(name: "malik-v3", bytes: 958464, checksum: "52cf2856185257bc37efb4aeb5024661df04bd32d913b5e7a8f15f190ab59142")),
         HadithBook(id: 13, slug: "shamail", en: "Ash-Shama'il al-Muhammadiyah", ar: "الشمائل المحمدية", ur: "شمائل ترمذی", count: 400,
-                   file: File(name: "shamail-v2", bytes: 290816, checksum: "e6c1a0bf0b63954e6c76957ed06ec7e5f1c1c5387b73a87cc9036b93b0a46aeb")),
+                   file: File(name: "shamail-v3", bytes: 290816, checksum: "12d879314321107b80ccce5929fe08752a2eb3460cea246e6600f91d42e751fc")),
         HadithBook(id: 14, slug: "hisn", en: "Hisn al-Muslim", ar: "حصن المسلم", ur: "حصن المسلم", count: 268,
-                   file: File(name: "hisn-v2", bytes: 159744, checksum: "16c6628fc4e90042fb8a2dbd395642dc950135ef144cf6ac549ed8d5081b2592")),
+                   file: File(name: "hisn-v3", bytes: 159744, checksum: "38b3a605addbfbbd8c55a05b4caf8fb763ca3a71e4fe6ae28222810409e1840f")),
     ]
 }
 
