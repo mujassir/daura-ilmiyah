@@ -176,6 +176,15 @@ struct Parah: Identifiable {
     let count: Int
 
     var title: String { "Parah \(id)" }
+    /// What it is called, after the words it starts with in Indo-Pak mushafs.
+    var name: String { Self.names[id - 1] }
+    private static let names = [
+        "الم", "سيقول", "تلك الرسل", "لن تنالوا", "والمحصنات", "لا يحب الله",
+        "وإذا سمعوا", "ولو أننا", "قال الملأ", "واعلموا", "يعتذرون", "وما من دابة",
+        "وما أبرئ", "ربما", "سبحان الذي", "قال ألم", "اقترب", "قد أفلح",
+        "وقال الذين", "أمن خلق", "اتل ما أوحي", "ومن يقنت", "وما لي", "فمن أظلم",
+        "إليه يرد", "حم", "قال فما خطبكم", "قد سمع الله", "تبارك الذي", "عم",
+    ]
     /// Such as "Ali 'Imran 92 – An-Nisa 23".
     var span: String {
         lastSurah.id == surah.id ? "\(surah.name) \(ayah)–\(lastAyah)" : "\(surah.name) \(ayah) – \(lastSurah.name) \(lastAyah)"

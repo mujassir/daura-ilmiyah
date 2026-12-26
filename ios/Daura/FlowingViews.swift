@@ -353,8 +353,11 @@ struct FlowingReaderView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 VStack(spacing: 4) {
-                    if let parah { ParahHeader(parah: parah) }
-                    if firstAyah == 1 { FlowingHeader(surah: surah, text: text) }
+                    if firstAyah == 1 {
+                        FlowingHeader(surah: surah, text: text, parah: parah)
+                    } else if let parah {
+                        ParahHeader(parah: parah)
+                    }
                 }
                 .padding(.bottom, 12)
                 .id(0)
@@ -736,57 +739,126 @@ struct ParahHeader: View {
     let parah: Parah
 
     var body: some View {
-        HeroCard {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(parah.title)
-                        .font(.title2.weight(.bold))
-                    Text(parah.span)
-                        .font(.subheadline.weight(.medium))
-                    Text("\(parah.count) ayat")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
-                }
-                Spacer()
-                Text(parah.surah.arabic)
-                    .arabicFont(size: 34, relativeTo: .largeTitle)
-            }
+        ParahTitle(parah: parah).titleRules().padding(.top, 8)
+    }
+}
+
+/// A parah's number, from where to where it goes, and its name.
+private struct ParahTitle: View {
+    let parah: Parah
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Medallion(number: parah.id)
+            Text(parah.span)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(parah.name)
+                .arabicFont(size: 26, relativeTo: .title2)
+                .foregroundStyle(Palette.green)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .layoutPriority(1)
         }
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(parah.title), \(parah.name), \(parah.span), \(parah.count) ayat")
         .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The card a surah opens with.
+/// A number in an eight-pointed star.
+private struct Medallion: View {
+    let number: Int
+    /// Only its outline, in gold: a surah below its parah.
+    var isOutline = false
+    @ScaledMetric(relativeTo: .headline) private var side = 46.0
+
+    var body: some View {
+        ZStack {
+            ForEach([0.0, 45], id: \.self) { angle in
+                Group {
+                    if isOutline { Rectangle().stroke(Palette.gold, lineWidth: 1.3) } else { Rectangle().fill(Palette.greenDeep) }
+                }
+                .frame(width: side * 0.68, height: side * 0.68)
+                .rotationEffect(.degrees(angle))
+            }
+            if !isOutline { Circle().stroke(Palette.goldOnGreen, lineWidth: 1).frame(width: side * 0.62, height: side * 0.62) }
+            Text("\(number)")
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(isOutline ? Palette.goldDeep : .white)
+        }
+        .frame(width: side, height: side)
+    }
+}
+
+private extension View {
+    /// Between two green lines, as the titles in a printed mushaf.
+    func titleRules() -> some View {
+        padding(.vertical, 6)
+            .overlay(alignment: .top) { Palette.green.frame(height: 2) }
+            .overlay(alignment: .bottom) { Palette.green.frame(height: 2) }
+    }
+}
+
+/// The title a surah opens with: its number in a star, its name and how many ayat it has, and the Bismillah.
 struct FlowingHeader: View {
     let surah: Int
     let text: MushafText
+    /// The parah that starts with this surah, where the page is the parah's: its title is in the same frame.
+    var parah: Parah?
     @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
+    @ScaledMetric(relativeTo: .headline) private var side = 46.0
 
     var body: some View {
-        let chapter = text.chapter(surah)
-        return HeroCard {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(chapter?.meaning ?? "")
-                        .font(.title3.weight(.semibold))
-                    Text("Surah \(surah) · \(chapter?.ayahs ?? 0) ayat")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
+        if let chapter = text.chapter(surah) {
+            VStack(spacing: 8) {
+                VStack(spacing: 6) {
+                    if let parah {
+                        ParahTitle(parah: parah)
+                        Palette.gold.opacity(0.45).frame(height: 1)
+                    }
+                    HStack(spacing: 10) {
+                        Medallion(number: surah, isOutline: parah != nil)
+                        VStack(spacing: 0) {
+                            Text("سورة \(chapter.arabic)")
+                                .arabicFont(size: 26, relativeTo: .title2)
+                                .foregroundStyle(Palette.green)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text("\(chapter.name) · \(chapter.meaning)")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.muted)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        VStack(spacing: 0) {
+                            Text("\(chapter.ayahs)")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Palette.ink)
+                            Text("ayat")
+                                .font(.caption)
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .frame(width: side)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Surah \(surah), \(chapter.name), \(chapter.meaning), \(chapter.ayahs) ayat")
+                    .accessibilityAddTraits(.isHeader)
                 }
-                Spacer()
-                Text(chapter?.arabic ?? "")
-                    .arabicFont(size: 34, relativeTo: .largeTitle)
+                .titleRules()
+                // Al-Fatihah has it as its first ayah, and At-Tawbah has none.
+                if surah != 1 && surah != 9 {
+                    Text(ArabicFont.resolve(arabicFont).bismillah)
+                        .arabicFont(size: 24, relativeTo: .title2)
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity)
+                }
             }
-            if surah != 1 && surah != 9 {
-                Divider().overlay(.white.opacity(0.25)).padding(.vertical, 8)
-                Text(ArabicFont.resolve(arabicFont).bismillah)
-                    .arabicFont(size: 24, relativeTo: .title2)
-                    .frame(maxWidth: .infinity)
-            }
+            .padding(.top, 8)
         }
-        .padding(.top, 8)
     }
 }
 
