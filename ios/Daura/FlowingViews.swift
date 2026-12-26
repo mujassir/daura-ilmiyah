@@ -772,7 +772,7 @@ private struct ParahTitle: View {
 /// A number in an eight-pointed star.
 private struct Medallion: View {
     let number: Int
-    /// Only its outline, in gold: a surah below its parah.
+    /// Only its outline, in gold, for a surah. A parah's is filled.
     var isOutline = false
     @ScaledMetric(relativeTo: .headline) private var side = 46.0
 
@@ -821,7 +821,7 @@ struct FlowingHeader: View {
                         Palette.gold.opacity(0.45).frame(height: 1)
                     }
                     HStack(spacing: 10) {
-                        Medallion(number: surah, isOutline: parah != nil)
+                        Medallion(number: surah, isOutline: true)
                         VStack(spacing: 0) {
                             Text("سورة \(chapter.arabic)")
                                 .arabicFont(size: 26, relativeTo: .title2)
