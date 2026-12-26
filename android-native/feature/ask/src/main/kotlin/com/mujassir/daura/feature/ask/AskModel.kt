@@ -12,7 +12,6 @@ import com.mujassir.daura.core.content.quran.QuranContent
 import com.mujassir.daura.core.content.quran.Translation
 import com.mujassir.daura.core.content.quran.TranslationTexts
 import com.mujassir.daura.core.data.people.People
-import com.mujassir.daura.core.data.people.Stage
 import com.mujassir.daura.core.data.people.Who
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
@@ -93,6 +92,8 @@ class AskModel @Inject constructor(
     private var talk = emptyList<AskService.Turn>()
     /** What came before the question on screen. */
     private var earlier = emptyList<AskService.Turn>()
+    /** Places the AI named that are not searched for now. It is told of them, so that Show More does not get them again. */
+    private var hidden = emptyList<AskPlace>()
 
     init {
         load()
@@ -134,6 +135,7 @@ class AskModel @Inject constructor(
         // Nothing asked without the AI is told to it later.
         if (!usesAi) talk = emptyList()
         earlier = talk.takeLast(2)
+        hidden = emptyList()
         _state.update { State(question, isSearching = true, canFollowUp = talk.isNotEmpty(), library = it.library) }
         job = viewModelScope.launch {
             val library = load().await()
@@ -152,7 +154,8 @@ class AskModel @Inject constructor(
             }
             val why = if (!usesAi) Note.ByWords else try {
                 val answer = service.ask(question, earlier, hadith = books?.state?.value?.canSearch == true)
-                val places = library.known(answer.places)
+                val (places, others) = library.known(answer.places).partition { it.part in parts }
+                hidden = others
                 if (places.isNotEmpty()) remember(question, places)
                 val words = answer.words.takeIf { books != null }.orEmpty()
                 _state.update { it.copy(isFindingHadith = words.isNotEmpty()) }
@@ -193,8 +196,9 @@ class AskModel @Inject constructor(
         _state.update { it.copy(isAdding = true, trouble = null) }
         job = viewModelScope.launch {
             try {
-                val answer = service.ask(now.asked, earlier, now.places)
-                val new = library.known(answer.places, now.places)
+                val answer = service.ask(now.asked, earlier, (now.places + hidden).take(AskService.MOST))
+                val (new, others) = library.known(answer.places, now.places + hidden).partition { it.part in parts(people.who.value) }
+                hidden += others
                 val all = now.places + new
                 if (talk.isNotEmpty()) talk = talk.dropLast(1) + AskService.Turn(now.asked, (_state.value.hadith.map { it.place } + all.map { it.id }).take(AskService.MOST))
                 _state.update { it.copy(places = all, hasMore = answer.more && new.isNotEmpty() && all.size < AskService.MOST, isAdding = false, trouble = if (new.isEmpty()) "No more places were found." else null) }
@@ -230,10 +234,7 @@ class AskModel @Inject constructor(
         /** The subject to look for in the hadith books, where hardly any text has the word "hadith" itself. */
         internal fun hadithSubject(question: String) = AskLibrary.subject(question).split(' ').filter { word -> HADITH.none { word.contains(it, ignoreCase = true) } }.joinToString(" ")
 
-        /** What may be searched: a child only finds what is in the places chosen for them. */
-        fun parts(who: Who): Set<AskLibrary.Part> = if (!who.isChildView) AskLibrary.Part.entries.toSet() else buildSet {
-            if (Stage.Qaida in who.places) add(AskLibrary.Part.Qaida)
-            if (Stage.Nazra in who.places || Stage.Hifz in who.places) add(AskLibrary.Part.Quran)
-        }
+        /** What may be searched: for now the Qur'an, and the hadith books beside it. */
+        fun parts(who: Who): Set<AskLibrary.Part> = if (who.canSearch) setOf(AskLibrary.Part.Quran) else emptySet()
     }
 }

@@ -22,7 +22,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .mushaf15: MushafKind.fifteen.title
         case .mushaf16: MushafKind.sixteen.title
         case .mushafMadinah: MushafKind.madinah.title
-        case .search: AskTab.title
+        case .search: AskName.title
         case .qaida: "Noorani Qaida"
         case .nazra: "Nazra Quran"
         case .hifz: "Practice Hifz"
@@ -45,7 +45,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .mushaf15: "book.closed.fill"
         case .mushaf16: "books.vertical.fill"
         case .mushafMadinah: MushafKind.madinah.symbol
-        case .search: AskTab.symbol
+        case .search: AskName.symbol
         case .qaida: "character.book.closed.fill"
         case .nazra: "mic.fill"
         case .hifz: "brain.head.profile.fill"
@@ -113,7 +113,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .today: self = .today
         case .quran: self = .quran
         case .learn: self = .qaida
-        case .ask: self = .search
+        case .hadith: self = .hadith
         case .settings: self = .settings
         }
     }
@@ -172,7 +172,7 @@ private struct PadSidebar: View {
         List(selection: $selection) {
             Section {
                 row(.today)
-                row(.search)
+                if !AskModel.parts.isEmpty { row(.search) }
             }
             Section("Qur'an") {
                 // Flowing Text opens from the Surahs screen, so it has no row of its own.

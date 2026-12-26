@@ -37,12 +37,12 @@ struct DauraApp: App {
 }
 
 enum AppTab: Hashable {
-    case today, quran, learn, ask, settings
+    case today, quran, learn, hadith, settings
 }
 
-/// How search is named: a child's profile has it without the AI.
-@MainActor enum AskTab {
-    static var title: String { Family.isChildDevice ? "Search" : "Ask AI" }
+/// How search is named in the sidebar. A child's profile has it without the AI.
+@MainActor enum AskName {
+    static let title = "Search"
     static var symbol: String { Family.isChildDevice ? "magnifyingglass" : "sparkle.magnifyingglass" }
 }
 
@@ -224,8 +224,11 @@ struct RootView: View {
             Tab("Learn", systemImage: "graduationcap", value: AppTab.learn) {
                 NavigationStack { LearnHubView() }
             }
-            Tab(AskTab.title, systemImage: AskTab.symbol, value: AppTab.ask) {
-                NavigationStack { AskView() }
+            // A child has their lessons only.
+            if !Family.isChildDevice {
+                Tab("Hadith", systemImage: "quote.bubble", value: AppTab.hadith) {
+                    NavigationStack { LearnDuaView(book: .hadith) }
+                }
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 NavigationStack { SettingsView(showsDone: false) }.id(settingsTurn)
@@ -269,7 +272,7 @@ extension AppTab: RawRepresentable {
         case "today": self = .today
         case "quran": self = .quran
         case "learn": self = .learn
-        case "ask": self = .ask
+        case "hadith": self = .hadith
         case "settings": self = .settings
         default: return nil
         }
@@ -280,7 +283,7 @@ extension AppTab: RawRepresentable {
         case .today: "today"
         case .quran: "quran"
         case .learn: "learn"
-        case .ask: "ask"
+        case .hadith: "hadith"
         case .settings: "settings"
         }
     }

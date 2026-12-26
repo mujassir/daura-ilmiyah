@@ -26,6 +26,19 @@ enum AskPlace: Hashable, Identifiable {
         }
     }
 
+    /// nil for a hadith, which the library does not hold.
+    var part: AskLibrary.Part? {
+        switch self {
+        case .ayah: .quran
+        case .dua: .duas
+        case .salah: .salah
+        case .arabic: .arabic
+        case .qaida: .qaida
+        case .hadith: nil
+        }
+    }
+    func isIn(_ parts: Set<AskLibrary.Part>) -> Bool { part.map(parts.contains) ?? false }
+
     /// nil when it is not written as one of the ids. Whether the app has the place is up to `AskLibrary.has`.
     init?(id: String) {
         let parts = id.split(separator: ":", omittingEmptySubsequences: false).map(String.init)

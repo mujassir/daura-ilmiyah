@@ -23,7 +23,7 @@ documents with it.
 ## 1. The app in one page
 
 - **On a shared device** the app starts in Myself, or on the profile screen when the lock is on.
-- **Five tabs:** Today, Qur'an, Learn, Ask AI, Settings. Prayer times open from Today.
+- **Five tabs:** Today, Qur'an, Learn, Hadith, Settings. Prayer times and Ask AI open from Today.
 - **Three ways to learn:** Noorani Qaida (letters), Nazra (reading aloud), Hifz (from memory). All three share the same
   idea: listen, recite, get checked on the device, see a score, repeat what was missed.
 - **Works without an account.** Reading, prayer and practice need no sign-in. A family account only connects devices.

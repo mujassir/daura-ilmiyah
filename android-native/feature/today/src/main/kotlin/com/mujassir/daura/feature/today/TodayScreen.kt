@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -96,8 +97,11 @@ fun TodayScreen(onOpen: (Any) -> Unit, model: TodayViewModel = hiltViewModel()) 
         Text(if (hijri) "${Hijri.english(state.day)} · $day" else day, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = Daura.colors.muted)
     }
 
-    // Customizing is also at the end of the screen; here it is seen without scrolling there.
-    DauraScreen("Today", actions = { IconButton({ customizing = true }) { Icon(Icons.Rounded.Tune, "Customize Today") } }, widest = Dp.Infinity) { padding ->
+    DauraScreen("Today", actions = {
+        if (state.who.canSearch) IconButton({ open(Routes.Ask) }) { Icon(Icons.Rounded.Search, "Search") }
+        // Customizing is also at the end of the screen; here it is seen without scrolling there.
+        IconButton({ customizing = true }) { Icon(Icons.Rounded.Tune, "Customize Today") }
+    }, widest = Dp.Infinity) { padding ->
         if (isWide) return@DauraScreen Columns(state.cards, state.size, state.who.all.size, scroll, padding, { Date() }, show) { customizing = true }
         LazyColumn(
             state = list, contentPadding = PaddingValues(16.dp, padding.calculateTopPadding(), 16.dp, padding.calculateBottomPadding() + 24.dp),
