@@ -679,7 +679,7 @@ private struct DuaPagesView: View {
                     let isRead = read.ids.contains(dua.id)
                     Button { mark(dua, !isRead) } label: { Label(isRead ? "Mark as Not Read" : "Mark as Read", systemImage: isRead ? "circle" : "checkmark.circle") }
                     Button { UIPasteboard.general.string = dua.shared(meaning) } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    Button { sharing = .learn(dua, book: book, meaning: meaning) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    Button { sharing = .learn(dua) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                     DuaOptions(book: book, pickReciter: $pickReciter)
                 } label: { Label("More", systemImage: "ellipsis") }
             }

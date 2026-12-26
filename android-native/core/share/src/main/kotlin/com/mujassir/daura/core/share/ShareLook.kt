@@ -1,6 +1,9 @@
 package com.mujassir.daura.core.share
 
 import androidx.compose.ui.graphics.Color
+import com.mujassir.daura.core.content.prayer.SalahLanguage
+import com.mujassir.daura.core.content.quran.Translation
+import com.mujassir.daura.core.data.settings.SupportLanguage
 import com.mujassir.daura.core.data.settings.setting
 import com.mujassir.daura.core.design.ArabicFont
 import kotlinx.serialization.Serializable
@@ -11,12 +14,7 @@ enum class ShareShape(val ratio: String, val width: Int, val height: Int, val sm
 }
 
 enum class ShareStyle(val title: String) {
-    Photo("Full Photo"), Panel("Panel"), Page("Page"), Plain("Plain");
-
-    companion object {
-        /** What each kind starts with. */
-        fun first(kind: SharePiece.Kind) = when (kind) { SharePiece.Kind.Ayah -> Photo; SharePiece.Kind.Hadith -> Panel; SharePiece.Kind.Dua -> Page }
-    }
+    Photo("Full Photo"), Panel("Panel"), Page("Page"), Plain("Plain")
 }
 
 /** Fixed colours, as a picture has no dark mode. */
@@ -33,14 +31,24 @@ internal val paleGold = Color(0xFFE4BF71)
 
 enum class ShareLettering { Standard, Serif, Condensed }
 
+/** A part of the day has its own photo to start with. */
+enum class PartOfDay(val photo: String) {
+    Morning("sunrise"), Day("sea"), Evening("sunset"), Night("night");
+
+    companion object {
+        fun of(hour: Int) = when (hour) { in 5..10 -> Morning; in 11..15 -> Day; in 16..19 -> Evening; else -> Night }
+    }
+}
+
 /** The choices of the preview, kept for the next share. */
 @Serializable
 data class ShareLook(
-    /** Each kind remembers its own style. */
-    val styles: Map<SharePiece.Kind, ShareStyle> = emptyMap(),
+    val style: ShareStyle = ShareStyle.Photo,
     val shape: ShareShape = ShareShape.Vertical,
     /** The photo chosen last, also while a plain card is shown. */
     val photo: String = "sunrise",
+    /** When that was; null before the first share. */
+    private val partOfDay: PartOfDay? = null,
     /** From 0, just dark enough to read the text, to 1. */
     val shade: Float = 0f,
     /** In points. */
@@ -55,11 +63,27 @@ data class ShareLook(
     val arabicFont: String? = null,
     val lettering: ShareLettering = ShareLettering.Standard,
     val showsMeaning: Boolean = true, val showsPronunciation: Boolean = false,
-    /** null until one is chosen here: the translation, or the language, the app is read with. */
-    val translation: Int? = null, val language: String? = null,
+    /** null until one is chosen here: a translation, or a language, other than the supporting one's. */
+    private val translation: Int? = null, private val language: String? = null,
+    /** The supporting language they were chosen with. With another one they no longer count. */
+    private val chosenWith: String? = null,
 ) {
-    fun style(kind: SharePiece.Kind) = styles[kind] ?: ShareStyle.first(kind)
-    fun with(kind: SharePiece.Kind, style: ShareStyle) = copy(styles = styles + (kind to style))
+    /** The photo of the last share stays in the same part of the day. At another time, and the first time, it is that time's. */
+    fun openedAt(hour: Int) = PartOfDay.of(hour).let { now -> if (now == partOfDay) this else copy(photo = now.photo, partOfDay = now) }
+
+    /** An ayah's translation: in the supporting language, and the [reader]'s own one where that is in it. */
+    fun translation(support: SupportLanguage, reader: Int): Translation {
+        val language = if (support == SupportLanguage.Urdu) "Urdu" else "English"
+        return translation?.takeIf { chosenWith == support.key }?.let(Translation::find)
+            ?: Translation.find(reader)?.takeIf { it.language == language } ?: Translation.offered.first { it.language == language }
+    }
+
+    /** The meaning of a hadith, a dua or the verse of the day. */
+    fun language(support: SupportLanguage) = language?.takeIf { chosenWith == support.key }?.let(SalahLanguage::of)
+        ?: if (support == SupportLanguage.Urdu) SalahLanguage.Urdu else SalahLanguage.English
+
+    fun choose(translation: Translation, support: SupportLanguage) = copy(translation = translation.id, language = language.takeIf { chosenWith == support.key }, chosenWith = support.key)
+    fun choose(language: SalahLanguage, support: SupportLanguage) = copy(language = language.key, translation = translation.takeIf { chosenWith == support.key }, chosenWith = support.key)
 
     companion object {
         val setting = setting("share.look", "")
@@ -68,10 +92,10 @@ data class ShareLook(
     }
 }
 
-/** A look for one kind of piece, with all that follows from it. */
-internal class ShareDesign(val look: ShareLook, kind: SharePiece.Kind, val font: ArabicFont) {
+/** A look, with all that follows from it. */
+internal class ShareDesign(val look: ShareLook, val font: ArabicFont) {
     val shape = look.shape
-    val style = look.style(kind)
+    val style = look.style
     /** The ground the text is on. */
     val isLight = when (style) { ShareStyle.Photo -> false; ShareStyle.Panel, ShareStyle.Page -> true; ShareStyle.Plain -> look.ground.isLight }
     val accent = if (isLight) brown else paleGold

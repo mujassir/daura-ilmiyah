@@ -333,7 +333,7 @@ private fun Pages(library: LearnDuas, duas: List<LearnDua>, id: String, onBack: 
             val isRead = dua.id in read.topics
             DropdownMenuItem({ Text(if (isRead) "Mark as Not Read" else "Mark as Read") }, { model.mark(listOf(dua.id), !isRead); close() })
             DropdownMenuItem({ Text("Copy") }, { close(); scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(dua.title.en, dua.shared(options.language)))) } })
-            DropdownMenuItem({ Text("Share") }, { close(); SharePreviews.open(SharePiece.learn(dua, model.book, options.language)) })
+            DropdownMenuItem({ Text("Share") }, { close(); SharePreviews.open(SharePiece.learn(dua)) })
             HorizontalDivider(color = Daura.colors.line)
         })
     }, {

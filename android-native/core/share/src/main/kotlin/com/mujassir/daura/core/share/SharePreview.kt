@@ -304,9 +304,9 @@ private fun TranslationOptions(state: ShareState, model: SharePreviewModel) {
         if (state.piece.verse != null) Menu("Translator", state.translation.translator) { close ->
             for ((language, all) in Translation.offered.groupBy { it.language }) {
                 Text(language, Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelMedium, color = Daura.colors.muted)
-                for (one in all) Item(one.translator, one == state.translation) { close(); model.change { it.copy(translation = one.id) } }
+                for (one in all) Item(one.translator, one == state.translation) { close(); model.change { it.choose(one, state.support) } }
             }
-        } else if (state.piece.languages.size > 1) Choices("Language", state.piece.languages, state.language, SalahLanguage::title) { new -> model.change { it.copy(language = new.key) } }
+        } else if (state.piece.languages.size > 1) Choices("Language", state.piece.languages, state.language, SalahLanguage::title) { new -> model.change { it.choose(new, state.support) } }
     }
     if (state.piece.hasPronunciation) Toggle("Pronunciation", state.look.showsPronunciation) { on -> model.change { it.copy(showsPronunciation = on) } }
 }

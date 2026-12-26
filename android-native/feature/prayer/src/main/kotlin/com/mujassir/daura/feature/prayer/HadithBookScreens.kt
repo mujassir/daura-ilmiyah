@@ -494,6 +494,6 @@ private fun Share(entry: HadithEntry, language: SalahLanguage) = Box {
     IconButton({ isOpen = true }) { Icon(Icons.Rounded.MoreVert, "Copy or share ${entry.name}", tint = Daura.colors.muted) }
     DropdownMenu(isOpen, { isOpen = false }) {
         DropdownMenuItem({ Text("Copy") }, { isOpen = false; scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(entry.name, entry.shared(language)))) } })
-        DropdownMenuItem({ Text("Share") }, { isOpen = false; SharePreviews.open(SharePiece.hadith(entry, language)) })
+        DropdownMenuItem({ Text("Share") }, { isOpen = false; SharePreviews.open(SharePiece.hadith(entry)) })
     }
 }

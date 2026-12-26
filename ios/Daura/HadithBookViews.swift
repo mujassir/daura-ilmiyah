@@ -479,7 +479,7 @@ private struct HadithCard: View {
                     HadithGrade(entry: entry)
                     Menu {
                         Button { UIPasteboard.general.string = shared } label: { Label("Copy", systemImage: "doc.on.doc") }
-                        Button { sharing = .hadith(entry, meaning: meaning) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { sharing = .hadith(entry) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                     } label: {
                         Image(systemName: "ellipsis").foregroundStyle(Palette.muted).frame(width: 44, height: 32).contentShape(Rectangle())
                     }
