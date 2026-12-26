@@ -514,6 +514,8 @@ private struct Credits: View {
 
     The six hadith books: Arabic, English and numbers from Sunnah.com; grades by the scholars named with each hadith. Urdu translations: Maulana Dawud Raz (Bukhari), Sultan Mahmood Jalalpuri (Muslim) and Dr. Abdur Rahman Farywai (Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah), by way of the Hadith API of fawazahmed0 and IslamicUrduBooks.com.
 
+    The other hadith books: Arabic, English, numbers and grades from Sunnah.com. Urdu translations from IslamicUrduBooks.com: Maulana Abdul Aziz Alavi (Bulugh al-Maram), Maulana Usman Muneeb (Al-Adab al-Mufrad), Shaykh Abdus Sattar al-Hammad (Mishkat), Allama Waheed uz-Zaman (Muwatta Malik) and Maulana Abdus Samad Rialvi (Shama’il). Where a hadith says so, its Urdu is from HadeethEnc.com.
+
     Noorani Qaida pages: original by Qamar Apps (qamarapps.com), cover redesigned and some pages removed, licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).
 
     Photos of the share cards: \(SharePhoto.library.map { "\($0.name) by \($0.by)" }.joined(separator: ", ")), all from Pexels (pexels.com).

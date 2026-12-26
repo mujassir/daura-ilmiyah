@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// The six hadith books in Learn: the second tab of Hadith (LearnDua.swift), a book's chapters, and a chapter to read.
+// The hadith books in Learn: the second tab of Hadith (LearnDua.swift), a book's chapters, and a chapter to read.
 
 /// The tabs of Hadith.
 enum HadithTab: String, CaseIterable {
@@ -144,7 +144,7 @@ struct HadithBooksView: View {
 
     @ViewBuilder private func books(_ text: HadithText) -> some View {
         shelf("Sihah Sitta", text.books.filter(\.isSihahSitta))
-        shelf("More books", text.books.filter { !$0.isSihahSitta })
+        shelf("More books", HadithBook.more)
         if let share = library.indexing {
             HStack(spacing: 10) {
                 ProgressView()
@@ -152,7 +152,7 @@ struct HadithBooksView: View {
             }
             .padding(.top, 4)
         }
-        Text("Each hadith shows its number and its grade. The books of Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah also have weak hadith, which are marked.")
+        Text("Each hadith shows its number and its grade. The books of Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah also have weak hadith, which are marked.\n\nEach of the other books is downloaded when you first open it. Many of their hadith have no grade here and are marked “Not graded”; they can be weak too.")
             .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
     }
 
@@ -207,19 +207,26 @@ struct HadithBooksView: View {
 /// A book on the shelf: its cover, and under it its name and how many hadith it has.
 private struct HadithBookTile: View {
     var book: HadithBook
+    @State private var library = HadithLibrary.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var isHere: Bool { library.has(book) }
 
     var body: some View {
         VStack(spacing: 2) {
             HadithBookCover(book: book).frame(width: sizeClass == .regular ? 100 : 88).padding(.bottom, 6)
             Text(book.short).font(.footnote.weight(.medium)).foregroundStyle(Palette.ink)
-            Text(book.count.formatted()).font(.caption).foregroundStyle(Palette.muted)
+            HStack(spacing: 4) {
+                Text(book.count.formatted())
+                if library.getting[book.id] != nil { ProgressView().controlSize(.mini) } else if !isHere { Image(systemName: "arrow.down.circle") }
+            }
+            .font(.caption).foregroundStyle(Palette.muted)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(book.short), \(book.count.formatted()) hadith")
+        .accessibilityLabel("\(book.short), \(book.amount)\(isHere ? "" : ", not downloaded yet")")
     }
 }
 
@@ -273,7 +280,7 @@ struct HadithResult: View {
             HStack {
                 Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.goldDeep)
                 Spacer()
-                if let strength = entry.hadith.k { HadithGrade(strength: strength) }
+                HadithGrade(entry: entry)
             }
             if meaning == .urdu, let urdu = entry.hadith.ur {
                 UrduText(urdu, size: .small).lineLimit(3).multilineTextAlignment(.leading)
@@ -297,10 +304,17 @@ private struct HadithName: View {
 }
 
 struct HadithGrade: View {
-    var strength: FullHadith.Strength
-    var body: some View { Badge(text: strength.name, tint: tint) }
+    var entry: HadithEntry
 
-    private var tint: Color {
+    var body: some View {
+        if let strength = entry.hadith.k {
+            Badge(text: strength.name, tint: tint(strength))
+        } else if !entry.book.isSihahSitta, entry.book.slug != "hisn" {
+            Badge(text: entry.hadith.g == nil ? "Not graded" : "See grade", tint: Palette.muted)
+        }
+    }
+
+    private func tint(_ strength: FullHadith.Strength) -> Color {
         switch strength {
         case .sahih: Palette.green
         case .hasan: Palette.goldDeep
@@ -327,9 +341,10 @@ struct HadithBookView: View {
                         Spacer(minLength: 8)
                         UrduText(book.ur, size: .title).lineLimit(1)
                     }
-                    Text("\(chapters.count) chapters · \(book.count.formatted()) hadith").font(.footnote).opacity(0.8)
+                    Text(chapters.isEmpty ? "\(book.amount)" : "\(chapters.count) chapters · \(book.amount)").font(.footnote).opacity(0.8)
                 }
                 .accessibilityElement(children: .combine)
+                if chapters.isEmpty { loader }
                 ForEach(chapters) { chapter in
                     NavigationLink { HadithChapterView(spot: HadithSpot(chapter: chapter)) } label: { row(chapter, isCurrent: last > 0 && chapter.id == current) }.buttonStyle(.plain)
                 }
@@ -341,6 +356,26 @@ struct HadithBookView: View {
         .dauraScreen(readable: false)
         .navigationTitle(book.short)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { library.get(book) }
+    }
+
+    /// While a book that is a file of its own is on its way.
+    private var loader: some View {
+        VStack(spacing: 14) {
+            if let error = library.failed[book.id] {
+                Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(Palette.goldDeep).accessibilityHidden(true)
+                Text(error).font(.subheadline).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
+                Button("Try Again") { library.get(book) }.primaryActionStyle()
+            } else {
+                ProgressView().controlSize(.large).tint(Palette.gold)
+                Text("Downloading this book").font(.headline).foregroundStyle(Palette.ink)
+                Text("\((book.file?.bytes ?? 0).formatted(.byteCount(style: .file))), only once. After this it opens without internet.")
+                    .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .card(padding: 20)
+        .accessibilityElement(children: library.failed[book.id] == nil ? .combine : .contain)
     }
 
     private func row(_ chapter: HadithChapter, isCurrent: Bool) -> some View {
@@ -352,7 +387,7 @@ struct HadithBookView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(chapter.en).font(.body.weight(.medium)).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
                 HStack {
-                    Text("\(chapter.count) hadith · \(chapter.span)").font(.footnote).foregroundStyle(Palette.muted)
+                    Text("\(chapter.count) \(book.slug == "hisn" ? (chapter.count == 1 ? "dua" : "duas") : "hadith") · \(chapter.span)").font(.footnote).foregroundStyle(Palette.muted)
                     Spacer(minLength: 8)
                     Text(chapter.ar).arabicFont(size: 17).foregroundStyle(Palette.green).lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -441,7 +476,7 @@ private struct HadithCard: View {
                 HStack(spacing: 10) {
                     Text(entry.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.goldDeep)
                     Spacer()
-                    if let strength = hadith.k { HadithGrade(strength: strength) }
+                    HadithGrade(entry: entry)
                     Menu {
                         Button { UIPasteboard.general.string = shared } label: { Label("Copy", systemImage: "doc.on.doc") }
                         Button { sharing = .hadith(entry, meaning: meaning) } label: { Label("Share", systemImage: "square.and.arrow.up") }
@@ -457,6 +492,7 @@ private struct HadithCard: View {
                     UrduText(urdu, size: .text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).environment(\.layoutDirection, .rightToLeft)
                         .foregroundStyle(Palette.ink)
+                    if let source = hadith.us { Text("Urdu: \(source)").font(.footnote).foregroundStyle(Palette.muted) }
                 } else {
                     if meaning == .urdu { Text("No Urdu for this hadith yet.").font(.footnote).foregroundStyle(Palette.muted) }
                     Text(hadith.en.isEmpty ? "No English for this hadith." : hadith.en).foregroundStyle(hadith.en.isEmpty ? Palette.muted : Palette.ink)
@@ -478,7 +514,8 @@ private struct HadithCard: View {
 
     private var shared: String {
         let text = meaning == .urdu ? hadith.ur ?? hadith.en : hadith.en
+        let source = meaning == .urdu && hadith.ur != nil ? hadith.us.map { "\nUrdu: \($0)" } ?? "" : ""
         let grade = hadith.g?.first.map { " (\($0[1]), \($0[0]))" } ?? ""
-        return [hadith.ar, text, "— \(entry.name)\(grade)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return [hadith.ar, text, "— \(entry.name)\(grade)\(source)"].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 }
