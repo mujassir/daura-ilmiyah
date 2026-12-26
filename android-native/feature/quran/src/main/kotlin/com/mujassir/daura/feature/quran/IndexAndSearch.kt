@@ -117,7 +117,7 @@ fun IndexSheet(
                     else -> if (ayat.isEmpty() && (pages.isEmpty() || layout == null)) {
                         MessageState(
                             "No bookmarks",
-                            if (layout == null) "Touch and hold any ayah to bookmark it." else "Touch and hold any word to bookmark its ayah or page, or tap the bookmark button.", icon = Icons.Rounded.BookmarkBorder,
+                            if (layout == null) "Touch and hold any ayah to bookmark it." else "Touch and hold any word to bookmark its ayah or page.", icon = Icons.Rounded.BookmarkBorder,
                         )
                     } else LazyColumn(contentPadding = PaddingValues(bottom = 72.dp)) {
                         if (ayat.isNotEmpty()) item { Heading("Ayat") }

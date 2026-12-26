@@ -79,6 +79,16 @@ class MushafPageTest {
         assertEquals(geometry.cells.filter { it.word.verse == verse }.map { it.line }.distinct().size, geometry.bands(verse).size)
     }
 
+    @Test fun `an ayah knows its first word and its last, for the round corners of its band`() {
+        val words = ink(MushafKind.Fifteen, 3).lines.flatMap { it.words }
+        for ((verse, own) in words.groupBy { it.verse }) {
+            assertTrue("$verse", own.count { it.isStart } <= 1 && own.count { it.isEnd } <= 1)
+            // Only the first ayah and the last of a page may go over its edges.
+            if (verse != words.first().verse) assertTrue("$verse", own.first().isStart)
+            if (verse != words.last().verse) assertTrue("$verse", own.last().isEnd)
+        }
+    }
+
     @Test fun `draws`() {
         val folder = System.getenv("DAURA_PAGES")
         val colors = DauraColors(

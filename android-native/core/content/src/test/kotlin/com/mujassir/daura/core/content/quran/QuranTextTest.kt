@@ -48,6 +48,12 @@ class QuranTextTest {
         assertEquals(28, text.chapters.count { it.inMadinah })
     }
 
+    @Test fun `the surahs of Madinah are those that iOS lists`() {
+        // MushafChapter.madani in ios/Daura/MushafViews.swift: change both together.
+        val madani = listOf(2, 3, 4, 5, 8, 9, 13, 22, 24, 33, 47, 48, 49, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 76, 98, 99, 110)
+        assertEquals(madani, text.chapters.filter { it.inMadinah }.map { it.id })
+    }
+
     @Test fun `surah names in Urdu`() {
         val expected = mapOf(2 to "سورۃ البقرہ", 6 to "سورۃ الانعام", 18 to "سورۃ الکہف", 20 to "سورۃ طٰہٰ", 36 to "سورۃ یٰسٓ", 87 to "سورۃ الاعلیٰ", 112 to "سورۃ الاخلاص")
         for ((surah, name) in expected) assertEquals(name, text.chapter(surah)!!.urdu)
@@ -133,5 +139,20 @@ class QuranTextTest {
         assertEquals(7, search.jumps("al", 610).size)
         for (typed in listOf("cow", "baqarah", "2", "البقرة", "البقره")) assertTrue(typed, search.surahs(typed).any { it.id == 2 })
         assertEquals(listOf(1), search.surahs("الفاتحه").map { it.id })
+    }
+
+    @Test fun `the parahs start as in the mushaf of the font`() {
+        val madinah = text.parahs(indoPak = false)
+        val indoPak = text.parahs(indoPak = true)
+        assertEquals(text.juz, madinah)
+        assertEquals((1..30).toList(), indoPak.map { it.number })
+        val moved = indoPak.filter { it !in madinah }.associate { it.number to text.key(it.verse) }
+        assertEquals(mapOf(4 to "3:92", 7 to "5:83", 11 to "9:94", 14 to "15:2", 20 to "27:60", 21 to "29:45", 23 to "36:22"), moved)
+        assertEquals(listOf("3:93", "5:82", "9:93", "15:1", "27:56", "29:46", "36:28"), moved.keys.map { number -> text.key(madinah[number - 1].verse) })
+        for (parah in indoPak) assertEquals("${parah.surah}:${parah.ayah}", text.key(parah.verse))
+        assertEquals(30, indoPak.map { it.name }.toSet().size)
+        assertEquals(listOf("الم", "لن تنالوا", "وما لي", "عم"), listOf(1, 4, 23, 30).map { indoPak[it - 1].name })
+        // The mushaf pages keep their own.
+        assertEquals(3, text.juzOf(text.verse(3, 92)!!))
     }
 }

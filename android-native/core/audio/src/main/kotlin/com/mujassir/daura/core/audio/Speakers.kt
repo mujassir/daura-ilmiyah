@@ -115,7 +115,9 @@ object ListenSettings {
     /** The flowing reader's look: a number beside each ayah, the step of its line height from 1 to 5, and the ayat in one running text. */
     val ayahNumbers = setting("flowing.ayahNumbers", false)
     val lineHeight = setting("flowing.lineHeight", 3)
-    val continuous = setting("flowing.continuous", false)
+    val continuous = setting("flowing.continuous", true)
+    /** The list last chosen on the Qur'an screen; empty until somebody chooses, and then the first tab shows. */
+    val quranList = setting("quran.list", "")
     /** How fast the page moves in Reading Mode, 1 to 10. */
     val readingSpeed = setting("quran.readingSpeed", 3)
     /** Reading Mode listens to the user instead, marks the words as they read them and moves at their pace. */

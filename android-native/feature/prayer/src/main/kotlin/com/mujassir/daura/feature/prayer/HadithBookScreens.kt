@@ -1,7 +1,9 @@
 package com.mujassir.daura.feature.prayer
 
 import android.content.ClipData
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,12 +11,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -62,7 +66,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -70,13 +83,21 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,6 +123,7 @@ import com.mujassir.daura.core.design.DauraScreen
 import com.mujassir.daura.core.design.HadithGrade
 import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.LoadingState
+import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.Nastaliq
 import com.mujassir.daura.core.design.Routes
@@ -121,16 +143,17 @@ import kotlinx.coroutines.withContext
 // as the iPhone app's `HadithBookViews.swift`.
 
 /** The tabs of Hadith. */
-internal enum class HadithTab(val title: String) { Day("Day to Day"), Sitta("Sihah Sitta") }
+internal enum class HadithTab(val title: String) { Day("Day to Day"), Books("Books") }
 
 @Composable
-internal fun RowScope.HadithTabs(tab: HadithTab, onChoose: (HadithTab) -> Unit) =
-    Row(Modifier.weight(1f).background(Daura.colors.muted.copy(alpha = 0.14f), CircleShape).padding(4.dp).selectableGroup(), Arrangement.spacedBy(4.dp)) {
+internal fun HadithTabs(tab: HadithTab, onChoose: (HadithTab) -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) {
+    Row(Modifier.widthIn(max = 520.dp).clip(CircleShape).border(1.dp, Daura.colors.muted.copy(alpha = 0.5f), CircleShape).selectableGroup()) {
         for (one in HadithTab.entries) Box(
-            Modifier.weight(1f).clip(CircleShape).background(if (tab == one) Daura.colors.greenDeep else Color.Transparent).selectable(tab == one, role = Role.Tab) { onChoose(one) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+            Modifier.weight(1f).background(if (tab == one) Daura.colors.gold.copy(alpha = 0.24f) else Color.Transparent).selectable(tab == one, role = Role.Tab) { onChoose(one) }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
             Alignment.Center,
-        ) { Text(one.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = if (tab == one) Color.White else Daura.colors.ink) }
+        ) { Text(one.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = Daura.colors.ink) }
     }
+}
 
 @Composable
 internal fun SearchButton(onOpen: () -> Unit) = IconButton(onOpen, Modifier.size(56.dp).background(Daura.colors.muted.copy(alpha = 0.14f), CircleShape)) { Icon(Icons.Rounded.Search, "Search") }
@@ -169,7 +192,7 @@ class HadithBooksModel @Inject constructor(val library: HadithLibrary, private v
 private fun whole(number: Int) = NumberFormat.getIntegerInstance().format(number)
 private fun percent(share: Float?) = "${((share ?: 0f) * 100).toInt()}%"
 
-// The six books
+// The books
 
 /** What the search of the books found for [query]. null while it looks. */
 @Composable
@@ -183,11 +206,11 @@ internal fun foundHadith(library: HadithLibrary, state: HadithLibrary.State, que
     return found?.takeIf { it.first == wanted }?.second
 }
 
-/** What is under the tab "Sihah Sitta": a loader until the books are here, then the books, or what the search found. */
-internal fun LazyListScope.sihahSitta(state: HadithLibrary.State, query: String, found: List<HadithEntry>?, language: SalahLanguage, columns: Int, onRetry: () -> Unit, onOpen: (Any) -> Unit) {
+/** What is under the tab "Books": a loader until the books are here, then the books, or what the search found. */
+internal fun LazyListScope.hadithBooks(state: HadithLibrary.State, query: String, found: List<HadithEntry>?, language: SalahLanguage, columns: Int, onRetry: () -> Unit, onOpen: (Any) -> Unit) {
     val text = state.text ?: return item("loader") { Loader(state, onRetry) }
     if (query.isNotBlank()) return results(text, state, query.trim(), found, language, onOpen)
-    cards(text.books, columns) { book, modifier -> BookCard(book, text.chapters(book).size, modifier) { onOpen(Routes.HadithBook(book.id)) } }
+    shelves(text.books, columns) { onOpen(Routes.HadithBook(it.id)) }
     state.indexing?.let { share ->
         item("indexing") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -249,18 +272,80 @@ private fun Loader(state: HadithLibrary.State, onRetry: () -> Unit) = DauraCard(
     }
 }
 
-@Composable
-private fun BookCard(book: HadithBook, chapters: Int, modifier: Modifier, onOpen: () -> Unit) = DauraCard(modifier.semantics(mergeDescendants = true) {}, onOpen, 14.dp) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Number("${book.id}", modifier = Modifier.clearAndSetSemantics {})
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(book.en, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Nastaliq(book.ur, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.green, maxLines = 1)
+/** Three books across, or six where there is [room], so that Sihah Sitta fills its rows. Fewer in the largest text sizes. */
+internal fun bookColumns(room: Dp, fontScale: Float) = (if (room >= 680.dp) 6 else 3).let { if (fontScale >= 1.6f) it / 2 + it % 2 else it }
+
+/** Each book as its cover: Sihah Sitta, and then the others the file has. */
+internal fun LazyListScope.shelves(books: List<HadithBook>, columns: Int, onOpen: (HadithBook) -> Unit) {
+    val (six, more) = books.partition { it.isSihahSitta }
+    for ((title, all) in listOf("Sihah Sitta" to six, "More books" to more)) {
+        if (all.isEmpty()) continue
+        item(title) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("${all.size} books", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
             }
-            Small("$chapters chapters · ${whole(book.count)} hadith")
         }
-        Chevron()
+        val rows = all.chunked(columns)
+        items(rows.size, { "$title $it" }) { index ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                for (book in rows[index]) BookTile(book, if (columns > 3) 100.dp else 88.dp, Modifier.weight(1f)) { onOpen(book) }
+                repeat(columns - rows[index].size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A book on the shelf: its cover, and under it its name and how many hadith it has. */
+@Composable
+private fun BookTile(book: HadithBook, width: Dp, modifier: Modifier, onOpen: () -> Unit) = Box(modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onOpen).padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "${book.short}, ${whole(book.count)} hadith" }, horizontalAlignment = Alignment.CenterHorizontally) {
+        BookCover(book, Modifier.padding(bottom = 6.dp).width(width))
+        Text(book.short, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        Small(whole(book.count), TextAlign.Center)
+    }
+}
+
+private val CoverGreen = Color(0xFF1F6538)
+private val CoverGold = Color(0xFF96691A)
+private val CoverLine = Color(0xFFECD08A)
+private val CoverCream = Color(0xFFFFF6DC)
+
+/** A closed book, green for Sihah Sitta and gold for the others, with its number in an eight-pointed star and its Arabic name. */
+@Composable
+private fun BookCover(book: HadithBook, modifier: Modifier) {
+    val font = LocalArabicFont.current
+    val assets = LocalContext.current.assets
+    val measurer = rememberTextMeasurer()
+    val name = remember(book, font) { font.styled(book.shortArabic, 16.sp, assets) }
+    Canvas(modifier.aspectRatio(84f / 106f)) {
+        // Drawn in units of a cover 84 wide, whatever its size on the screen and the phone's text size.
+        val unit = size.width / 84
+        fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float, color: Color) = drawLine(color, at(x1, y1), at(x2, y2), width * unit)
+        fun shape(top: Float, bottom: Float, left: Float, right: Float) = Path().apply {
+            addRoundRect(RoundRect(Rect(at(5f, top), at(79f, bottom)), CornerRadius(left * unit), CornerRadius(right * unit), CornerRadius.Zero, CornerRadius(left * unit)))
+        }
+        val color = if (book.isSihahSitta) CoverGreen else CoverGold
+        drawPath(shape(3f, 96f, 9f, 3f), color)
+        // The edges of the pages, between the back cover and the front.
+        val pages = shape(88f, 102f, 7f, 0f)
+        drawPath(pages, CoverCream)
+        drawPath(pages, color, style = Stroke(2 * unit))
+        for (y in listOf(93f, 97.5f)) line(14f, y, 78f, y, 1f, CoverLine)
+        line(17f, 3f, 17f, 87f, 2f, Color.Black.copy(alpha = 0.22f))
+
+        for (angle in listOf(0f, 45f)) rotate(angle, at(48f, 33f)) { drawRect(CoverLine, at(35.5f, 20.5f), Size(25 * unit, 25 * unit), style = Stroke(1.2f * unit)) }
+        val density = Density(unit, 1f)
+        fun write(text: AnnotatedString, style: TextStyle, center: Offset, widest: Float, tallest: Float) {
+            val laid = measurer.measure(text, style.copy(color = CoverCream), softWrap = false, density = density)
+            val fit = minOf(1f, widest * unit / laid.size.width, tallest * unit / laid.size.height)
+            scale(fit, center) { drawText(laid, topLeft = center - Offset(laid.size.width / 2f, laid.size.height / 2f)) }
+        }
+        write(AnnotatedString("${book.id}"), TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), at(48f, 33f), 24f, 24f)
+        for (y in listOf(56f, 82f)) line(26f, y, 70f, y, 0.8f, CoverLine)
+        // The name fits between the lines, in any of the Arabic fonts.
+        write(name, TextStyle(textDirection = TextDirection.Rtl, localeList = LocaleList("ar")), at(48f, 69f), 46f, 34f)
     }
 }
 

@@ -73,6 +73,10 @@ struct MushafChapter: Identifiable {
     let ayahs: Int
     let meaning: String
 
+    /// The surahs sent down in Madinah, as the surah list has them. (Android has them in its Qur'an files, and a test for this list.)
+    private static let madani: Set = [2, 3, 4, 5, 8, 9, 13, 22, 24, 33, 47, 48, 49, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 76, 98, 99, 110]
+    var isMadani: Bool { Self.madani.contains(id) }
+
     /// Its name as Urdu writes it, such as سورۃ البقرہ: the Arabic name in Urdu's own letters.
     var urdu: String {
         let name = switch id {
@@ -106,6 +110,17 @@ final class MushafText {
     let chapters: [MushafChapter]
     /// Juz number, surah and ayah where each juz starts.
     let juz: [(juz: Int, surah: Int, ayah: Int)]
+
+    /// Where the parahs of Indo-Pak mushafs start elsewhere than the juz: each at the top of a page in the 15 and 16-line mushafs.
+    private static let indoPakStarts: [Int: (surah: Int, ayah: Int)] = [
+        4: (3, 92), 7: (5, 83), 11: (9, 94), 14: (15, 2), 20: (27, 60), 21: (29, 45), 23: (36, 22),
+    ]
+
+    /// Where each parah starts, as Indo-Pak mushafs divide them or as the Madinah Mushaf does.
+    func parahs(indoPak: Bool) -> [(juz: Int, surah: Int, ayah: Int)] {
+        guard indoPak else { return juz }
+        return juz.map { item in Self.indoPakStarts[item.juz].map { (item.juz, $0.surah, $0.ayah) } ?? item }
+    }
     private let chapterStart: [Int]
 
     private struct File: Decodable {
@@ -406,6 +421,8 @@ struct MushafReaderView: View {
     let kind: MushafKind
     @State private var page: Int?
     @State private var highlight: Int?
+    /// The band behind the ayah being recited, which is there only as the ayah begins.
+    @State private var showsBand = true
     @State private var showIndex = false
     @State private var showSearch = false
     @State private var isReading = false
@@ -453,6 +470,8 @@ struct MushafReaderView: View {
     }
 
     /// The word being recited, by the chosen reciter or by the user.
+    private var recitedVerse: Int? { activeWord.flatMap { model.text?.verseIndex(forWord: $0) } }
+
     private var activeWord: Int? {
         if follower.active { return follower.word }
         return audio.state == .idle ? nil : audio.word
@@ -513,17 +532,12 @@ struct MushafReaderView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) { titleView }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                QuranMoreMenu(title: "Search the Mushaf", symbol: "magnifyingglass", surah: currentSurah, action: { showSearch = true }, open: { practice = $0 })
-                Button { showIndex = true } label: { Image(systemName: "list.bullet") }
-                    .accessibilityLabel("Surahs, juz and bookmarks")
-                Button { toggleBookmark() } label: {
-                    Image(systemName: bookmarks.contains(current) ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityLabel(bookmarks.contains(current) ? "Remove bookmark" : "Bookmark this page")
-                .sensoryFeedback(.selection, trigger: bookmarksRaw + ayahBookmarksRaw)
+            ToolbarItem(placement: .topBarTrailing) {
+                QuranMoreMenu(title: "Search the Mushaf", symbol: "magnifyingglass", surah: currentSurah, showIndex: { showIndex = true },
+                              action: { showSearch = true }, open: { practice = $0 })
             }
         }
+        .sensoryFeedback(.selection, trigger: bookmarksRaw + ayahBookmarksRaw)
         .navigationDestination(item: $practice) { $0.screen }
         // Nothing to see until Reading Mode is over it.
         .overlay { if opensReading { Palette.canvas.ignoresSafeArea() } }
@@ -567,6 +581,11 @@ struct MushafReaderView: View {
                 startReading()
             }
         }
+        .task(id: recitedVerse) {
+            showsBand = true
+            guard recitedVerse != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            withAnimation(.easeOut(duration: 0.6)) { showsBand = false }
+        }
         .onChange(of: activeWord) { _, word in
             // The user's own voice is reading.
             if follower.active { reads = true }
@@ -575,7 +594,10 @@ struct MushafReaderView: View {
             if target != current { withAnimation(.snappy) { page = target } }
         }
         .onChange(of: audio.state) { old, new in
-            if old == .idle || old == .paused, new == .loading || new == .playing { listen() }
+            if old == .idle || old == .paused, new == .loading || new == .playing {
+                highlight = nil // where it began; the band goes with the reciter now
+                listen()
+            }
         }
         // The recitation keeps playing after leaving the page, like music; stop it from the bar or the lock screen.
         .onDisappear { follower.stop() }
@@ -610,10 +632,6 @@ struct MushafReaderView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let highlight, activeWord == nil {
-                    ayahBar(text: text, verse: highlight)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
                 TranslationCard(text: text)
                 MushafControls(text: text, startVerse: startVerse(text: text, layout: layout))
                     .besideReadingButton(startReading)
@@ -697,6 +715,7 @@ struct MushafReaderView: View {
         MushafPageView(kind: kind, page: number, text: text, layout: layout,
                        highlight: highlight ?? activeWord.map { text.verseIndex(forWord: $0) },
                        activeWord: activeWord,
+                       showsBand: showsBand || highlight != nil,
                        bookmarkedVerses: Set(ayahBookmarks),
                        pageBookmarked: bookmarks.contains(number),
                        onAction: { handle($0, text: text) }) { word in
@@ -737,26 +756,6 @@ struct MushafReaderView: View {
         return first == last ? "Page \(first) of \(layout.pages)" : "Pages \(first)–\(last) of \(layout.pages)"
     }
 
-    private func ayahBar(text: MushafText, verse: Int) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "book.fill").foregroundStyle(Palette.gold)
-            Text(text.reference(verse)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-            Spacer()
-            Button { UIPasteboard.general.string = text.plainVerse(verse) } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .accessibilityLabel("Copy ayah")
-            Button { withAnimation(.snappy) { highlight = nil } } label: { Image(systemName: "xmark") }
-                .accessibilityLabel("Clear highlight")
-        }
-        .font(.body)
-        .foregroundStyle(Palette.green)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .glassBackground(in: Capsule())
-        .padding(.horizontal)
-    }
-
     /// Where listening or reciting begins: the ayah you tapped, or the first ayah that starts on this page.
     private func startVerse(text: MushafText, layout: MushafLayout) -> Int {
         if let highlight { return highlight }
@@ -795,8 +794,6 @@ struct MushafReaderView: View {
         if !follows || audio.state == .idle || audio.state == .paused { reads = true }
     }
 
-    private func toggleBookmark() { togglePageBookmark(current) }
-
     private func togglePageBookmark(_ page: Int) {
         var set = Set(bookmarks)
         if set.contains(page) { set.remove(page) } else { set.insert(page) }
@@ -830,6 +827,7 @@ struct MushafPageView: View {
     let layout: MushafLayout
     let highlight: Int?
     var activeWord: Int? = nil
+    var showsBand = true
     /// Reading Mode, which the line with the active word tells where it is.
     var ear: ReadingEar? = nil
     @Environment(\.readingSpan) private var span
@@ -966,7 +964,7 @@ struct MushafPageView: View {
     private func ayahLine(_ line: MushafLine, size: CGFloat, width: CGFloat, height: CGFloat) -> some View {
         // The highlighted ayah is one continuous band, gaps between its words included.
         let band = height * 0.84
-        let bandColor = Palette.gold.opacity(activeWord == nil ? 0.28 : 0.2)
+        let bandColor = Palette.gold.opacity(!showsBand ? 0 : activeWord == nil ? 0.28 : 0.09)
         return HStack(spacing: 0) {
             ForEach(line.first...max(line.first, line.last), id: \.self) { id in
                 if id > line.first {
@@ -992,15 +990,15 @@ struct MushafPageView: View {
                     .padding(.horizontal, 1)
                     .frame(height: band)
                     .background {
-                        if id == activeWord, ear == nil {
-                            RoundedRectangle(cornerRadius: 6).fill(Palette.green.opacity(0.32))
-                                .padding(.vertical, -2)
+                        if verse == highlight {
+                            // Round where the ayah starts and ends, and straight where it goes on in another line.
+                            let start = id == text.verseFirst[verse] ? band * 0.24 : 0
+                            let end = id == lastWord(of: verse) ? band * 0.24 : 0
+                            UnevenRoundedRectangle(topLeadingRadius: start, bottomLeadingRadius: start, bottomTrailingRadius: end, topTrailingRadius: end, style: .continuous)
+                                .fill(bandColor)
                         }
                     }
-                    .background {
-                        if verse == highlight { Rectangle().fill(bandColor) }
-                    }
-                    .readWord(ear != nil && activeWord.map { ($0..<$0 + span).contains(id) } == true)
+                    .readWord(activeWord.map { ($0..<$0 + span).contains(id) } == true)
                     .contentShape(Rectangle())
                     .onTapGesture { onTapWord(id) }
                     .contextMenu {
@@ -1221,7 +1219,7 @@ struct MushafIndexSheet: View {
                 default:
                     if (bookmarks.isEmpty || !showPages) && ayahBookmarks.isEmpty {
                         ContentUnavailableView("No bookmarks", systemImage: "bookmark",
-                                               description: Text("Touch and hold any word to bookmark its ayah or page, or tap the bookmark button."))
+                                               description: Text("Touch and hold any word to bookmark its ayah or page."))
                     }
                     if !ayahBookmarks.isEmpty {
                         Section("Ayat") {

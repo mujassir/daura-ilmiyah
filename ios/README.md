@@ -87,7 +87,7 @@ theme. Not for a new install or a child, and it waits until Reading Mode is clos
 ## Reading Mode
 
 `ReadingMode.swift`: the ayat, or the pages of a mushaf, move up by themselves on the full screen, with only the speed to
-set (1 to 10, about 4 to 45 lines a minute). A tap stops and goes on. It opens from the button above the play button, on an iPad to the right of the player bar, and starts where the reader is. Closing it leaves the page where it was: the same line of the ayat, or the mushaf page in the middle of the screen.
+set (1 to 10, about 4 to 45 lines a minute). A tap stops and goes on. It opens from the button above the play button, on an iPad to the right of the player bar, and starts where the reader is. Closing it over the ayat goes to the Qur'an tab (`QuranTab`) and keeps the place; over a mushaf it goes back to the page in the middle of the screen.
 
 **Highlight with mic** (`ReadingEar.swift`, off until switched on at the foot of Reading Mode) takes the place of the speed: the
 speech checker listens, the word being read is marked, and the page follows it. Words tried again, or the ayah before, leave the mark where it is; it goes back after about ten words
@@ -97,7 +97,7 @@ speech model (41 MB, downloaded once) and the microphone, and goes on through th
 ## Reading and listening
 
 Each has a place of its own (`QuranResume`, `ListeningPlace`) and a card on Today: "Continue Reading" opens the last reader at once in Reading Mode, at the ayah reached last with its first word marked
-(`QuranResume.verse`: the ayah the microphone heard last, or else the one at the top of the page); what plays is paused. Closing it shows the reader.
+(`QuranResume.verse`: the ayah the microphone heard last, or else the one at the top of the page); what plays is paused. Closing it goes to the Qur'an tab, or to the mushaf page.
 With the microphone off, a long press in Reading Mode marks the words under the finger (`ReadingAyah.markedWords`), and `RingTick` comes up. An app that was closed in
 Reading Mode opens there again (`ReadingAgain`), or with the microphone on at the ayah heard last, and listens. The first three
 words are marked and blink twice; with the microphone off the highlight then goes away.

@@ -226,22 +226,23 @@ struct PadQuranLibraryView: View {
         var surah: Int
     }
 
+    @ChosenQuranList private var tab
+
+    @IndoPakParahs private var indoPak
+
+    private var parahs: [Parah] { Parah.all(matching: query, indoPak: indoPak) }
+
     private var filtered: [QuranChapterDTO] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return chapters }
-        return chapters.filter {
-            $0.nameSimple.localizedCaseInsensitiveContains(q)
-                || $0.nameArabic.contains(q)
-                || $0.translatedName.localizedCaseInsensitiveContains(q)
-                || String($0.id) == q
-        }
+        guard !q.isEmpty, let search = SurahSearch.shared else { return chapters }
+        let listed = Dictionary(chapters.map { ($0.id, $0) }) { first, _ in first }
+        return search.find(q).compactMap { listed[$0] }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if query.isEmpty {
-                    SectionTitle(title: "Read")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 14)], spacing: 14) {
                         ForEach(MushafKind.allCases) { kind in
                             NavigationLink { MushafReaderView(kind: kind) } label: {
@@ -255,8 +256,8 @@ struct PadQuranLibraryView: View {
                     .buttonStyle(.plain)
                 }
 
-                SectionTitle(title: query.isEmpty ? "Surahs" : "Results")
-                if chapters.isEmpty {
+                QuranListPicker(tab: $tab).frame(maxWidth: 420)
+                if tab == .surah && chapters.isEmpty {
                     if let error, !loading {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("The surahs could not be loaded", systemImage: "wifi.slash").font(.headline)
@@ -269,25 +270,38 @@ struct PadQuranLibraryView: View {
                     }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
-                    ForEach(filtered) { chapter in
-                        NavigationLink { FlowingReaderView(startSurah: chapter.id) } label: {
-                            SurahRow(chapter: chapter)
-                                .card(padding: 14, radius: 18)
-                                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            ForEach(MushafKind.allCases) { kind in
-                                Button {
-                                    mushaf = MushafOpening(kind: kind, surah: chapter.id)
-                                } label: {
-                                    Label("Open in \(kind.title)", systemImage: "book.closed")
+                    switch tab {
+                    case .surah:
+                        ForEach(filtered) { chapter in
+                            NavigationLink { FlowingReaderView(startSurah: chapter.id) } label: {
+                                SurahRow(chapter: chapter)
+                                    .card(padding: 14, radius: 18)
+                                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                ForEach(MushafKind.allCases) { kind in
+                                    Button {
+                                        mushaf = MushafOpening(kind: kind, surah: chapter.id)
+                                    } label: {
+                                        Label("Open in \(kind.title)", systemImage: "book.closed")
+                                    }
                                 }
                             }
                         }
+                    case .parah:
+                        ForEach(parahs) { parah in
+                            NavigationLink { parah.reader } label: {
+                                ParahRow(parah: parah)
+                                    .card(padding: 14, radius: 18)
+                                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
-                if !query.isEmpty && filtered.isEmpty && !chapters.isEmpty {
+                .id(tab) // both lists count from 1, and the grid would keep the other's rows
+                if !query.isEmpty && (tab == .surah ? filtered.isEmpty && !chapters.isEmpty : parahs.isEmpty && MushafModel.shared.text != nil) {
                     ContentUnavailableView.search(text: query)
                 }
             }
@@ -298,7 +312,9 @@ struct PadQuranLibraryView: View {
         }
         .dauraScreen(readable: false)
         .navigationTitle("Qur'an")
-        .searchable(text: $query, prompt: "Surah name or number")
+        .searchable(text: $query, prompt: tab.prompt)
+        .onChange(of: query.isEmpty) { _, empty in if empty { _tab.searchEnded() } else { _tab.searchStarted() } }
+        .task { await MushafModel.shared.loadText() }
         .navigationDestination(item: $mushaf) { opening in
             MushafReaderView(kind: opening.kind, startSurah: opening.surah)
         }

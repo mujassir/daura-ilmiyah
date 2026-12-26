@@ -11,7 +11,8 @@ import androidx.media3.extractor.mp3.Mp3Extractor
 
 /**
  * Reads an MP3 so that a seek lands exactly where the timings say. Most recitations have one bit rate, where the place of
- * any moment can be worked out. A few have a variable rate, whose own table of 100 places is off by up to half a minute in
+ * any moment can be worked out, also while the length is not known: the next ayah is opened early, and a recording that is
+ * still coming into the cache may not have its length there yet. A few have a variable rate, whose own table of 100 places is off by up to half a minute in
  * a long surah: the table is hidden, and the file is read through up to the place, which is exact, and slower while streaming.
  */
 @OptIn(UnstableApi::class)
@@ -27,7 +28,7 @@ internal class RecitationExtractor : Extractor {
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
         val extractor = real ?: run {
             table = findTable(input)
-            Mp3Extractor(if (table >= 0) Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING else Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING).also { real = it; it.init(output!!) }
+            Mp3Extractor(if (table >= 0) Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING else Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING_ALWAYS).also { real = it; it.init(output!!) }
         }
         return extractor.read(if (table >= 0 && input.position <= table) WithoutTable(input, table) else input, seekPosition)
     }

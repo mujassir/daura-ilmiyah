@@ -21,7 +21,14 @@ import org.tukaani.xz.XZInputStream
 data class HadithBook(val id: Int, /** "bukhari", as in the ids of Ask AI. */ val slug: String, val en: String, val ar: String, val ur: String, val count: Int) {
     /** "Bukhari", as in "Bukhari 52". */
     val short get() = names[slug] ?: en
-    private companion object { val names = mapOf("bukhari" to "Bukhari", "muslim" to "Muslim", "nasai" to "Nasa’i", "abudawud" to "Abu Dawud", "tirmidhi" to "Tirmidhi", "ibnmajah" to "Ibn Majah") }
+    /** What is on its cover. */
+    val shortArabic get() = covers[slug] ?: ar
+    /** The six come first in the file. */
+    val isSihahSitta get() = id <= 6
+    private companion object {
+        val covers = mapOf("bukhari" to "البخاري", "muslim" to "مسلم", "nasai" to "النسائي", "abudawud" to "أبو داود", "tirmidhi" to "الترمذي", "ibnmajah" to "ابن ماجه")
+        val names = mapOf("bukhari" to "Bukhari", "muslim" to "Muslim", "nasai" to "Nasa’i", "abudawud" to "Abu Dawud", "tirmidhi" to "Tirmidhi", "ibnmajah" to "Ibn Majah")
+    }
 }
 
 /** [first]: the id of its first hadith; the others follow it. [span]: the numbers it runs over, "1–7". */

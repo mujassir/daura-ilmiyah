@@ -33,7 +33,20 @@ data class Chapter(
     }
 }
 
-data class Juz(val number: Int, val surah: Int, val ayah: Int, /** Where it starts, as a verse index. */ val verse: Int)
+data class Juz(val number: Int, val surah: Int, val ayah: Int, /** Where it starts, as a verse index. */ val verse: Int) {
+    /** What it is called, after the words it starts with in Indo-Pak mushafs. */
+    val name get() = names[number - 1]
+
+    private companion object {
+        val names = listOf(
+            "الم", "سيقول", "تلك الرسل", "لن تنالوا", "والمحصنات", "لا يحب الله",
+            "وإذا سمعوا", "ولو أننا", "قال الملأ", "واعلموا", "يعتذرون", "وما من دابة",
+            "وما أبرئ", "ربما", "سبحان الذي", "قال ألم", "اقترب", "قد أفلح",
+            "وقال الذين", "أمن خلق", "اتل ما أوحي", "ومن يقنت", "وما لي", "فمن أظلم",
+            "إليه يرد", "حم", "قال فما خطبكم", "قد سمع الله", "تبارك الذي", "عم",
+        )
+    }
+}
 
 /** Three ways the same ayat are written. They count the words of four ayat differently: see [QuranText.wordAt]. */
 enum class Script { IndoPak, Uthmani, Madinah }
@@ -73,6 +86,14 @@ class QuranText internal constructor(
     fun chapterOf(verse: Int): Chapter = chapters[surahs[verse] - 1]
     /** The last juz that starts at or before the ayah. */
     fun juzOf(verse: Int): Int = juz.last { it.verse <= verse }.number
+
+    /**
+     * Where each parah starts: as Indo-Pak mushafs divide them, or as the Madinah Mushaf does, which is [juz]. The mushaf
+     * pages and their index always go by [juz].
+     */
+    fun parahs(indoPak: Boolean): List<Juz> = if (!indoPak) juz else juz.map { item ->
+        indoPakStarts[item.number]?.let { (surah, ayah) -> Juz(item.number, surah, ayah, verse(surah, ayah)!!) } ?: item
+    }
 
     /** The ayah's Indo-Pak words, the last being its end sign. */
     fun words(verse: Int): List<String> = (firstWord(verse)..lastWord(verse)).map(::word)
@@ -115,6 +136,8 @@ class QuranText internal constructor(
 
     private companion object {
         val splits = mapOf("2:181" to 3, "8:6" to 4, "13:37" to 8)
+        /** The parahs that Indo-Pak mushafs start elsewhere: each at the top of a page in the 15 and 16-line mushafs. */
+        val indoPakStarts = mapOf(4 to (3 to 92), 7 to (5 to 83), 11 to (9 to 94), 14 to (15 to 2), 20 to (27 to 60), 21 to (29 to 45), 23 to (36 to 22))
     }
 }
 

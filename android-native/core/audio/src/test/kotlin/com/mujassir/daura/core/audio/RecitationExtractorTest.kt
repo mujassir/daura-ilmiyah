@@ -57,7 +57,7 @@ class RecitationExtractorTest {
     }
 
     /** What is heard first at or after a moment: when it is said to be, and when it really is. */
-    private fun seek(file: ByteArray, ms: Long): Pair<Double, Double> {
+    private fun seek(file: ByteArray, ms: Long, length: Long = file.size.toLong()): Pair<Double, Double> {
         val track = Track()
         var map: SeekMap? = null
         val extractor: Extractor = RecitationExtractor()
@@ -66,17 +66,18 @@ class RecitationExtractorTest {
             override fun endTracks() {}
             override fun seekMap(seekMap: SeekMap) { map = seekMap }
         })
-        var input = DefaultExtractorInput(Reader(file, 0), 0, file.size.toLong())
+        var input = DefaultExtractorInput(Reader(file, 0), 0, length)
         val holder = PositionHolder()
         fun step() {
-            if (extractor.read(input, holder) == Extractor.RESULT_SEEK) input = DefaultExtractorInput(Reader(file, holder.position.toInt()), holder.position, file.size.toLong())
+            if (extractor.read(input, holder) == Extractor.RESULT_SEEK) input = DefaultExtractorInput(Reader(file, holder.position.toInt()), holder.position, length)
         }
         while (map == null || track.samples.isEmpty()) step()
+        assertTrue("seekable", map!!.isSeekable)
         val point = map!!.getSeekPoints(ms * 1000).first
         extractor.seek(point.position, ms * 1000)
         track.samples.clear()
         track.held.reset()
-        input = DefaultExtractorInput(Reader(file, point.position.toInt()), point.position, file.size.toLong())
+        input = DefaultExtractorInput(Reader(file, point.position.toInt()), point.position, length)
         while (track.samples.none { it.first >= ms * 1000 }) step()
         return track.samples.first { it.first >= ms * 1000 }.let { it.first / 1000.0 to it.second * frame }
     }
@@ -84,6 +85,10 @@ class RecitationExtractorTest {
     @Test fun `one bit rate`() {
         val file = mp3(variable = false)
         for (ms in listOf(5_000L, 123_456L, 400_000L)) seek(file, ms).let { (said, real) -> assertTrue("$ms: said $said, is $real", abs(said - real) < 60 && abs(said - ms) < 60) }
+    }
+
+    @Test fun `a length that is not known yet`() {
+        for (variable in listOf(false, true)) for (ms in listOf(5_000L, 123_456L)) seek(mp3(variable), ms, C.LENGTH_UNSET.toLong()).let { (said, real) -> assertTrue("$ms: said $said, is $real", abs(said - real) < 60 && abs(said - ms) < 60) }
     }
 
     @Test fun `a variable rate`() {
