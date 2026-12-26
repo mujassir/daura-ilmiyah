@@ -39,8 +39,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -71,8 +69,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -313,11 +309,9 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
             Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
         ) {
             if (isOn && !follows && heard !in open) Button({ follows = true }) { Icon(Icons.Rounded.GraphicEq, null); Text("  Return to recitation") }
-            val chosen = selected
-            if (chosen != null && !isOn) SelectedAyah(text, chosen) { selected = null }
             if (isOn) TranslationCard(listen, text)
             if (shown) BesideReading(listen, { selected = null; reading = true }) { PlayerBar(listen, text, selected ?: layout.firstVerse(page, text), it) { selected = null; follows = true } }
-            Box(Modifier.padding(bottom = safe.calculateBottomPadding() + if (shown || isOn || chosen != null) 6.dp else 0.dp))
+            Box(Modifier.padding(bottom = safe.calculateBottomPadding() + if (shown || isOn) 6.dp else 0.dp))
         }
         if (shown) ReadingButton(listen, foot) { selected = null; reading = true }
     }
@@ -370,20 +364,6 @@ private fun Paper(width: Dp, modifier: Modifier) = Surface(modifier.width(width)
 /** The shade where the two pages of the open book meet. */
 @Composable
 private fun Fold(modifier: Modifier) = Box(modifier.width(36.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.07f), Color.Transparent))))
-
-/** The highlighted ayah, while nothing plays. */
-@Composable
-private fun SelectedAyah(text: QuranText, verse: Int, onClose: () -> Unit) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Surface(Modifier.fillMaxWidth(), shape = CircleShape, color = Daura.colors.card, shadowElevation = 3.dp) {
-        Row(Modifier.padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text.reference(verse), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Daura.colors.ink)
-            IconButton({ scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("Ayah", text.copied(verse)))) } }) { Icon(Icons.Rounded.ContentCopy, "Copy Ayah", tint = Daura.colors.green) }
-            IconButton(onClose) { Icon(Icons.Rounded.Close, "Clear", tint = Daura.colors.muted) }
-        }
-    }
-}
 
 /** Whether the screen is explored by touch. */
 @Composable

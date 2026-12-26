@@ -313,7 +313,7 @@ Saved as `Application Support/FlowingText-1/<surah>-<translationId>.json`: a lis
 
 1. **Top bar:** the surah of the page's first ayah line, and "Page 293 of 610". Buttons: More (⋯, with "Search the Mushaf" and Practice, as in the flowing reader), list (index), and a bookmark for this page.
 2. **The page:** "Juz 15" at the left and the surah's Arabic name at the right; a double gold frame with the lines; the page number below.
-3. **Bottom:** the ayah bar when an ayah is highlighted and nothing plays (reference, copy, close); the [translation card](#10-written-translations) while listening; the player bar.
+3. **Bottom:** the [translation card](#10-written-translations) while listening; the player bar.
 
 States: "Opening the mushaf…" while loading; "Mushaf unavailable" with "The mushaf files are missing from this build." on failure.
 
