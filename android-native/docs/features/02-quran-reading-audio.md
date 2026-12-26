@@ -125,13 +125,9 @@ After page 1 the subtitle becomes "Continue from page 57".
 
 **Two tabs, "Surah" and "Parah (Juz)"**, above the list. Parah lists the 30 juz from `mushaf-text.json`, so it works offline: number, "Parah 2", "Al-Baqarah · Ayah 142" and the surah's Arabic name. Tapping one opens the flowing reader at that ayah. With the Indo-Pak font, or Urdu as the supporting language, seven parahs start where Indo-Pak mushafs start them (`MushafText.parahs`; on Android `QuranText.parahs` and `indoPakParahs`): 4 at 3:92, 7 at 5:83, 11 at 9:94, 14 at 15:2, 20 at 27:60, 21 at 29:45 and 23 at 36:22. A Qur'an quiz by parah uses the same starts. The mushaf pages and their index keep those of the Madinah Mushaf. A search starts in the Surah tab, and then searches the chosen one.
 
-<<<<<<< HEAD
-**Surahs.** Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
-=======
 **A parah opens as a page of its own.** At the top is its card: "Parah 4", from where to where it goes ("Ali 'Imran 92 – An-Nisa 23"), "132 ayat" and the Arabic name of the surah. Its first ayah follows, and the surah's ayat before it are left out; the button at the foot opens the surah from its start. The surah's own card, with the Bismillah, is there only when the parah starts with the surah. While the card is at the top the title says "Parah 4 · Ali 'Imran". The reading place is the parah's first ayah at once. From another surah, or when the reciter goes to an ayah before the parah, it is the ordinary reader again.
 
-**Surahs** (a section with that title on Android, "Results" while searching). Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
->>>>>>> origin/feat/quran-tabs-search
+**Surahs.** Each row: number in a geometric star, English name, "Makkah · 7 ayat" (place with a capital first letter), Arabic name, and the English meaning.
 
 ### Workflow
 
