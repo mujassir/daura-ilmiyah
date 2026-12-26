@@ -3,6 +3,8 @@ package com.mujassir.daura.feature.prayer
 import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -34,6 +37,7 @@ import com.mujassir.daura.core.audio.arabic.Heard
 import com.mujassir.daura.core.audio.offline.OfflineRecitations
 import com.mujassir.daura.core.content.ContentFiles
 import com.mujassir.daura.core.content.arabic.ArabicContent
+import com.mujassir.daura.core.content.hadith.HadithBook
 import com.mujassir.daura.core.content.hadith.HadithLibrary
 import com.mujassir.daura.core.content.prayer.LearnBook
 import com.mujassir.daura.core.content.prayer.PrayerBooks
@@ -179,15 +183,17 @@ class LearnDuaScreensTest {
     @Test fun `the six books, their download and their search`() {
         show { LearnDuasScreen({}, { opened += it }, hadith) }
         wait { library.state.value.error != null }
-        compose.onNodeWithText("Sihah Sitta").performClick()
+        compose.onNodeWithText("Books").performClick()
+        compose.onAllNodesWithContentDescription("Close Qur’an card").assertCountEquals(0)
         wait("The download did not finish")
         save("books-offline")
         isOnline = true
         compose.onNodeWithText("Try Again").performClick()
         wait { library.state.value.canSearch }
-        wait("Sahih al-Bukhari")
+        wait("Sihah Sitta")
+        compose.onAllNodesWithText("More books").assertCountEquals(0)
         save("books")
-        compose.onNodeWithText("Sahih al-Bukhari").performClick()
+        compose.onNodeWithContentDescription("Bukhari, 58 hadith").performClick()
         assertEquals(Routes.HadithBook(1), opened.last())
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("intentions")
@@ -198,6 +204,29 @@ class LearnDuaScreensTest {
         compose.onNodeWithContentDescription("Close search").performClick()
         compose.onNodeWithText("Day to Day").performClick()
         wait("sets ·")
+    }
+
+    private fun shelves(name: String, dark: Boolean = false, fontScale: Float = 1f) {
+        val more = listOf("رياض الصالحين" to "Riyad as-Salihin", "بلوغ المرام" to "Bulugh al-Maram", "الأربعون" to "Forty Hadith", "الأدب المفرد" to "Al-Adab al-Mufrad", "المشكاة" to "Mishkat")
+        val six = listOf("bukhari", "muslim", "nasai", "abudawud", "tirmidhi", "ibnmajah").mapIndexed { index, slug -> HadithBook(index + 1, slug, slug, "", "", 7277) }
+        show(dark, fontScale) {
+            BoxWithConstraints {
+                val columns = bookColumns(maxWidth, LocalDensity.current.fontScale)
+                LazyColumn { shelves(six + more.mapIndexed { index, (ar, en) -> HadithBook(index + 7, "more$index", en, ar, ar, 1896) }, columns) { opened += it.id } }
+            }
+        }
+        wait("More books")
+        save("shelves-$name")
+        compose.onNodeWithContentDescription("Riyad as-Salihin, 1,896 hadith").performClick()
+        assertEquals(7, opened.last())
+    }
+
+    @Test fun `books after the six are on a shelf of their own`() = shelves("phone")
+    @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `the shelves on a tablet, dark`() = shelves("tablet-dark", dark = true)
+    @Test @Config(qualifiers = "w411dp-h1600dp-420dpi") fun `the shelves with the largest text`() = shelves("large", fontScale = 2f)
+
+    @Test fun `six across where there is room, and fewer with large text`() {
+        assertEquals(listOf(3, 2, 6, 3), listOf(bookColumns(379.dp, 1f), bookColumns(379.dp, 2f), bookColumns(768.dp, 1f), bookColumns(768.dp, 2f)))
     }
 
     private val books by lazy { isOnline = true; HadithBooksModel(library, settings, support) }
