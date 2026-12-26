@@ -625,10 +625,6 @@ struct MushafReaderView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let highlight, activeWord == nil {
-                    ayahBar(text: text, verse: highlight)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
                 TranslationCard(text: text)
                 MushafControls(text: text, startVerse: startVerse(text: text, layout: layout))
                     .besideReadingButton(startReading)
@@ -750,26 +746,6 @@ struct MushafReaderView: View {
         let first = (current + 1) / 2 * 2 - 1
         let last = min(first + 1, layout.pages)
         return first == last ? "Page \(first) of \(layout.pages)" : "Pages \(first)–\(last) of \(layout.pages)"
-    }
-
-    private func ayahBar(text: MushafText, verse: Int) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "book.fill").foregroundStyle(Palette.gold)
-            Text(text.reference(verse)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-            Spacer()
-            Button { UIPasteboard.general.string = text.plainVerse(verse) } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .accessibilityLabel("Copy ayah")
-            Button { withAnimation(.snappy) { highlight = nil } } label: { Image(systemName: "xmark") }
-                .accessibilityLabel("Clear highlight")
-        }
-        .font(.body)
-        .foregroundStyle(Palette.green)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .glassBackground(in: Capsule())
-        .padding(.horizontal)
     }
 
     /// Where listening or reciting begins: the ayah you tapped, or the first ayah that starts on this page.
