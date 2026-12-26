@@ -46,16 +46,16 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,7 +87,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -103,6 +105,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.content.quran.Translation
 import com.mujassir.daura.core.design.ArabicFont
+import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.rememberHaptics
 import kotlin.math.roundToInt
@@ -122,16 +125,15 @@ fun SharePreviewHost(model: SharePreviewModel = hiltViewModel()) {
 /** For a name in a narrow place: smaller where the device's text is large, so that none of it is cut off. */
 private fun shrinks(style: TextStyle) = TextAutoSize.StepBased(8.sp, style.fontSize, 0.5.sp)
 
-private enum class Options { Layout, Background, Text, Translation }
+private enum class Options { Background, Translation, Text, Layout }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SharePreviewScreen(state: ShareState, model: SharePreviewModel) {
     val picture by model.picture.collectAsStateWithLifecycle()
     // Here, so that it stays when the device is turned.
-    var tab by rememberSaveable { mutableStateOf(Options.Layout) }
+    var tab by rememberSaveable { mutableStateOf(Options.Background) }
     val canSend = state.isReady && picture?.fits == true
-    val context = LocalContext.current
     BackHandler(onBack = SharePreviews::close)
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(model::keep) }
     Scaffold(
@@ -141,7 +143,6 @@ private fun SharePreviewScreen(state: ShareState, model: SharePreviewModel) {
                 actions = {
                     if (state.before != null) IconButton(model::undo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo Shuffle") }
                     IconButton(model::shuffle) { Icon(Icons.Rounded.Shuffle, "Shuffle") }
-                    Button({ model.share(context) }, Modifier.padding(start = 4.dp, end = 12.dp), enabled = canSend) { Text("Share") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Daura.colors.canvas),
             )
@@ -195,16 +196,14 @@ private fun Notice(state: ShareState, picture: SharePicture?, model: SharePrevie
 @Composable
 private fun Actions(state: ShareState, canSend: Boolean, model: SharePreviewModel) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
     val context = LocalContext.current
-    val saved = state.done == ShareDone.Save
-    val copied = state.done == ShareDone.Copy
-    Action(if (saved) "Saved" else "Save Picture", if (saved) Icons.Rounded.Check else Icons.Rounded.Download, canSend, model::save)
-    Action(if (copied) "Copied" else "Copy Picture", if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, canSend, model::copy)
+    Action("Share", Icons.Rounded.Share, canSend, isMain = true) { model.share(context) }
+    Action(if (state.isSaved) "Saved" else "Save to Photos", if (state.isSaved) Icons.Rounded.Check else Icons.Rounded.Download, canSend, onClick = model::save)
     Action("Share Text", Icons.AutoMirrored.Rounded.Notes, state.isReady) { model.shareText(context) }
 }
 
 @Composable
-private fun RowScope.Action(title: String, icon: ImageVector, isOn: Boolean, onClick: () -> Unit) =
-    FilledTonalButton(onClick, Modifier.weight(1f).heightIn(min = 56.dp), isOn, MaterialTheme.shapes.medium, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
+private fun RowScope.Action(title: String, icon: ImageVector, isOn: Boolean, isMain: Boolean = false, onClick: () -> Unit) =
+    Button(onClick, Modifier.weight(1f).heightIn(min = 56.dp), isOn, MaterialTheme.shapes.medium, if (isMain) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(20.dp))
             Text(title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
@@ -226,10 +225,10 @@ private fun OptionTabs(tab: Options, onTab: (Options) -> Unit, state: ShareState
     val scroll = remember(tab) { androidx.compose.foundation.ScrollState(0) }
     Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
         when (tab) {
-            Options.Layout -> LayoutOptions(state, model)
             Options.Background -> BackgroundOptions(state, model, onPick)
-            Options.Text -> TextOptions(state, model)
             Options.Translation -> TranslationOptions(state, model)
+            Options.Text -> TextOptions(state, model)
+            Options.Layout -> LayoutOptions(state, model)
         }
     }
 }
@@ -290,8 +289,15 @@ private fun BackgroundOptions(state: ShareState, model: SharePreviewModel, onPic
 private fun TextOptions(state: ShareState, model: SharePreviewModel) {
     Measure("Arabic", state.look.arabicSize, ShareLook.sizes, "Arabic size") { new -> model.change { it.copy(arabicSize = new) } }
     Measure("Translation", state.look.meaningSize, ShareLook.sizes, "Translation size") { new -> model.change { it.copy(meaningSize = new) } }
-    Menu("Arabic font", state.font.title) { close -> for (font in ArabicFont.entries) Item(font.title, font == state.font) { close(); model.change { it.copy(arabicFont = font.key) } } }
-    Choices("Translation font", ShareLettering.entries, state.look.lettering, { it.name }) { new -> model.change { it.copy(lettering = new) } }
+    // The Arabic fonts, each with two words set in it.
+    Row(Modifier.fillMaxWidth().semantics { contentDescription = "Arabic font" }.selectableGroup(), Arrangement.spacedBy(10.dp)) {
+        for (font in ArabicFont.entries) Tile(font.title, font == state.font, Modifier.weight(1f), { model.change { it.copy(arabicFont = font.key) } }) {
+            Box(Modifier.fillMaxSize().background(Daura.colors.card).padding(horizontal = 4.dp).clearAndSetSemantics {}, Alignment.Center) {
+                // As large in the largest text sizes, so that it stays in its tile.
+                ArabicLabel(font.bismillah.split(' ').take(2).joinToString(" "), size = (24 / LocalDensity.current.fontScale).sp, font = font)
+            }
+        }
+    }
     val inks = state.design.inks
     Choices("Colour", inks.indices.toList(), state.look.ink.coerceIn(inks.indices), { inks[it].name }) { new -> model.change { it.copy(ink = new) } }
     Toggle("Centred", state.look.centred) { on -> model.change { it.copy(centred = on) } }

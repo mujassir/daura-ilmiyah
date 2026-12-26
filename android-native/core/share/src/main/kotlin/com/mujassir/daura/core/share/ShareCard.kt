@@ -25,9 +25,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.DeviceFontFamilyName
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
@@ -180,12 +177,6 @@ internal class ShareWords(private val content: ShareContent, private val design:
     var height = 0f
         private set
 
-    private val latin = when (look.lettering) {
-        ShareLettering.Standard -> FontFamily.Default
-        ShareLettering.Serif -> FontFamily.Serif
-        ShareLettering.Condensed -> condensed
-    }
-
     init {
         content.title?.let { text(label(it, 14f, FontWeight.SemiBold), 0f) }
         for (part in content.parts) add(part)
@@ -204,7 +195,7 @@ internal class ShareWords(private val content: ShareContent, private val design:
         part.heading?.let { text(label(it, 12f, FontWeight.Medium), gap) }
         if (part.arabic.isNotEmpty()) text(arabic(part), gap)
         part.pronunciation?.let {
-            text(measure(AnnotatedString(it), TextStyle(design.ink.copy(0.85f), (13 * scale * look.meaningSize).sp, fontFamily = latin, fontStyle = FontStyle.Italic, textAlign = align), true), gap)
+            text(measure(AnnotatedString(it), TextStyle(design.ink.copy(0.85f), (13 * scale * look.meaningSize).sp, fontStyle = FontStyle.Italic, textAlign = align), true), gap)
         }
         part.meaning?.let { meaning ->
             if (part.arabic.isNotEmpty()) {
@@ -212,7 +203,7 @@ internal class ShareWords(private val content: ShareContent, private val design:
                 place(bar.height, bar.width, gap) { drawRoundRect(design.accent, size = bar, cornerRadius = CornerRadius(bar.height / 2)) }
             }
             val style = if (content.code == "ur") urduStyle(18 * scale * look.meaningSize) else (15.5f * scale * look.meaningSize).let {
-                TextStyle(fontSize = it.sp, lineHeight = (it * 1.22f + 3 * scale).sp, lineHeightStyle = even, fontFamily = latin, localeList = LocaleList(content.code), textDirection = TextDirection.Ltr)
+                TextStyle(fontSize = it.sp, lineHeight = (it * 1.22f + 3 * scale).sp, lineHeightStyle = even, localeList = LocaleList(content.code), textDirection = TextDirection.Ltr)
             }
             text(measure(small(meaning, style), style.copy(color = design.ink, textAlign = align), true), gap)
         }
@@ -286,6 +277,5 @@ internal class ShareWords(private val content: ShareContent, private val design:
     private companion object {
         val even = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
         val padded = PlatformTextStyle(includeFontPadding = true)
-        val condensed = FontFamily(Font(DeviceFontFamilyName("sans-serif-condensed")), Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.SemiBold), Font(DeviceFontFamilyName("sans-serif-condensed"), style = FontStyle.Italic))
     }
 }

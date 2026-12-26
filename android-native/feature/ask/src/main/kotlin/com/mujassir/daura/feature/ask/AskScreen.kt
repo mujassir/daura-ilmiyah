@@ -286,6 +286,7 @@ private fun HadithResult(entry: HadithEntry, model: AskModel, onOpen: () -> Unit
         Icon(Icons.Rounded.FormatQuote, null, Modifier.size(18.dp), tint = Daura.colors.goldDeep)
         Text("Hadith", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Daura.colors.goldDeep)
         entry.hadith.strength?.let { HadithGrade(it.title, it.ordinal) }
+        entry.withoutGrade?.let { Badge(it, Daura.colors.muted) }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Daura.colors.muted)
     }
     Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {

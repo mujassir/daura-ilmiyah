@@ -1,7 +1,5 @@
 package com.mujassir.daura.core.share
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -10,7 +8,6 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
-import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mujassir.daura.core.audio.ListenSettings
@@ -59,9 +56,6 @@ object SharePreviews {
 /** Which backgrounds are open to choose from, and Shuffle keeps to. */
 internal enum class ShareGroup { All, Sky, Nature, Plain }
 
-/** What was done with the picture last, to say so on its button. */
-internal enum class ShareDone { Save, Copy }
-
 internal enum class ShareProblem(val title: String, val text: String) {
     Picture("Could Not Make the Picture", "Please try again."),
     Save("Could Not Save the Picture", "Check that there is room on this device, then try again."),
@@ -76,7 +70,7 @@ internal data class ShareState(
     /** An ayah's translations that are here, by their ids. */
     val translated: Map<Int, String> = emptyMap(), val isFailed: Boolean = false,
     /** The look before Shuffle. */
-    val before: ShareLook? = null, val done: ShareDone? = null, val problem: ShareProblem? = null,
+    val before: ShareLook? = null, /** The picture as it is now was saved. */ val isSaved: Boolean = false, val problem: ShareProblem? = null,
 ) {
     val design = ShareDesign(look, font)
     val photo get() = own?.takeIf { it.id == look.photo } ?: library.firstOrNull { it.id == look.photo } ?: library.firstOrNull()
@@ -173,7 +167,7 @@ class SharePreviewModel @Inject constructor(
     private fun translation(look: ShareLook) = look.translation(support.now, settings[ListenSettings.translation])
 
     internal fun change(edit: (ShareLook) -> ShareLook) {
-        val state = _state.updateAndGetOrNull { it.copy(look = edit(it.look), done = null).let { new -> new.copy(font = font(new.look), translation = translation(new.look)) } } ?: return
+        val state = _state.updateAndGetOrNull { it.copy(look = edit(it.look), isSaved = false).let { new -> new.copy(font = font(new.look), translation = translation(new.look)) } } ?: return
         settings[ShareLook.setting] = json.encodeToString(state.look)
     }
 
@@ -237,10 +231,9 @@ class SharePreviewModel @Inject constructor(
         return withContext(drawing) { cards.draw(state.content, state.design, state.photo!!) }.takeIf { it.fits }?.bitmap
     }
 
-    private fun act(problem: ShareProblem, done: ShareDone? = null, work: suspend (Bitmap) -> Unit) = viewModelScope.launch {
+    private fun act(problem: ShareProblem, work: suspend (Bitmap) -> Unit) = viewModelScope.launch {
         try {
             work(made() ?: return@launch)
-            _state.update { it?.copy(done = done) }
         } catch (reason: CancellationException) { throw reason } catch (error: Exception) { failed(problem, error) }
     }
 
@@ -251,13 +244,8 @@ class SharePreviewModel @Inject constructor(
     /** [from]: the screen the phone's list of apps opens over. */
     internal fun share(from: Context) = act(ShareProblem.Picture) { SharedFiles.share(from, file(it), "image/png") }
 
-    internal fun copy() = act(ShareProblem.Picture, ShareDone.Copy) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file(it))
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(context.contentResolver, "Daura", uri))
-    }
-
     /** To Pictures/Daura, which an app may add to without asking. */
-    internal fun save() = act(ShareProblem.Save, ShareDone.Save) { picture ->
+    internal fun save() = act(ShareProblem.Save) { picture ->
         withContext(Dispatchers.IO) {
             val all = context.contentResolver
             val values = ContentValues().apply {
@@ -272,6 +260,7 @@ class SharePreviewModel @Inject constructor(
                 all.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
             } catch (error: Exception) { all.delete(uri, null, null); throw error }
         }
+        _state.update { it?.copy(isSaved = true) }
     }
 
     internal fun shareText(from: Context) {
