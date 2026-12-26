@@ -143,8 +143,12 @@ struct HadithBooksView: View {
     }
 
     @ViewBuilder private func books(_ text: HadithText) -> some View {
-        shelf("Sihah Sitta", text.books.filter(\.isSihahSitta))
-        shelf("More books", HadithBook.more)
+        LazyVGrid(columns: columns, spacing: 20) {
+            ForEach(text.books.filter(\.isSihahSitta) + HadithBook.more) { book in
+                NavigationLink { HadithBookView(book: book) } label: { HadithBookTile(book: book) }.buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 4)
         if let share = library.indexing {
             HStack(spacing: 10) {
                 ProgressView()
@@ -154,27 +158,6 @@ struct HadithBooksView: View {
         }
         Text("Each hadith shows its number and its grade. The books of Nasa’i, Abu Dawud, Tirmidhi and Ibn Majah also have weak hadith, which are marked.\n\nEach of the other books is downloaded when you first open it. Many of their hadith have no grade here and are marked “Not graded”; they can be weak too.")
             .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
-    }
-
-    /// The books under one heading, each as its cover.
-    @ViewBuilder private func shelf(_ title: String, _ books: [HadithBook]) -> some View {
-        if !books.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(.headline).foregroundStyle(Palette.ink)
-                    Spacer(minLength: 8)
-                    Text("\(books.count) books").font(.subheadline).foregroundStyle(Palette.muted)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(books) { book in
-                        NavigationLink { HadithBookView(book: book) } label: { HadithBookTile(book: book) }.buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(.top, 4)
-        }
     }
 
     @ViewBuilder private func results(_ text: HadithText) -> some View {

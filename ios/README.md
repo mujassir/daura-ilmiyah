@@ -202,7 +202,7 @@ The Qur'an card on top can be closed, and comes back after five days.
   one, first `python3 ios/tools/hadith.py --add bukhari/2/39` (collection, book, number).
 - A page may show a part of a longer hadith. Our server does not keep who graded one of Tirmidhi or Abu Dawud, so the page names Sunnah.com.
 
-**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The six of Sihah Sitta are green, the eight after them, under "More books", are gold. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
+**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The six of Sihah Sitta are green, the eight after them are gold. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
 Hadith opens at Day to Day every time.
 
 - **The file** with all six is not in the app. It is downloaded once from `audio.mujassir.com/hadith/`, in the background when Hadith is opened (not in Low Data Mode:
