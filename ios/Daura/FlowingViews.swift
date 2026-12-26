@@ -217,6 +217,7 @@ struct FlowingReaderView: View {
     /// The page is where the user reads, and not where the reciter has brought it.
     @State private var reads: Bool
     @State private var tajweedAyah: TajweedAyahSheet.Ayah?
+    @State private var sharing: SharePiece?
 
     private var chosen: QuranTranslation? { .find(translation) }
     private var model: MushafModel { .shared }
@@ -342,6 +343,7 @@ struct FlowingReaderView: View {
         // Nothing to see until Reading Mode is over it.
         .overlay { if opensReading { Palette.canvas.ignoresSafeArea() } }
         .sheet(isPresented: $showLook) { FlowingLookView() }
+        .sharePreview($sharing)
         .task(id: setting) { await setText(setting) }
         .sheet(item: $tajweedAyah) { TajweedAyahSheet(ayah: $0, face: face, look: TajweedLook(profile: tajweedProfile)) }
         .navigationDestination(item: $practice) { $0.screen }
@@ -593,7 +595,7 @@ struct FlowingReaderView: View {
             } label: {
                 Label("Copy Ayah", systemImage: "doc.on.doc")
             }
-            ShareLink(item: share(verse, surah: surah, text: text)) {
+            Button { sharing = .ayah(global, text: text) } label: {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
         }

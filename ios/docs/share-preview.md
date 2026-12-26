@@ -1,8 +1,8 @@
 # Share with a preview: ayat, hadith and duas
 
-A plan. Nothing here is built yet. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
+A plan. Step 1 of the order of work is built (`SharePreview.swift`); the rest is not. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
 
-Today every Share button sends plain text straight to the iOS share sheet, and the mushafs have only Copy. With this
+Before this, every Share button sent plain text straight to the iOS share sheet, and the mushafs had only Copy. With this
 plan, Share opens a preview of a picture card, and the mushafs get Share too. Copy stays as it is: one tap, plain text.
 
 ## The preview
@@ -26,7 +26,8 @@ remembered for the next share. The buttons are Cancel, Shuffle and Share, with S
 - **Translators** are for ayat only: the ones the app offers (`QuranTranslation.offered`), two each in English, Urdu and
   Tamil. One not on the device yet needs the internet. Hadith have English and, for most, Urdu; Learn Duas also has Roman Urdu.
 - **Always on the card:** the reference, a hadith's grade where there is one, and the translator's name.
-- **Never cut off:** text too long for one card goes over several numbered pictures, or is shared as text.
+- **Never cut off:** text too long for one card goes over several numbered pictures (step 3), or is shared as text. Until then the
+  preview says what would make room, and only Share Text stays on.
 
 ### The four styles
 
@@ -114,7 +115,7 @@ Read on 26 December 2026 from each site's own page. This is not legal advice.
 
 ## Order of work
 
-1. The preview for all three, the four shapes, style D, text and translation, Save to Photos and Copy Picture. Share in the mushafs.
+1. Built: the preview for all three, the four shapes, style D, text and translation, Save to Photos and Copy Picture. Share in the mushafs.
 2. The nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
 3. Favourite styles, several ayat on one card, long text over several pictures, two translations together.
 4. Later: the seven worship photos.

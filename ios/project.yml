@@ -94,6 +94,7 @@ targets:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Daura uses your location for prayer times and the Qibla.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Daura uses Face ID so that only you can open the parent's part of the app.
         INFOPLIST_KEY_NSCameraUsageDescription: Daura films your child during a lesson or a quiz, when you turn that on, to show them when you review it and in the video you share. It also scans the code that connects a device to a parent.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Daura adds the picture of an ayah, hadith or dua to your photos when you tap Save to Photos.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Daura uses the microphone so you can recite and have each word checked, to highlight the words as you read the Qur’an, to follow you when you practise Arabic dialogues, and to hear a question you ask by voice.
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Daura turns speech into text to follow your recitation and to write down a question you ask by voice.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

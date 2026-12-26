@@ -165,6 +165,7 @@
 		BF1E85CEE8DA4830FADE745E /* 37.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6848D4498B8F2F8698638438 /* 37.webp */; };
 		C04DDB10EF533DA648B78B08 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D5811FC245F5B4D9A5840D /* AskView.swift */; };
 		C1A5B12B44E1FE98BBF1DE40 /* QaidaLessonReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 587387B3318A332863B79B28 /* QaidaLessonReport.swift */; };
+		C26BE50A68DBE4120682F73D /* SharePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */; };
 		C2CF0B70C71436E39A0AE0F0 /* 03.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8E4D26B066B1B156AAB3136C /* 03.webp */; };
 		C5DA6BCD775DE68A3D57AB47 /* PrayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC105355B8BD301FA11A1F62 /* PrayerViews.swift */; };
 		C5DD21777C831B4CB6563D55 /* LineTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6901DC85B1DC59D06345A78 /* LineTurn.swift */; };
@@ -421,6 +422,7 @@
 		CADAAA04AB599FEA2B55E486 /* translator-35.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "translator-35.jpg"; sourceTree = "<group>"; };
 		CC7224CA3497C47495EF4BF2 /* QuranViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranViews.swift; sourceTree = "<group>"; };
 		CEF0225F16D6125582C4E6AF /* 02.webp */ = {isa = PBXFileReference; path = 02.webp; sourceTree = "<group>"; };
+		CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePreview.swift; sourceTree = "<group>"; };
 		CF83DA3BF668CB13628280B1 /* MoreWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreWidgets.swift; sourceTree = "<group>"; };
 		D34D45CFDFCD22436FAFC277 /* 26.webp */ = {isa = PBXFileReference; path = 26.webp; sourceTree = "<group>"; };
 		D39007CD6A1C9F1F637BC463 /* ReadGloss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadGloss.swift; sourceTree = "<group>"; };
@@ -631,6 +633,7 @@
 				5B601A21568987534FCD1E4D /* SalahViews.swift */,
 				D4C73AD19290FE30775F9B02 /* SalahVoice.swift */,
 				DF2D0FA4A0F771027BCA05F3 /* SettingsViews.swift */,
+				CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */,
 				A3894AF0127E1E6220EE7C34 /* SpeechListener.swift */,
 				44C002741B2A6B7870DB4D1F /* SupportLanguage.swift */,
 				CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */,
@@ -1083,6 +1086,7 @@
 				8E97D73CA0B23BF49AD59064 /* SalahViews.swift in Sources */,
 				824C0398B0F7C5C4D920B0E1 /* SalahVoice.swift in Sources */,
 				7AFE970E9E97DBA68421B728 /* SettingsViews.swift in Sources */,
+				C26BE50A68DBE4120682F73D /* SharePreview.swift in Sources */,
 				471486376C1185CA0B949323 /* SharedStore.swift in Sources */,
 				75EDF49BDEF31E0A2E3E65D4 /* SpeechListener.swift in Sources */,
 				F7AF543B793E75FEC6303CA7 /* SupportLanguage.swift in Sources */,
@@ -1250,6 +1254,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Daura uses Face ID so that only you can open the parent's part of the app.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Daura uses your location for prayer times and the Qibla.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Daura uses the microphone so you can recite and have each word checked, to highlight the words as you read the Qur’an, to follow you when you practise Arabic dialogues, and to hear a question you ask by voice.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Daura adds the picture of an ayah, hadith or dua to your photos when you tap Save to Photos.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Daura turns speech into text to follow your recitation and to write down a question you ask by voice.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
@@ -1308,6 +1313,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Daura uses Face ID so that only you can open the parent's part of the app.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Daura uses your location for prayer times and the Qibla.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Daura uses the microphone so you can recite and have each word checked, to highlight the words as you read the Qur’an, to follow you when you practise Arabic dialogues, and to hear a question you ask by voice.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Daura adds the picture of an ayah, hadith or dua to your photos when you tap Save to Photos.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Daura turns speech into text to follow your recitation and to write down a question you ask by voice.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;

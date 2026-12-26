@@ -357,6 +357,7 @@ private struct HadithCard: View {
     var meaning: DuaMeaning
     var showsHeading: Bool
     @State private var showsGrades = false
+    @State private var sharing: SharePiece?
 
     private var hadith: FullHadith { entry.hadith }
 
@@ -374,11 +375,12 @@ private struct HadithCard: View {
                     if let strength = hadith.k { HadithGrade(strength: strength) }
                     Menu {
                         Button { UIPasteboard.general.string = shared } label: { Label("Copy", systemImage: "doc.on.doc") }
-                        ShareLink(item: shared) { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { sharing = .hadith(entry, meaning: meaning) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                     } label: {
                         Image(systemName: "ellipsis").foregroundStyle(Palette.muted).frame(width: 44, height: 32).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Copy or share \(entry.name)")
+                    .sharePreview($sharing)
                 }
                 if !hadith.ar.isEmpty { ArabicVerseText(hadith.ar, size: 23, relativeTo: .title3).foregroundStyle(Palette.ink) }
                 Divider()

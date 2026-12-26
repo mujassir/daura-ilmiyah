@@ -110,6 +110,16 @@ listening place, which is where its button goes on.
 In the ⋯ menu of a surah (`FlowingLines.swift`): Continuous or New Line (standard), the text size, the line height (1 to 5),
 and, with New Line, the ayah number in the corner and the translation, both off until switched on.
 
+## Sharing
+
+Share on an ayah (the surah reader and the mushafs), the verse of the day, a hadith or a dua opens a preview of a picture card
+(`SharePreview.swift`; the plan is [`docs/share-preview.md`](docs/share-preview.md)). It has the shape, the background, the text and the translation
+to choose, kept for the next time in `ShareLook`, and sends the picture or the text, saves it to Photos or copies it.
+
+- The words are made as large as fits the card. Where they would be too small to read, nothing is cut off: only the text can be shared.
+- The reference, a hadith's grade and the translator's name are always on the card.
+- An ayah in the Madinah font needs the King Fahd Complex's spelling (`FlowingVerse.hafs`), fetched with the surah. The other spelling shows wrong signs in it.
+
 ## Tajweed colours
 
 Ayah by Ayah (the reader a surah opens in, `FlowingViews.swift`) can colour the letters a rule of tajweed falls on. It is off
