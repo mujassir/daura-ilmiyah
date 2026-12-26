@@ -528,17 +528,12 @@ struct MushafReaderView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) { titleView }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                QuranMoreMenu(title: "Search the Mushaf", symbol: "magnifyingglass", surah: currentSurah, action: { showSearch = true }, open: { practice = $0 })
-                Button { showIndex = true } label: { Image(systemName: "list.bullet") }
-                    .accessibilityLabel("Surahs, juz and bookmarks")
-                Button { toggleBookmark() } label: {
-                    Image(systemName: bookmarks.contains(current) ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityLabel(bookmarks.contains(current) ? "Remove bookmark" : "Bookmark this page")
-                .sensoryFeedback(.selection, trigger: bookmarksRaw + ayahBookmarksRaw)
+            ToolbarItem(placement: .topBarTrailing) {
+                QuranMoreMenu(title: "Search the Mushaf", symbol: "magnifyingglass", surah: currentSurah, showIndex: { showIndex = true },
+                              action: { showSearch = true }, open: { practice = $0 })
             }
         }
+        .sensoryFeedback(.selection, trigger: bookmarksRaw + ayahBookmarksRaw)
         .navigationDestination(item: $practice) { $0.screen }
         // Nothing to see until Reading Mode is over it.
         .overlay { if opensReading { Palette.canvas.ignoresSafeArea() } }
@@ -785,8 +780,6 @@ struct MushafReaderView: View {
     private func turned() {
         if !follows || audio.state == .idle || audio.state == .paused { reads = true }
     }
-
-    private func toggleBookmark() { togglePageBookmark(current) }
 
     private func togglePageBookmark(_ page: Int) {
         var set = Set(bookmarks)
@@ -1212,7 +1205,7 @@ struct MushafIndexSheet: View {
                 default:
                     if (bookmarks.isEmpty || !showPages) && ayahBookmarks.isEmpty {
                         ContentUnavailableView("No bookmarks", systemImage: "bookmark",
-                                               description: Text("Touch and hold any word to bookmark its ayah or page, or tap the bookmark button."))
+                                               description: Text("Touch and hold any word to bookmark its ayah or page."))
                     }
                     if !ayahBookmarks.isEmpty {
                         Section("Ayat") {

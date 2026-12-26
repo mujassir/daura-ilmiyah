@@ -142,16 +142,18 @@ private struct SearchWhenAsked: ViewModifier {
 enum QuranListTab: Hashable {
     case surah, parah
 
+    var title: String { self == .surah ? "Surah" : "Parah (Juz)" }
     var prompt: String { self == .surah ? "Surah name or number" : "Parah number or surah name" }
 }
 
 struct QuranListPicker: View {
     @Binding var tab: QuranListTab
+    @IndoPakParahs private var indoPak
 
     var body: some View {
         Picker("List by", selection: $tab) {
-            Text("Surah").tag(QuranListTab.surah)
-            Text("Parah (Juz)").tag(QuranListTab.parah)
+            // Readers of Indo-Pak mushafs go by parah first.
+            ForEach(indoPak ? [QuranListTab.parah, .surah] : [.surah, .parah], id: \.self) { Text($0.title) }
         }
         .pickerStyle(.segmented)
     }
@@ -279,7 +281,7 @@ enum QuranPractice: String, Codable, Hashable, Identifiable {
     }
 }
 
-/// The ⋯ menu at the top of a Qur'an reader: one action of its own, and the practice screens.
+/// The ⋯ menu at the top of a Qur'an reader: its own actions, and the practice screens.
 struct QuranMoreMenu: View {
     let title: String
     let symbol: String
@@ -287,6 +289,8 @@ struct QuranMoreMenu: View {
     let surah: Int?
     /// The reader can colour the letters by their tajweed.
     var hasTajweed = false
+    /// Opens the list of surahs, juz and bookmarks, in a mushaf.
+    var showIndex: (() -> Void)?
     let action: () -> Void
     let open: (QuranPractice) -> Void
     @AppStorage(TajweedColour.onKey) private var tajweed = false
@@ -300,6 +304,7 @@ struct QuranMoreMenu: View {
 
     var body: some View {
         Menu {
+            if let showIndex { Button(action: showIndex) { Label("Surahs, Juz and Bookmarks", systemImage: "list.bullet") } }
             Button(action: action) { Label(title, systemImage: symbol) }
             if hasTajweed {
                 let covered = TajweedLetters.covers(.resolve(arabicFont))
