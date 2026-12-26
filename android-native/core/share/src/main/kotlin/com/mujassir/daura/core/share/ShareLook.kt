@@ -29,8 +29,6 @@ private val brown = Color(0xFF835D18)
 /** The gold of the text on a dark ground, the least bright of its colours. */
 internal val paleGold = Color(0xFFE4BF71)
 
-enum class ShareLettering { Standard, Serif, Condensed }
-
 /** A part of the day has its own photo to start with. */
 enum class PartOfDay(val photo: String) {
     Morning("sunrise"), Day("sea"), Evening("sunset"), Night("night");
@@ -61,7 +59,6 @@ data class ShareLook(
     val arabicSize: Float = 1f, val meaningSize: Float = 1f,
     /** null: the app's own Arabic font. */
     val arabicFont: String? = null,
-    val lettering: ShareLettering = ShareLettering.Standard,
     val showsMeaning: Boolean = true, val showsPronunciation: Boolean = false,
     /** null until one is chosen here: a translation, or a language, other than the supporting one's. */
     private val translation: Int? = null, private val language: String? = null,

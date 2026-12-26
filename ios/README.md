@@ -179,7 +179,7 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 
 ## Duas
 
-Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 80 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,
+Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 103 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,
 and a "Reference" (سند, in Urdu). Turning to the next one marks a dua as read. A child's profile and
 device keep the earlier list (`DuasView`, `duas.json`) for now.
 

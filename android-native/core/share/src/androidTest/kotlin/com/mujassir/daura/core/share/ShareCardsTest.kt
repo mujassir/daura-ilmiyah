@@ -71,7 +71,7 @@ class ShareCardsTest {
     @Test fun everyFontGroundAndLanguage() = runBlocking {
         val sea = photos.find("sea")
         for (font in ArabicFont.entries) for (style in ShareStyle.entries) for ((name, content) in listOf("short" to short, "hadith" to hadith, "urdu" to urdu)) for (centred in listOf(true, false)) {
-            val look = ShareLook(ground = ShareGround.entries[font.ordinal], pattern = true, centred = centred, lettering = ShareLettering.entries[font.ordinal], blur = if (centred) 6f else 0f, style = style)
+            val look = ShareLook(ground = ShareGround.entries[font.ordinal], pattern = true, centred = centred, blur = if (centred) 6f else 0f, style = style)
             val card = cards.draw(content, ShareDesign(look, font), sea)
             assertTrue("$font $style $name", card.fits)
             save("font-$font-$style-$name-$centred", card.bitmap)

@@ -8,8 +8,8 @@ plan, Share opens a preview of a picture card, and the mushafs get Share too. Co
 
 ## The preview
 
-The card stays in view above four tabs: Background, Translation, Text and Layout (Android still has Layout first). Choices show on it at once and are
-remembered for the next share. Cancel and Shuffle are at the top; Share, Save to Photos and Share Text at the bottom. (Android still has Share at the top, and Copy Picture.)
+The card stays in view above four tabs: Background, Translation, Text and Layout. Choices show on it at once and are
+remembered for the next share. Cancel and Shuffle are at the top; Share, Save to Photos and Share Text at the bottom.
 
 | Part | Choices | Starts as |
 |---|---|---|
@@ -19,7 +19,6 @@ remembered for the next share. Cancel and Shuffle are at the top; Share, Save to
 | Shade | How strong the layer between photo and text is, and blur | Just dark enough to read the text |
 | Text size | One slider for the Arabic, one for the translation | Auto, to fit the card |
 | Arabic font | The app's own list (`ArabicFont`) | The font chosen in the app |
-| Translation font (Android only) | Standard, Serif, Condensed; Nastaliq for Urdu | Standard |
 | Text colour and side | White, cream or gold over a photo and on dark; dark, green or brown on light. Centred or to the side | The first, centred |
 | Translation | On or off, language, and for ayat the translator | On, in the supporting language |
 | Pronunciation | On or off, for duas | Off |
@@ -51,11 +50,11 @@ On an iPad the preview is a page of its own, and on its side the tabs are beside
 - Choosing a photo while in D goes to A. Choosing a plain background goes to D.
 - The shade is for A only, as the text of the others is not on the photo.
 
-### Save to Photos and Copy Picture
+### Save to Photos
 
 - **Save to Photos** adds the finished card to the library. iOS asks once for "add only" access, which does not let the
   app see any photo. It needs `NSPhotoLibraryAddUsageDescription` in `project.yml`.
-- **Copy Picture** (Android; on iPhone and iPad it is Copy in the share sheet) puts the card on the clipboard, to paste into a chat. It needs no permission.
+- **To copy the card** on iPhone and iPad, there is Copy in the share sheet. Android has no copying of pictures there.
 
 ### Favourite styles
 
@@ -132,7 +131,6 @@ It has the same choices, styles, measures and photos (taken from `ios/Daura/Reso
 | | iPhone and iPad | Android |
 |---|---|---|
 | Save | Save to Photos, after iOS asks for "add only" | Save Picture, to Pictures/Daura. No permission |
-| Translation font | No choice | Condensed, as Android has no rounded one |
 | Your Photo | `PhotosPicker` | The system photo picker; its copy is not in the phone's backup |
 | Beside the card | iPad on its side | Tablet on its side, and phone on its side |
 
@@ -141,7 +139,7 @@ device and measures the contrast behind the text.
 
 ## Order of work
 
-1. Built: the preview for all three, the four shapes, style D, text and translation, Save to Photos and Copy Picture. Share in the mushafs.
+1. Built: the preview for all three, the four shapes, style D, text and translation, Save to Photos. Share in the mushafs.
 2. Built: the nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
 3. Favourite styles, several ayat on one card, long text over several pictures, two translations together.
 4. Later: the seven worship photos.
