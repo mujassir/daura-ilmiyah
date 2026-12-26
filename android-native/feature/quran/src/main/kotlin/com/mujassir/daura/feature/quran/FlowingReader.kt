@@ -403,7 +403,7 @@ private fun Modifier.titleRules(color: Color) = fillMaxWidth()
 /** The gold of the dark colours, for on green. */
 private val GoldOnGreen = Color(0xFFE4BF71)
 
-/** A number in an eight-pointed star. [isOutline]: only its outline, in gold, for a surah below its parah. */
+/** A number in an eight-pointed star. [isOutline]: only its outline, in gold, for a surah. A parah's is filled. */
 @Composable
 private fun Medallion(number: Int, isOutline: Boolean = false) {
     val colors = Daura.colors
@@ -438,7 +438,7 @@ internal fun SurahCard(chapter: Chapter, modifier: Modifier, text: QuranText? = 
                 Modifier.fillMaxWidth().clearAndSetSemantics { heading(); contentDescription = "Surah ${chapter.id}, ${chapter.name}, ${chapter.meaning}, ${chapter.ayat} ayat" },
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {
-                Medallion(chapter.id, isOutline = parah > 0)
+                Medallion(chapter.id, isOutline = true)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     ArabicLabel("سورة ${chapter.arabic}", size = 26.sp, color = colors.green, font = ArabicFont.System)
                     Text("${chapter.name} · ${chapter.meaning}", color = colors.muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
