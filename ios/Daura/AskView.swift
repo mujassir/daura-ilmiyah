@@ -9,6 +9,18 @@ enum AskPermission: String {
     case notAsked, allowed, declined
 }
 
+/// What was searched for last, newest first, to search again. Kept on this device only, and never in a child's profile.
+enum RecentSearches {
+    static let key = "ask.recent"
+    static let most = 6
+    static func list(_ kept: String) -> [String] { kept.split(separator: "\n").map(String.init) }
+    static func adding(_ question: String, to kept: String) -> String {
+        let new = question.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let others = list(kept).filter { $0.compare(new, options: .caseInsensitive) != .orderedSame }
+        return ([new] + others).prefix(most).joined(separator: "\n")
+    }
+}
+
 @Observable @MainActor
 final class AskModel {
     enum Note { case notFound, unreachable, limit, byWords, broad, count }
@@ -195,6 +207,7 @@ struct AskView: View {
     @State private var books = HadithLibrary.shared
     @State private var asksPermission = false
     @AppStorage(AskPermission.key) private var permission = AskPermission.notAsked
+    @AppStorage(RecentSearches.key) private var recent = ""
     @AppStorage("ask.language") private var language = AskVoice.Language.english
     @FocusState private var typing: Bool
 
@@ -217,11 +230,11 @@ struct AskView: View {
         .toolbar {
             if hasAI {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Toggle("Use AI", isOn: Binding(get: { permission == .allowed }, set: { on in
-                            if on { asksPermission = true } else { permission = .declined; startOver() }
-                        }))
-                    } label: { Label("Options", systemImage: "ellipsis") }
+                    Toggle(isOn: Binding(get: { permission == .allowed }, set: { on in
+                        if on { asksPermission = true } else { permission = .declined; startOver() }
+                    })) { HStack(spacing: 4) { Image(systemName: "sparkles"); Text("AI") }.font(.subheadline.weight(.semibold)) } // A Label would show only its icon here.
+                        .toggleStyle(.button)
+                        .accessibilityLabel("Use AI")
                 }
             }
         }
@@ -264,6 +277,7 @@ struct AskView: View {
 
     /// The field is left empty, ready for a follow-up.
     private func search(ai: Bool) {
+        if !isChild { recent = RecentSearches.adding(clean, to: recent) }
         model.search(clean, ai: ai)
         question = ""
     }
@@ -299,7 +313,16 @@ struct AskView: View {
         .foregroundStyle(Palette.ink)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
-        list(examples)
+        if isChild || recent.isEmpty {
+            list(examples)
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Recent searches").font(.headline).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Clear") { recent = "" }.font(.subheadline.weight(.semibold)).tint(Palette.green).accessibilityLabel("Clear recent searches")
+            }
+            list(RecentSearches.list(recent))
+        }
     }
 
     private func list(_ questions: [String]) -> some View {
@@ -532,8 +555,8 @@ private struct AskPermissionSheet: View {
                     Label("Use AI to search?", systemImage: "sparkle.magnifyingglass").font(.title2.weight(.bold))
                     Text("Your question is sent through Daura's service on Cloudflare to Claude, an AI made by Anthropic, which finds the matching places in Daura. Your last two questions and the places found for them go with it, so you can ask a follow-up. So do short pieces of the hadith Daura found on this \(Device.name), for Claude to choose from.")
                     Text("Sent with it: a random number for this \(Device.name), used only to limit how much is asked in a day. Not sent: your name, your account, your voice, or anything about your children.")
-                    Text("Daura does not keep your questions. Anthropic normally deletes them within 30 days. Please leave out personal details.")
-                    Text("You can change this at any time in the menu at the top.").foregroundStyle(Palette.muted)
+                    Text("Daura's service does not keep your questions. Anthropic normally deletes them within 30 days. Your recent searches are kept only on this \(Device.name). Please leave out personal details.")
+                    Text("You can change this at any time with the AI button at the top.").foregroundStyle(Palette.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

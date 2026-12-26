@@ -75,8 +75,8 @@ val ReadableWidth = 760.dp
 /** The widest a page of cards gets. */
 val CardsWidth = 1180.dp
 
-/** The space at the sides of a screen of cards. */
-val screenEdge: Dp @Composable get() = if (isWide) 28.dp else 16.dp
+/** The space at the sides of a screen of cards: that of the title in the top bar, so that the two line up. */
+val screenEdge = 16.dp
 
 /** What [DauraScreen] adds at each side to keep to a column. Zero on a phone. */
 val PaddingValues.side: Dp get() = calculateStartPadding(LayoutDirection.Ltr)

@@ -109,7 +109,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
             }
-            .padding(.horizontal, isWide ? 28 : nil)
+            .padding(.horizontal, isWide ? ScreenEdge.wide : nil)
             .padding(.bottom, 24)
             // One column keeps to a phone-like width in the middle; two columns spread out to a limit.
             .frame(maxWidth: isWide ? (columns == 2 ? 1180 : 680) : nil)

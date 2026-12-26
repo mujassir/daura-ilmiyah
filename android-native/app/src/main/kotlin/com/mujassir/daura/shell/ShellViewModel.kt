@@ -13,13 +13,19 @@ import com.mujassir.daura.core.data.people.ParentCheck
 import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.people.Profile
 import com.mujassir.daura.core.data.people.Who
+import com.mujassir.daura.core.data.place.Place as PrayerPlace
+import com.mujassir.daura.core.data.place.PlaceStore
+import com.mujassir.daura.core.data.prayer.PrayerKind
+import com.mujassir.daura.core.data.prayer.PrayerTimes
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
 import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.design.Links
 import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.feature.prayer.minutes
 import com.mujassir.daura.feature.settings.LatestNews
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,9 +41,14 @@ data class Place(val tab: Tab, val route: Any? = null)
 @HiltViewModel
 class ShellViewModel @Inject constructor(
     private val saved: SavedStateHandle, val people: People, val messages: AppMessages, private val settings: AppSettings, private val check: ParentCheck, val support: SupportLanguages, private val places: ReadingPlaces,
+    private val place: PlaceStore,
 ) : ViewModel() {
     val ready = people.ready
     val who = people.who
+    /** The time of day the Today tab shows. Looked at again every minute. */
+    val nowIn: StateFlow<PrayerKind> = combine(place.place, minutes()) { here, now -> timeOfDay(here, now) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), timeOfDay(place.place.value, Instant.now()))
+    private fun timeOfDay(here: PrayerPlace?, now: Instant) = here?.let { PrayerTimes.span(now, it).from.kind } ?: PrayerKind.Sunrise
     val fontNow get() = settings[Settings.arabicFont]
     val font = settings.flow(Settings.arabicFont)
 

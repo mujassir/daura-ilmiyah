@@ -128,6 +128,9 @@ enum Device {
     static let name = isPad ? "iPad" : "iPhone"
 }
 
+/// The space at the sides of a page of cards on iPad: that of the large title, so that the two line up.
+enum ScreenEdge { static let wide: CGFloat = 20 }
+
 extension View {
     /// Paper background behind a screen. Lists and forms drop their own grey so it shows through. On a wide iPad
     /// window the content keeps to a readable column unless `readable` is false.

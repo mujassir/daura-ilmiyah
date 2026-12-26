@@ -27,13 +27,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Numbers
@@ -47,6 +47,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -54,7 +56,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -78,6 +79,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -146,6 +148,7 @@ fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel(), onBack: 
     val books by model.hadith.state.collectAsStateWithLifecycle()
     var question by rememberSaveable { mutableStateOf("") }
     var asksPermission by rememberSaveable { mutableStateOf(false) }
+    val recent by model.recent.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val hasAi = !isChild && model.hasService
     val list = rememberLazyListState()
@@ -171,11 +174,11 @@ fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel(), onBack: 
     LifecycleStartEffect(model) { onStopOrDispose { model.voice.stop() } }
 
     DauraScreen(if (hasAi && permission == AskPermission.Allowed) "Search with AI" else "Search", onBack, actions = {
-        if (hasAi) Options(permission == AskPermission.Allowed) { on -> if (on) asksPermission = true else { question = ""; model.allow(false) } }
+        if (hasAi) AiButton(permission == AskPermission.Allowed) { on -> if (on) asksPermission = true else { question = ""; model.allow(false) } }
     }, widest = Dp.Infinity) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(), list, PaddingValues(16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (state.asked.isEmpty()) welcome(isChild, ::ask) else results(state, books, isChild, model, onOpen, { onOpen(route(it, state.library ?: return@results)) }, ::ask, ::startOver)
+                if (state.asked.isEmpty()) welcome(isChild, recent, model::clearRecent, ::ask) else results(state, books, isChild, model, onOpen, { onOpen(route(it, state.library ?: return@results)) }, ::ask, ::startOver)
             }
             QuestionBar(question, { question = it }, ::submit, isChild, state.canFollowUp, model, voice, startsTyping = onBack != null)
         }
@@ -191,15 +194,14 @@ fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel(), onBack: 
 }
 
 @Composable
-private fun Options(on: Boolean, onChange: (Boolean) -> Unit) = Box {
-    var isOpen by remember { mutableStateOf(false) }
-    IconButton({ isOpen = true }) { Icon(Icons.Rounded.MoreVert, "Options") }
-    DropdownMenu(isOpen, { isOpen = false }) { DropdownMenuItem({ Text("Use AI") }, { isOpen = false; onChange(!on) }, trailingIcon = { Switch(on, null) }) }
-}
+private fun AiButton(on: Boolean, onChange: (Boolean) -> Unit) = FilterChip(
+    on, { onChange(!on) }, { Text("AI") }, Modifier.padding(end = 8.dp).semantics { contentDescription = "Use AI" },
+    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(FilterChipDefaults.IconSize)) }, shape = CircleShape,
+)
 
 // Before a question
 
-private fun LazyListScope.welcome(isChild: Boolean, onAsk: (String) -> Unit) {
+private fun LazyListScope.welcome(isChild: Boolean, recent: List<String>, onClear: () -> Unit, onAsk: (String) -> Unit) {
     item("welcome") {
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.Search, null, Modifier.size(48.dp), tint = Daura.colors.green)
@@ -208,7 +210,15 @@ private fun LazyListScope.welcome(isChild: Boolean, onAsk: (String) -> Unit) {
                 style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted, textAlign = TextAlign.Center)
         }
     }
-    if (!isChild) questions(EXAMPLES, onAsk)
+    if (isChild) return
+    if (recent.isEmpty()) return questions(EXAMPLES, onAsk)
+    item("recent") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Recent searches", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            TextButton(onClear, Modifier.semantics { contentDescription = "Clear recent searches" }) { Text("Clear") }
+        }
+    }
+    questions(recent, onAsk)
 }
 
 private fun LazyListScope.questions(all: List<String>, onAsk: (String) -> Unit) = items(all, { "ask-$it" }) { example ->
@@ -494,9 +504,9 @@ private fun PermissionSheet(onDecide: (Boolean?) -> Unit) = ModalBottomSheet({ o
         for (text in listOf(
             "Your question is sent through Daura's service on Cloudflare to Claude, an AI made by Anthropic, which finds the matching places in Daura. Your last two questions and the places found for them go with it, so you can ask a follow-up. So do short pieces of the hadith Daura found on this phone, for Claude to choose from.",
             "Sent with it: a random number for this phone, used only to limit how much is asked in a day. Not sent: your name, your account, your voice, or anything about your children.",
-            "Daura does not keep your questions. Anthropic normally deletes them within 30 days. Please leave out personal details.",
+            "Daura's service does not keep your questions. Anthropic normally deletes them within 30 days. Your recent searches are kept only on this phone. Please leave out personal details.",
         )) Text(text, style = MaterialTheme.typography.bodyLarge)
-        Text("You can change this at any time in the menu at the top.", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.muted)
+        Text("You can change this at any time with the AI button at the top.", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.muted)
         Button({ onDecide(true) }, Modifier.fillMaxWidth()) { Text("Allow", Modifier.padding(vertical = 6.dp)) }
         TextButton({ onDecide(false) }, Modifier.fillMaxWidth()) { Text("Search Without AI", Modifier.padding(vertical = 6.dp)) }
     }

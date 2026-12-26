@@ -51,6 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import com.mujassir.daura.R
+import com.mujassir.daura.core.data.prayer.PrayerKind
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -193,7 +196,7 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
                 Modifier.weight(1f).then(if (isWide && sidebar.isShown) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
                 containerColor = Daura.colors.canvas,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = { if (bar && !isWide) TabBar(current, who.isChildView) { if (it == current) nav.popBackStack(it.first, inclusive = false) else nav.switchTo(it) } },
+                bottomBar = { if (bar && !isWide) TabBar(current, model, who.isChildView) { if (it == current) nav.popBackStack(it.first, inclusive = false) else nav.switchTo(it) } },
             ) { padding ->
                 NavHost(
                     nav, startDestination = start.graph, Modifier.padding(padding).consumeWindowInsets(padding),
@@ -206,13 +209,30 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
     }
 }
 
+/** The sun or moon of the Today tab while this time lasts. */
+internal val PrayerKind.tabIcon: Int get() = when (this) {
+    PrayerKind.Fajr -> R.drawable.tab_today_fajr
+    PrayerKind.Sunrise -> R.drawable.tab_today_morning
+    PrayerKind.Dhuhr -> R.drawable.tab_today_noon
+    PrayerKind.Asr -> R.drawable.tab_today_afternoon
+    PrayerKind.Maghrib -> R.drawable.tab_today_evening
+    PrayerKind.Isha -> R.drawable.tab_today_night
+}
+
 /** [onOpen] gets the chosen tab again too: it returns to its first screen. */
 @Composable
-private fun TabBar(current: Tab?, isChild: Boolean, onOpen: (Tab) -> Unit) = NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+private fun TabBar(current: Tab?, model: ShellViewModel, isChild: Boolean, onOpen: (Tab) -> Unit) = NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    val nowIn by model.nowIn.collectAsStateWithLifecycle()
     for (tab in Tab.entries) if (tab.isInBar(isChild)) NavigationBarItem(
         selected = tab == current,
         onClick = { onOpen(tab) },
-        icon = { Icon(if (tab == current) tab.chosen else tab.icon, null) },
+        icon = {
+            when (tab) {
+                Tab.Today -> Icon(painterResource(nowIn.tabIcon), null)
+                Tab.Hadith -> Icon(painterResource(R.drawable.tab_hadith), null)
+                else -> Icon(if (tab == current) tab.chosen else tab.icon, null)
+            }
+        },
         label = {
             // The tabs share the width: a large text size shrinks to fit rather than being cut off.
             val size = MaterialTheme.typography.labelMedium.fontSize
