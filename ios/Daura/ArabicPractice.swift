@@ -698,6 +698,7 @@ struct ArabicPracticeView: View {
                 .accessibilityLabel("Close")
             progress
             if way == .sideBySide { swap }
+            more
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -709,6 +710,10 @@ struct ArabicPracticeView: View {
             ProgressView(value: Double(practice.index), total: Double(practice.items.count)).tint(Palette.gold)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var more: some View {
+        ArabicPronunciationMenu { Image(systemName: "ellipsis").font(.headline).frame(width: 30, height: 30) }.secondaryActionStyle()
     }
 
     /// The partners sit the other way round.
@@ -764,7 +769,7 @@ struct ArabicPracticeView: View {
     private var faceToFace: some View {
         VStack(spacing: 0) {
             half(practice.far).rotationEffect(.degrees(180))
-            HStack(spacing: 12) {
+            HStack(spacing: 0) {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 30, height: 30) }
                     .secondaryActionStyle()
                     .accessibilityLabel("Close")
@@ -772,9 +777,12 @@ struct ArabicPracticeView: View {
                 control(practice.state == .paused ? "Continue" : "Pause", practice.state == .paused ? "play.fill" : "pause.fill") {
                     practice.state == .paused ? practice.resume() : practice.pause()
                 }
+                gap
                 control("Next Line", "forward.fill") { practice.skip() }
                 Spacer(minLength: 0)
                 swap
+                gap
+                more
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -782,6 +790,9 @@ struct ArabicPracticeView: View {
             half(practice.far.other)
         }
     }
+
+    /// Between two buttons that belong together. It gives way on a narrow iPhone.
+    private var gap: some View { Color.clear.frame(maxWidth: 12).frame(height: 1) }
 
     /// What one partner sees: the line, bright when it is theirs.
     private func half(_ part: ArabicLine.Part) -> some View {

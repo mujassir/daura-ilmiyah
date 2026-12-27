@@ -20,13 +20,18 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -67,6 +75,15 @@ internal fun Chevron() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, nul
 
 @Composable
 internal fun OptionsButton(onClick: () -> Unit) = IconButton(onClick) { Icon(Icons.Rounded.Tune, "Options") }
+
+/** The three dots of the screens that show Arabic but have no Options of their own. [filled]: as the other buttons of the practice. */
+@Composable
+internal fun PronunciationMenu(on: Boolean, filled: Boolean = false, onChange: (Boolean) -> Unit) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    val dots = @Composable { Icon(Icons.Rounded.MoreVert, "More") }
+    if (filled) FilledTonalIconButton({ isOpen = true }, Modifier.size(48.dp), content = dots) else IconButton({ isOpen = true }, content = dots)
+    DropdownMenu(isOpen, { isOpen = false }) { DropdownMenuItem({ Text("Pronunciation") }, { onChange(!on) }, leadingIcon = { Checkbox(on, null) }) }
+}
 
 @Composable
 internal fun WideButton(title: String, icon: ImageVector? = null, modifier: Modifier = Modifier, first: Boolean = true, onClick: () -> Unit) {

@@ -408,6 +408,8 @@ struct DuasView: View {
     @State private var category: String?
     @State private var sharing: SharePiece?
     @State private var query: String
+    /// The same choice as in Learn's Duas, but here it is shown until somebody turns it off.
+    @AppStorage(LearnBook.duas.pronunciation) private var pronunciation = true
     private let duas: [Dua] = Bundle.main.decode("duas.json")
     private let categories = ["Morning & evening", "After salah", "Mosque", "Home", "Food", "Travel", "Sleep", "Knowledge", "From the Qur'an"]
 
@@ -431,7 +433,7 @@ struct DuasView: View {
                         if let times = dua.times { Badge(text: times, tint: Palette.goldDeep) }
                     }
                     ArabicVerseText(dua.arabic, size: 24, relativeTo: .title2)
-                    Text(dua.translit).font(.subheadline).italic().foregroundStyle(Palette.muted)
+                    if pronunciation { Text(dua.translit).font(.subheadline).italic().foregroundStyle(Palette.muted) }
                     Text(dua.meaning).font(.body)
                     Text(dua.source).font(.caption).foregroundStyle(Color(uiColor: .tertiaryLabel))
                 }
@@ -450,6 +452,13 @@ struct DuasView: View {
         .listStyle(.insetGrouped)
         .dauraScreen()
         .navigationTitle("Duas")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Toggle(isOn: $pronunciation) { Label("Pronunciation", systemImage: "textformat.abc") }
+                } label: { Label("More", systemImage: "ellipsis") }
+            }
+        }
         .sharePreview($sharing)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search duas")
