@@ -13,9 +13,9 @@ import com.mujassir.daura.core.data.prayer.PrayerHistory
 import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.prayer.PrayerTimes
 import com.mujassir.daura.core.data.reading.QuranPlayback
-import com.mujassir.daura.widgets.PrayerView.When
 import com.mujassir.daura.core.content.prayer.LearnDuas
 import com.mujassir.daura.core.data.reading.DailyVerse
+import com.mujassir.daura.core.data.settings.SupportLanguage
 import java.io.File
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -43,11 +43,10 @@ class ContentTest {
     @Test fun `Fajr ends with sunrise, which is not one of the five`() {
         val before = prayer(time(PrayerKind.Sunrise).minusSeconds(60))
         assertEquals(PrayerKind.Fajr to PrayerKind.Sunrise, before.from to before.kind)
-        assertEquals(listOf(When.Past, When.Later, When.Later, When.Later, When.Later), before.list.map { it.on })
+        assertEquals(listOf(PrayerKind.Dhuhr, PrayerKind.Asr, PrayerKind.Maghrib), before.others.map { it.kind })
         val view = prayer(time(PrayerKind.Sunrise))
         assertEquals(PrayerKind.Sunrise to PrayerKind.Dhuhr, view.from to view.kind)
-        assertEquals(listOf(When.Past, When.Next, When.Later, When.Later, When.Later), view.list.map { it.on })
-        assertEquals(PrayerKind.daily, view.list.map { it.kind })
+        assertEquals(listOf(PrayerKind.Asr, PrayerKind.Maghrib, PrayerKind.Isha), view.others.map { it.kind })
     }
 
     @Test fun `at its very second a prayer is no longer the next`() {
@@ -57,32 +56,44 @@ class ContentTest {
     }
 
     @Test fun `both dates are those of the calendar day`() {
-        assertEquals("13 Rajab 1448 AH" to "2026-12-22", prayer(at(23, 59)).let { it.hijri to it.day })
-        assertEquals("14 Rajab 1448 AH" to "2026-12-23", prayer(at(0, on = day.plusDays(1))).let { it.hijri to it.day })
+        assertEquals("13 Rajab" to "2026-12-22", prayer(at(23, 59)).let { it.hijri to it.day })
+        assertEquals("14 Rajab" to "2026-12-23", prayer(at(0, on = day.plusDays(1))).let { it.hijri to it.day })
     }
 
-    @Test fun `after Isha all of today's have passed, and Fajr is next`() {
+    @Test fun `after Isha Fajr is next`() {
         val view = prayer(at(23))
         assertEquals(PrayerKind.Isha, view.from)
         assertEquals(PrayerKind.Fajr, view.kind)
         assertEquals(time(PrayerKind.Fajr, day.plusDays(1)), view.at)
-        assertTrue(view.list.all { it.on == When.Past })
+        assertEquals(listOf(PrayerKind.Dhuhr, PrayerKind.Asr, PrayerKind.Maghrib), view.others.map { it.kind })
     }
 
-    @Test fun `before Fajr the list is today's`() {
+    @Test fun `before Fajr the others are today's`() {
         val view = prayer(at(1))
         assertEquals(time(PrayerKind.Fajr), view.at)
-        assertEquals(When.Next, view.list.first().on)
+        assertEquals(clock(zone)(time(PrayerKind.Dhuhr)), view.others.first().time)
     }
 
-    @Test fun `an Isha after midnight keeps the list of its own day`() {
+    @Test fun `an Isha after midnight keeps the others of its own day`() {
         val oslo = Place(59.91, 10.75, "Oslo")
         val zone = ZoneId.of("Europe/Oslo")
         val june = LocalDate.of(2026, 6, 21)
         val view = prayer(at(0, 2, june, zone), oslo, zone)
         assertEquals(PrayerKind.Isha, view.kind)
-        assertEquals(When.Next, view.list.last().on)
-        assertTrue(view.list.dropLast(1).all { it.on == When.Past })
+        assertEquals(PrayerTimes.on(june.minusDays(1), oslo, zone).filter { it.kind in listOf(PrayerKind.Fajr, PrayerKind.Dhuhr, PrayerKind.Asr) }.map { clock(zone)(it.at) }, view.others.map { it.time })
+    }
+
+    @Test fun `there are always three others, and never the two of the bar`() {
+        for (kind in PrayerKind.entries) prayer(time(kind)).let { view ->
+            assertEquals("$kind", 3, view.others.map { it.kind }.toSet().minus(setOf(view.from, view.kind)).size)
+            assertEquals(3, view.others.size)
+        }
+    }
+
+    @Test fun `with Urdu the Hijri date is in it`() {
+        val view = PrayerView.of(at(14), lahore, zone, clock(zone), language = SupportLanguage.Urdu)
+        assertEquals("۱۳ رجب", view.hijri)
+        assertTrue(view.isUrdu && !prayer(at(14)).isUrdu)
     }
 
     // The bar

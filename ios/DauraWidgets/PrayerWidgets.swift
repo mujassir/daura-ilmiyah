@@ -6,12 +6,12 @@ import WidgetKit
 
 struct PrayerTimesWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "PrayerTimes", provider: DauraProvider()) { entry in
+        StaticConfiguration(kind: "PrayerTimes", provider: DauraProvider(movesAlong: true)) { entry in
             PrayerTimesView(entry: entry)
                 .widgetURL(DauraLink.prayer.url)
         }
         .configurationDisplayName("Prayer Times")
-        .description("The prayer now and next with the time left, both dates, and today's times.")
+        .description("The prayer now and next with the time left, both dates, and the other prayers.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -62,46 +62,43 @@ struct PrayerTimesView: View {
     }
 
     private func small(_ from: PrayerMoment, _ to: PrayerMoment, _ scale: Double) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(PrayerCalculator.hijri(entry.date)).font(.system(size: 13 * scale, weight: .semibold)).minimumScaleFactor(0.5)
-            Text(shortDay).font(.system(size: 11 * scale, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+        VStack(spacing: 0) {
+            dates(12 * scale)
             Spacer(minLength: 2)
-            VStack(alignment: .leading, spacing: 0) {
-                heading("NEXT", scale)
-                Text(to.kind.title).font(.system(size: 24 * scale, weight: .bold)).minimumScaleFactor(0.7)
-                Text(to.date.shortTime).font(.system(size: 14 * scale, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+            HStack(spacing: 6) {
+                name(from.kind, 15 * scale)
+                Spacer(minLength: 0)
+                name(to.kind, 15 * scale)
             }
-            .accessibilityElement(children: .combine)
+            Spacer(minLength: 2)
+            timeLeft(from, to, 22 * scale)
             Spacer(minLength: 4)
             bar(from, to)
-            timeLeft(from.kind.title, from, to, 11 * scale).padding(.top, 4)
+            times(from, to, 10.5 * scale).padding(.top, 2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func medium(_ from: PrayerMoment, _ to: PrayerMoment, _ scale: Double) -> some View {
         VStack(spacing: 0) {
-            header(10 * scale) {
-                HStack(spacing: 6) {
-                    Text(PrayerCalculator.hijri(entry.date)).font(.system(size: 13 * scale, weight: .semibold)).minimumScaleFactor(0.75)
-                    Text(shortDay).font(.system(size: 12 * scale, weight: .medium)).foregroundStyle(.white.opacity(0.75)).minimumScaleFactor(0.75)
-                }
-            }
+            dates(12 * scale)
             Spacer(minLength: 2)
-            nowAndNext(from, to, 20 * scale, scale)
-            bar(from, to).padding(.top, 5)
-            timeLeft("Time left", from, to, 11 * scale).padding(.top, 3)
+            ends(from, to, 20 * scale, 22 * scale)
             Spacer(minLength: 2)
-            HStack(spacing: 0) {
-                ForEach(entry.today) { prayer in
-                    VStack(spacing: 1) {
-                        Text(prayer.kind.title).font(.system(size: 11 * scale, weight: .semibold))
-                        Text(prayer.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())).font(.system(size: 12 * scale).monospacedDigit())
+            bar(from, to)
+            times(from, to, 12 * scale).padding(.top, 1)
+            Spacer(minLength: 3)
+            HStack(spacing: 7) {
+                ForEach(entry.others) { prayer in
+                    HStack(spacing: 4) {
+                        Text(prayer.kind.title).foregroundStyle(soft)
+                        Text(clock(prayer.date)).fontWeight(.medium).monospacedDigit()
                     }
+                    .font(.system(size: 12 * scale))
                     .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 5)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                    .modifier(PrayerGround(isNext: prayer.date == to.date, isPast: prayer.date <= entry.date))
+                    .modifier(PrayerBox())
                 }
             }
         }
@@ -109,110 +106,125 @@ struct PrayerTimesView: View {
 
     private func large(_ from: PrayerMoment, _ to: PrayerMoment, _ scale: Double) -> some View {
         VStack(spacing: 0) {
-            header(12 * scale) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(PrayerCalculator.hijri(entry.date)).font(.system(size: 17 * scale, weight: .semibold)).minimumScaleFactor(0.75)
-                    Text(entry.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
-                        .font(.system(size: 13 * scale, weight: .medium)).foregroundStyle(.white.opacity(0.75)).minimumScaleFactor(0.75)
-                }
-            }
+            dates(15 * scale)
             Spacer(minLength: 6)
-            nowAndNext(from, to, 24 * scale, scale)
-            bar(from, to).padding(.top, 7)
-            timeLeft("Time left", from, to, 12 * scale).padding(.top, 5)
+            ends(from, to, 24 * scale, 28 * scale)
+            Spacer(minLength: 6)
+            bar(from, to)
+            times(from, to, 14 * scale).padding(.top, 3)
             Spacer(minLength: 8)
-            VStack(spacing: 1) {
-                ForEach(entry.today) { prayer in
+            VStack(spacing: 7) {
+                ForEach(entry.others) { prayer in
                     HStack(spacing: 10) {
                         Image(systemName: prayer.kind.symbol).foregroundStyle(WidgetPalette.goldOnGreen).frame(width: 22 * scale)
-                        Text(prayer.kind.title).fontWeight(.semibold)
+                        Text(prayer.kind.title).fontWeight(.medium)
+                        if isUrdu { urdu(prayer.kind.urdu, 15 * scale).foregroundStyle(soft) }
                         Spacer()
-                        Text(prayer.date.shortTime).monospacedDigit()
+                        Text(prayer.date.shortTime).fontWeight(.medium).monospacedDigit()
                     }
-                    .font(.system(size: 15 * scale))
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 26 * scale, maxHeight: 36 * scale)
-                    .modifier(PrayerGround(isNext: prayer.date == to.date, isPast: prayer.date <= entry.date))
+                    .font(.system(size: 16 * scale))
+                    .padding(.horizontal, 12)
+                    .frame(height: 40 * scale)
+                    .modifier(PrayerBox())
                 }
             }
         }
     }
 
-    private var shortDay: String { entry.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
+    // MARK: Its parts
 
-    private func heading(_ text: String, _ scale: Double) -> some View {
-        Text(text).font(.system(size: 10 * scale, weight: .bold)).tracking(1).foregroundStyle(WidgetPalette.goldOnGreen)
+    /// The names and the Hijri date are in the app's supporting language too.
+    private var isUrdu: Bool { entry.snapshot?.language == "ur" }
+    private var soft: Color { .white.opacity(0.8) }
+
+    /// Without AM and PM, which there is no room for and which these prayers do not need.
+    private func clock(_ date: Date) -> String { date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
+
+    /// Such as "Mon, 28 Dec", in this order everywhere.
+    private static let day: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "EEE, d MMM"
+        return format
+    }()
+
+    /// A line of Nastaliq, which is drawn far above and below the letters: it takes only the room that they need.
+    private func urdu(_ text: String, _ size: Double) -> some View {
+        Text(text)
+            .font(.system(size: size))
+            .typesettingLanguage(.init(languageCode: .urdu))
+            .fixedSize()
+            .frame(height: size * 1.45)
     }
 
-    /// The dates, and the place where at least some of its name fits beside them.
-    private func header(_ size: Double, @ViewBuilder _ dates: () -> some View) -> some View {
-        let dates = dates()
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 8) {
-                dates.layoutPriority(1)
-                placeName(size).frame(idealWidth: 50, maxWidth: .infinity, alignment: .trailing)
-            }
-            dates.frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func placeName(_ size: Double) -> some View {
-        // A clock, when the place is only known from the time zone.
-        HStack(spacing: 3) {
-            Image(systemName: entry.place?.isEstimate == true ? "clock" : "location.fill")
-            Text(entry.place?.name ?? "")
-        }
-        .font(.system(size: size, weight: .medium))
-        .foregroundStyle(.white.opacity(0.75))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Times for \(entry.place?.name ?? "")")
-    }
-
-    private func nowAndNext(_ from: PrayerMoment, _ to: PrayerMoment, _ size: Double, _ scale: Double) -> some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach([1, 0.9, 0.8, 0.7, 0.6], id: \.self) { ends(from, to, size * $0, scale) }
-        }
-    }
-
-    private func ends(_ from: PrayerMoment, _ to: PrayerMoment, _ size: Double, _ scale: Double) -> some View {
-        func time(_ moment: PrayerMoment) -> some View {
-            Text(moment.date.shortTime).font(.system(size: size * 0.6, weight: .medium)).foregroundStyle(.white.opacity(0.85))
-        }
-        return HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                heading("NOW", scale)
-                HStack(alignment: .firstTextBaseline, spacing: 6) { Text(from.kind.title).font(.system(size: size, weight: .bold)); time(from) }
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 0) {
-                heading("NEXT", scale)
-                HStack(alignment: .firstTextBaseline, spacing: 6) { time(to); Text(to.kind.title).font(.system(size: size, weight: .bold)) }
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    /// Filled up to now. iOS moves it, so it is right between the widget's updates too.
-    private func bar(_ from: PrayerMoment, _ to: PrayerMoment) -> some View {
-        ProgressView(timerInterval: from.date...max(from.date, to.date), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-            .progressViewStyle(.linear)
-            .tint(WidgetPalette.goldOnGreen)
-            // The Home Screen's own track can hardly be seen on the green.
-            .background { Capsule().fill(.white.opacity(0.18)).frame(height: 4) }
-            .scaleEffect(y: 1.6)
-            .padding(.vertical, 1)
-            .accessibilityLabel("Time between prayers")
-    }
-
-    private func timeLeft(_ title: String, _ from: PrayerMoment, _ to: PrayerMoment, _ size: Double) -> some View {
+    private func dates(_ size: Double) -> some View {
         HStack(spacing: 6) {
-            Text(title).fixedSize()
-            // A running time takes all the width it is given.
-            Countdown(from: from.date, to: to.date).frame(maxWidth: .infinity, alignment: .trailing)
+            Text(Self.day.string(from: entry.date)).foregroundStyle(.white.opacity(0.9)).minimumScaleFactor(0.7)
+            Group {
+                // The marks keep the brackets and the number in the order of Urdu, and one space of Nastaliq is too narrow.
+                if isUrdu { urdu("\u{2067}(\(PrayerCalculator.hijriDayInUrdu(entry.date).replacingOccurrences(of: " ", with: "\u{A0}\u{A0}")))\u{2069}", size * 1.15) }
+                else { Text("(\(PrayerCalculator.hijriDay(entry.date)))").minimumScaleFactor(0.7) }
+            }
+            .foregroundStyle(WidgetPalette.goldOnGreen)
         }
         .font(.system(size: size, weight: .medium))
-        .foregroundStyle(.white.opacity(0.85))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A prayer's name, and centred under it the one in the supporting language.
+    private func name(_ kind: PrayerKind, _ size: Double) -> some View {
+        VStack(spacing: 0) {
+            Text(kind.title).font(.system(size: size, weight: .medium)).minimumScaleFactor(0.6)
+            if isUrdu { urdu(kind.urdu, size * 0.8).foregroundStyle(soft) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func ends(_ from: PrayerMoment, _ to: PrayerMoment, _ size: Double, _ left: Double) -> some View {
+        HStack(spacing: 4) {
+            name(from.kind, size).frame(maxWidth: .infinity, alignment: .leading)
+            // A running time takes all the width it is given.
+            timeLeft(from, to, left).frame(width: left * 4.6)
+            name(to.kind, size).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private func timeLeft(_ from: PrayerMoment, _ to: PrayerMoment, _ size: Double) -> some View {
+        Text(timerInterval: from.date...max(from.date, to.date), countsDown: true)
+            .font(.system(size: size, weight: .medium).monospacedDigit())
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(WidgetPalette.goldOnGreen)
+            .accessibilityLabel("Time left")
+    }
+
+    private func times(_ from: PrayerMoment, _ to: PrayerMoment, _ size: Double) -> some View {
+        HStack {
+            Text(from.date.shortTime)
+            Spacer(minLength: 4)
+            Text(to.date.shortTime)
+        }
+        .font(.system(size: size).monospacedDigit())
+        .minimumScaleFactor(0.7)
+        .foregroundStyle(soft)
+    }
+
+    /// Filled up to now, with a circle there.
+    private func bar(_ from: PrayerMoment, _ to: PrayerMoment) -> some View {
+        let part = min(1, max(0, entry.date.timeIntervalSince(from.date) / max(1, to.date.timeIntervalSince(from.date))))
+        return GeometryReader { room in
+            let x = 6.5 + (room.size.width - 13) * part
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.2)).frame(height: 5)
+                Capsule().fill(WidgetPalette.goldOnGreen).frame(width: x, height: 5)
+                Circle().fill(.white).frame(width: 13, height: 13).offset(x: x - 6.5)
+            }
+        }
+        .frame(height: 13)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Time between prayers")
+        .accessibilityValue(part.formatted(.percent.precision(.fractionLength(0))))
     }
 
     // MARK: Lock Screen
@@ -239,15 +251,11 @@ struct PrayerTimesView: View {
     }
 }
 
-/// The next prayer on a lighter ground, and those that have passed paler.
-private struct PrayerGround: ViewModifier {
-    var isNext: Bool
-    var isPast: Bool
-
+/// The soft ground of a prayer in the list.
+private struct PrayerBox: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .background(isNext ? .white.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .opacity(isPast ? 0.65 : 1)
+            .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .accessibilityElement(children: .combine)
     }
 }

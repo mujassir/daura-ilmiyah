@@ -23,6 +23,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -92,12 +94,11 @@ class WidgetData @Inject constructor(
 
     // Prayer
 
-    private fun format() = TimeFormat(context.resources.configuration.locales[0], DateFormat.is24HourFormat(context))
-    private fun time(): (Instant) -> String = format()::time
+    private fun time(): (Instant) -> String = TimeFormat(context.resources.configuration.locales[0], DateFormat.is24HourFormat(context))::time
 
     val prayer: Flow<Shown<PrayerView>> = onceSetUp(
-        combine(places.place.filterNotNull(), turn) { place, _ ->
-            format().let { Shown.Of(PrayerView.of(Instant.now(), place, ZoneId.systemDefault(), it::time, it::shortDay, it::fullDay)) }
+        combine(places.place.filterNotNull(), turn, support.language) { place, _, language ->
+            Shown.Of(PrayerView.of(Instant.now(), place, ZoneId.systemDefault(), time(), DAY::format, language))
         },
     )
 
@@ -172,6 +173,8 @@ class WidgetData @Inject constructor(
 
     private companion object {
         const val TAG = "Daura"
+        /** Such as "Mon, 28 Dec", in this order everywhere. */
+        val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
         const val PLAY_WAIT = 8_000L
         val OPENED = setting("widget.opened", false)
         val LAST_CHILD = setting("widget.lastChild", "")

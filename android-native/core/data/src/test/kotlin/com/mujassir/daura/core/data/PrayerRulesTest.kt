@@ -60,6 +60,8 @@ class PrayerRulesTest {
         assertEquals("13 Rajab 1448 AH", Hijri.english(LocalDate.parse("2026-12-22")))
         assertEquals("13 رجب، 1448 هـ", Hijri.arabic(LocalDate.parse("2026-12-22")))
         assertEquals("", Hijri.english(LocalDate.parse("2400-01-01")))
+        assertEquals("13 Rajab" to "۱۳ رجب", LocalDate.parse("2026-12-22").let { Hijri.englishDay(it) to Hijri.urduDay(it) })
+        assertEquals("" to "", LocalDate.parse("2400-01-01").let { Hijri.englishDay(it) to Hijri.urduDay(it) })
     }
 
     private fun span(city: City, at: String) = PrayerTimes.span(city.at(at), city.place, city.zone).let { it.from.kind to it.to.kind }

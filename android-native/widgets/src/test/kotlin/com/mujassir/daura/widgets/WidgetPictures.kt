@@ -71,13 +71,13 @@ class WidgetPictures {
     private val cut = mutableListOf<String>()
 
     /** Every text is as tall as it wants to be, and inside its widget. */
-    private fun check(name: String, root: View) {
+    private fun check(name: String, root: View, /** At the bottom, where nothing is drawn. */ edge: Int = 0) {
         for (text in views(root).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }) {
             var top = 0
             var at: View = text
             while (at !== root) { top += at.top; at = at.parent as View }
             val wanted = text.layout?.height ?: 0
-            if (!(top >= 0 && text.height > 0 && wanted <= text.height + 1 && top + text.height <= root.height)) cut += "$name: “${text.text}” is cut: $top + ${text.height} in ${root.height}, wants $wanted"
+            if (!(top >= 0 && text.height > 0 && wanted <= text.height + 1 && top + text.height <= root.height - edge)) cut += "$name: “${text.text}” is cut: $top + ${text.height} in ${root.height}, wants $wanted"
         }
     }
 
@@ -106,25 +106,39 @@ class WidgetPictures {
     @Test fun largeText() { RuntimeEnvironment.setFontScale(2f); all("-large") }
 
     /** At the edges of each layout, with the longest names, and at times of the day that look different. */
-    private fun prayers(suffix: String) {
+    private fun prayers(suffix: String, language: SupportLanguage = SupportLanguage.English) {
         val zone = java.time.ZoneId.of("Asia/Riyadh")
         val place = com.mujassir.daura.core.data.place.Place(24.71, 46.68, "Riyadh")
         val format = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)
         fun at(hour: Int) = PrayerView.of(
-            LocalDate.of(2026, 12, 27).atTime(hour, 40).atZone(zone).toInstant(), place, zone, { format.format(it.atZone(zone)) }, { "Sun, 27 Dec" }, { "Sunday, 27 December 2026" },
+            LocalDate.of(2026, 12, 27).atTime(hour, 40).atZone(zone).toInstant(), place, zone, { format.format(it.atZone(zone)) }, { "Sun, 27 Dec" }, language,
         ).copy(at = Instant.now().plusSeconds(5_900))
-        val long = at(17).copy(place = "Al Madinah Al Munawwarah", hijri = "29 Jumada al-Akhirah 1448 AH", day = "Wed, 27 Sept", fullDay = "Wednesday, 27 September 2026")
+        val urdu = language == SupportLanguage.Urdu
+        val long = at(17).copy(day = "Wed, 27 Sept", hijri = if (urdu) "۲۹ جمادی الثانیہ" else "29 Jumada al-Akhirah", at = Instant.now().plusSeconds(43_100))
         val edges = listOf(DpSize(130.dp, 138.dp), DpSize(165.dp, 153.dp), DpSize(130.dp, 280.dp), DpSize(250.dp, 104.dp), DpSize(250.dp, 150.dp), DpSize(340.dp, 150.dp), DpSize(250.dp, 300.dp), DpSize(340.dp, 300.dp))
-        for (size in sizes + edges) for ((name, view) in listOf("night" to at(22), "asr" to at(15), "fajr" to at(5), "long" to long)) {
+        for (size in sizes + edges) for ((name, view) in listOf("night" to at(22), "asr" to at(15), "fajr" to at(5), "sunrise" to at(8), "long" to long)) {
             val at = "prayer-$name-${size.width.value.toInt()}x${size.height.value.toInt()}$suffix"
             val root = draw(at, PrayerTimesWidget, Shown.Of(view), size)
-            check(at, root)
-            val texts = views(root).filterIsInstance<TextView>().map { it.text.toString() }
-            val names = PrayerKind.entries.map { it.title }
-            for (name in views(root).filterIsInstance<TextView>()) if (name.text.toString() in names) assertEquals("$at: ${name.text}", 0, name.layout.getEllipsisCount(0))
-            val form = PrayerForm.of(roomOf(size, context.resources.configuration.fontScale))
-            if (form in listOf(PrayerForm.Tall, PrayerForm.Strip, PrayerForm.Wide, PrayerForm.Large)) assertTrue("$at: $texts", view.list.all { it.kind.title in texts })
-            if (form in listOf(PrayerForm.Small, PrayerForm.Tall, PrayerForm.Wide, PrayerForm.Large)) assertTrue("$at: $texts", view.hijri in texts && (view.day in texts || view.fullDay in texts))
+            val room = roomOf(size, context.resources.configuration.fontScale)
+            check(at, root, ((if (room.height < 96.dp) 5 else 13) * context.resources.displayMetrics.density).toInt())
+            val shown = views(root).filterIsInstance<TextView>()
+            for (text in shown) if (text !is Chronometer) assertEquals("$at: ${text.text}", 0, text.layout.getEllipsisCount(0))
+            val texts = shown.map { it.text.toString() }
+            val pictures = views(root).filterIsInstance<ImageView>().filter { it.contentDescription != null }
+            for (picture in pictures) {
+                var top = 0
+                var parent: View = picture
+                while (parent !== root) { top += parent.top; parent = parent.parent as View }
+                if (!(picture.height > 0 && picture.width > 0 && top >= 0 && top + picture.height <= root.height)) cut += "$at: “${picture.contentDescription}” is cut: $top + ${picture.height} in ${root.height}"
+            }
+            val form = PrayerForm.of(room)
+            if (form in listOf(PrayerForm.Tall, PrayerForm.Strip, PrayerForm.Wide, PrayerForm.Large)) assertTrue("$at: $texts", view.others.size == 3 && view.others.all { it.kind.title in texts })
+            if (form in listOf(PrayerForm.Small, PrayerForm.Tall, PrayerForm.Wide, PrayerForm.Large)) {
+                assertTrue("$at: $texts", view.day in texts && (urdu || "(${view.hijri})" in texts))
+                val names = pictures.map { it.contentDescription.toString() }
+                if (urdu) assertTrue("$at: $names", names.any { view.hijri in it } && view.from.urdu in names && view.kind.urdu in names) else assertEquals(at, emptyList<String>(), names)
+            }
+            if (form != PrayerForm.Line) assertTrue("$at: $texts", view.from.title in texts && view.since in texts)
             assertTrue("$at: $texts", texts.any { view.kind.title in it } && texts.any { view.time in it })
         }
         "prayer-setup$suffix".let { check(it, draw(it, PrayerTimesWidget, Shown.SetUp, DpSize(340.dp, 185.dp))) }
@@ -133,6 +147,8 @@ class WidgetPictures {
 
     @Test fun prayer() = prayers("")
     @Test fun prayerLargeText() { RuntimeEnvironment.setFontScale(1.3f); prayers("-large") }
+    @Test fun prayerInUrdu() = prayers("-urdu", SupportLanguage.Urdu)
+    @Test fun prayerInUrduLargeText() { RuntimeEnvironment.setFontScale(1.3f); prayers("-urdu-large", SupportLanguage.Urdu) }
 
     private val day = LocalDate.ofEpochDay(20_000)
     private val hadith = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "ios/Daura/Resources/learn-hadith.json") }.first { it.exists() }

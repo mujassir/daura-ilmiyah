@@ -39,6 +39,14 @@ struct DauraEntry: TimelineEntry {
     var verse: Verse { dailyVerse(on: date) }
     var hadith: DailyHadith { .on(date) }
 
+    /// The three daily prayers of the list: neither the one that is now nor the next. Beside sunrise there are four, and the
+    /// one farthest from now is left out.
+    var others: [PrayerMoment] {
+        guard let span else { return [] }
+        let left: PrayerKind? = span.to.kind == .sunrise ? .isha : span.from.kind == .sunrise ? .fajr : nil
+        return today.filter { ![span.from.kind, span.to.kind, left].contains($0.kind) }
+    }
+
     func hasOpened(_ kind: PrayerKind) -> Bool {
         (prayers.first { $0.kind == kind }?.date ?? date) <= date
     }
@@ -57,10 +65,7 @@ struct DauraEntry: TimelineEntry {
         let day = log.prayerDay(at: now, fajr: fajr)
         let isLastNight = now < fajr
         let prayers = isLastNight ? times(day) : today
-        // Isha can fall after midnight, so the three days are put in order together.
-        let around = (-1...1).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: now) }
-            .flatMap { PrayerCalculator.times(latitude: place.latitude, longitude: place.longitude, on: $0) }
-            .sorted { $0.date < $1.date }
+        let around = PrayerCalculator.around(now, latitude: place.latitude, longitude: place.longitude)
         let after = around.firstIndex { $0.date > now }
         let span = after.flatMap { $0 > 0 ? (from: around[$0 - 1], to: around[$0]) : nil }
         return DauraEntry(
@@ -95,6 +100,9 @@ struct DauraEntry: TimelineEntry {
 }
 
 struct DauraProvider: TimelineProvider {
+    /// With an entry every few minutes, for a mark that moves along a bar: iOS moves only its own bars by itself.
+    var movesAlong = false
+
     func placeholder(in context: Context) -> DauraEntry { .preview }
 
     func getSnapshot(in context: Context, completion: @escaping (DauraEntry) -> Void) {
@@ -117,8 +125,14 @@ struct DauraProvider: TimelineProvider {
         let midnight = Calendar.current.startOfDay(for: now.addingTimeInterval(86_400))
         moments.append(midnight)
         let horizon = now.addingTimeInterval(86_400)
-        let entries = Set(moments.filter { $0 <= horizon }).sorted().map { entry(at: $0, snapshot) }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        let refresh = now.addingTimeInterval(6 * 3600)
+        if movesAlong, snapshot != nil {
+            moments += stride(from: 300.0, through: 6 * 3600, by: 300).map(now.addingTimeInterval)
+        }
+        let log = PrayerLog.shared
+        log.reload()
+        let entries = Set(moments.filter { $0 <= horizon }).sorted().map { DauraEntry.make(at: $0, snapshot: snapshot, log: log) }
+        completion(Timeline(entries: entries, policy: movesAlong ? .after(refresh) : .atEnd))
     }
 
     private func entry(at date: Date, _ snapshot: WidgetSnapshot?) -> DauraEntry {

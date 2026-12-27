@@ -34,9 +34,9 @@ sealed interface Shown<out T> {
     data object NoLocation : Shown<Nothing>
 }
 
-/** The prayer card of the Today tab. Sunrise counts as a time here too, because Fajr ends with it. */
+/** The time that is now and the next. Sunrise counts as a time here, because Fajr ends with it. */
 data class PrayerView(
-    val place: String, /** Such as "18 Rajab 1448 AH". */ val hijri: String, /** Such as "Sun, 27 Dec". */ val day: String, /** With the whole names and the year. */ val fullDay: String,
+    /** Such as "Sun, 27 Dec". */ val day: String, /** Without the year, in [language]: "18 Rajab". */ val hijri: String,
     /** The time that is now. */
     val from: PrayerKind, val since: String,
     /** The one that comes next. */
@@ -45,23 +45,27 @@ data class PrayerView(
     val at: Instant?,
     /** How much of the time between the two has passed, 0 to 1, in the steps of [Bar]. */
     val progress: Float,
-    /** Today's five, also after Isha. */
-    val list: List<Line>,
+    /** Three of today's five: neither [from] nor [kind]. Beside sunrise there are four, and the one farthest from now is left out. */
+    val others: List<Line>,
+    /** The names show in it too, unless it is English. */
+    val language: SupportLanguage = SupportLanguage.English,
 ) {
-    enum class When { Past, Next, Later }
-    data class Line(val kind: PrayerKind, val time: String, val on: When)
+    data class Line(val kind: PrayerKind, val time: String)
 
-    val spoken get() = "$hijri, $day. Now ${from.title}, since $since. Next ${kind.title} at $time, $place. Today: " + list.joinToString { "${it.kind.title} ${it.time}" }
+    val isUrdu get() = language == SupportLanguage.Urdu
+    val spoken get() = "$day, $hijri. Now ${from.title}, since $since. Next ${kind.title} at $time. " + others.joinToString { "${it.kind.title} ${it.time}" }
 
     companion object {
-        fun of(now: Instant, place: Place, zone: ZoneId, time: (Instant) -> String, day: (LocalDate) -> String = LocalDate::toString, fullDay: (LocalDate) -> String = day): PrayerView {
+        fun of(now: Instant, place: Place, zone: ZoneId, time: (Instant) -> String, day: (LocalDate) -> String = LocalDate::toString, language: SupportLanguage = SupportLanguage.English): PrayerView {
             val today = now.atZone(zone).toLocalDate()
             val span = PrayerTimes.span(now, place, zone)
             // Isha can fall after midnight and still belongs to the day before.
             val times = PrayerTimes.on(today.minusDays(1), place, zone).takeIf { span.to in it } ?: PrayerTimes.on(today, place, zone)
+            val left = if (span.to.kind == PrayerKind.Sunrise) PrayerKind.Isha else if (span.from.kind == PrayerKind.Sunrise) PrayerKind.Fajr else null
             return PrayerView(
-                place.title, Hijri.english(today), day(today), fullDay(today), span.from.kind, time(span.from.at), span.to.kind, time(span.to.at), span.to.at, Bar.progress(span, now),
-                times.filter { it.kind.isPrayer }.map { Line(it.kind, time(it.at), if (it == span.to) When.Next else if (it.at <= now) When.Past else When.Later) },
+                day(today), if (language == SupportLanguage.Urdu) Hijri.urduDay(today) else Hijri.englishDay(today),
+                span.from.kind, time(span.from.at), span.to.kind, time(span.to.at), span.to.at, Bar.progress(span, now),
+                times.filter { it.kind.isPrayer && it.kind !in listOf(span.from.kind, span.to.kind, left) }.map { Line(it.kind, time(it.at)) }, language,
             )
         }
     }
@@ -186,9 +190,8 @@ enum class Turns {
 /** For the widget picker: an afternoon in Lahore, and nobody's own data. */
 object Samples {
     private val times = listOf("5:32 AM", "12:01 PM", "3:20 PM", "5:05 PM", "6:35 PM")
-    val prayer = PrayerView("Lahore", "18 Rajab 1448 AH", "Sun, 27 Dec", "Sunday, 27 December 2026", PrayerKind.Dhuhr, "12:01 PM", PrayerKind.Asr, "3:20 PM", null, 0.5f, PrayerKind.daily.mapIndexed { i, kind ->
-        PrayerView.Line(kind, times[i], if (i < 2) PrayerView.When.Past else if (i == 2) PrayerView.When.Next else PrayerView.When.Later)
-    })
+    val prayer = PrayerView("Sun, 27 Dec", "18 Rajab", PrayerKind.Dhuhr, "12:01 PM", PrayerKind.Asr, "3:20 PM", null, 0.5f,
+        PrayerKind.daily.mapIndexed { i, kind -> PrayerView.Line(kind, times[i]) }.filter { it.kind != PrayerKind.Dhuhr && it.kind != PrayerKind.Asr })
     val tracker = TrackerView("", LocalDate.ofEpochDay(0), false, PrayerKind.daily.mapIndexed { i, kind -> TrackerView.Tick(kind, times[i], i < 2, i < 2) }, 6, false)
     val quran = QuranView("15-Line Mushaf", "Page 293 · Al-Kahf 18:10", "Mishary Rashid Alafasy", isOn = false, canPause = false)
     val verse = DailyView.of(DailyVerse.all[1], LocalDate.ofEpochDay(0), "indopak")
