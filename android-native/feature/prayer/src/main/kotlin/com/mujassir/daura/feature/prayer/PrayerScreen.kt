@@ -70,17 +70,17 @@ import com.mujassir.daura.core.design.screenEdge
 import com.mujassir.daura.core.design.side
 import java.time.ZoneId
 
-/** Times for any day, the reminders, and the way to the Qibla and the tracker. */
+/** Times for any day, the Salah alert, and the way to the Qibla and the tracker. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, model: PrayerControls = hiltViewModel()) {
+fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, onAlert: () -> Unit, model: PrayerControls = hiltViewModel()) {
     val place by model.place.collectAsStateWithLifecycle()
     val search by model.locator.state.collectAsStateWithLifecycle()
     val locate = rememberLocate(model.locator)
     LocationDialog(model.locator, place, locate)
     DauraScreen("Prayer", onBack, widest = CardsWidth) { padding ->
         PullToRefreshBox(search.searching, locate, Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            if (isWide) return@PullToRefreshBox Beside(place, search, model, locate, onQibla, onTracker, padding)
+            if (isWide) return@PullToRefreshBox Beside(place, search, model, locate, onQibla, onTracker, onAlert, padding)
             LazyColumn(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, padding.calculateBottomPadding() + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -91,9 +91,9 @@ fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit,
                 // With a place found earlier the times still hold, and the dialog has said it.
                 if (here?.isEstimate == true) if (problem != null) item("problem") { LocationProblem(problem, locate) } else item("estimate") { AskForPlace(here, search.searching, locate) }
                 if (here != null && !here.isEstimate) {
-                    item("day") { DayTimes(here) }
+                    item("day") { DayTimes(here, model.reminders) }
                     item("reminders") {
-                        ReminderGroup(model)
+                        ReminderGroup(model, onAlert)
                     }
                 }
                 item("more") {
@@ -112,7 +112,9 @@ fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit,
 }
 
 @Composable
-private fun ReminderGroup(model: PrayerControls) = SettingsGroup(footer = "A notification at each prayer time, even when Daura is closed.") { ReminderSwitch("Prayer reminders", model.reminders) }
+private fun ReminderGroup(model: PrayerControls, onAlert: () -> Unit) = SettingsGroup(footer = "A notification at the salah time, at iqamah or at both, even when Daura is closed.") {
+    SalahAlertRows("Salah alert", "Iqamah times", model.reminders, onAlert)
+}
 
 @Composable
 private fun Update(here: Place, search: Locator.State, locate: () -> Unit) {
@@ -125,21 +127,21 @@ private fun Update(here: Place, search: Locator.State, locate: () -> Unit) {
     }
 }
 
-/** In a wide window: the day's times beside the tracker, the reminders and the Qibla. */
+/** In a wide window: the day's times beside the tracker, the Salah alert and the Qibla. */
 @Composable
-private fun Beside(place: Place?, search: Locator.State, model: PrayerControls, locate: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, padding: PaddingValues) = BoxWithConstraints {
+private fun Beside(place: Place?, search: Locator.State, model: PrayerControls, locate: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, onAlert: () -> Unit, padding: PaddingValues) = BoxWithConstraints {
     val times: @Composable ColumnScope.() -> Unit = {
         PrayerRingCard(place)
         val problem = search.problem
         if (place?.isEstimate == true) if (problem != null) LocationProblem(problem, locate) else AskForPlace(place, search.searching, locate)
-        if (place != null && !place.isEstimate) DayTimes(place)
+        if (place != null && !place.isEstimate) DayTimes(place, model.reminders)
     }
     val tools: @Composable ColumnScope.() -> Unit = {
         Column {
             SectionTitle("Prayer tracker")
             PrayerTrackerCard(onTracker)
         }
-        if (place != null && !place.isEstimate) ReminderGroup(model)
+        if (place != null && !place.isEstimate) ReminderGroup(model, onAlert)
         SettingsGroup { FeatureRow("Qibla", Icons.Rounded.Explore, Daura.colors.green, subtitle = "Face the Kaaba", onClick = onQibla) { Chevron() } }
         if (place != null) Update(place, search, locate)
     }
@@ -184,7 +186,9 @@ private fun AskForPlace(place: Place, searching: Boolean, onLocate: () -> Unit) 
 }
 
 @Composable
-private fun DayTimes(place: Place) {
+private fun DayTimes(place: Place, reminders: Reminders) {
+    val alert by reminders.state.collectAsStateWithLifecycle()
+    val plan by reminders.plan.collectAsStateWithLifecycle()
     var offset by rememberSaveable { mutableIntStateOf(0) }
     val now = rememberSeconds()
     val format = rememberTimeFormat()
@@ -210,14 +214,14 @@ private fun DayTimes(place: Place) {
             times.forEachIndexed { index, moment ->
                 if (index > 0) HorizontalDivider(Modifier.padding(start = 58.dp), color = Daura.colors.line)
                 // After Isha the next prayer is tomorrow's, so nothing is marked.
-                TimeRow(moment, offset == 0 && moment == next, format)
+                TimeRow(moment, offset == 0 && moment == next, format, if (alert.on && plan.usesIqamah && moment.kind.isPrayer) format.time(plan.iqamah(moment)) else null)
             }
         }
     }
 }
 
 @Composable
-private fun TimeRow(moment: PrayerMoment, isNext: Boolean, format: TimeFormat) {
+private fun TimeRow(moment: PrayerMoment, isNext: Boolean, format: TimeFormat, iqamah: String?) {
     Row(
         Modifier.fillMaxWidth().then(if (isNext) Modifier.background(Daura.colors.green.copy(alpha = 0.14f)) else Modifier)
             .semantics(mergeDescendants = true) {}.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 6.dp),
@@ -232,6 +236,9 @@ private fun TimeRow(moment: PrayerMoment, isNext: Boolean, format: TimeFormat) {
             if (isNext) Text("Next", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.green)
         }
         if (!largeText) ArabicLabel(moment.kind.arabic, size = 16.sp, color = Daura.colors.muted)
-        Text(format.time(moment.at), style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(format.time(moment.at), style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal)
+            if (iqamah != null) Text("Iqamah $iqamah", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = Daura.colors.muted)
+        }
     }
 }

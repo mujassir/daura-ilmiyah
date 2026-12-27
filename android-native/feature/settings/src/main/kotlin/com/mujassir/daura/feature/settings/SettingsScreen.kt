@@ -87,7 +87,7 @@ import com.mujassir.daura.core.design.rememberSlots
 import com.mujassir.daura.feature.prayer.LocationDialog
 import com.mujassir.daura.feature.prayer.LocationNews
 import com.mujassir.daura.feature.prayer.PrayerControls
-import com.mujassir.daura.feature.prayer.ReminderSwitch
+import com.mujassir.daura.feature.prayer.SalahAlertRows
 import com.mujassir.daura.feature.prayer.openLocationSettings
 import com.mujassir.daura.feature.prayer.rememberLocate
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -168,7 +168,7 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
                 Line()
                 FeatureRow("Offline Recitations", Icons.Rounded.DownloadForOffline, Daura.colors.green, onClick = { onOpen(Routes.OfflineRecitations) }) { Arrow() }
             }
-            PrayerSection(prayer)
+            PrayerSection(prayer) { onOpen(Routes.SalahAlert) }
             SettingsGroup("About") {
                 val context = LocalContext.current
                 FeatureRow("What’s New", Icons.Rounded.AutoAwesome, Tints.orange, onClick = { onOpen(WhatsNewRoute) }) { Arrow() }
@@ -220,7 +220,7 @@ private fun LanguageSection(model: SettingsViewModel) = SettingsGroup(footer = "
 }
 
 @Composable
-private fun PrayerSection(prayer: PrayerControls) {
+private fun PrayerSection(prayer: PrayerControls, onAlert: () -> Unit) {
     val place by prayer.place.collectAsStateWithLifecycle()
     val search by prayer.locator.state.collectAsStateWithLifecycle()
     val locate = rememberLocate(prayer.locator)
@@ -233,7 +233,7 @@ private fun PrayerSection(prayer: PrayerControls) {
         else -> "Tap Location to update it for prayer times and the Qibla."
     }
     SettingsGroup("Prayer", footer) {
-        ReminderSwitch("Prayer Reminders", prayer.reminders)
+        SalahAlertRows("Salah Alert", "Iqamah Times", prayer.reminders, onAlert)
         Line()
         FeatureRow("Location", Icons.Rounded.LocationOn, Tints.blue, onClick = locate) {
             if (search.searching) CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = "Finding your location" }, strokeWidth = 2.dp)

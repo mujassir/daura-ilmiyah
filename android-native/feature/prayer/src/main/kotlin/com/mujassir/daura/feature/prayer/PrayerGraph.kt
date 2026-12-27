@@ -9,7 +9,8 @@ import com.mujassir.daura.core.design.Routes
 
 fun NavGraphBuilder.prayerGraph(nav: NavController) {
     val back: () -> Unit = { nav.popBackStack() }
-    composable<Routes.Prayer> { PrayerScreen(back, { nav.navigate(Routes.Qibla) }, { nav.navigate(Routes.Tracker) }) }
+    composable<Routes.Prayer> { PrayerScreen(back, { nav.navigate(Routes.Qibla) }, { nav.navigate(Routes.Tracker) }, { nav.navigate(Routes.SalahAlert) { launchSingleTop = true } }) }
+    composable<Routes.SalahAlert> { SalahAlertScreen(back) }
     composable<Routes.Tracker> { TrackerScreen(back) }
     composable<Routes.Qibla> { QiblaScreen(back) }
     composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) }

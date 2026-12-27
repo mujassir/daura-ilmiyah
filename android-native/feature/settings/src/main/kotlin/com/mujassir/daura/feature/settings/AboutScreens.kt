@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -76,6 +77,7 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val gold = Daura.colors.goldDeep
     News(
         "Version 1.1.6",
+        News("Salah alert with iqamah", "Set the iqamah time of each salah, and get an alert at the salah time, at iqamah or at both. In your notifications a bar can fill until iqamah.", Icons.Rounded.NotificationsActive, green),
         News("Hadith tab, 14 books", "The books of hadith have a tab of their own, and eight more join the first six, such as Riyad as-Salihin and Mishkat. Each downloads when you first open it.", Icons.Rounded.AutoStories, gold),
         News("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", Icons.Rounded.Share, Tints.purple),
         News("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", Icons.AutoMirrored.Rounded.MenuBook, Tints.teal),
