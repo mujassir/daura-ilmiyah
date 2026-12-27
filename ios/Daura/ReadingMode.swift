@@ -39,6 +39,12 @@ enum ReadingSpeed {
     /// The word being read is left where it is, after the finger moved the page, until the next one.
     var isHeld = false
     var reachedEnd: () -> Void = {}
+    /// Two fingers are on the page, which waits for them.
+    var isPinched = false { didSet { update() } }
+    /// The place of a zoomed page that stays under the fingers: its row, how far down it, and where on the screen.
+    var grip: (row: Int, part: CGFloat, y: CGFloat)? { didSet { update() } }
+    /// Where a row is in the scroll view's content.
+    var frame: (Int, UIScrollView) -> CGRect? = { _, _ in nil }
     private var link: CADisplayLink?
     /// Where the page is, with the fraction of a pixel that a scroll view drops.
     private var y: CGFloat?
@@ -64,6 +70,7 @@ enum ReadingSpeed {
     @objc private func held(_ hold: UILongPressGestureRecognizer) {
         switch hold.state {
         case .began:
+            guard !isPinched else { return }
             isHolding = true
             onHold(hold.location(in: view))
         case .ended, .cancelled, .failed:
@@ -81,7 +88,7 @@ enum ReadingSpeed {
         link = nil
     }
 
-    private func update() { link?.isPaused = speed == 0 && ear == nil }
+    private func update() { link?.isPaused = speed == 0 && ear == nil && grip == nil }
 
     /// Whether the word being read is on the screen, or where it is above or below it. Nil if its row is not there.
     func place(of mark: UIView?) -> CGFloat? {
@@ -104,7 +111,16 @@ enum ReadingSpeed {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        guard let view, speed > 0 || ear != nil else { return }
+        guard let view else { return }
+        if let grip {
+            y = nil
+            guard let row = frame(grip.row, view) else { return }
+            let wanted = row.minY + row.height * grip.part - grip.y
+            let end = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
+            view.contentOffset.y = max(-view.adjustedContentInset.top, min(end, wanted))
+            return
+        }
+        guard !isPinched, speed > 0 || ear != nil else { y = nil; return }
         // A finger on the page goes first.
         if view.isTracking || view.isDragging || view.isDecelerating { y = nil; return }
         let now = view.contentOffset.y
@@ -131,6 +147,10 @@ enum ReadingSpeed {
             if row.contains(CGPoint(x: frame.midX, y: frame.midY)) { return text.word(at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)) }
         }
         return nil
+    }
+
+    fileprivate func frame(of id: Int, in view: UIScrollView) -> CGRect? {
+        marks.allObjects.first { $0.id == id && $0.window != nil }.map { $0.convert($0.bounds, to: view) }
     }
 
     /// The row at a height of the scroll view's content, and how far into it that is.
@@ -160,6 +180,65 @@ private struct ReadingRowMark: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Mark, context: Context) { view.id = id }
+}
+
+/// How far the pages of a mushaf are zoomed in while they move.
+@Observable @MainActor final class ReadingZoom {
+    static let largest: CGFloat = 3
+
+    private(set) var scale: CGFloat = 1
+    /// The size the letters are drawn at: the zoom at the end of the last pinch, so that they are sharp.
+    private(set) var drawn: CGFloat = 1
+    /// How far the middle of the page is to the right of the screen's.
+    private(set) var x: CGFloat = 0
+    @ObservationIgnored private var middle: CGFloat?
+    @ObservationIgnored private var dragged: CGFloat?
+
+    /// `at`: the middle of the fingers, from that of the screen. `page`: the width of a page that is not zoomed.
+    func pinch(_ factor: CGFloat, at: CGFloat, page: CGFloat, room: CGFloat) {
+        let last = middle ?? at
+        middle = at
+        dragged = nil
+        let next = min(max(scale * factor, 1), Self.largest)
+        x = within(at - (last - x) * next / scale, scale: next, page: page, room: room)
+        scale = next
+    }
+
+    func end() {
+        middle = nil
+        if scale < 1.05 { scale = 1; x = 0 }
+        drawn = scale
+    }
+
+    /// One finger moves the page sideways. `by`: from where it began.
+    func drag(_ by: CGFloat, page: CGFloat, room: CGFloat) {
+        guard scale > 1, middle == nil else { dragged = nil; return }
+        x = within(x + by - (dragged ?? by), scale: scale, page: page, room: room)
+        dragged = by
+    }
+
+    func drop() { dragged = nil }
+
+    private func within(_ wanted: CGFloat, scale: CGFloat, page: CGFloat, room: CGFloat) -> CGFloat {
+        let most = max(0, (page * scale - room) / 2)
+        return min(most, max(-most, wanted))
+    }
+}
+
+/// What two fingers do to the moving page.
+enum ReadingPinch {
+    /// Zoom its pages, which are that wide at first on a screen of a width.
+    case zoom(ReadingZoom, page: (CGFloat) -> CGFloat)
+    /// Change the size of its text. Called with the row at the top when they come down, and then with how much further apart they are.
+    case size(begin: (Int) -> Void, change: (CGFloat) -> Void, end: () -> Void)
+}
+
+/// A row to bring to the top, after the rows were set anew.
+struct ReadingStay: Equatable {
+    let row: Int
+    /// All rows are others now, and are hidden until it is there.
+    var isNew = false
+    var id = UUID()
 }
 
 /// Where the page was when Reading Mode closed: the rows by their ids.
@@ -218,6 +297,8 @@ private struct ReadingRoll<Rows: View>: View {
     /// Called with every row that comes to the top.
     let onTop: (Int) -> Void
     let marks: ReadingRows
+    let pinch: ReadingPinch
+    var stay: ReadingStay?
     /// Called when it closes.
     let onLeave: (ReadingLeft) -> Void
     @ViewBuilder let rows: Rows
@@ -229,6 +310,9 @@ private struct ReadingRoll<Rows: View>: View {
     @State private var showsTick = false
     @State private var roller = PageRoller()
     @State private var isMoving = false
+    @State private var isPinching = false
+    /// The rows were set anew and are on their way back to their place.
+    @State private var isSettling = false
     @State private var isPlaced = false
     /// 0 while the marked words are not shown: the place is still known.
     @State private var glow = 1.0
@@ -296,6 +380,7 @@ private struct ReadingRoll<Rows: View>: View {
     private func page(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             LazyVStack(spacing: 0) { rows }
+                .opacity(isSettling ? 0 : 1)
                 .scrollTargetLayout()
                 .padding(.bottom, 90) // the last row stops above the speed
                 .background { ScrollFinder { roller.view = $0 } }
@@ -309,7 +394,25 @@ private struct ReadingRoll<Rows: View>: View {
             onTop(first)
         }
         .scrollIndicators(.hidden)
+        .scrollDisabled(isPinching)
         .contentShape(Rectangle())
+        .simultaneousGesture(sideways, including: isZoomed ? .all : .subviews)
+        .gesture(PinchGesture(onBegin: beginPinch, onChange: pinched, onEnd: endPinch))
+        // Other lines are not shown on the way there.
+        .onChange(of: stay) { if stay?.isNew == true { isSettling = true } }
+        .task(id: stay) {
+            guard let stay else { return }
+            defer { if !Task.isCancelled { isSettling = false } }
+            // Until it is there: at first, the heights of the rows above it are guesses.
+            var right = 0
+            for _ in 1...20 where right < 3 {
+                if isAtTop(stay.row) { right += 1; isSettling = false } else { right = 0; proxy.scrollTo(stay.row, anchor: .top) }
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled, roller.view?.isTracking != true || isPinching else { return }
+            }
+        }
+        // A line has another height now.
+        .onChange(of: lineHeight(width)) { setSpeed() }
         .onTapGesture { if isPlaced, !roller.isHolding, ear.problem == nil { move(!isMoving) } }
         .opacity(isPlaced ? 1 : 0)
         .overlay { if !isPlaced { ProgressView() } }
@@ -348,6 +451,7 @@ private struct ReadingRoll<Rows: View>: View {
                 blink()
             }
             isPlaced = true
+            roller.frame = { [marks] in marks.frame(of: $0, in: $1) }
             roller.start()
             roller.onHold = mark
             // A page that moves by itself would run away from VoiceOver.
@@ -368,6 +472,58 @@ private struct ReadingRoll<Rows: View>: View {
             blinking?.cancel()
             ear.forget()
             UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    private var isZoomed: Bool {
+        if case .zoom(let zoom, _) = pinch { zoom.scale > 1 } else { false }
+    }
+
+    private var sideways: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { if case .zoom(let zoom, let page) = pinch { zoom.drag($0.translation.width, page: page(width), room: width) } }
+            .onEnded { _ in if case .zoom(let zoom, _) = pinch { zoom.drop() } }
+    }
+
+    private func beginPinch() {
+        guard isPlaced else { return }
+        isPinching = true
+        roller.isPinched = true
+        roller.grip = nil
+        if case .size(let begin, _, _) = pinch, let view = roller.view {
+            begin(marks.row(at: view.contentOffset.y + view.adjustedContentInset.top + 1, in: view)?.id ?? top ?? start)
+        }
+    }
+
+    private func pinched(_ factor: CGFloat, _ point: CGPoint) {
+        guard isPinching else { return }
+        switch pinch {
+        case .size(_, let change, _): change(factor)
+        case .zoom(let zoom, let page):
+            guard let view = roller.view else { return }
+            let y = point.y + view.adjustedContentInset.top
+            if let grip = roller.grip {
+                roller.grip = (grip.row, grip.part, y)
+            } else if let row = marks.row(at: view.contentOffset.y + y, in: view) {
+                roller.grip = (row.id, row.into / max(1, row.height), y)
+            }
+            zoom.pinch(factor, at: point.x - width / 2, page: page(width), room: width)
+        }
+    }
+
+    private func endPinch() {
+        guard isPinching else { return }
+        isPinching = false
+        switch pinch {
+        case .size(_, _, let end): end()
+        case .zoom(let zoom, _): zoom.end()
+        }
+        Task {
+            // The page comes to rest first.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !isPinching else { return }
+            roller.grip = nil
+            roller.isPinched = false
         }
     }
 
@@ -392,9 +548,11 @@ private struct ReadingRoll<Rows: View>: View {
         glow = 1
     }
 
-    private var isAtStart: Bool {
+    private var isAtStart: Bool { isAtTop(start) }
+
+    private func isAtTop(_ id: Int) -> Bool {
         guard let view = roller.view, let row = marks.row(at: view.contentOffset.y + view.adjustedContentInset.top + 1, in: view) else { return false }
-        return row.id == start && row.into < 3
+        return row.id == id && row.into < 3
     }
 
     /// The word to begin with may be far down a page of the mushaf, which comes a moment later with its letters.
@@ -629,27 +787,46 @@ struct MushafReadingView: View {
     private static let shape: CGFloat = 1.55
     /// Wider than this the lines are too long to follow.
     private static let widest: CGFloat = 900
+    @State private var zoom = ReadingZoom()
+    @State private var width: CGFloat = 0
     @State private var ear = ReadingEar()
     @State private var marks = ReadingRows()
 
     var body: some View {
-        ReadingRoll(start: start, begin: $begin, isReady: true, isWhole: true,
-                    lineHeight: { min($0, Self.widest) * Self.shape / CGFloat(layout.linesPerPage) }, text: text, ear: ear,
+        ReadingRoll(start: start, begin: $begin, isReady: width > 0, isWhole: true,
+                    lineHeight: { min($0, Self.widest) * zoom.scale * Self.shape / CGFloat(layout.linesPerPage) }, text: text, ear: ear,
                     firstWord: { layout.firstWord(onPage: $0) }, row: { layout.page(forWord: $0) },
                     words: { page, point, row, _ in
                         let size = CGSize(width: row.height / Self.shape, height: row.height)
-                        return MushafModel.shared.marked(kind, page: page, at: CGPoint(x: point.x - (row.width - size.width) / 2, y: point.y), in: size)
+                        return MushafModel.shared.marked(kind, page: page, at: CGPoint(x: point.x - (row.width - size.width) / 2 - zoom.x, y: point.y), in: size)
                     }, onTop: onPlace,
-                    marks: marks, onLeave: { left in onPlace(left.word.map { layout.page(forWord: $0) } ?? left.middle) }) {
-            ForEach(1...layout.pages, id: \.self) { page in
+                    marks: marks, pinch: .zoom(zoom, page: { min($0, Self.widest) }), onLeave: { left in onPlace(left.word.map { layout.page(forWord: $0) } ?? left.middle) }) {
+            // Without a width every page would be there at once.
+            ForEach(1...(width > 0 ? layout.pages : 1), id: \.self) { page in
                 MushafPageView(kind: kind, page: page, text: text, layout: layout, highlight: nil, activeWord: ear.word.flatMap { layout.page(forWord: $0) == page ? $0 : nil }, ear: ear, onTapWord: { _ in })
-                    .aspectRatio(1 / Self.shape, contentMode: .fit)
-                    .frame(maxWidth: Self.widest)
-                    .frame(maxWidth: .infinity)
+                    .modifier(ZoomedPage(zoom: zoom, width: min(width, Self.widest), room: width, shape: Self.shape))
                     .background { ReadingRowMark(id: page, rows: marks) }
                     .id(page)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// A page in its row, as large as it is zoomed.
+private struct ZoomedPage: ViewModifier {
+    let zoom: ReadingZoom
+    /// The page's width when it is whole, and the screen's.
+    let width: CGFloat, room: CGFloat
+    let shape: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.pageZoom, zoom.drawn)
+            .frame(width: width * zoom.drawn, height: width * zoom.drawn * shape)
+            .scaleEffect(zoom.scale / zoom.drawn)
+            .frame(width: room, height: width * zoom.scale * shape)
+            .offset(x: zoom.x)
     }
 }
 
@@ -691,6 +868,16 @@ struct FlowingReadingView: View {
     @State private var rows: [Row] = []
     @State private var at: (surah: Int, ayah: Int)?
     @State private var isLoading = false
+    /// What the lines there are were set for.
+    @State private var isSet: FlowingSetting?
+    /// The ayat of the running text by their surah, to set them again in another size.
+    @State private var ayat: [Int: [FlowingVerse]] = [:]
+    /// The size between two whole ones, while two fingers change it.
+    @State private var pinched: Double?
+    /// The row that was at the top when they came down, and the one there now.
+    @State private var kept: Int?
+    @State private var topRow: Int?
+    @State private var stay: ReadingStay?
     @State private var ear = ReadingEar()
     @State private var marks = ReadingRows()
 
@@ -726,6 +913,8 @@ struct FlowingReadingView: View {
     private var setting: FlowingSetting {
         FlowingSetting(isContinuous: true, face: face, size: arabicSize, width: width, colouring: tajweed && TajweedLetters.covers(face) && TajweedLetters.shared.isLoaded)
     }
+    /// The height of the lines there are.
+    private var setHeight: CGFloat { FlowingLook.lineHeight(lineHeight, face: face, size: isSet.map { Double($0.size) } ?? arabicSize) }
     private var height: CGFloat { FlowingLook.lineHeight(lineHeight, face: face, size: arabicSize) }
 
     var body: some View {
@@ -746,13 +935,14 @@ struct FlowingReadingView: View {
                         guard let found, let verse = row.verse.flatMap({ text.verseIndex(surah: row.surah, ayah: $0.ayah) }) else { return nil }
                         let first = text.verseFirst[verse]
                         return markedPair(min(first + found.word, text.wordRange(verse).upperBound - 1), line: found.line.map { first + $0 }, text: text)
-                    }, onTop: reached, marks: marks, onLeave: leave) {
+                    }, onTop: reached, marks: marks,
+                    pinch: .size(begin: { kept = $0; pinched = arabicSize }, change: resize, end: { pinched = nil }), stay: stay, onLeave: leave) {
             ForEach(rows) { row in
                 Group {
                 if let verse = row.verse {
                     ayahRow(verse, surah: row.surah)
                 } else if let line = row.line {
-                    FlowingLineView(line: line, setting: setting, height: height,
+                    FlowingLineView(line: line, setting: isSet ?? setting, height: setHeight,
                                     current: reading.flatMap { $0.surah == row.surah ? ($0.ayah, $0.position) : nil }) { _ in }
                         .background { if reading?.surah == row.surah, isReading(line) { ReadingMark(ear: ear) } }
                         .padding(.horizontal, Device.isPad ? 32 : 16)
@@ -770,8 +960,10 @@ struct FlowingReadingView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { new in
             guard new != width + inset else { return }
             width = new - inset
-            if continuous { rows = [] }
+            if continuous { rows = []; isSet = nil; ayat = [:] }
         }
+        .task(id: setting) { if continuous { await setAgain() } }
+        .onChange(of: arabicSize) { if !continuous, let row = kept ?? topRow { stay = ReadingStay(row: row) } }
         .task(id: continuous ? width : 0) {
             while isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
             await extend()
@@ -791,7 +983,39 @@ struct FlowingReadingView: View {
         }
     }
 
+    /// The same sizes as the slider in View Options.
+    private func resize(_ factor: CGFloat) {
+        guard let size = pinched else { return }
+        let new = min(max(size * factor, 20), 52)
+        pinched = new
+        if new.rounded() != arabicSize { arabicSize = new.rounded() }
+    }
+
+    /// Sets the surah at the top in the new size and keeps the place. Those after it are added again, as they were at first.
+    private func setAgain() async {
+        guard !rows.isEmpty, isSet != setting else { return }
+        // The fingers pass many sizes on their way.
+        try? await Task.sleep(for: .milliseconds(60))
+        while isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        guard !Task.isCancelled, !rows.isEmpty, width > 0, let id = kept ?? topRow ?? rows.first?.id else { return }
+        let new = setting, surah = text.verseSurah[verse(at: id)]
+        guard let verses = ayat[surah] else { return }
+        isLoading = true
+        let lines = await new.lines(verses, surah: surah, text: text)
+        isLoading = false
+        guard !Task.isCancelled else { return }
+        rows = [Row(id: cardID(surah), surah: surah)] + lines.map { Row(id: $0.id * 2, surah: surah, line: $0) }
+        ayat = [surah: verses]
+        isSet = new
+        // The line that now has the first word of the one at the top.
+        if let row = rows.last(where: { $0.id <= id }) { stay = ReadingStay(row: row.id, isNew: true) }
+        if pinched == nil { kept = nil }
+        at = (surah, at?.surah == surah ? at?.ayah ?? 1 : 1)
+        Task { await extend() }
+    }
+
     private func reached(_ id: Int) {
+        topRow = id
         let verse = verse(at: id)
         at = (text.verseSurah[verse], text.verseAyah[verse])
         // Also for an app that is closed from here.
@@ -856,10 +1080,13 @@ struct FlowingReadingView: View {
                 rows += [Row(id: cardID(next), surah: next)] + verses.map { Row(id: id(next, $0.ayah), surah: next, verse: $0) }
                 continue
             }
-            let setting = setting
+            // In the size of the others; `setAgain` changes them all together.
+            let setting = isSet ?? setting
             let lines = await setting.lines(verses, surah: next, text: text)
             // The screen was turned meanwhile.
-            guard setting == self.setting else { continue }
+            guard !Task.isCancelled, setting.width == width else { continue }
+            isSet = setting
+            ayat[next] = verses
             rows += [Row(id: cardID(next), surah: next)] + lines.map { Row(id: $0.id * 2, surah: next, line: $0) }
         }
     }

@@ -88,6 +88,8 @@ theme. Not for a new install or a child, and it waits until Reading Mode is clos
 
 `ReadingMode.swift`: the ayat, or the pages of a mushaf, move up by themselves on the full screen, with only the speed to
 set (1 to 10, about 4 to 45 lines a minute). A tap stops and goes on. It opens from the button above the play button, on an iPad to the right of the player bar, and starts where the reader is. Closing it over the ayat goes to the Qur'an tab (`QuranTab`) and keeps the place; over a mushaf it goes back to the page in the middle of the screen.
+Two fingers make it larger or smaller and the page waits for them: over the ayat they set the Arabic size of View Options (20 to 52) and the line at the
+top stays there; a mushaf page grows up to three times around the fingers (`ReadingZoom`, not kept) and one finger moves it sideways.
 
 **Highlight with mic** (`ReadingEar.swift`, off until switched on at the foot of Reading Mode) takes the place of the speed: the
 speech checker listens, the word being read is marked, and the page follows it. Words tried again, or the ayah before, leave the mark where it is; it goes back after about ten words

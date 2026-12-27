@@ -220,7 +220,7 @@ fun FlowingReader(nav: NavController, model: FlowingViewModel = hiltViewModel(),
     val madinah by model.madinah.collectAsStateWithLifecycle()
     val coloured = tajweed.isOn.collectAsStateWithLifecycle().value && TajweedLetters.covers(font)
     // Out here a pinch goes on while the text is set in another size.
-    val pinches = if (reading == null) Modifier.pinchesText({ listen.listening.value.arabicSize }, ListenViewModel.SIZES, listen::setArabicSize) else Modifier
+    val pinches = if (reading == null) Modifier.pinchesText({ listen.listening.value.arabicSize }, ListenViewModel.SIZES, onSize = listen::setArabicSize) else Modifier
     BoxWithConstraints(Modifier.background(Daura.colors.canvas).then(pinches)) {
         val setting = rememberSetting(listening, font, madinah, coloured, min(maxWidth, WIDTH) - 32.dp)
         key(place) {
