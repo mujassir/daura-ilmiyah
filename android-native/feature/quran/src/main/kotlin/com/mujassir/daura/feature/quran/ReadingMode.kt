@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -132,7 +133,7 @@ object ReadingSpeed {
  * the way out. [lineHeight]: the height of one printed line's words. [isWhole]: nothing comes after the [rows] there are.
  */
 @Composable
-private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: ReadingEar, text: QuranText, places: ReadingPlace, lineHeight: Dp, isWhole: Boolean, /** The ayah to mark at first. */ begin: Int?, /** The ayah heard, or null once the page is moved in another way. */ onHeard: (Int?) -> Unit, /** The words marked to come back to. */ marked: () -> MarkedWords?, onMark: (MarkedWords?) -> Unit, onOpen: (Boolean) -> Unit, onClose: () -> Unit, /** Closed with the cross, and not with Back. */ onLeave: () -> Unit = onClose, rows: LazyListScope.() -> Unit) {
+private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: ReadingEar, text: QuranText, places: ReadingPlace, lineHeight: Dp, isWhole: Boolean, /** The ayah to mark at first. */ begin: Int?, /** The ayah heard, or null once the page is moved in another way. */ onHeard: (Int?) -> Unit, /** The words marked to come back to. */ marked: () -> MarkedWords?, onMark: (MarkedWords?) -> Unit, onOpen: (Boolean) -> Unit, onClose: () -> Unit, /** Closed with the cross, and not with Back. */ onLeave: () -> Unit = onClose, /** Fingers change its size, or move it sideways: the page waits for them. */ waits: () -> Boolean, rows: LazyListScope.() -> Unit) {
     val withMic by ear.isOn.collectAsStateWithLifecycle()
     val isOpen by ear.isOpen.collectAsStateWithLifecycle()
     val problem by ear.problem.collectAsStateWithLifecycle()
@@ -220,9 +221,9 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
     var isTouched by remember { mutableStateOf(false) }
     LaunchedEffect(list, isMoving, withMic) {
         isTouched = false
-        if (isMoving && !withMic) list.roll { time -> speed.value * time }
+        if (isMoving && !withMic) list.roll { time -> if (waits()) 0f else speed.value * time }
         if (isMoving && withMic) list.roll(onTouch = { isTouched = true }, onFinger = { isTouched = false; isHeld = true; if (wordPlace()?.let { it in 0f..1f } != true) listen() }) { time ->
-            val place = if (isHeld) null else wordPlace()
+            val place = if (isHeld || waits()) null else wordPlace()
             // Fast when it is far, then ever slower, so that the page glides at the reader's pace. A repeat a few lines up needs no move.
             if (place == null || place in 0.08f..WORD_AT) 0f else (place - WORD_AT) * list.layoutInfo.viewportSize.height * minOf(1f, time * 1.4f)
         }
@@ -410,9 +411,11 @@ private fun FullScreen() {
 
 /** A mushaf's pages under one another. [onPlace] is called with every page that comes to the top. */
 @Composable
-internal fun MushafReading(mushaf: MushafViewModel.Mushaf, model: MushafViewModel, listen: ListenViewModel, ear: ReadingEar, start: Int, begin: Int?, onPlace: (Int) -> Unit, onClose: () -> Unit) = BoxWithConstraints {
-    WholeWindow()
+internal fun MushafReading(mushaf: MushafViewModel.Mushaf, model: MushafViewModel, listen: ListenViewModel, ear: ReadingEar, start: Int, begin: Int?, onPlace: (Int) -> Unit, onClose: () -> Unit) {
     val list = remember { LazyListState(start - 1) }
+    val zoom = remember { ReadingZoom() }
+    BoxWithConstraints(Modifier.zoomsReading(zoom, list, WIDEST)) {
+    WholeWindow()
     val place = rememberUpdatedState(onPlace)
     LaunchedEffect(list) { 
         // The page being read: the one in the middle of the screen.
@@ -432,9 +435,9 @@ internal fun MushafReading(mushaf: MushafViewModel.Mushaf, model: MushafViewMode
         row = { at -> word(at)?.let { mushaf.layout.pageOfWord(it) - 1 } },
         height = { at -> word(at)?.let { id ->
             val page = mushaf.layout.pageOfWord(id)
-            list.shown(page - 1)?.let { row -> drawn[page]?.let { geometry -> geometry.cell(id)?.let { row.offset + geometry.box(it).center.y } } }
+            list.shown(page - 1)?.let { row -> drawn[page]?.let { geometry -> geometry.cell(id)?.let { row.offset + geometry.box(it).center.y * zoom.scale } } }
         } },
-        wordsAt = { row, at, wide, _ -> drawn[row + 1]?.let { page -> page.wordAt(Offset(at.x - (wide - page.width) / 2, at.y))?.let { word ->
+        wordsAt = { row, at, wide, _ -> drawn[row + 1]?.let { page -> page.wordAt(Offset((at.x - wide / 2 - zoom.x) / zoom.scale + page.width / 2, at.y / zoom.scale))?.let { word ->
             val first = mushaf.text.firstWord(word.verse)
             markedPair(word.verse, word.id - first + 1, page.lineOf(word.id).map { it - first + 1 }.filter { it > 0 }, script, mushaf.text)
         } } },
@@ -443,29 +446,33 @@ internal fun MushafReading(mushaf: MushafViewModel.Mushaf, model: MushafViewMode
         ear.reading.value.takeIf { ear.isOn.value && list.shows(places.height(it)) }?.let(::word)?.let { onPlace(mushaf.layout.pageOfWord(it)) }
         onClose()
     }
-    ReadingRoll(list, listen, ear, mushaf.text, places, height / mushaf.layout.linesPerPage, isWhole = true, begin, { model.heard(mushaf, it) }, { model.marked(mushaf) }, { model.mark(mushaf, it) }, model::setOpen, ::close) {
+    ReadingRoll(list, listen, ear, mushaf.text, places, height * zoom.scale / mushaf.layout.linesPerPage, isWhole = true, begin, { model.heard(mushaf, it) }, { model.marked(mushaf) }, { model.mark(mushaf, it) }, model::setOpen, ::close, waits = { zoom.isTouched }) {
         items(mushaf.layout.pages, { it + 1 }) { index ->
             val ink by produceState(model.inkNow(index + 1), index) { model.ink(mushaf, index + 1) { value = it } }
-            Box(Modifier.fillMaxWidth().height(height), Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(height * zoom.scale), Alignment.Center) {
                 val now = ink
                 if (now == null) CircularProgressIndicator()
-                else MushafPage(remember(now, width) { PageGeometry(now, width.value * density, height.value * density, density).also { drawn[index + 1] = it } }, marks, emptySet(), actions = null, onBlank = {})
+                else MushafPage(remember(now, width) { PageGeometry(now, width.value * density, height.value * density, density).also { drawn[index + 1] = it } }, marks, emptySet(), Modifier.graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.x }, actions = null, onBlank = {})
             }
         }
+    }
     }
 }
 
 /** Wider than this the lines are too long to follow. */
 private val WIDEST = 900.dp
 /** A page's height for its width. */
-private const val PAGE_HEIGHT = 1.55f
+internal const val PAGE_HEIGHT = 1.55f
 
 /** Ayah by ayah, one surah after the other. [onPlace] is called with every ayah that comes to the top. */
 @Composable
 internal fun FlowingReading(
     text: QuranText, start: Int, /** The start is the surah's card. */ atCard: Boolean, /** The start is marked at first. */ marked: Boolean, model: FlowingViewModel, listen: ListenViewModel, ear: ReadingEar, font: ArabicFont, madinah: MadinahSet?,
     letters: TajweedLetters?, look: TajweedLook, onPlace: (Int) -> Unit, /** The cross. */ onLeave: (ReadingLeft?) -> Unit, /** Back, to the reader. */ onClose: (ReadingLeft?) -> Unit,
-) = BoxWithConstraints(Modifier.background(Daura.colors.canvas)) {
+) {
+    var isPinched by remember { mutableStateOf(false) }
+    // Out here a pinch goes on while the text is set in another size.
+    BoxWithConstraints(Modifier.background(Daura.colors.canvas).pinchesText({ listen.listening.value.arabicSize }, ListenViewModel.SIZES, { isPinched = it }, listen::setArabicSize)) {
     // Also while the text is being set for the width that this gives.
     WholeWindow()
     val listening by listen.listening.collectAsStateWithLifecycle()
@@ -475,9 +482,10 @@ internal fun FlowingReading(
     if (font == ArabicFont.Madinah && madinah == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }; return@BoxWithConstraints }
     val at = remember { mutableStateOf(start to atCard) }
     val begin = remember { start.takeIf { marked } }
-    key(setting) {
+    // In another size the lines are set again below, and the page goes on.
+    key(setting?.copy(size = 0f)) {
     val (start, atCard) = remember { at.value }
-    val first = remember { text.surahOf(start) }
+    var first by remember { mutableIntStateOf(text.surahOf(start)) }
     // A surah is added whole, with its translation: text that came later would move the page.
     val parts = remember { mutableStateListOf<Pair<FlowingRows, Written>>() }
     val list = remember { LazyListState() }
@@ -491,7 +499,23 @@ internal fun FlowingReading(
         verse
     } }
     val place = rememberUpdatedState(onPlace)
-    LaunchedEffect(Unit) { snapshotFlow { top to parts.size }.collect { (verse, count) ->
+    /** The first word of the line at the top, and the word that is kept there while the size changes, step by step. */
+    var kept by remember { mutableStateOf<Pair<FlowingLine.Word, FlowingLine.Word>?>(null) }
+    LaunchedEffect(setting) {
+        val shown = parts.firstOrNull { list.firstVisibleItemIndex < it.first.size + 1 + parts.takeWhile { before -> before !== it }.sumOf { before -> before.first.size + 1 } }
+        if (setting != null && shown != null && shown.first.setting != setting) {
+            val rows = rowsOf(shown.first.chapter, text, setting, madinah, context)
+            // Where the page is by now. The surahs after this one are added again.
+            val row = list.firstVisibleItemIndex - parts.takeWhile { it !== shown }.sumOf { it.first.size + 1 }
+            val word = shown.first.lines!!.getOrNull(row - 1)?.words?.first()?.let { top -> kept?.takeIf { it.first === top }?.second ?: top }
+            val new = word?.let { rows.rowOf(it.verse, it.place) } ?: 0
+            kept = word?.let { rows.lines!!.getOrNull(new - 1)?.words?.first()?.to(it) }
+            first = rows.chapter.id
+            parts.clear()
+            parts += rows to shown.second
+            list.requestScrollToItem(new)
+        }
+        snapshotFlow { top to parts.size }.collect { (verse, count) ->
         if (count > 0) { at.value = verse to (list.firstVisibleItemIndex == 0); place.value(verse) }
         // Always enough ayat below to fill the screen.
         while (true) {
@@ -507,6 +531,15 @@ internal fun FlowingReading(
             parts += rows to written
         }
     } }
+    // Ayah by ayah the row at the top stays there: its text takes more or fewer lines, and each is as much higher or lower.
+    var sized by remember { mutableIntStateOf(listening.arabicSize) }
+    SideEffect {
+        if (sized != listening.arabicSize) {
+            val ratio = listening.arabicSize / sized.toFloat()
+            sized = listening.arabicSize
+            if (setting == null) list.requestScrollToItem(list.firstVisibleItemIndex, (list.firstVisibleItemScrollOffset * ratio * ratio).toInt())
+        }
+    }
     val heard = ear.reading.collectAsStateWithLifecycle()
     /** A surah's rows, and the row in them, for a row of the list. */
     fun rowAt(index: Int): Pair<FlowingRows, Int>? {
@@ -553,7 +586,7 @@ internal fun FlowingReading(
     }
     if (parts.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() } else {
     val line = ReadingSpeed.lineHeight(listening.arabicSize * font.lineHeight() * listening.look.factor, listening.arabicSize.toFloat(), min(maxWidth, WIDTH).value - 32, listening.isShown && setting == null)
-    ReadingRoll(list, listen, ear, text, places, line.dp, isWhole = parts.last().first.chapter.id == 114, begin.takeIf { it == start }, { model.heard(text, it) }, { model.marked(text) }, { model.mark(text, it) }, model::setOpen, { onClose(left()) }, { onLeave(left()) }) {
+    ReadingRoll(list, listen, ear, text, places, line.dp, isWhole = parts.last().first.chapter.id == 114, begin.takeIf { it == start }, { model.heard(text, it) }, { model.marked(text) }, { model.mark(text, it) }, model::setOpen, { onClose(left()) }, { onLeave(left()) }, waits = { isPinched }) {
         for ((rows, written) in parts) {
             val chapter = rows.chapter
             item("card ${chapter.id}", "card") { Box(Modifier.fillMaxWidth(), Alignment.Center) { SurahCard(chapter, Modifier.widthIn(max = WIDTH).padding(16.dp)) } }
@@ -566,4 +599,5 @@ internal fun FlowingReading(
     }
     }
     }
+}
 }
