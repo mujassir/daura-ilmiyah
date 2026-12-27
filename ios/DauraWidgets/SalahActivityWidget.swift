@@ -4,14 +4,16 @@ import WidgetKit
 
 /// The bar from the salah time to iqamah, on the Lock Screen and in the Dynamic Island. iOS moves it, not the app.
 struct SalahActivityWidget: Widget {
-    /// Gold that reads on the black of the Dynamic Island in light mode too.
-    private static let gold = Color(red: 0.894, green: 0.749, blue: 0.443)
+    /// Gold that reads on the black of the Dynamic Island, and on the green card, in light mode too.
+    fileprivate static let gold = Color(red: 0.894, green: 0.749, blue: 0.443)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SalahActivity.self) { context in
             SalahLockView(salah: context.attributes, iqamah: context.state.iqamah, isTime: context.isStale)
-                .activityBackgroundTint(WidgetPalette.paper)
-                .activitySystemActionForegroundColor(WidgetPalette.green)
+                // One look for light and dark: iOS 27 can draw the card in one and its text in the other.
+                .environment(\.colorScheme, .dark)
+                .activityBackgroundTint(WidgetPalette.greenDeep)
+                .activitySystemActionForegroundColor(Self.gold)
                 .widgetURL(DauraLink.prayer.url)
         } dynamicIsland: { context in
             let salah = context.attributes, iqamah = context.state.iqamah
@@ -62,26 +64,26 @@ private struct SalahLockView: View {
             HStack(spacing: 12) {
                 Image(systemName: salah.kind.symbol)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(SalahActivityWidget.gold)
                     .frame(width: 40, height: 40)
-                    .background(WidgetPalette.greenDeep, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isTime ? "\(salah.kind.title) iqamah" : salah.kind.title).font(.headline)
-                    Text(isTime ? "It is time to pray" : "Time until iqamah").font(.subheadline).foregroundStyle(.secondary)
+                    Text(isTime ? "\(salah.kind.title) iqamah" : salah.kind.title).font(.headline).foregroundStyle(.white)
+                    Text(isTime ? "It is time to pray" : "Time until iqamah").font(.subheadline).foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer(minLength: 8)
                 if isTime {
-                    PrayedButton(salah: salah, tint: WidgetPalette.green)
+                    PrayedButton(salah: salah, tint: SalahActivityWidget.gold)
                 } else {
                     Countdown(from: salah.start, to: iqamah)
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(WidgetPalette.green)
+                        .foregroundStyle(SalahActivityWidget.gold)
                         .frame(maxWidth: 100, alignment: .trailing)
                 }
             }
             .frame(height: 44)
-            SalahBar(from: salah.start, to: iqamah, tint: WidgetPalette.green)
+            SalahBar(from: salah.start, to: iqamah, tint: SalahActivityWidget.gold)
         }
         .padding(16)
     }
@@ -106,7 +108,7 @@ private struct SalahBar: View {
                 Text("Iqamah \(to.shortTime)")
             }
             .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.white.opacity(0.75))
         }
     }
 }

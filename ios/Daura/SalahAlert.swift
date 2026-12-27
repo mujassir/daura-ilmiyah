@@ -30,6 +30,8 @@ struct SalahAlertPlan: Equatable {
     /// The Live Activity from the salah time to iqamah, when iqamah is used.
     var progress = true
     var showsProgress: Bool { progress && moment != .salah }
+    /// Whether something should sound at the salah time: the bar where there is one, else a text alert.
+    var announcesSalah: Bool { moment != .iqamah }
     private var minutes: [PrayerKind: Int] = [:]
 
     static func usual(_ kind: PrayerKind) -> Int { kind == .maghrib ? 5 : 15 }
@@ -41,18 +43,24 @@ struct SalahAlertPlan: Equatable {
     mutating func set(_ value: Int, for kind: PrayerKind) { minutes[kind] = min(Self.longest, max(0, value)) }
     mutating func reset() { minutes = [:] }
 
-    /// The alerts still to come for these prayers, soonest first.
-    func alerts(for prayers: [PrayerMoment], after now: Date) -> [Alert] {
+    /// The text alerts still to come for these prayers, soonest first. `announced`: salah times that a bar announces.
+    /// Such a time keeps a text alert a minute later until its bar has started, for when it does not: iOS removes the
+    /// planned bars at each update of Daura, without telling it.
+    func alerts(for prayers: [PrayerMoment], after now: Date, announced: Set<Date> = []) -> [Alert] {
         prayers.filter { $0.kind != .sunrise }.flatMap { prayer -> [Alert] in
             let name = prayer.kind.title, wait = minutes(prayer.kind), iqamah = iqamah(prayer)
             let atSalah = Alert(date: prayer.date, title: name, body: "It is time for \(name)."
                 + (moment == .both && wait > 0 ? " Iqamah is at \(iqamah.shortTime), in \(wait) minutes." : ""))
+            let backup = Alert(date: prayer.date.addingTimeInterval(60), title: name, body: "It is time for \(name). Iqamah is at \(iqamah.shortTime).")
             let atIqamah = Alert(date: iqamah, title: "\(name) iqamah", body: "It is time to pray \(name).")
             switch moment {
             case .salah: return [atSalah]
             case .iqamah: return [atIqamah]
             // With no wait the two would arrive together.
-            case .both: return wait > 0 ? [atSalah, atIqamah] : [atSalah]
+            case .both:
+                if wait == 0 { return [atSalah] }
+                if !announced.contains(prayer.date) { return [atSalah, atIqamah] }
+                return prayer.date > now ? [backup, atIqamah] : [atIqamah]
             }
         }
         .filter { $0.date > now }

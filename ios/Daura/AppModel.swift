@@ -55,6 +55,9 @@ final class AppModel {
         }
         restorePlace()
         SalahActivityBridge.renew = { [weak self] in await self?.renewAzan() }
+        // At launch too, as iOS may have started Daura only because a Live Activity did.
+        SalahProgress.watch { [weak self] in await self?.renewAzan(after: .milliseconds(300)) }
+        Task { await renewAzan() }
         if ChildStore.closedOnChild {
             ChildStore.shared.select(nil)
             qaidaPage = QaidaLessonStore.shared.track.page ?? 1
@@ -164,8 +167,8 @@ final class AppModel {
         }
         // Notifications go off at the full minute, so the bar runs between full minutes too.
         .map { PrayerMoment(kind: $0.kind, date: calendar.dateInterval(of: .minute, for: $0.date)?.start ?? $0.date) }
-        await SalahProgress.renew(prayers.sorted { $0.date < $1.date }, plan: salahAlert, now: now)
-        for (index, alert) in salahAlert.alerts(for: prayers, after: now).enumerated() {
+        let announced = await SalahProgress.renew(prayers.sorted { $0.date < $1.date }, plan: salahAlert, now: now)
+        for (index, alert) in salahAlert.alerts(for: prayers, after: now, announced: announced).enumerated() {
             if Task.isCancelled { return }
             let content = UNMutableNotificationContent()
             content.title = alert.title
