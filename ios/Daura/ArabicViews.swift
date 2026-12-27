@@ -310,6 +310,12 @@ struct ArabicHomeView: View {
         .fullScreenCover(item: $quiz) { place in ArabicQuizView(place: place) { lesson = Opening(place: $0) } }
         .sheet(isPresented: $showOptions) { ArabicOptionsView() }
         .onAppear { store.opened() }
+        .onChange(of: store.asked, initial: true) { _, asked in
+            // On iPad, where this is the first screen of its section.
+            guard let asked else { return }
+            store.asked = nil
+            lesson = asked.place.map { Opening(place: $0, part: .dialogue) }
+        }
         .task(id: query) {
             guard isSearching else { hits = []; return }
             if index == nil { index = await Task.detached { ArabicSearch.index() }.value }
@@ -615,6 +621,11 @@ struct ArabicLessonView: View {
                             player.stop()
                             quiz = place
                         } label: { Label(store.progress.score(place) == nil ? "Take the Quiz" : "Take the Quiz Again", systemImage: "checklist") }
+                    }
+                    if let lesson, lesson.dialogue != nil {
+                        ShareLink(item: "Let’s practise this Arabic conversation in Daura: “\(lesson.title.en)” (\(ArabicPlaceText.position(place)))\n\(place.link)") {
+                            Label("Share Conversation", systemImage: "square.and.arrow.up")
+                        }
                     }
                     Button { showOptions = true } label: { Label("Options", systemImage: "slider.horizontal.3") }
                 } label: { Label("More", systemImage: "ellipsis") }

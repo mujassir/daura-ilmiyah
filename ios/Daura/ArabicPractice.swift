@@ -3,8 +3,8 @@ import ReciteEngine
 import SwiftUI
 
 // Learn Arabic (issue #62): practising a dialogue out loud, alone or with a partner. The microphone notices when someone has
-// said their line. If the speech checker is on the device, the words are then coloured by how they were said, and practice
-// goes on whatever they were. The learner's voice is held in memory for the report at the end, until the practice is closed:
+// said their line. If the speech checker is on the device, the words are then coloured by how they were said, and a line
+// with a red word is said again until it is right, or has been tried often enough. The learner's voice is held in memory for the report at the end, until the practice is closed:
 // nothing is sent, and a file is only made when they share it.
 
 /// How a dialogue is practised.
@@ -136,6 +136,7 @@ struct ArabicPracticeChoice: View {
     @State private var height: CGFloat = 420
     @AppStorage(ArabicPractice.playFirstKey) private var playFirst = false
     @AppStorage(ArabicLineChecker.key) private var checks = true
+    @AppStorage(ArabicPractice.repeatKey) private var repeats = true
     private var speech: ReciteModel { .shared }
 
     var body: some View {
@@ -145,7 +146,11 @@ struct ArabicPracticeChoice: View {
                     VStack(spacing: 12) {
                         option($playFirst, "Play My Line First", "The app says each of your lines once, then listens to you.")
                         Divider()
-                        option($checks, "Check My Words", "Shows your words in green, brown or red, and goes on without stopping.")
+                        option($checks, "Check My Words", "Shows your words in green (right), brown (not sure) or red (different).")
+                        if checks {
+                            Divider()
+                            option($repeats, "Repeat Red Words", "Stays on a line with a red word: the app says it, and you say it again, up to \(ArabicPractice.repeats) times.")
+                        }
                         if checks, !speech.ready { SpeechDownload() }
                     }
                     .card(padding: 14, radius: 18)
@@ -235,6 +240,10 @@ final class ArabicPractice {
 
     /// The app says each of the learner's lines once before it listens.
     static let playFirstKey = "arabic.practice.playFirst"
+    /// A line with a wrong word is played, and then said again.
+    static let repeatKey = "arabic.practice.repeat"
+    /// How often. After that practice goes on, as the speech checker can be wrong too.
+    static let repeats = 2
 
     let way: ArabicPracticeWay
     let items: [ArabicPlayer.Item]
@@ -255,10 +264,21 @@ final class ArabicPractice {
     @ObservationIgnored private var began = Date()
     /// How far the learner is with this line.
     private var progress = LineProgress()
+    /// How often this line was said with a wrong word, and is said again.
+    private(set) var repeated = 0
     /// The word they are saying, or say next. Nothing without a model to follow them.
     var word: Int? { state == .listening && hasModel ? progress.said : nil }
     /// The words of this line that were said: as they come, and checked once more when it is over.
-    var marks: [SaidWord?]? { said[index] ?? (ArabicLineChecker.isOn && progress.said > 0 ? progress.marks : nil) }
+    var marks: [SaidWord?]? {
+        let now = ArabicLineChecker.isOn && progress.said > 0 ? progress.marks : nil
+        guard let said = said[index] else { return now }
+        guard state == .listening else { return said }
+        // Said again: what was wrong stays red until the word comes once more.
+        return said.enumerated().map { place, mark in
+            if let now, now.indices.contains(place), let new = now[place] { return new }
+            return mark == .wrong ? mark : nil
+        }
+    }
 
     @ObservationIgnored private let microphone = Microphone()
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -366,6 +386,7 @@ final class ArabicPractice {
         }
         self.index = index
         progress = LineProgress()
+        repeated = 0
         prepareSound()
         if speaker != nil {
             if UserDefaults.standard.bool(forKey: Self.playFirstKey) { hearLine() } else { listen(afterApp: afterApp) }
@@ -442,7 +463,8 @@ final class ArabicPractice {
         // The app's voice is still in the air for a moment.
         from = Self.now + (afterApp ? AVAudioSession.sharedInstance().outputLatency + 0.05 : 0)
         (levels, hasStarted, state) = ([], false, .listening)
-        (said[index], voices[index]) = (nil, nil)
+        // One that is said again keeps its colours and its voice until there are new ones.
+        if repeated == 0 { (said[index], voices[index]) = (nil, nil) }
         progress = LineProgress()
         guard hasMicrophone else { return }
         #if targetEnvironment(simulator)
@@ -517,12 +539,14 @@ final class ArabicPractice {
         }
     }
 
-    /// Colours the line's words once they are checked, while practice goes on.
-    private func check() {
+    /// Colours the line's words once they are checked, while practice goes on. nil: they are not checked.
+    @discardableResult
+    private func check() -> Task<Void, Never>? {
         voices[index] = .init(sound: turn.sound, ends: turn.ends, said: turn.voice)
-        guard ArabicLineChecker.isOn else { return }
+        said[index] = nil
+        guard ArabicLineChecker.isOn else { return nil }
         let sound = turn.sound, index = index, words = line.spokenWords
-        Task {
+        return Task {
             guard let marks = await ArabicLineChecker.shared.judge(sound, words: words), isOpen else { return }
             withAnimation { said[index] = marks }
         }
@@ -531,12 +555,21 @@ final class ArabicPractice {
     private func done() {
         stopListening()
         state = .heard
-        check()
+        let checking = check()
         // Long enough to see the colours.
         let pause = ArabicLineChecker.isOn ? 1300 : 450
         task = Task {
             try? await Task.sleep(for: .milliseconds(pause))
             guard !Task.isCancelled else { return }
+            if let checking, repeated < Self.repeats, UserDefaults.standard.object(forKey: Self.repeatKey) as? Bool ?? true {
+                await checking.value
+                guard !Task.isCancelled else { return }
+                if said[index]?.contains(.wrong) == true {
+                    repeated += 1
+                    hearLine()
+                    return
+                }
+            }
             go(to: index + 1)
         }
     }
@@ -562,9 +595,9 @@ final class ArabicPractice {
 
     #if targetEnvironment(simulator)
     /// The simulator would listen to the Mac's room. This is the line's own clip next to a fan instead, or every third time
-    /// that of another line, for the other colours.
+    /// that of another line, for the other colours; said again, it is right.
     private func pretend(_ number: Int) {
-        let line = index % 3 == 2 ? items[(index + 2) % items.count].line : line
+        let line = index % 3 == 2 && repeated == 0 ? items[(index + 2) % items.count].line : line
         Task {
             var file: URL?
             if let name = line.audio { file = try? await ArabicClips.shared.fetch(name) }
@@ -630,13 +663,14 @@ struct ArabicPracticeView: View {
         .arabicSound()
         .sensoryFeedback(.success, trigger: practice.state) { $1 == .heard }
         .onChange(of: practice.index, initial: true) { announce() }
+        .onChange(of: practice.repeated) { if practice.repeated > 0 { announce() } }
         .animation(.snappy, value: practice.state)
     }
 
     /// VoiceOver says whose turn it is.
     private func announce() {
         guard practice.state != .ready || practice.index > 0 else { return }
-        AccessibilityNotification.Announcement(practice.speaker == nil ? "The app speaks" : way.roles == .partners ? "\(practice.speaker!.title), your turn" : "Your turn").post()
+        AccessibilityNotification.Announcement(practice.speaker == nil ? "The app speaks" : practice.repeated > 0 ? "Listen, then try again" : way.roles == .partners ? "\(practice.speaker!.title), your turn" : "Your turn").post()
     }
 
     // MARK: On one's own, and Side by Side
@@ -977,13 +1011,14 @@ private struct ArabicTurnLabel: View {
         switch practice.state {
         case .ready, .finished: return " "
         case .paused: return "Paused"
-        case .speaking: return practice.speaker == nil ? "Listen" : "Listen, then say it"
+        case .speaking: return practice.speaker == nil ? "Listen" : practice.repeated > 0 ? "Listen, then try again" : "Listen, then say it"
         case .heard: return "Heard you!"
         case .listening:
             guard let speaker = practice.speaker else { return " " }
             if let part, speaker != part, speaker != .everyone { return "Listen to your partner" }
             if practice.hasMicrophone, !practice.isHearing { return "One moment…" }
             if practice.hasStarted { return "Listening…" }
+            if practice.repeated > 0 { return "Try again: say the whole line" }
             if speaker == .everyone { return practice.way == .myself ? "Your turn: say it out loud" : "Say it together" }
             return practice.way == .sideBySide ? "\(speaker.title): say it out loud" : "Your turn: say it out loud"
         }

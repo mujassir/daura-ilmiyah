@@ -170,9 +170,11 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
   notices when a line has been said, by the voice and, if the speech checker is on the device, by the words. The microphone stays on
   between lines, as starting it loses the first word. While it is said, the word to say is lit and the ones before it take their
   colour. `ReciteEngine/Talk.swift` compares what it heard with how
-  the words should sound and colours them; practice goes on either way. The end has a report (`ArabicReport.swift`) to share as a PDF, a sound file or a video, made on the device; the learner's voice is kept in memory for it until the practice is closed. A word to work on is tapped to hear it cut from the line's clip (a word of the Qur'an: read by a reciter), and then from the learner's voice. The limits and how they were
+  the words should sound and colours them. A line with a red word is played and said again, at most twice more ("Repeat Red Words", on at first); then practice goes on. The end has a report (`ArabicReport.swift`) to share as a PDF, a sound file or a video, made on the device; the learner's voice is kept in memory for it until the practice is closed. A word to work on is tapped to hear it cut from the line's clip (a word of the Qur'an: read by a reciter), and then from the learner's voice. The limits and how they were
   measured are in that file. Face to Face uses the phone's bottom
   and top microphones in turn. The simulator has a made-up voice.
+- **Sharing** (`ArabicPlace.link`): a lesson's menu sends `https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1`, which opens its dialogue in
+  Myself. The app needs the Associated Domains capability, and the website's `apple-app-site-association` must name it.
 - **Urdu script** is ours, in `tools/arabic-urdu`, one file for a unit: the Roman Urdu text and the same in Urdu letters, where `{1}`
   is the first Arabic word of the Roman text. The script says how many are missing; the app shows Roman Urdu for those.
 - Clips are kept after the first play. A unit can be downloaded for use offline. Nothing is locked; 60% finishes a lesson.

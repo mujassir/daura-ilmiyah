@@ -60,6 +60,7 @@ class ArabicModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, options(settings[MEANING], settings[PRONUNCIATION], settings[ArabicPlayer.RECITER]))
     val playsFirst = settings.flow(PLAY_FIRST).stateIn(viewModelScope, SharingStarted.Eagerly, settings[PLAY_FIRST])
     val checksWords = settings.flow(CHECK_WORDS).stateIn(viewModelScope, SharingStarted.Eagerly, settings[CHECK_WORDS])
+    val repeatsWrong = settings.flow(REPEAT_WRONG).stateIn(viewModelScope, SharingStarted.Eagerly, settings[REPEAT_WRONG])
     val book: StateFlow<Int> = settings.flow(ArabicStore.BOOK).stateIn(viewModelScope, SharingStarted.Eagerly, settings[ArabicStore.BOOK])
 
     init { viewModelScope.launch { _course.value = content.course() } }
@@ -69,6 +70,7 @@ class ArabicModel @Inject constructor(
     fun pronunciation(on: Boolean) { settings[PRONUNCIATION] = on }
     fun playsFirst(on: Boolean) { settings[PLAY_FIRST] = on }
     fun checksWords(on: Boolean) { settings[CHECK_WORDS] = on }
+    fun repeatsWrong(on: Boolean) { settings[REPEAT_WRONG] = on }
     fun reciter(id: Int) { player.stop(); settings[ArabicPlayer.RECITER] = id }
 
     fun opened() = store.opened()

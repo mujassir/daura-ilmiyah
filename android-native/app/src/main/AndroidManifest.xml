@@ -25,6 +25,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="daura" />
             </intent-filter>
+            <!-- A shared Arabic conversation. The website's /.well-known/assetlinks.json must name this app and its signing key. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="mujassir.com" android:pathPrefix="/daura-ilmiyah/arabic" />
+            </intent-filter>
         </activity>
         <!-- Reports, sounds and videos made for sharing. -->
         <provider

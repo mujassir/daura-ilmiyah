@@ -35,6 +35,7 @@ class PracticeTest {
         override var hasModel = true
         override var colours = true
         override var playsFirst = false
+        override var repeats = true
         var works = true
         var opens = true
         var call = false
@@ -178,6 +179,59 @@ class PracticeTest {
         say(practice)
         assertNull(practice.marks(practice.now))
         assertTrue(practice.now.said.isEmpty())
+    }
+
+    @Test fun `a line with a red word is said again until it is right`() = runTest {
+        val practice = practice(PracticeWay.Myself)
+        val right = stage.heard
+        // Another word in place of the second.
+        stage.heard = "هَاذَاشَمسُن"
+        practice.begin()
+        runCurrent()
+        say(practice)
+        advanceTimeBy(1310)
+        runCurrent()
+        // The app says it, and the word stays red meanwhile.
+        assertEquals(0 to Phase.Speaking, practice.place)
+        assertEquals(listOf("0"), stage.said)
+        assertEquals(listOf(SaidWord.Right, SaidWord.Wrong), practice.marks(practice.now))
+        assertEquals("Listen, then try again", turnText(practice, practice.now))
+        advanceTimeBy(1010)
+        runCurrent()
+        assertEquals(0 to Phase.Listening, practice.place)
+        assertEquals(listOf(null, SaidWord.Wrong), practice.marks(practice.now))
+        stage.heard = right
+        say(practice)
+        advanceTimeBy(100)
+        assertEquals(listOf(SaidWord.Right, SaidWord.Right), practice.now.said[0])
+        advanceTimeBy(1310)
+        runCurrent()
+        assertEquals(1 to Phase.Listening, practice.place)
+        assertEquals(0, practice.now.repeats)
+
+        // Never right: it goes on after the last try, and the report still has the word.
+        stage.heard = "هَاذَاشَمسُن"
+        repeat(Practice.REPEATS) { say(practice); advanceTimeBy(2400); runCurrent(); assertEquals(1 to Phase.Listening, practice.place) }
+        say(practice)
+        advanceTimeBy(1310)
+        runCurrent()
+        assertEquals(2, practice.now.index)
+        assertEquals(SaidWord.Wrong, practice.now.said.getValue(1)[1])
+
+        // Passed over while it is said again: what was said before is kept.
+        say(practice)
+        advanceTimeBy(2400)
+        runCurrent()
+        practice.skip()
+        runCurrent()
+        assertEquals(3, practice.now.index)
+        assertTrue(2 in practice.now.said && 2 in practice.now.voices)
+
+        // Turned off, it goes on.
+        stage.repeats = false
+        say(practice)
+        advanceTimeBy(1310)
+        assertEquals(Phase.Finished, practice.now.phase)
     }
 
     @Test fun `each partner has their own end of the phone`() = runTest {

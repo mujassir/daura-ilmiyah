@@ -36,6 +36,22 @@ class ArabicCourseTest {
             lessons.getValue(unit.id).map { listOf(it.n, it.dialogue.size, it.words.size, it.quiz.size) })
     }
 
+    @Test fun `a shared link opens its lesson`() {
+        assertEquals("https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1", ArabicPlace("b1u01", 1).link)
+        for (unit in course.units) for (lesson in unit.lessons) ArabicPlace(unit.id, lesson.n).let { assertEquals(it, ArabicPlace.of(it.link)) }
+        val place = ArabicPlace("b2u03", 4)
+        // As messengers and the web page may pass it on.
+        for (link in listOf("https://mujassir.com/daura-ilmiyah/arabic?lesson=b2u03-4", "https://mujassir.com/daura-ilmiyah/arabic/?fbclid=x&lesson=b2u03-4#top", "daura://arabic?lesson=b2u03-4"))
+            assertEquals(link, place, ArabicPlace.of(link))
+        // About the course, but no lesson.
+        for (link in listOf("daura://arabic", "https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-test", "https://mujassir.com/daura-ilmiyah/arabic/?lesson=../x")) {
+            assertTrue(link, ArabicPlace.isLink(link))
+            assertNull(link, ArabicPlace.of(link))
+        }
+        for (link in listOf("https://mujassir.com/daura-ilmiyah/?lesson=b1u01-1", "https://example.com/daura-ilmiyah/arabic/?lesson=b1u01-1", "daura://learn?lesson=b1u01-1"))
+            assertTrue(link, !ArabicPlace.isLink(link) && ArabicPlace.of(link) == null)
+    }
+
     @Test fun `every line has a sound, and the clips that come with the app are there`() {
         val lines = lessons.values.flatten().flatMap { it.dialogue + it.words }
         assertTrue(lines.all { it.audio != null || it.quran != null })

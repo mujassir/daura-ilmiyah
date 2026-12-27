@@ -24,8 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Practising a dialogue out loud, alone or with a partner. The microphone notices when someone has said their line. If the
-// speech checker is on the phone, the words are coloured as they are said, and practice goes on whatever they were. The
-// learner's voice is held in memory for the report at the end, until the practice is closed: nothing is sent, and a file is
+// speech checker is on the phone, the words are coloured as they are said, and a line with a red word is said again until
+// it is right, or has been tried often enough. The learner's voice is held in memory for the report at the end, until the practice is closed: nothing is sent, and a file is
 // only made when they share it.
 
 /** How a dialogue is practised. */
@@ -48,6 +48,8 @@ internal interface PracticeStage {
     val colours: Boolean
     /** The app says each of the learner's lines once before it listens. */
     val playsFirst: Boolean
+    /** A line with a wrong word is played, and then said again. */
+    val repeats: Boolean
     /** Says a line to its end. false: something stopped it, or it could not play. */
     suspend fun say(item: ArabicPlayer.Item): Boolean
     fun hush()
@@ -94,6 +96,8 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
         val follows: Boolean = false,
         /** How far the learner is with this line. */
         val progress: LineProgress = LineProgress(),
+        /** How often this line was said with a wrong word, and is said again. */
+        val repeats: Int = 0,
         /** How the words of a line were said, by its place in the dialogue. */
         val said: Map<Int, List<SaidWord?>> = emptyMap(),
         /** The learner's own voice in each line, for the report. */
@@ -143,7 +147,13 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
     }
 
     /** The words of a line in their colours: as they come, and checked once more when it is over. */
-    fun marks(state: State): List<SaidWord?>? = state.said[state.index] ?: state.progress.takeIf { it.said > 0 && stage.colours }?.marks
+    fun marks(state: State): List<SaidWord?>? {
+        val now = state.progress.takeIf { it.said > 0 && stage.colours }?.marks
+        val said = state.said[state.index] ?: return now
+        if (state.phase != Phase.Listening) return said
+        // Said again: what was wrong stays red until the word comes once more.
+        return said.mapIndexed { index, mark -> now?.getOrNull(index) ?: mark.takeIf { it == SaidWord.Wrong } }
+    }
 
     fun begin() {
         if (isOpen) return
@@ -211,7 +221,7 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
             _state.update { it.copy(phase = Phase.Finished, seconds = (stage.now() - began) / 1e9) }
             return
         }
-        _state.update { it.copy(index = index, progress = LineProgress()) }
+        _state.update { it.copy(index = index, progress = LineProgress(), repeats = 0) }
         openMicrophone()
         job = scope.launch {
             if (speaker(_state.value) != null) {
@@ -267,8 +277,10 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
         from = stage.now() + if (afterApp) ECHO else 0
         _levels.value = emptyList()
         _state.update {
+            // One that is said again keeps its colours and its voice until there are new ones.
+            val isAgain = it.repeats > 0
             it.copy(
-                phase = Phase.Listening, hasStarted = false, said = it.said - it.index, voices = it.voices - it.index, progress = LineProgress(),
+                phase = Phase.Listening, hasStarted = false, said = if (isAgain) it.said else it.said - it.index, voices = if (isAgain) it.voices else it.voices - it.index, progress = LineProgress(),
                 follows = stage.mayListen && stage.hasModel, hasMicrophone = stage.mayListen && !isDeaf,
             )
         }
@@ -347,14 +359,14 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
         }
     }
 
-    /** Keeps the voice of this line, and colours its words once more while practice goes on. */
-    private fun check() {
+    /** Keeps the voice of this line, and colours its words once more while practice goes on. null: they are not checked. */
+    private fun check(): Job? {
         val index = _state.value.index
         val voice = Voice(turn.sound, turn.ends, turn.voice)
         val follows = _state.value.follows
-        _state.update { it.copy(voices = it.voices + (index to voice)) }
-        if (!stage.colours || !follows || voice.sound.size <= Microphone.RATE / 5) return
-        scope.launch {
+        _state.update { it.copy(voices = it.voices + (index to voice), said = it.said - index) }
+        if (!stage.colours || !follows || voice.sound.size <= Microphone.RATE / 5) return null
+        return scope.launch {
             val heard = stage.hear(voice.sound)?.takeIf { !it.isEmpty } ?: return@launch
             val marks = withContext(work) { heard.judge(items[index].line.spokenWords) }
             // Not when they are saying it again by now.
@@ -365,17 +377,27 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
     private fun done() {
         val index = _state.value.index
         val shows = stage.colours && _state.value.follows
-        check()
+        val checking = check()
         stopListening()
         _state.update { it.copy(phase = Phase.Heard) }
         job = scope.launch {
             // Long enough to see the colours.
             delay(if (shows) 1300 else 450)
+            if (stage.repeats && _state.value.repeats < REPEATS) {
+                checking?.join()
+                if (_state.value.said[index].orEmpty().any { it == SaidWord.Wrong }) {
+                    _state.update { it.copy(repeats = it.repeats + 1) }
+                    if (say()) listen(afterApp = true)
+                    return@launch
+                }
+            }
             go(index + 1)
         }
     }
 
     companion object {
+        /** How often a line with a wrong word is said again. After that practice goes on, as the speech checker can be wrong too. */
+        const val REPEATS = 2
         /** How many moments [levels] holds. */
         const val LEVELS = 24
         private const val ECHO = 100_000_000L

@@ -71,6 +71,9 @@ struct RootView: View {
     @State private var settingsTurn = 0
     /// The same for the Qur'an tab.
     @State private var quranTurn = 0
+    /// The same for Learn, and Learn Arabic on iPad.
+    @State private var learnTurn = 0
+    @State private var noArabic = false
     /// A finished lesson that was tapped in an alert.
     @State private var result: FamilyAlerts.Result?
     /// Something for the parent, opened while a child's profile or the profile screen shows. It waits for the check.
@@ -96,6 +99,8 @@ struct RootView: View {
     private enum ForParent {
         case pair(String)
         case result(FamilyAlerts.Result)
+        /// A shared conversation, or the course for a link to a lesson it does not have.
+        case arabic(ArabicPlace?)
     }
 
     private func open(_ item: ForParent) {
@@ -108,6 +113,11 @@ struct RootView: View {
         switch item {
         case .pair(let code): pairing = PairingCode(code: code)
         case .result(let found): result = found
+        case .arabic(let place):
+            guard ArabicStore.isShown else { return noArabic = true }
+            ArabicStore.shared.asked = .init(place: place)
+            learnTurn += 1
+            (tab, section) = (.learn, .arabic)
         }
     }
 
@@ -117,7 +127,7 @@ struct RootView: View {
             if profiles.isChoosing {
                 ProfilesScreen()
             } else if sizeClass == .regular {
-                PadRootView(section: $section).id(profiles.turn)
+                PadRootView(section: $section, turn: learnTurn).id(profiles.turn)
             } else {
                 tabs.id(profiles.turn)
             }
@@ -170,6 +180,7 @@ struct RootView: View {
                 if FamilyAPI.isSetUp, family.role == .none { open(.pair(code)) }
                 return
             }
+            if ArabicPlace.isLink(url) { return open(.arabic(ArabicPlace(link: url))) }
             guard let link = DauraLink(url: url) else { return }
             tab = AppTab(link)
             showPrayer = [.prayer, .tracker, .qibla].contains(link)
@@ -190,6 +201,7 @@ struct RootView: View {
         .sheet(item: $pairing) { pairing in
             NavigationStack { PairDeviceView(code: pairing.code) }
         }
+        .alert("Learn Arabic", isPresented: $noArabic) {} message: { Text("Learn Arabic is not available on this device.") }
         .alert("Family", isPresented: Binding(get: { family.notice != nil }, set: { if !$0 { family.notice = nil } })) {
             Button("OK") { family.notice = nil }
         } message: {
@@ -222,7 +234,7 @@ struct RootView: View {
                 NavigationStack { QuranListView() }.id(quranTurn)
             }
             Tab("Learn", systemImage: "graduationcap", value: AppTab.learn) {
-                NavigationStack { LearnHubView() }
+                NavigationStack { LearnHubView() }.id(learnTurn)
             }
             // A child has their lessons only.
             if !Family.isChildDevice {

@@ -12,6 +12,9 @@ final class ArabicStore {
     static let bookKey = "arabic.book"
     /// Whether whoever is using the app has Learn Arabic.
     static var isShown: Bool { !Family.isChildDevice }
+    /// What a shared link asked to open, until the screen it opens from has taken it.
+    struct Asked: Equatable { var place: ArabicPlace? }
+    var asked: Asked?
 
     private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("arabic-progress.json")

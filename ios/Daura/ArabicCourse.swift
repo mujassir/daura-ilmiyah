@@ -99,6 +99,29 @@ struct ArabicPlace: Codable, Hashable, Identifiable {
     var id: String { key }
 }
 
+/// A link to a lesson's dialogue. It opens the app on either kind of phone, or a page about it without the app.
+extension ArabicPlace {
+    // The same as the Android app's. The website and both apps must agree on it, and links already sent must go on working.
+    private static let page = "https://mujassir.com/daura-ilmiyah/arabic"
+    var link: String { "\(Self.page)/?lesson=\(key)" }
+
+    /// Whether a link is about Learn Arabic: one that was shared, or the page's own `daura://arabic`.
+    static func isLink(_ url: URL) -> Bool {
+        var start = String(url.absoluteString.prefix { $0 != "?" && $0 != "#" })
+        while start.hasSuffix("/") { start.removeLast() }
+        return start == page || start == "daura://arabic"
+    }
+
+    /// The lesson a link is for, if the course has it.
+    init?(link url: URL) {
+        guard Self.isLink(url),
+              let key = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "lesson" })?.value,
+              let found = key.wholeMatch(of: /(b[0-9]{1,2}u[0-9]{1,3})-([1-9][0-9]{0,2})/), let lesson = Int(found.2) else { return nil }
+        self.init(unit: String(found.1), lesson: lesson)
+        guard ArabicCourse.unit(unit)?.lessons.contains(where: { $0.n == lesson }) == true else { return nil }
+    }
+}
+
 enum ArabicCourse {
     static let books = 1...4
     static let bookNames = ["الكِتابُ الأَوَّل", "الكِتابُ الثّاني", "الكِتابُ الثّالِث", "الكِتابُ الرّابِع"]

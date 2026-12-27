@@ -253,7 +253,7 @@ private fun WithoutMicrophone(onSettings: () -> Unit) = Column(horizontalAlignme
 internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPart? = null): String = when (state.phase) {
     Phase.Ready, Phase.Finished -> ""
     Phase.Paused -> "Paused"
-    Phase.Speaking -> if (practice.speaker(state) == null) "Listen" else "Listen, then say it"
+    Phase.Speaking -> if (practice.speaker(state) == null) "Listen" else if (state.repeats > 0) "Listen, then try again" else "Listen, then say it"
     Phase.Heard -> "Heard you!"
     Phase.Listening -> {
         val speaker = practice.speaker(state)
@@ -262,6 +262,7 @@ internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPar
             part != null && speaker != part && speaker != ArabicPart.Everyone -> "Listen to your partner"
             state.hasMicrophone && !state.isHearing -> "One moment…"
             state.hasStarted -> "Listening…"
+            state.repeats > 0 -> "Try again: say the whole line"
             speaker == ArabicPart.Everyone && practice.way != PracticeWay.Myself -> "Say it together"
             practice.way == PracticeWay.SideBySide -> "${speaker.title}: say it out loud"
             else -> "Your turn: say it out loud"
@@ -274,8 +275,9 @@ internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPar
 private fun TurnLabel(practice: Practice, state: Practice.State, part: ArabicPart? = null, speaks: Boolean = false) {
     val speaker = practice.speaker(state)
     val turn = "Line ${state.index + 1}: " + if (speaker == null) "the app speaks" else if (speaker == ArabicPart.Everyone || !practice.way.isShared) "your turn" else "${speaker.title}, your turn"
+    val again = if (state.repeats > 0) ", once more" else ""
     Text(
-        turnText(practice, state, part), if (!speaks) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (state.phase != Phase.Paused) contentDescription = turn },
+        turnText(practice, state, part), if (!speaks) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (state.phase != Phase.Paused) contentDescription = turn + again },
         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (state.phase == Phase.Heard) Daura.colors.green else Daura.colors.ink,
         textAlign = if (part == null) TextAlign.Center else TextAlign.Start, minLines = 1,
     )

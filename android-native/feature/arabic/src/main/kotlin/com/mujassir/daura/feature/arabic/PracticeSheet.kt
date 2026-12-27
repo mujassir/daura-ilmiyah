@@ -64,12 +64,14 @@ internal fun PracticeSheet(lines: List<ArabicLine>, model: ArabicModel, onClose:
 internal fun PracticeChoice(lines: List<ArabicLine>, model: ArabicModel, onChoose: (PracticeWay) -> Unit) {
     val playsFirst by model.playsFirst.collectAsStateWithLifecycle()
     val checks by model.checksWords.collectAsStateWithLifecycle()
+    val repeats by model.repeatsWrong.collectAsStateWithLifecycle()
     val speech by model.speech.state.collectAsStateWithLifecycle()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(10.dp)) {
         Text("Practice", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
         DauraCard(padding = 0.dp) {
             Choice("Play My Line First", playsFirst, "The app says each of your lines once, then listens to you.", model::playsFirst)
-            Choice("Check My Words", checks, "Shows your words in green, brown or red, and goes on without stopping.", model::checksWords)
+            Choice("Check My Words", checks, "Shows your words in green (right), brown (not sure) or red (different).", model::checksWords)
+            if (checks) Choice("Repeat Red Words", repeats, "Stays on a line with a red word: the app says it, and you say it again, up to ${Practice.REPEATS} times.", model::repeatsWrong)
             if (checks && !speech.ready) SpeechDownload(speech, model.speech.size, model.speech::download)
         }
         Heading("On My Own")
