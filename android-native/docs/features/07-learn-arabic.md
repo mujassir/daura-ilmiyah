@@ -29,8 +29,8 @@ All in `feature:arabic`.
 | Home | Day streak, stars, words learned; Start here or Continue; the four books and their units; search |
 | Unit | Lessons done, the next lesson, word cards, the lessons, the unit test, download for offline |
 | Lesson | Learn, Dialogue and Words, only those the lesson has. From 820 dp of its own width, words stand beside the dialogue. The menu at the top right has the quiz, Share Conversation and Options |
-| Practice | A dialogue said out loud, see [section 7](#7-practice) |
-| Word cards | A unit, or a book with a choice of unit. Hide meanings, shuffle. A new order hides opened meanings again |
+| Practice | A dialogue said out loud, see [section 7](#7-practice). The menu turns the pronunciation on or off |
+| Word cards | A unit, or a book with a choice of unit. Hide meanings, shuffle. A new order hides opened meanings again. The menu turns the pronunciation on or off |
 | Quiz | One question at a time; the first answer counts and the right one is always shown; then the stars |
 | Options | Meanings, pronunciation, reciter, the audio on this phone |
 

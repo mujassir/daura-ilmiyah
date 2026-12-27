@@ -143,6 +143,22 @@ class LearnDuaScreensTest {
         assertTrue(!model.showsCover.value && hadith.showsCover.value && !model.options.value.pronunciation)
     }
 
+    @Test fun `the older list shows the pronunciation until its menu turns it off`() {
+        val dua = runBlocking { texts.duas() }.first()
+        val list = BooksViewModel(Books(context, texts), settings)
+        show { DuasScreen({}, dua.title, list) }
+        wait(dua.translit)
+        compose.onNodeWithContentDescription("More").performClick()
+        save("list-menu")
+        compose.onNodeWithText("Pronunciation").performClick()
+        wait { !list.pronunciation.value && compose.onAllNodesWithText(dua.translit, substring = true).fetchSemanticsNodes().isEmpty() }
+        assertTrue(!model.options.value.pronunciation)
+        compose.onNodeWithText("Pronunciation").performClick()
+        wait(dua.translit)
+        // One choice for both lists of duas.
+        wait { model.options.value.pronunciation && !hadith.options.value.pronunciation }
+    }
+
     @Test fun `a set in Urdu`() {
         support.choose(SupportLanguage.Urdu)
         show { LearnDuaSetScreen("quran", {}, { opened += it }, model) }

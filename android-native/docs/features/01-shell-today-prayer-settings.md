@@ -854,6 +854,7 @@ Where Ask AI opens a dua, and all that a child's view can reach.
 - Title "Duas"; a search field that is always visible, "Search duas"; a row of chips, one chosen at a time:
   All, Morning & evening, After salah, Mosque, Home, Food, Travel, Sleep, Knowledge, From the Qur'an.
 - Each dua: title; a badge such as "3 times" when it has one; Arabic; pronunciation in italics; meaning; source.
+- The menu at the top right turns the pronunciation off and on. It is the same choice as in Learn's Duas (`dua.pronunciation`), but here it is on until somebody turns it off.
 - Long-press: "Copy" (Arabic, new line, meaning) and "Share", which opens the [share preview](../../../ios/docs/share-preview.md). Its Share Text has a blank line between title, Arabic, meaning and "— source". Text can also be selected.
 - Nothing found: the system's standard "no results" page with the words searched for.
 

@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -226,6 +227,15 @@ class ScreensTest {
         compose.waitUntil { compose.onAllNodesWithContentDescription("Meaning hidden", useUnmergedTree = true).fetchSemanticsNodes().size >= before }
     }
 
+    @Test fun `the menu of the word cards hides the pronunciation`() {
+        val said = runBlocking { content.lesson(ArabicPlace("b1u01", 1))!! }.words.first().tr!!
+        show { WordsScreen(1, "b1u01", {}, model) }
+        wait(said)
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Pronunciation").performClick()
+        compose.waitUntil { !settings[PRONUNCIATION] && compose.onAllNodesWithText(said, substring = true).fetchSemanticsNodes().isEmpty() }
+    }
+
     private fun quiz(lesson: Int) = QuizModel(SavedStateHandle(mapOf("unit" to "b1u01", "lesson" to lesson)), content, store)
 
     @Test fun `a quiz with one wrong answer`() {
@@ -329,6 +339,26 @@ class ScreensTest {
         assertEquals(PracticeWay.Myself, chosen.last())
     }
 
+    @Test fun `the menu of the practice hides the pronunciation`() {
+        var way by mutableStateOf(PracticeWay.SideBySide)
+        val practices = PracticeWay.entries.associateWith(::practice)
+        val said = shared.second.first().tr!!
+        show { PracticePage(practices.getValue(way), "Lesson 2", model.options.collectAsState().value, model::pronunciation, {}, {}) {} }
+        for (one in listOf(PracticeWay.SideBySide, PracticeWay.FaceToFace)) {
+            way = one
+            model.pronunciation(true)
+            wait(said)
+            compose.onNodeWithContentDescription("More").assertIsDisplayed().performClick()
+            save("practice-menu-$one")
+            compose.onNodeWithText("Pronunciation").performClick()
+            compose.waitUntil { !settings[PRONUNCIATION] && compose.onAllNodesWithText(said, substring = true).fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithText("Pronunciation").performClick()
+            wait(said)
+            save("practice-with-menu-$one")
+            compose.onNodeWithContentDescription("More").performClick()
+        }
+    }
+
     @Test fun `a lesson opens practice`() {
         show { LessonScreen(shared.first, LessonPart.Dialogue, {}, open, model) }
         wait("Play All")
@@ -369,7 +399,7 @@ class ScreensTest {
         stage.repeats = false
         val practice = practice(PracticeWay.SideBySide)
         show {
-            PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.BothUrdu), {}, {
+            PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.BothUrdu), {}, {}, {
                 ReportPage(practice, report(practice), voices, { ReportFiles(context, report(practice), Meaning.BothUrdu, ArabicFont.IndoPak) { null } }, {})
             }) {}
         }
@@ -459,7 +489,7 @@ class ScreensTest {
 
     @Test fun `face to face, each half is turned to its reader`() {
         val practice = practice(PracticeWay.FaceToFace)
-        show { PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.Both), {}, {}) {} }
+        show { PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.Both), {}, {}, {}) {} }
         practice.begin()
         wait("Listen to your partner")
         stage.speak(0.8)
@@ -476,7 +506,7 @@ class ScreensTest {
     @Test @Config(qualifiers = "w891dp-h411dp-420dpi") fun `a phone on its side, very large text, no microphone`() {
         stage.mayListen = false
         val practice = practice(PracticeWay.Female)
-        show(dark = true, fontScale = 1.6f) { PracticePage(practice, "Lesson 2", ArabicOptions(), {}, {}) {} }
+        show(dark = true, fontScale = 1.6f) { PracticePage(practice, "Lesson 2", ArabicOptions(), {}, {}, {}) {} }
         practice.begin()
         wait { practice.state.value.phase == Practice.Phase.Listening }
         wait("Without the microphone")
@@ -489,7 +519,7 @@ class ScreensTest {
 
     @Test fun `alone with the app, in the dark with very large text`() {
         val practice = practice(PracticeWay.Female)
-        show(dark = true, fontScale = 2f) { PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.Urdu), {}, {}) {} }
+        show(dark = true, fontScale = 2f) { PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.Urdu), {}, {}, {}) {} }
         practice.begin()
         wait { practice.state.value.phase == Practice.Phase.Listening }
         compose.onNodeWithText("Play").assertIsDisplayed()

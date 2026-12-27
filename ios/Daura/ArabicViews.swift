@@ -917,6 +917,9 @@ struct ArabicWordsView: View {
         .readableWidth(1000)
         .navigationTitle(unit.map { "Unit \($0.unit) Words" } ?? "Book \(book) Words")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { ArabicPronunciationMenu { Label("More", systemImage: "ellipsis") } }
+        }
         .arabicSound()
         .task(id: "\(only ?? "")\(shuffled)") {
             let ids = chosen.map { [$0] } ?? ArabicCourse.units(in: book).map(\.id)
@@ -1107,6 +1110,19 @@ struct ArabicQuizView: View {
 }
 
 // MARK: - Options
+
+/// The three dots of the screens that show Arabic but have no Options of their own.
+struct ArabicPronunciationMenu<Symbol: View>: View {
+    @ViewBuilder var symbol: Symbol
+    @AppStorage(pronunciationKey) private var pronunciation = true
+
+    var body: some View {
+        Menu {
+            Toggle(isOn: $pronunciation) { Label("Pronunciation", systemImage: "textformat.abc") }
+        } label: { symbol }
+            .accessibilityLabel("More")
+    }
+}
 
 struct ArabicOptionsView: View {
     @AppStorage(ArabicMeaning.key) private var meaning = ArabicMeaning.both
