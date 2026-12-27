@@ -443,6 +443,7 @@ struct MushafReaderView: View {
     @State private var follows: Bool
     /// The page is where the user reads, and not where the reciter has brought it.
     @State private var reads: Bool
+    @State private var zoom = PageZoom()
     /// The reader's size, to set two pages side by side on a wide iPad screen.
     @State private var readerSize = CGSize.zero
     /// When the pager last appeared or was rebuilt: until it has scrolled to the page, it reports the first one.
@@ -616,6 +617,9 @@ struct MushafReaderView: View {
         } message: {
             Text(follower.error ?? audio.error ?? "")
         }
+        // The next page is whole again.
+        .onChange(of: current) { withAnimation(.snappy) { zoom.reset() } }
+        .onChange(of: readerSize) { zoom.reset() }
         .onChange(of: page) { _, value in
             if reads, let value { savedPage = value }
         }
@@ -650,6 +654,7 @@ struct MushafReaderView: View {
             LazyHStack(spacing: 0) {
                 ForEach(1...layout.pages, id: \.self) { number in
                     pageView(number, text: text, layout: layout)
+                        .modifier(Zoomable(zoom: zoom, leaf: number) { turn($0, of: layout.pages) })
                         .containerRelativeFrame(.horizontal)
                         .id(number)
                 }
@@ -658,6 +663,7 @@ struct MushafReaderView: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: pagePosition)
+        .scrollDisabled(zoom.isIn)
         .scrollIndicators(.hidden)
         .onAppear { settle(proxy, at: current) }
         }
@@ -696,9 +702,9 @@ struct MushafReaderView: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .shadow(color: .black.opacity(0.12), radius: 14, y: 4)
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, 24)
+                    .modifier(SpreadMargins())
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(Zoomable(zoom: zoom, leaf: spread) { turn($0, of: layout.pages) })
                     .containerRelativeFrame(.horizontal)
                     .id(spread)
                 }
@@ -707,6 +713,7 @@ struct MushafReaderView: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: spreadPosition)
+        .scrollDisabled(zoom.isIn)
         .scrollIndicators(.hidden)
         .onAppear { settle(proxy, at: (current + 1) / 2) }
         }
@@ -796,6 +803,17 @@ struct MushafReaderView: View {
         if !follows || audio.state == .idle || audio.state == .paused { reads = true }
     }
 
+    /// Turns the page by a drag at the edge of a zoomed one, while the pager itself stands still.
+    private func turn(_ by: Int, of pages: Int) {
+        let target = isSpread ? ((current + 1) / 2 + by) * 2 - 1 : current + by
+        guard (1...pages).contains(target) else { return }
+        turned()
+        withAnimation(.snappy) {
+            zoom.reset()
+            page = target
+        }
+    }
+
     private func togglePageBookmark(_ page: Int) {
         var set = Set(bookmarks)
         if set.contains(page) { set.remove(page) } else { set.insert(page) }
@@ -835,6 +853,8 @@ struct MushafPageView: View {
     /// Reading Mode, which the line with the active word tells where it is.
     var ear: ReadingEar? = nil
     @Environment(\.readingSpan) private var span
+    /// All measures of the page grow with it.
+    @Environment(\.pageZoom) private var zoom
     var bookmarkedVerses: Set<Int> = []
     var pageBookmarked = false
     var onAction: (MushafWordAction) -> Void = { _ in }
@@ -842,7 +862,7 @@ struct MushafPageView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let inner = CGSize(width: geo.size.width - 44, height: geo.size.height - 76)
+            let inner = CGSize(width: geo.size.width - 44 * zoom, height: geo.size.height - 76 * zoom)
             let lines = layout.lines[page - 1]
             // Short pages (Al-Fatihah and the opening of Al-Baqarah) are set larger and centred, like the
             // decorated opening pages of the printed mushaf.
@@ -850,24 +870,29 @@ struct MushafPageView: View {
             let lineHeight = short
                 ? min(inner.height / CGFloat(lines.count + 2), inner.height / CGFloat(layout.linesPerPage) * 1.45)
                 : inner.height / CGFloat(layout.linesPerPage)
-            let size = MushafModel.shared.fontSize(kind, page: page, width: inner.width - 16, lineHeight: lineHeight)
+            let size = MushafModel.shared.fontSize(kind, page: page, width: inner.width - 16 * zoom, lineHeight: lineHeight)
             VStack(spacing: 0) {
                 pageHeader
+                    .frame(width: geo.size.width / zoom)
+                    .scaleEffect(zoom)
+                    .frame(width: geo.size.width, height: 30 * zoom)
                 VStack(spacing: 0) {
                     if short { Spacer(minLength: 0) }
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        lineView(line, size: size, width: inner.width - 16, height: lineHeight)
+                        lineView(line, size: size, width: inner.width - 16 * zoom, height: lineHeight)
                             .frame(height: lineHeight)
                             .background { if let ear, let activeWord, line.kind == .ayah, (line.first...line.last).contains(activeWord) { ReadingMark(ear: ear) } }
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 8 * zoom)
                 .frame(width: inner.width, height: inner.height)
-                .background(RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.gold.opacity(0.55), lineWidth: 1))
-                .padding(3)
-                .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.gold, lineWidth: 1.5))
+                .background(RoundedRectangle(cornerRadius: 4 * zoom).strokeBorder(Palette.gold.opacity(0.55), lineWidth: zoom))
+                .padding(3 * zoom)
+                .background(RoundedRectangle(cornerRadius: 6 * zoom).strokeBorder(Palette.gold, lineWidth: 1.5 * zoom))
                 pageFooter
+                    .scaleEffect(zoom)
+                    .frame(height: 34 * zoom)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -924,10 +949,10 @@ struct MushafPageView: View {
                 RoundedRectangle(cornerRadius: box * 0.22, style: .continuous)
                     .fill(Palette.gold.opacity(0.13))
                 RoundedRectangle(cornerRadius: box * 0.22, style: .continuous)
-                    .strokeBorder(Palette.gold, lineWidth: 1.2)
+                    .strokeBorder(Palette.gold, lineWidth: 1.2 * zoom)
                 RoundedRectangle(cornerRadius: box * 0.16, style: .continuous)
-                    .strokeBorder(Palette.gold.opacity(0.45), lineWidth: 0.8)
-                    .padding(3)
+                    .strokeBorder(Palette.gold.opacity(0.45), lineWidth: 0.8 * zoom)
+                    .padding(3 * zoom)
                 HStack(spacing: 0) {
                     titleMedallion("\(chapter?.ayahs ?? 0)", caption: "آیات", size: box)
                     Spacer(minLength: 4)
@@ -943,7 +968,7 @@ struct MushafPageView: View {
                 .environment(\.layoutDirection, .rightToLeft)
             }
             .frame(height: box)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 4 * zoom)
         case .basmallah:
             Text(kind.isIndoPak ? "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ" : "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ")
                 .font(.custom(kind.isIndoPak ? MushafFont.name : MadinahWords.fontName, size: size))
@@ -991,7 +1016,7 @@ struct MushafPageView: View {
                     .textRenderer(WordInk(reach: size)) // the pause mark after a word reaches outside it
                     .lineLimit(1)
                     .fixedSize()
-                    .padding(.horizontal, 1)
+                    .padding(.horizontal, zoom)
                     .frame(height: band)
                     .background {
                         if verse == highlight {
@@ -1014,7 +1039,7 @@ struct MushafPageView: View {
         }
         .readWordGloss(wider: 3, taller: 2)
         // The mark after the last word may reach a little into the margin, but not to the page's frame.
-        .padding(.trailing, line.centered ? 0 : max(0, size * MushafModel.shared.hang(kind, line.last) - 5))
+        .padding(.trailing, line.centered ? 0 : max(0, size * MushafModel.shared.hang(kind, line.last) - 5 * zoom))
         .frame(width: line.centered ? nil : width)
         .frame(maxWidth: .infinity)
         .environment(\.layoutDirection, .rightToLeft)

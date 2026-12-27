@@ -178,7 +178,7 @@ After page 1 the subtitle becomes "Continue from page 57".
 **View Options** leaves the ayat in view while it changes them:
 
 - **Continuous / New Line** (`flowing.continuous`, default Continuous). Continuous sets the ayat as running text, each line filled to both edges.
-- **Font size:** a slider, 20 to 52 in steps of 1, default 28.
+- **Font size:** a slider, 20 to 52 in steps of 1, default 28. Two fingers on the text change it too, in the same steps, and the ayah at the top stays there (not in Reading Mode).
 - **Line height** (`flowing.lineHeight`): 1 to 5.
 - **Only with New Line:** the ayah number (`flowing.ayahNumbers`) and the translation (`quran.showTranslation`), both off until switched on. Continuous never shows a translation.
 
@@ -323,6 +323,7 @@ States: "Opening the mushaf…" while loading; "Mushaf unavailable" with "The mu
 | Gesture | Nothing playing | Playing or paused | Reciting along |
 |---|---|---|---|
 | Swipe | Turns one page. Right to left order: page 1 is at the right, the next page comes from the left | Same | Same |
+| Two fingers | Zoom the page like a picture, up to 4 times. Then one finger moves it, and a drag sideways that starts at its edge turns it. The next page is whole again (`PageZoom`; not in Reading Mode) | Same | Same |
 | Tap a word | Highlights its **whole ayah** (tap again to clear) | Plays from the start of that ayah | Follows from the start of that ayah |
 | Touch and hold a word | Menu, with a preview of the ayah | Same | Same |
 
