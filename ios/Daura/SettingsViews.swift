@@ -303,17 +303,24 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
-            Section("Version 1.1.6") {
+            Section("Version 1.1.7") {
                 whatsNew("Salah alert with iqamah", "Set the iqamah time of each salah, and get an alert at the salah time, at iqamah or at both. On the Lock Screen a bar can fill until iqamah.", "bell.badge.fill", Palette.green)
-                whatsNew("Hadith tab, 14 books", "The books of hadith have a tab of their own, and eight more join the first six, such as Riyad as-Salihin and Mishkat. Each downloads when you first open it.", "books.vertical.fill", Palette.gold)
-                whatsNew("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", "square.and.arrow.up", .purple)
-                whatsNew("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", "book.fill", .teal)
-                whatsNew("Search from Today", "Tap the search button on Today to look in the Qur’an and hadith. One button turns the AI on or off, and your recent searches are kept on this device.", "magnifyingglass", .blue)
+                whatsNew("New widgets", "Prayer Times shows the prayer now, the time left until the next and the other prayers, with their names and the Hijri date in your supporting language, and Hadith of the Day has a widget too. The Learning widget is gone.", "square.grid.2x2.fill", .teal)
                 whatsNew("Pinch to zoom", "Use two fingers to make the ayat larger or smaller, or to zoom a mushaf page. In Reading Mode too.", "arrow.up.left.and.arrow.down.right", .indigo)
-                whatsNew("More duas", "29 more duas, among them for the funeral prayer and Qunoot in Witr. 109 in all.", "hands.sparkles.fill", .orange)
+                whatsNew("Hadith of the Day", "A new hadith each day, on Today.", "quote.opening", Palette.gold)
+                whatsNew("Find your place", "Reading Mode opens again where you were, and the words blink so you can find them.", "bookmark.fill", Palette.green)
+                whatsNew("More duas", "Six more, for the funeral prayer and Qunoot in Witr. 109 in all.", "hands.sparkles.fill", .orange)
+                whatsNew("Pronunciation on or off", "Show or hide it from the menu of Duas.", "textformat", .indigo)
                 if ArabicStore.isShown { // only where Learn Arabic itself is shown
                     whatsNew("Better Arabic practice", "Say a line with red words again until they turn green, and practise more dialogues with a partner.", "character.bubble.fill", .red)
                 }
+            }
+            Section("Version 1.1.6") {
+                whatsNew("Hadith tab, 14 books", "The books of hadith have a tab of their own, and eight more join the first six, such as Riyad as-Salihin and Mishkat. Each downloads when you first open it.", "books.vertical.fill", Palette.gold)
+                whatsNew("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", "square.and.arrow.up", .purple)
+                whatsNew("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", "book.fill", Palette.gold)
+                whatsNew("Search from Today", "Tap the search button on Today to look in the Qur’an and hadith. One button turns the AI on or off, and your recent searches are kept on this device.", "magnifyingglass", .blue)
+                whatsNew("More duas", "23 new ones from the hadith, 103 in all.", "hands.sparkles.fill", .orange)
             }
             Section("Version 1.1.5") {
                 whatsNew("Six hadith books", "Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah, in Arabic, English and Urdu. They download once and then open without internet. In Learn, under Hadith.", "books.vertical.fill", Palette.gold)

@@ -579,12 +579,7 @@ struct PrayerSpan {
     var to: PrayerMoment
 
     init(now: Date, place: PrayerPlace) {
-        let calendar = Calendar.current
-        func day(_ offset: Int) -> [PrayerMoment] {
-            let date = calendar.date(byAdding: .day, value: offset, to: now) ?? now
-            return PrayerCalculator.times(latitude: place.latitude, longitude: place.longitude, on: date)
-        }
-        let moments = day(-1).suffix(1) + day(0) + day(1).prefix(1)
+        let moments = PrayerCalculator.around(now, latitude: place.latitude, longitude: place.longitude)
         let index = moments.lastIndex { $0.date <= now } ?? moments.startIndex
         let next = moments.index(after: index)
         from = moments[index]

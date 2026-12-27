@@ -127,7 +127,7 @@ A feature is done when its acceptance checks pass on the target phones.
 - [ ] Today and the next prayer card ([01.3](01-shell-today-prayer-settings.md#3-today), [01.4](01-shell-today-prayer-settings.md#4-next-prayer-card))
 - [ ] Prayer times, location and the prayer screen ([01.5](01-shell-today-prayer-settings.md#5-prayer-time-calculation), [01.6](01-shell-today-prayer-settings.md#6-location), [01.7](01-shell-today-prayer-settings.md#7-prayer-times))
 - [ ] Data kept per person, ready for profiles ([rule A1](#quran-prayer-and-today))
-- [ ] Reminders, tracker and streak ([01.8](01-shell-today-prayer-settings.md#8-prayer-reminders), [01.9](01-shell-today-prayer-settings.md#9-prayer-tracker-and-streak))
+- [ ] Reminders, tracker and streak ([01.8](01-shell-today-prayer-settings.md#8-salah-alert), [01.9](01-shell-today-prayer-settings.md#9-prayer-tracker-and-streak))
 - [ ] Qibla, duas and Learn Salah ([01.10](01-shell-today-prayer-settings.md#10-qibla), [01.12](01-shell-today-prayer-settings.md#12-duas), [01.13](01-shell-today-prayer-settings.md#13-learn-salah-text-book))
 - [ ] Supporting Language ([01.12](01-shell-today-prayer-settings.md#12-duas))
 - [ ] Ask AI ([01.18](01-shell-today-prayer-settings.md#18-ask-ai))

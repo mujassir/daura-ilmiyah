@@ -26,11 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,18 +71,17 @@ import kotlinx.coroutines.delay
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.6"
+    const val VERSION = "1.1.7"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Hadith tab, 14 books", "Eight more books, and a tab of its own.", Icons.Rounded.AutoStories, Daura.colors.gold),
-        Item("Share as a picture", "An ayah, hadith or dua, on a photo.", Icons.Rounded.Share, Tints.purple),
-        Item("Surahs and parahs", "Each has its own list and page.", Icons.AutoMirrored.Rounded.MenuBook, Tints.teal),
-        Item("Search from Today", "The Qur’an and hadith, with or without AI.", Icons.Rounded.TravelExplore, Tints.blue),
-        Item("More duas", "29 new ones, 109 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
+        Item("Salah alert with iqamah", "Your own iqamah times, and a bar until then.", Icons.Rounded.NotificationsActive, Daura.colors.green),
+        Item("New widgets", "The prayer now, the next, and today’s times.", Icons.Rounded.GridView, Tints.teal),
+        Item("Pinch to zoom", "In Reading Mode, make the ayat larger or smaller.", Icons.Rounded.FormatSize, Tints.indigo),
+        Item("Hadith of the Day", "A new hadith each day, on Today.", Icons.Rounded.FormatQuote, Daura.colors.gold),
     )
 }
 

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
@@ -196,20 +197,26 @@ internal fun plain(day: Color, night: Color = day) = ColorProvider(day, if (hasD
  * on below zero: the time since the prayer came in. [at] null: a preview.
  */
 @Composable
-internal fun Countdown(at: Instant?, atEnd: Boolean = false, color: Color = Color.White) {
+internal fun Countdown(at: Instant?, atEnd: Boolean = false, color: Color = Color.White, /** In sp; another than the normal one is centred. */ size: Int = 13) {
     val context = LocalContext.current
     // Without a size it would take all there is.
     val scale = context.resources.configuration.fontScale
-    val modifier = GlanceModifier.width(68.dp * scale).height(19.dp * scale)
-    if (at == null) return Label("1:38:20", 13.sp, modifier, plain(color), FontWeight.Medium, if (atEnd) TextAlign.End else TextAlign.Start)
-    val views = remember(at, atEnd, LocalTurn.current) {
-        RemoteViews(context.packageName, if (atEnd) R.layout.widget_countdown_end else R.layout.widget_countdown).apply {
+    val centered = size != 13
+    val modifier = if (centered) GlanceModifier.width(countdownWidth(size)).height(size.dp * 1.25f * scale) else GlanceModifier.width(68.dp * scale).height(19.dp * scale)
+    if (at == null) return Label("1:38:20", size.sp, modifier, plain(color), FontWeight.Medium, if (centered) TextAlign.Center else if (atEnd) TextAlign.End else TextAlign.Start)
+    val views = remember(at, atEnd, size, LocalTurn.current) {
+        RemoteViews(context.packageName, if (centered) R.layout.widget_countdown_center else if (atEnd) R.layout.widget_countdown_end else R.layout.widget_countdown).apply {
             setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + Duration.between(Instant.now(), at).toMillis(), null, true)
             setTextColor(R.id.widget_countdown, color.toArgb())
+            if (centered) setTextViewTextSize(R.id.widget_countdown, TypedValue.COMPLEX_UNIT_SP, size.toFloat())
         }
     }
     AndroidRemoteViews(views, modifier)
 }
+
+/** Room for "11:38:20". */
+@Composable
+internal fun countdownWidth(size: Int): Dp = size.dp * 4.5f * LocalContext.current.resources.configuration.fontScale
 
 @get:DrawableRes
 internal val PrayerKind.symbol get() = when (this) {

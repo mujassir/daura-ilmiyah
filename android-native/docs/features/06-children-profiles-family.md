@@ -1110,7 +1110,7 @@ Treat 401 as "leave the family" only for calls made with a key. `wrong_code` and
 | `pair` calls an unnamed device "iPhone" | Always send a name |
 | Pairing `link` is `daura://` only | Works in the app's scanner; see section 10 |
 | iOS shows every non-iPad as an iPhone, and its texts say "iPad or iPhone" | Teach iOS `platform: "Android"` and change the wording |
-| "Check for Updates" asks the App Store | Use Play In-App Updates |
+| "Check for Updates" asks the App Store | Done: Play in-app updates |
 | Privacy text says Apple delivers alerts and iOS checks the lock | Rewrite for Google and Android |
 
 **Source.** [index.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/index.ts), [http.ts](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/family/src/http.ts), [FamilyAPI.swift](../../../ios/Daura/FamilyAPI.swift),

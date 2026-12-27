@@ -45,10 +45,10 @@ class NewsSplashTest {
     }
 
     @Test fun `it tells about this version`() = assertEquals(BuildConfig.VERSION_NAME, LatestNews.VERSION)
-    @Test fun `on a phone all five fit`() = check("news-phone", "Hadith tab, 14 books", "More duas", "29 new ones")
-    @Test @Config(qualifiers = "w411dp-h891dp-night-420dpi") fun `on a phone in the dark`() = check("news-phone-dark", "Hadith tab, 14 books", "29 new ones")
-    @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `on a tablet all five fit`() = check("news-tablet", "Hadith tab, 14 books", "More duas", "29 new ones")
-    @Test @Config(qualifiers = "w320dp-h533dp-240dpi") fun `on a small phone fewer`() = check("news-small", "Hadith tab, 14 books")
+    @Test fun `on a phone all of them fit`() = check("news-phone", "Salah alert with iqamah", "New widgets", "Pinch to zoom", "Hadith of the Day")
+    @Test @Config(qualifiers = "w411dp-h891dp-night-420dpi") fun `on a phone in the dark`() = check("news-phone-dark", "Salah alert with iqamah", "Pinch to zoom")
+    @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `on a tablet all of them fit`() = check("news-tablet", "Salah alert with iqamah", "Pinch to zoom", "Hadith of the Day")
+    @Test @Config(qualifiers = "w320dp-h533dp-240dpi") fun `on a small phone fewer`() = check("news-small", "Salah alert with iqamah")
     @Test @Config(qualifiers = "w891dp-h411dp-420dpi") fun `on its side`() = check("news-side", "What’s New in Daura")
-    @Test @Config(fontScale = 2f) fun `with the largest text`() = check("news-large", "Hadith tab, 14 books")
+    @Test @Config(fontScale = 2f) fun `with the largest text`() = check("news-large", "Salah alert with iqamah")
 }

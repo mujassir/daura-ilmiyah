@@ -26,6 +26,17 @@ enum PrayerKind: String, CaseIterable, Identifiable {
         }
     }
 
+    var urdu: String {
+        switch self {
+        case .fajr: "فجر"
+        case .sunrise: "طلوع آفتاب"
+        case .dhuhr: "ظہر"
+        case .asr: "عصر"
+        case .maghrib: "مغرب"
+        case .isha: "عشاء"
+        }
+    }
+
     var arabic: String {
         switch self {
         case .fajr: "الفجر"
@@ -89,20 +100,41 @@ enum PrayerCalculator {
     }
 
     static func next(after now: Date, latitude: Double, longitude: Double, timeZone: TimeZone = .current) -> PrayerMoment {
-        let today = times(latitude: latitude, longitude: longitude, on: now, timeZone: timeZone)
-            .filter { $0.kind != .sunrise && $0.date > now }
-        if let upcoming = today.first { return upcoming }
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
-        return times(latitude: latitude, longitude: longitude, on: tomorrow, timeZone: timeZone).first { $0.kind == .fajr }!
+        around(now, latitude: latitude, longitude: longitude, timeZone: timeZone).first { $0.kind != .sunrise && $0.date > now }!
+    }
+
+    /// The times of yesterday, today and tomorrow in order. Maghrib and Isha can fall after midnight and still belong to the day before.
+    static func around(_ now: Date, latitude: Double, longitude: Double, timeZone: TimeZone = .current) -> [PrayerMoment] {
+        (-1...1).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: now) }
+            .flatMap { times(latitude: latitude, longitude: longitude, on: $0, timeZone: timeZone) }
+            .sorted { $0.date < $1.date }
     }
 
     static func hijri(_ day: Date) -> String {
+        let parts = hijriParts(day)
+        return "\(hijriDay(day)) \(parts.year ?? 0) AH"
+    }
+
+    /// Without the year, such as "19 Rajab".
+    static func hijriDay(_ day: Date) -> String {
         let months = ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qa'dah", "Dhu al-Hijjah"]
+        let parts = hijriParts(day)
+        return "\(parts.day ?? 0) \(months[max(0, (parts.month ?? 1) - 1)])"
+    }
+
+    /// The same in Urdu, such as "۱۹ رجب".
+    static func hijriDayInUrdu(_ day: Date) -> String {
+        let months = ["محرم", "صفر", "ربیع الاول", "ربیع الثانی", "جمادی الاولیٰ", "جمادی الثانیہ", "رجب", "شعبان", "رمضان", "شوال", "ذوالقعدہ", "ذوالحجہ"]
+        let parts = hijriParts(day)
+        let digits = Array("۰۱۲۳۴۵۶۷۸۹")
+        let number = String(String(parts.day ?? 0).compactMap { $0.wholeNumberValue.map { digits[$0] } })
+        return "\(number) \(months[max(0, (parts.month ?? 1) - 1)])"
+    }
+
+    private static func hijriParts(_ day: Date) -> DateComponents {
         var calendar = Calendar(identifier: .islamicUmmAlQura)
         calendar.locale = Locale(identifier: "en")
-        let parts = calendar.dateComponents([.day, .month, .year], from: day)
-        let month = months[max(0, (parts.month ?? 1) - 1)]
-        return "\(parts.day ?? 0) \(month) \(parts.year ?? 0) AH"
+        return calendar.dateComponents([.day, .month, .year], from: day)
     }
 
     private static func julian(_ year: Int, _ month: Int, _ day: Int) -> Double {

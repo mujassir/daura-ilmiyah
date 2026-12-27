@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -41,6 +42,7 @@ import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextAlign
+import androidx.glance.unit.ColorProvider
 import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.design.DauraSchemes
 import java.time.LocalDate
@@ -64,7 +66,7 @@ class SalahTrackerReceiver : DauraReceiver(SalahTrackerWidget)
 // Prayer times
 
 internal enum class PrayerForm {
-    Line, /** The next prayer, the bar and the time left. */ Low, /** With the dates. */ Small, /** Small with the five times. */ Tall, /** Without the dates. */ Strip, Wide, Large;
+    Line, /** Without the dates. */ Low, Small, /** Small with the three others. */ Tall, /** Without the dates. */ Strip, Wide, Large;
 
     companion object {
         fun of(room: DpSize) = when {
@@ -77,7 +79,7 @@ internal enum class PrayerForm {
     }
 }
 
-/** The prayer card of the Today tab. */
+/** The prayer now and the next with the time left, and the three others. */
 object PrayerTimesWidget : DauraWidget<PrayerView>("prayer", R.drawable.widget_moon, Samples.prayer, DpSize(320.dp, 180.dp)) {
     override val isGreen = true
     override fun shown(data: WidgetData) = data.prayer
@@ -88,128 +90,149 @@ object PrayerTimesWidget : DauraWidget<PrayerView>("prayer", R.drawable.widget_m
         val width = LocalSize.current.width - (if (room.width < 140.dp) 10.dp else PADDING) * 2
         when (PrayerForm.of(room)) {
             PrayerForm.Line -> Line(content, room, width)
-            PrayerForm.Low -> Column(GlanceModifier.fillMaxSize(), Alignment.Vertical.CenterVertically) { Next(content, room, width, heading = false) }
-            PrayerForm.Small -> Column(GlanceModifier.fillMaxSize()) {
-                Dates(content, width)
-                Spacer(GlanceModifier.defaultWeight())
-                Next(content, room, width, heading = room.height >= 154.dp)
+            PrayerForm.Low -> Column(GlanceModifier.fillMaxSize(), Alignment.Vertical.CenterVertically, Alignment.CenterHorizontally) {
+                Names(content, width, urdu = false)
+                Narrow(content, width, left = 18)
             }
-            PrayerForm.Tall -> Column(GlanceModifier.fillMaxSize()) {
-                Dates(content, width)
+            PrayerForm.Small -> Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val low = room.height < 154.dp
+                // With the names in two languages there is no room for a second line of dates.
+                Dates(content, width, 12, mayStack = !(low && content.isUrdu))
                 Spacer(GlanceModifier.defaultWeight())
-                // Together: Glance leaves out what comes after the tenth child.
-                Column(GlanceModifier.fillMaxWidth()) { Next(content, room, width, heading = true) }
+                Names(content, width, urdu = true)
                 Spacer(GlanceModifier.defaultWeight())
-                Rows(content, 13, 3.dp, icons = room.width >= 180.dp, short = room.width < 160.dp)
+                Narrow(content, width, left = if (low) 20 else if (room.height < 176.dp) 22 else 26)
+            }
+            PrayerForm.Tall -> Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Dates(content, width, 12)
+                Spacer(GlanceModifier.defaultWeight())
+                Column(GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Names(content, width, urdu = true)
+                    Spacer(GlanceModifier.height(4.dp))
+                    Narrow(content, width, left = 24)
+                }
+                Spacer(GlanceModifier.defaultWeight())
+                Rows(content, 13, 6.dp, icons = false, urdu = false, short = room.width < 160.dp)
             }
             PrayerForm.Strip -> Column(GlanceModifier.fillMaxSize(), Alignment.Vertical.CenterVertically) {
-                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(content.kind.symbol, 20.dp, GlanceTheme.colors.tertiary)
-                    Spacer(GlanceModifier.width(8.dp))
-                    val next = "${content.kind.title} · ${content.time}"
-                    Label(next, fittingLine(next, 16, width - 32.dp - 68.dp * LocalContext.current.resources.configuration.fontScale), GlanceModifier.defaultWeight(), weight = FontWeight.Bold)
-                    Countdown(content.at, atEnd = true)
-                }
-                Spacer(GlanceModifier.height(4.dp))
-                Bar(content, width, 6.dp)
-                Spacer(GlanceModifier.height(4.dp))
-                Five(content, 2.dp)
+                Ends(content, width, 16, 18, urdu = false)
+                Spacer(GlanceModifier.height(2.dp))
+                Bar(content, width)
+                Times(content, width, 11)
+                Spacer(GlanceModifier.height(3.dp))
+                Boxes(content, width, 2.dp)
             }
             PrayerForm.Wide -> Column(GlanceModifier.fillMaxSize()) {
-                val low = room.height < 180.dp
-                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Label(content.hijri, fittingLine(content.hijri, 13, width * 0.5f, least = 8), weight = FontWeight.Bold)
-                    Spacer(GlanceModifier.width(6.dp))
-                    Label(content.day, 12.sp, color = GlanceTheme.colors.onSurfaceVariant)
-                    if (room.width >= 300.dp) Where(content, 11, GlanceModifier.defaultWeight())
-                }
+                val low = room.height < 168.dp
+                Dates(content, width, 12)
                 Spacer(GlanceModifier.defaultWeight())
-                Ends(content, if (room.width < 300.dp) 16 else if (low) 18 else 20)
-                Spacer(GlanceModifier.height(if (low) 3.dp else 5.dp))
-                Bar(content, width, 7.dp)
-                Left(content)
+                Ends(content, width, if (low) 18 else 20, if (low) 20 else 22, urdu = true)
                 Spacer(GlanceModifier.defaultWeight())
-                Five(content, if (low) 2.dp else 4.dp)
+                Bar(content, width)
+                Times(content, width, if (low) 11 else 12)
+                Spacer(GlanceModifier.defaultWeight())
+                Boxes(content, width, if (low) 2.dp else 4.dp)
             }
             PrayerForm.Large -> Column(GlanceModifier.fillMaxSize()) {
-                Row(GlanceModifier.fillMaxWidth()) {
-                    Column {
-                        Label(content.hijri, fittingLine(content.hijri, 17, width * 0.7f, least = 8), weight = FontWeight.Bold)
-                        Label(content.fullDay, fittingLine(content.fullDay, 13, width * 0.7f, least = 8), color = GlanceTheme.colors.onSurfaceVariant)
-                    }
-                    Where(content, 12, GlanceModifier.defaultWeight().padding(top = 3.dp))
-                }
+                Dates(content, width, 15)
                 Spacer(GlanceModifier.defaultWeight())
-                Ends(content, if (room.width < 300.dp) 16 else 22)
-                Spacer(GlanceModifier.height(6.dp))
-                Bar(content, width, 8.dp)
-                Spacer(GlanceModifier.height(2.dp))
-                Left(content)
+                Ends(content, width, 24, if (room.width < 300.dp) 22 else 28, urdu = true)
+                Spacer(GlanceModifier.height(8.dp))
+                Bar(content, width)
+                Times(content, width, 14)
                 Spacer(GlanceModifier.defaultWeight())
-                Rows(content, 15, if (room.height >= 350.dp) 6.dp else 3.dp, icons = true)
+                Rows(content, 16, if (room.height >= 350.dp) 9.dp else 6.dp, icons = true, urdu = true)
             }
         }
     }
 
+    private val gold = Color(0xFFE4BF71)
+
+    /** "Mon, 28 Dec (19 Rajab)" in the middle, below each other where they would be too small beside each other. */
     @Composable
-    private fun Dates(view: PrayerView, width: Dp) {
-        Label(view.hijri, fittingLine(view.hijri, 13, width, least = 7), weight = FontWeight.Bold)
-        Label(view.day, 11.sp, color = GlanceTheme.colors.onSurfaceVariant)
+    private fun Dates(view: PrayerView, width: Dp, size: Int, mayStack: Boolean = true) {
+        val hijri = "(${view.hijri})"
+        val beside = fittingLine("${view.day}  $hijri", size, width - 6.dp, least = 6)
+        val stacked = mayStack && beside.value * LocalContext.current.resources.configuration.fontScale.coerceAtLeast(1f) < 9.5f
+        val own = if (stacked) fittingLine(hijri, size, width, least = 7) else beside
+        val day = @Composable { Label(view.day, if (stacked) fittingLine(view.day, size, width, least = 7) else own, weight = FontWeight.Medium) }
+        val other = @Composable {
+            // The marks keep the brackets and the number in the order of Urdu.
+            if (view.isUrdu) UrduLine("\u2067$hijri\u2069", own.value, plain(gold), width) else Label(hijri, own, color = plain(gold), weight = FontWeight.Medium)
+        }
+        if (stacked) Column(GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { day(); other() }
+        else Row(GlanceModifier.fillMaxWidth(), Alignment.Horizontal.CenterHorizontally, Alignment.CenterVertically) {
+            day()
+            Spacer(GlanceModifier.width(6.dp))
+            other()
+        }
     }
 
+    /** A line in the app's Nastaliq, which a widget's own text cannot have. [size] in sp. */
     @Composable
-    private fun Where(view: PrayerView, size: Int, modifier: GlanceModifier) = Row(modifier.padding(start = 8.dp), Alignment.Horizontal.End, Alignment.CenterVertically) {
-        Icon(R.drawable.widget_place, 12.dp, GlanceTheme.colors.onSurfaceVariant)
-        Spacer(GlanceModifier.width(3.dp))
-        Label(view.place, size.sp, color = GlanceTheme.colors.onSurfaceVariant)
+    private fun UrduLine(text: String, size: Float, color: ColorProvider, width: Dp) {
+        val context = LocalContext.current
+        val picture = remember(text, size) { Drawings.urduLine(context, text, size) }
+        val density = context.resources.displayMetrics.density
+        val wide = min((picture.width / density).dp, width)
+        Image(ImageProvider(picture), text, GlanceModifier.width(wide).height(wide * (picture.height.toFloat() / picture.width)), ContentScale.Fit, ColorFilter.tint(color))
     }
 
+    /** A prayer's name, and centred under it the one in the supporting language. */
     @Composable
-    private fun Heading(text: String) = Label(text, 10.sp, color = GlanceTheme.colors.primary, weight = FontWeight.Bold)
+    private fun Name(view: PrayerView, kind: PrayerKind, size: TextUnit, urdu: Boolean, width: Dp) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Label(kind.title, size, weight = FontWeight.Medium)
+        if (urdu && view.isUrdu) UrduLine(kind.urdu, size.value * 0.66f, GlanceTheme.colors.onSurfaceVariant, width)
+    }
 
+    /** The two names at the sides and the time left between them. */
     @Composable
-    private fun Next(view: PrayerView, room: DpSize, width: Dp, heading: Boolean) {
-        if (heading) Heading("NEXT")
-        Label(view.kind.title, 21.sp, weight = FontWeight.Bold)
-        Label(view.time, 14.sp, weight = FontWeight.Medium)
-        Spacer(GlanceModifier.height(4.dp))
-        Bar(view, width, 6.dp)
+    private fun Ends(view: PrayerView, width: Dp, size: Int, left: Int, urdu: Boolean) {
+        val side = (width - countdownWidth(left)) / 2
+        val fit = listOf(view.from, view.kind).map { fittingLine(it.title, size, side, least = 8) }.minBy { it.value }
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (room.width >= 136.dp) Label(view.from.title, 11.sp, GlanceModifier.defaultWeight(), weight = FontWeight.Medium)
-            Countdown(view.at, atEnd = room.width >= 136.dp)
+            Box(GlanceModifier.defaultWeight(), Alignment.CenterStart) { Name(view, view.from, fit, urdu, side) }
+            Countdown(view.at, color = gold, size = left)
+            Box(GlanceModifier.defaultWeight(), Alignment.CenterEnd) { Name(view, view.kind, fit, urdu, side) }
         }
     }
 
+    /** The two names in a narrow widget. */
     @Composable
-    private fun Ends(view: PrayerView, size: Int) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Column(GlanceModifier.defaultWeight()) {
-            Heading("NOW")
-            Row(verticalAlignment = Alignment.Bottom) {
-                Label(view.from.title, size.sp, weight = FontWeight.Bold)
-                Label(view.since, (size * 0.6f).sp, GlanceModifier.padding(start = 5.dp, bottom = 2.dp))
-            }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Heading("NEXT")
-            Row(verticalAlignment = Alignment.Bottom) {
-                Label(view.time, (size * 0.6f).sp, GlanceModifier.padding(end = 5.dp, bottom = 2.dp))
-                Label(view.kind.title, size.sp, weight = FontWeight.Bold)
-            }
+    private fun Names(view: PrayerView, width: Dp, urdu: Boolean) {
+        val fit = fittingLine("${view.from.title}  ${view.kind.title}", 15, width, least = 8)
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Name(view, view.from, fit, urdu, width / 2)
+            Spacer(GlanceModifier.defaultWeight())
+            Name(view, view.kind, fit, urdu, width / 2)
         }
     }
 
+    /** What is below them: the time left has a line of its own. */
     @Composable
-    private fun Left(view: PrayerView) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label("Time left", 12.sp, GlanceModifier.defaultWeight())
-        Countdown(view.at, atEnd = true)
+    private fun Narrow(view: PrayerView, width: Dp, left: Int) {
+        Countdown(view.at, color = gold, size = left)
+        Spacer(GlanceModifier.height(2.dp))
+        Bar(view, width)
+        Times(view, width, 11)
+    }
+
+    /** When the two come in, below the ends of the bar. */
+    @Composable
+    private fun Times(view: PrayerView, width: Dp, size: Int) = Row(GlanceModifier.fillMaxWidth()) {
+        val fit = fittingLine("${view.since}  ${view.time}", size, width, least = 7)
+        Label(view.since, fit, color = GlanceTheme.colors.onSurfaceVariant)
+        Spacer(GlanceModifier.defaultWeight())
+        Label(view.time, fit, color = GlanceTheme.colors.onSurfaceVariant)
     }
 
     @Composable
-    private fun Bar(view: PrayerView, width: Dp, height: Dp) {
+    private fun Bar(view: PrayerView, width: Dp) {
         val configuration = LocalContext.current.resources
         val density = configuration.displayMetrics.density
         val fromRight = configuration.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
-        val picture = remember(view.progress, width, height, fromRight) { Drawings.bar((width.value * density).toInt(), (height.value * density).toInt(), view.progress, fromRight) }
+        val height = 12.dp
+        val picture = remember(view.progress, width, fromRight) { Drawings.bar((width.value * density).toInt(), (height.value * density).toInt(), view.progress, fromRight) }
         Image(ImageProvider(picture), null, GlanceModifier.fillMaxWidth().height(height), ContentScale.FillBounds)
     }
 
@@ -226,39 +249,51 @@ object PrayerTimesWidget : DauraWidget<PrayerView>("prayer", R.drawable.widget_m
                 Label(view.kind.title, 16.sp, weight = FontWeight.Bold)
                 Label(view.time, 13.sp, weight = FontWeight.Medium)
             }
-            if (room.width >= 190.dp) Countdown(view.at, atEnd = true)
+            if (room.width >= 190.dp) Countdown(view.at, atEnd = true, color = gold)
         }
-        if (room.height >= 70.dp && room.width >= 190.dp) {
-            Spacer(GlanceModifier.height(5.dp))
-            Bar(view, width, 6.dp)
-        }
-    }
-
-    /** The five times side by side. */
-    @Composable
-    private fun Five(view: PrayerView, padding: Dp) = Row(GlanceModifier.fillMaxWidth()) {
-        for (line in view.list) Column(ground(line).defaultWeight().padding(vertical = padding), horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(line.kind.title, 11.sp, color = color(line), weight = FontWeight.Medium)
-            // Without AM and PM, which there is no room for and which these five do not need.
-            Label(line.time.substringBefore(' '), 12.sp, color = color(line))
+        if (room.height >= 76.dp && room.width >= 190.dp) {
+            Spacer(GlanceModifier.height(3.dp))
+            Bar(view, width)
         }
     }
 
-    /** The five times below each other. */
+    /** The three others side by side. */
     @Composable
-    private fun Rows(view: PrayerView, size: Int, padding: Dp, icons: Boolean, short: Boolean = false) = Column(GlanceModifier.fillMaxWidth()) {
-        for (line in view.list) Row(ground(line).fillMaxWidth().padding(horizontal = 8.dp, vertical = padding), verticalAlignment = Alignment.CenterVertically) {
-            if (icons) {
-                Icon(line.kind.symbol, (size + 3).dp, if (line.on == PrayerView.When.Past) plain(Color(0xFF949059)) else GlanceTheme.colors.tertiary)
-                Spacer(GlanceModifier.width(9.dp))
+    private fun Boxes(view: PrayerView, width: Dp, padding: Dp) = Row(GlanceModifier.fillMaxWidth()) {
+        // Without AM and PM, which there is no room for and which these prayers do not need.
+        val times = view.others.map { it.time.substringBefore(' ') }
+        val each = (width - 14.dp) / 3 - 12.dp
+        val fit = view.others.mapIndexed { i, line -> fittingLine("${line.kind.title} ${times[i]}", 12, each, least = 7) }.minByOrNull { it.value } ?: 12.sp
+        view.others.forEachIndexed { i, line ->
+            if (i > 0) Spacer(GlanceModifier.width(7.dp))
+            Row(GlanceModifier.defaultWeight().background(ImageProvider(R.drawable.widget_box)).padding(vertical = padding), Alignment.Horizontal.CenterHorizontally, Alignment.CenterVertically) {
+                Label(line.kind.title, fit, color = GlanceTheme.colors.onSurfaceVariant)
+                Spacer(GlanceModifier.width(4.dp))
+                Label(times[i], fit, weight = FontWeight.Medium)
             }
-            Label(line.kind.title, size.sp, GlanceModifier.defaultWeight(), color(line), FontWeight.Medium)
-            Label(if (short) line.time.substringBefore(' ') else line.time, size.sp, color = color(line))
         }
     }
 
-    private fun ground(line: PrayerView.Line) = if (line.on == PrayerView.When.Next) GlanceModifier.background(ImageProvider(R.drawable.widget_next)) else GlanceModifier
-    private fun color(line: PrayerView.Line) = plain(if (line.on == PrayerView.When.Past) Color(0xA6FFFFFF) else Color.White)
+    /** The three others below each other. */
+    @Composable
+    private fun Rows(view: PrayerView, size: Int, padding: Dp, icons: Boolean, urdu: Boolean, short: Boolean = false) = Column(GlanceModifier.fillMaxWidth()) {
+        view.others.forEachIndexed { i, line ->
+            if (i > 0) Spacer(GlanceModifier.height(6.dp))
+            Row(GlanceModifier.fillMaxWidth().background(ImageProvider(R.drawable.widget_box)).padding(horizontal = 10.dp, vertical = padding), verticalAlignment = Alignment.CenterVertically) {
+                if (icons) {
+                    Icon(line.kind.symbol, (size + 3).dp, GlanceTheme.colors.tertiary)
+                    Spacer(GlanceModifier.width(9.dp))
+                }
+                Label(line.kind.title, size.sp, weight = FontWeight.Medium)
+                if (urdu && view.isUrdu) {
+                    Spacer(GlanceModifier.width(9.dp))
+                    UrduLine(line.kind.urdu, size * 0.8f, GlanceTheme.colors.onSurfaceVariant, 80.dp)
+                }
+                Spacer(GlanceModifier.defaultWeight())
+                Label(if (short) line.time.substringBefore(' ') else line.time, size.sp, weight = FontWeight.Medium)
+            }
+        }
+    }
 }
 
 // Salah tracker

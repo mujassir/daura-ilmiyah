@@ -1,6 +1,6 @@
 <resources>
     <string name="widget_prayer">Prayer Times</string>
-    <string name="widget_prayer_about">The prayer now and next with the time left, both dates, and today\'s times.</string>
+    <string name="widget_prayer_about">The prayer now and next with the time left, both dates, and the other prayers.</string>
     <string name="widget_tracker">Salah Tracker</string>
     <string name="widget_tracker_about">Tick off today\'s prayers and keep your streak.</string>
     <string name="widget_quran">Qur\'an</string>

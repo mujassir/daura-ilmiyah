@@ -20,7 +20,7 @@ What the iPhone app does today, written so that it can be built again in Kotlin,
 5. [Prayer time calculation](#5-prayer-time-calculation)
 6. [Location](#6-location)
 7. [Prayer times](#7-prayer-times)
-8. [Prayer reminders](#8-prayer-reminders)
+8. [Salah alert](#8-salah-alert)
 9. [Prayer tracker and streak](#9-prayer-tracker-and-streak)
 10. [Qibla](#10-qibla)
 11. [Learn hub](#11-learn-hub)
@@ -543,7 +543,8 @@ Times for any day, the reminders switch, and the way to the Qibla. Same for ever
 3. **Only with a real location**, the day:
    - Header: arrow back ("Previous day"), the day, arrow forward ("Next day"). The day is "Today" or weekday, day and month, with the Hijri date below. Tapping it returns to today. There is no limit.
    - Six rows: symbol, name, Arabic name, time. Sunrise is in grey. The next prayer is bold with a green background and "Next" below its name.
-4. **Only with a real location:** switch "Prayer reminders", footer "A notification at each prayer time, even when Daura is closed."
+   - While the Salah alert is on and uses iqamah, "Iqamah `time`" below each time.
+4. **Only with a real location:** switch "Salah alert" and, while it is on, "Iqamah times"; see [Salah alert](#8-salah-alert). Footer "A notification at the salah time, at iqamah or at both, even when Daura is closed."
 5. Section "Prayer": "Qibla", "Face the Kaaba".
 6. "Update Location", footer "Umm al-Qura method, worked out on this iPhone from `<place>`. Your local mosque may differ by a few minutes." The place is "your location" when it has no name.
 
@@ -574,55 +575,76 @@ Adding a row for the prayer tracker here would give the `daura://tracker` link a
 
 ---
 
-## 8. Prayer reminders
+## 8. Salah alert
+
+"Prayer reminders" until version 1.1.5.
 
 ### What it does and who sees it
 
-One notification at each of the five prayers (not sunrise). One switch for the whole device, off at first, in two places: the Prayer tab ("Prayer reminders")
-and Settings ("Prayer Reminders"). A child's profile can change it too.
+A notification for each of the five prayers (not sunrise): at the salah time, at its iqamah, or at both, with a bar that fills from one to the other.
+One switch for the whole device, off at first, on the Prayer screen ("Salah alert") and in Settings ("Salah Alert"). A child's profile can change it too.
 
-### Workflow
+### Screen "Salah alert"
 
-1. Turn on. iOS asks for permission to notify (alert and sound).
-2. Refused: the switch goes back off, and an alert shows. Title "Notifications are off", text "Prayer reminders need notifications. Allow notifications for Daura in Settings, then turn reminders on.", buttons "Open Settings" and "Not Now".
-3. Allowed: all old reminders are removed and new ones planned.
-4. Turn off: all planned reminders are removed.
+Opens by itself the first time the alert is turned on, later from "Iqamah times" below the switch.
 
-### Rules
+1. The switch.
+2. "Alert me at": Salah time, Iqamah or Both.
+3. "Minutes after salah time": the five prayers, each with today's time, − and + in steps of 5, and its iqamah. Not used with "Salah time".
+4. "Progress bar until iqamah", a switch.
+5. "Reset to 15 min, Maghrib 5".
 
-- Title: the prayer's name, such as "Fajr". Text: "It is time for Fajr." Default sound; there is no recorded adhan.
-- Planned for **today and the next 6 days**, future times only: at most 35. Ids are `azan-0` to `azan-39`.
-- Each fires at the **start of the minute** (seconds are dropped).
-- They are planned again only at launch, when a location is found, and when switched on. If the app is not launched for 7 days, reminders stop.
-- With no real location nothing is planned, even though the switch in Settings can be turned on.
-- With the app open in front, iOS shows no banner, because the app does not ask for one.
-- Tapping a reminder opens the app where it was.
+### Rules on both platforms
+
+- Iqamah is 15 minutes after the salah time, for Maghrib 5. From 0 to 60. With 0 there is one alert and no bar.
+- New users start with Both. Someone who had reminders on before keeps one alert, at the salah time, until they choose otherwise.
+- Alerts are at the **start of the minute** (seconds are dropped). Default sound; there is no recorded adhan.
+- **One alert at a time:** where the bar announces the salah time, no other alert comes with it. With "Iqamah" only, the bar starts silently.
+- A bar that was swiped away does not come back for that salah. One that an update of the app removed does.
+- At iqamah: "It is time to pray", with "Prayed", which ticks the prayer tracker.
+- Permission refused: the switch goes back off, and an alert says "Notifications are off" with "Open Settings" and "Not Now".
 
 ### Data
 
-`azan`: true or false. Default false.
+| Key | Value |
+|---|---|
+| `azan` | The switch. Default false |
+| `salah-alert.at` | `salah`, `iqamah` or `both` |
+| `salah-alert.progress` | The bar. Default true |
+| `salah-alert.iqamah.<prayer>` | Minutes. Missing: the usual ones |
+| `salah-alert.seen` | The screen was opened once |
 
-### Android (suggestion)
+### iPhone and iPad
 
-- `POST_NOTIFICATIONS` is asked for when the switch is turned on. Use its own channel, "Prayer reminders", so that sound and importance can be changed in the system settings.
-- Do not copy the 7-day batch. Plan the **next prayer only** with `AlarmManager.setExactAndAllowWhileIdle`; when it fires, notify and plan the next one. Add a daily WorkManager job as a safety net.
-- Exact alarms: `SCHEDULE_EXACT_ALARM` is off by default for new installs. Check `canScheduleExactAlarms()`, explain, and open the system page. If refused, use `setAndAllowWhileIdle` and say reminders may be a few minutes late. Confirm Google Play's current rule before using `USE_EXACT_ALARM`.
-- Plan again after: restart, app update, time change, zone change, exact-alarm permission change, a new location.
-- Skip a reminder that arrives more than a few minutes late, for example after the phone was off.
-- Show the notification with the app open too, and let a tap open the Prayer tab.
-- If notifications are turned off later, show the switch as off, or with a warning. iOS leaves it on.
-- Without a location, offer to set one, or plan from the time-zone estimate and say so. Do not leave a switch on that does nothing.
+- The bar is a Live Activity: on the Lock Screen, and in the Dynamic Island of an iPhone that has one. iPad shows the Lock Screen card only. From iOS 26 it is planned ahead; before that it starts when Daura is opened.
+- Up to 60 text alerts are planned ahead, about 6 days with Both.
+- With no real location nothing is planned.
+
+### Android
+
+- All of a salah is **one notification** (channel `prayer`, id 5) that changes: the bar, and at iqamah the alert with "Prayed". So nothing is said twice.
+- The bar has a countdown that Android runs. It fills minute by minute with an alarm that does not wake a sleeping phone. From Android 16 it is a Live Update: also in the status bar and on top of the Lock Screen. Before, an ordinary progress bar.
+- Only the **next alert** is planned, with `setExactAndAllowWhileIdle`; when it goes off, the one after it. A daily WorkManager job is the safety net.
+- `SCHEDULE_EXACT_ALARM` is off by default for new installs. Without it alerts, and the steps of the bar, may be some minutes late, and the switch says so.
+- Planned again after a restart, an update, a new time or zone, a change of the exact-alarm permission, and a new location. A bar that was running is shown again then, without a sound.
+- An alert more than 10 minutes late (30 without exact alarms) is left out. If the iqamah has come in too, only that shows.
+- On a phone shared by profiles there is no "Prayed" button, as it cannot know who prayed.
+- Without a location the times are those of the time zone's main city, and the screen says so.
 
 ### Acceptance checks
 
-- [ ] Reminders arrive in the right minute with the app closed, in Doze, after a restart, and after a zone change.
-- [ ] They still arrive on day 8 without opening the app (better than iOS).
+- [ ] The bar starts in the right minute with the app closed, in Doze, and after a restart; one sound.
+- [ ] Update the app in the middle of the wait: the bar comes back without a sound.
+- [ ] Swipe it away: it stays away, and iqamah still comes.
+- [ ] At iqamah the bar turns into the alert; "Prayed" ticks the tracker.
 - [ ] Permission refused: the switch is off and the way to the settings page works.
-- [ ] No reminder at sunrise.
+- [ ] No alert at sunrise.
 
 ### Source
 
-[AppModel.swift](../../../ios/Daura/AppModel.swift) (`setAzan`, `renewAzan`) · [Theme.swift](../../../ios/Daura/Theme.swift) (`RemindersBlockedAlert`) · [FamilyApp.swift](../../../ios/Daura/FamilyApp.swift) (`FamilyAlerts`)
+iOS: [SalahAlert.swift](../../../ios/Daura/SalahAlert.swift) · [SalahProgress.swift](../../../ios/Daura/SalahProgress.swift) · [SalahActivityWidget.swift](../../../ios/DauraWidgets/SalahActivityWidget.swift) · [AppModel.swift](../../../ios/Daura/AppModel.swift) (`setAzan`, `planAzan`)
+
+Android: [SalahAlertPlan.kt](../../core/data/src/main/kotlin/com/mujassir/daura/core/data/prayer/SalahAlertPlan.kt) · [Reminders.kt](../../feature/prayer/src/main/kotlin/com/mujassir/daura/feature/prayer/Reminders.kt) · [SalahAlertScreen.kt](../../feature/prayer/src/main/kotlin/com/mujassir/daura/feature/prayer/SalahAlertScreen.kt)
 
 ---
 
@@ -1033,7 +1055,7 @@ The fifth tab, one page. What a person sees depends on who is using the app:
    - "Tajweed Colours", On or Off: [reading](02-quran-reading-audio.md#tajweed-colours).
    - "Arabic Font", with the current choice.
    - "Offline Recitations": other document.
-5. **"Prayer"**: "Prayer Reminders" switch, see [Prayer reminders](#8-prayer-reminders); "Location" with the place name, tap to update. Footer: "Tap Location to update it for prayer times and the Qibla.", or the location problem in red with "Open Settings" when refused.
+5. **"Prayer"**: "Salah Alert" switch and "Iqamah Times", see [Salah alert](#8-salah-alert); "Location" with the place name, tap to update. Footer: "Tap Location to update it for prayer times and the Qibla.", or the location problem in red with "Open Settings" when refused.
 6. **"About"**: "What's New", "Support" (opens <https://mujassir.com/daura-ilmiyah/support/> in the browser), "Privacy", "Terms of Service", "Check for Updates" with the version and build, such as "1.1.2 (7)".
 7. "Daura" and "Daura-e-Ilmiyah Shariyah" at the bottom.
 
@@ -1081,7 +1103,12 @@ Asks `https://itunes.apple.com/lookup?bundleId=com.mujassir.daura` and compares 
 
 - Theme with `UiModeManager.setApplicationNightMode`, so that the start screen follows it too.
 - Offer three fonts: Indo-Pak, Madinah Mushaf, and a bundled plain Naskh. Read unknown keys as Indo-Pak.
-- Replace Check for Updates with Google Play's in-app updates, or a row that opens the Play listing. Do not call Apple's address.
+- **Updates (done):** Google Play's in-app updates, the flexible kind, instead of Check for Updates. Do not call Apple's address.
+  - Google Play is asked each time the app comes to the front. A new version is offered once, by Play's own dialog, to the parent only, on a tab's first
+    screen, and after *What's New*. It never comes over reading or a lesson.
+  - It downloads while the app is used. Then a message at the bottom says "The new version of Daura is ready." with "Restart". Closed, it comes back the next time the app starts.
+  - "Daura on Google Play" in Settings shows the version, and "Update available", "Downloading the update…" or "Update ready. Tap to restart Daura."; otherwise it opens the Play listing.
+  - It works only in an app installed from Google Play, on any track, and only for a higher version code. To try it: internal app sharing, or two releases on a test track.
 - The parent's check is `BiometricPrompt` with the phone's screen lock as fallback; see the profiles document.
 - **Write the Privacy, Terms and What's New texts again for Android.** The iOS text names Apple, Face ID, iOS and iPhone. It must match the Play Data safety form.
 - Follow Android's per-app language setting once there is more than one language.
@@ -1110,7 +1137,7 @@ Six widgets. They work without opening the app, from data the app saved last. Un
 
 | Widget | iOS sizes | Shows | Tap opens |
 |---|---|---|---|
-| "Prayer Times": "The prayer now and next with the time left, both dates, and today's times." | Small, medium, large, lock screen (round, rectangle, line) | The green prayer card of Today: Hijri and Gregorian date, now and next, the bar between them, the time left. Medium and large add the place and today's five times. Sunrise counts as now and next, as on the card; the lock screen passes over it | Prayer tab |
+| "Prayer Times": "The prayer now and next with the time left, both dates, and the other prayers." | Small, medium, large, lock screen (round, rectangle, line) | On green: "Mon, 28 Dec (19 Rajab)" in the middle; now and next at the sides with the time left in gold between them; the bar with a circle at the current point, and below its ends when the two come in. Medium and large add three of today's other prayers. With Urdu as the supporting language the Hijri date is in Urdu and each of the two names has its Urdu one centred below it. No place, no year, no "Now" and "Next". Sunrise counts as now and next, as on the Today card, and then the prayer farthest from now is left out; the lock screen passes over it | Prayer tab |
 | "Salah Tracker": "Tick off today's prayers and keep your streak." | Small, medium, large, lock screen (round, rectangle) | Count, streak, ticks. Large adds Arabic names and times | Prayer tab |
 | "Qur'an": "Carry on reading, or listen from where you stopped." | Small, medium | Last reader and place, or what is playing; reciter; play or pause | Qur'an tab |
 | "Verse of the Day": "A new ayah each day, with its meaning." | Small, medium, large, lock screen (rectangle) | Small and lock screen: the translation only. Others: Arabic and the translation. It is English, or Urdu with that [supporting language](#12-duas) | Today; the share icon opens the share preview |

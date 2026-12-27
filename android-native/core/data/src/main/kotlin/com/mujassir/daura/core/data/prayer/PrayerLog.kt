@@ -76,14 +76,22 @@ class PrayerLog @Inject constructor(private val dao: PrayerDao, private val plac
         return change(person, day, kind.key) { day in current.shown() && current.isOpen(kind, now, day) }
     }
 
+    /** Ticks a prayer, and leaves a tick that is there. For the button of a notification, which cannot show which it is. */
+    suspend fun tick(person: String, kind: PrayerKind, day: LocalDate, now: Instant = Instant.now()): Boolean {
+        if (!kind.isPrayer) return false
+        val current = PrayerDay.at(now, places.current())
+        return change(person, day, kind.key, takesBack = false) { day in current.shown() && current.isOpen(kind, now, day) }
+    }
+
     /** Marks a day as excused, or takes that back. Its ticks are kept. */
     suspend fun toggleExcused(person: String, day: LocalDate, now: Instant = Instant.now()): Boolean {
         val current = PrayerDay.at(now, places.current())
         return change(person, day, PrayerHistory.EXCUSED) { day in current.shown() }
     }
 
-    private suspend fun change(person: String, day: LocalDate, mark: String, mayAdd: () -> Boolean): Boolean = lock.withLock {
+    private suspend fun change(person: String, day: LocalDate, mark: String, takesBack: Boolean = true, mayAdd: () -> Boolean): Boolean = lock.withLock {
         val marks = dao.day(person, day.toString())?.prayers?.split(',').orEmpty()
+        if (mark in marks && !takesBack) return true
         if (mark !in marks && !mayAdd()) return false
         val left = if (mark in marks) marks - mark else marks + mark
         if (left.isEmpty()) dao.delete(person, day.toString()) else dao.put(PrayerDayEntity(person, day.toString(), left.joinToString(",")))

@@ -3,10 +3,8 @@ package com.mujassir.daura.widgets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -48,14 +46,17 @@ internal object Drawings {
         drawArc(line / 2, line / 2, s - line / 2, s - line / 2, -90f, 360 * part, false, paint(line))
     }
 
-    /** The time between two prayers, filled up to now, in its own colours. [fromRight]: on a phone in a language written from there. */
+    /** The time between two prayers, filled up to now with a circle there, in its own colours. [fromRight]: on a phone in a language written from there. */
     fun bar(width: Int, height: Int, part: Float, fromRight: Boolean): Bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
         val (w, h) = width.toFloat() to height.toFloat()
         Canvas(it).run {
             if (fromRight) scale(-1f, 1f, w / 2, 0f)
-            drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint().apply { alpha = 51 })
-            val end = (w * part).coerceIn(h, w)
-            drawRoundRect(0f, 0f, end, h, h / 2, h / 2, paint().apply { shader = LinearGradient(0f, 0f, end, 0f, 0xB3E4BF71.toInt(), 0xFFE4BF71.toInt(), Shader.TileMode.CLAMP) })
+            val line = h * 0.4f
+            val top = (h - line) / 2
+            val now = h / 2 + (w - h) * part.coerceIn(0f, 1f)
+            drawRoundRect(0f, top, w, top + line, line / 2, line / 2, paint().apply { alpha = 51 })
+            drawRoundRect(0f, top, now, top + line, line / 2, line / 2, paint().apply { color = 0xFFE4BF71.toInt() })
+            drawCircle(now, h / 2, h / 2, paint())
         }
     }
 
@@ -135,6 +136,30 @@ internal object Drawings {
             size -= 0.5f
         }
         return picture(layout)
+    }
+
+    /**
+     * One line of Urdu in [size] sp, only as tall as its letters need: a line of Nastaliq has much empty room above and
+     * below. Each has its letters at the same height, so that two beside each other stand level.
+     */
+    fun urduLine(context: Context, text: String, size: Float): Bitmap {
+        val density = Density(context.resources.displayMetrics.density)
+        val layout = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Rtl).measure(
+            text,
+            TextStyle(
+                Color.White, (size * context.resources.configuration.fontScale).sp, FontWeight.Medium, fontFamily = nastaliq(context.assets), textDirection = TextDirection.Rtl,
+                localeList = LocaleList("ur"), platformStyle = PlatformTextStyle(includeFontPadding = true),
+            ),
+            softWrap = false, maxLines = 1,
+        )
+        val whole = picture(layout)
+        val row = IntArray(whole.width)
+        fun isEmpty(y: Int) = whole.getPixels(row, 0, whole.width, 0, y, whole.width, 1).let { row.all { it == 0 } }
+        val letter = size * context.resources.configuration.fontScale * density.density
+        val rows = (0 until whole.height).filterNot(::isEmpty)
+        val top = minOf(rows.firstOrNull() ?: 0, (layout.firstBaseline - letter * 0.95f).toInt()).coerceAtLeast(0)
+        val bottom = maxOf(rows.lastOrNull() ?: 0, (layout.firstBaseline + letter * 0.5f).toInt()).coerceAtMost(whole.height - 1)
+        return Bitmap.createBitmap(whole, 0, top, whole.width, bottom - top + 1)
     }
 
     private fun picture(layout: TextLayoutResult): Bitmap {

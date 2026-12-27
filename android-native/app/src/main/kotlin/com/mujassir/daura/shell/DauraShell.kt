@@ -1,5 +1,6 @@
 package com.mujassir.daura.shell
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandHorizontally
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,6 +38,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -84,6 +91,7 @@ import com.mujassir.daura.feature.settings.NewsSplash
 import com.mujassir.daura.feature.settings.settingsGraph
 import com.mujassir.daura.feature.today.todayGraph
 import kotlin.reflect.KClass
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
 @Serializable data object TodayTab
@@ -189,6 +197,10 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
         place.route?.let { nav.navigate(it) { launchSingleTop = true } }
     }
 
+    // An update never comes over reading or a lesson, nor before a link or Reading Mode has opened.
+    val snackbars = remember { SnackbarHostState() }
+    UpdateNews(model, snackbars, isFree = entry != null && bar && asked == null)
+
     Row(Modifier.fillMaxSize()) {
         AnimatedVisibility(isWide && sidebar.isShown, enter = expandHorizontally(expandFrom = Alignment.End), exit = shrinkHorizontally(shrinkTowards = Alignment.End)) {
             SectionList(section, who, (this@BoxWithConstraints.maxWidth * 0.34f).coerceIn(250.dp, 290.dp), { sidebar.isOpen = false }, nav::open)
@@ -198,6 +210,7 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
                 Modifier.weight(1f).then(if (isWide && sidebar.isShown) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
                 containerColor = Daura.colors.canvas,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(snackbars, if (isWide) Modifier.navigationBarsPadding() else Modifier) },
                 bottomBar = { if (bar && !isWide) TabBar(current, model, who.isChildView) { if (it == current) nav.popBackStack(it.first, inclusive = false) else nav.switchTo(it) } },
             ) { padding ->
                 NavHost(
@@ -208,6 +221,24 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
                 }
             }
         }
+    }
+}
+
+/** Offers a new version, and says when it is downloaded. */
+@Composable
+private fun UpdateNews(model: ShellViewModel, snackbars: SnackbarHostState, isFree: Boolean) {
+    val offers by model.offersUpdate.collectAsStateWithLifecycle()
+    val isReady by model.hasUpdateReady.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    LaunchedEffect(offers && isFree) {
+        if (!offers || !isFree || activity == null) return@LaunchedEffect
+        delay(1_000) // the screen comes first
+        model.offerUpdate(activity)
+    }
+    LaunchedEffect(isReady && isFree) {
+        if (!isReady || !isFree) return@LaunchedEffect
+        val answer = snackbars.showSnackbar("The new version of Daura is ready.", "Restart", withDismissAction = true, duration = SnackbarDuration.Indefinite)
+        if (answer == SnackbarResult.ActionPerformed) model.restartUpdated() else model.putOffUpdate()
     }
 }
 

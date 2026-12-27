@@ -121,10 +121,10 @@ class WidgetDataTest {
         assertEquals(hadith.urdu, app.data.hadith.has { it.isUrdu }.urdu)
         app.data.opened()
         // Without a location the times are the time zone's, and the Qibla says why there is none.
-        app.data.prayer.has { it.list.size == 5 }
+        app.data.prayer.has { it.others.size == 3 }
         assertEquals(Shown.NoLocation, app.data.qibla.first { it != Shown.SetUp })
         app.places.save(31.55, 74.34, "Lahore")
-        app.data.prayer.has { it.place == "Lahore" }
+        app.data.prayer.has { it.at == com.mujassir.daura.core.data.prayer.PrayerTimes.span(Instant.now(), com.mujassir.daura.core.data.place.Place(31.55, 74.34, "Lahore"), java.time.ZoneId.systemDefault()).to.at && it.isUrdu }
         app.data.qibla.has { it.point == "W" }
         app.end()
     }
