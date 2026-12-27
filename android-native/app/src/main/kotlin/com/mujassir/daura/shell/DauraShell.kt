@@ -179,6 +179,8 @@ private fun Tabs(model: ShellViewModel, start: Tab) = BoxWithConstraints(Modifie
             val goal = Section.of(place.tab, place.route, who)
             nav.open(goal)
             place.route?.let { if (it != goal.route) nav.navigate(it) { launchSingleTop = true } }
+            // What opens on top at once leaves no time to see which section it is in.
+            section = goal
             return@LaunchedEffect
         }
         nav.switchTo(place.tab)

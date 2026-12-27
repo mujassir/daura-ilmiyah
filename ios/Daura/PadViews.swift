@@ -122,6 +122,8 @@ enum PadSection: String, CaseIterable, Identifiable {
 struct PadRootView: View {
     @Environment(AppModel.self) private var model
     @Binding var section: PadSection
+    /// Goes up to open Learn Arabic from its start, for a link.
+    var turn = 0
 
     var body: some View {
         NavigationSplitView {
@@ -131,6 +133,7 @@ struct PadRootView: View {
             // A fresh stack for each section, so a section opens at its start.
             NavigationStack { detail }
                 .id(section.allowed)
+                .id(section.allowed == .arabic ? turn : 0)
         }
     }
 
@@ -354,6 +357,7 @@ struct PadQuranLibraryView: View {
 struct PadPrayerView: View {
     @Environment(AppModel.self) private var model
     @State private var dayOffset = 0
+    @State private var showAlert = false
     @State private var now = Date()
     @State private var width: CGFloat = 0
 
@@ -387,14 +391,19 @@ struct PadPrayerView: View {
                         SectionTitle(title: "Prayer tracker")
                         PrayerTrackerCard()
                         if model.location != nil {
-                            Toggle(isOn: Binding(
-                                get: { model.azanEnabled },
-                                set: { value in Task { await model.setAzan(value) } }
-                            )) {
-                                FeatureRow(title: "Prayer reminders", subtitle: "A notification at each prayer time",
-                                           symbol: "bell.badge.fill", tint: .red)
+                            VStack(spacing: 10) {
+                                SalahAlertSwitch(opens: $showAlert)
+                                if model.azanEnabled {
+                                    Divider()
+                                    NavigationLink { SalahAlertView() } label: {
+                                        IqamahTimesLabel()
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .overlay(alignment: .trailing) { Chevron() }
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            .tint(Palette.green)
                             .card(padding: 14)
                         }
                         NavigationLink { QiblaView() } label: {
@@ -425,6 +434,7 @@ struct PadPrayerView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .dauraScreen(readable: false)
         .navigationTitle("Prayer")
+        .navigationDestination(isPresented: $showAlert) { SalahAlertView() }
         .onAppear { if model.location == nil { model.locate() } }
         .remindersBlockedAlert()
         .locationFailedAlert()
@@ -478,9 +488,12 @@ struct PadPrayerView: View {
                         if isNext { Badge(text: "Next") }
                         Spacer()
                         Text(row.kind.arabic).arabicFont(size: 16, relativeTo: .subheadline).foregroundStyle(Palette.muted)
-                        Text(row.date.formatted(date: .omitted, time: .shortened))
-                            .font(.body.weight(isNext ? .bold : .regular).monospacedDigit())
-                            .frame(minWidth: 76, alignment: .trailing)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(row.date.formatted(date: .omitted, time: .shortened))
+                                .font(.body.weight(isNext ? .bold : .regular).monospacedDigit())
+                            IqamahNote(prayer: row)
+                        }
+                        .frame(minWidth: 76, alignment: .trailing)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)

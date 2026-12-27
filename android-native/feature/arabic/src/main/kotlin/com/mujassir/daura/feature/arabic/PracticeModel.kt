@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 /** The app says each of the learner's lines once before it listens. */
 internal val PLAY_FIRST = setting("arabic.practice.playFirst", false)
 internal val CHECK_WORDS = setting("arabic.practice.check", true)
+/** A line with a wrong word is played, and then said again. */
+internal val REPEAT_WRONG = setting("arabic.practice.repeat", true)
 
 /** The phone's own player, microphone and speech checker. Not shared: each practice has a microphone of its own. */
 internal class PhonePracticeStage @Inject constructor(
@@ -61,6 +63,7 @@ internal class PhonePracticeStage @Inject constructor(
     override val hasModel get() = model.state.value.ready
     override val colours get() = settings[CHECK_WORDS] && hasModel
     override val playsFirst get() = settings[PLAY_FIRST]
+    override val repeats get() = settings[REPEAT_WRONG]
     override suspend fun say(item: ArabicPlayer.Item): Boolean { isTurn = false; return player.playToEnd(item) }
     override fun hush() { isTurn = false; player.stop() }
     override suspend fun open(onSound: (ShortArray, Long) -> Unit) = microphone.start(takeSound = false, onSound = onSound)

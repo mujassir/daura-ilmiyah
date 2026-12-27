@@ -36,6 +36,7 @@ struct SettingsView: View {
     @State private var updateMessage: String?
     @State private var checking = false
     @State private var showUpdate = false
+    @State private var showAlert = false
     /// A parent's setting opened from a child's profile.
     @State private var locked: LockedSetting?
     /// Off where Settings is a page of its own (the iPad sidebar) rather than a sheet.
@@ -152,13 +153,10 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle(isOn: Binding(
-                    get: { model.azanEnabled },
-                    set: { value in Task { await model.setAzan(value) } }
-                )) {
-                    FeatureRow(title: "Prayer Reminders", subtitle: nil, symbol: "bell.badge.fill", tint: .red)
+                SalahAlertSwitch(title: "Salah Alert", opens: $showAlert)
+                if model.azanEnabled {
+                    NavigationLink { SalahAlertView() } label: { IqamahTimesLabel(title: "Iqamah Times") }
                 }
-                .tint(Palette.green)
                 Button { model.locate(asked: true) } label: {
                     HStack {
                         FeatureRow(title: "Location", subtitle: nil, symbol: "location.fill", tint: .blue)
@@ -234,6 +232,7 @@ struct SettingsView: View {
         }
         .dauraScreen()
         .navigationTitle("Settings")
+        .navigationDestination(isPresented: $showAlert) { SalahAlertView() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsDone {
@@ -305,11 +304,16 @@ struct WhatsNewView: View {
     var body: some View {
         List {
             Section("Version 1.1.6") {
+                whatsNew("Salah alert with iqamah", "Set the iqamah time of each salah, and get an alert at the salah time, at iqamah or at both. On the Lock Screen a bar can fill until iqamah.", "bell.badge.fill", Palette.green)
                 whatsNew("Hadith tab, 14 books", "The books of hadith have a tab of their own, and eight more join the first six, such as Riyad as-Salihin and Mishkat. Each downloads when you first open it.", "books.vertical.fill", Palette.gold)
                 whatsNew("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", "square.and.arrow.up", .purple)
                 whatsNew("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", "book.fill", .teal)
                 whatsNew("Search from Today", "Tap the search button on Today to look in the Qur’an and hadith. One button turns the AI on or off, and your recent searches are kept on this device.", "magnifyingglass", .blue)
-                whatsNew("More duas", "23 more duas from the hadith, 103 in all.", "hands.sparkles.fill", .orange)
+                whatsNew("Pinch to zoom", "Use two fingers to make the ayat larger or smaller, or to zoom a mushaf page. In Reading Mode too.", "arrow.up.left.and.arrow.down.right", .indigo)
+                whatsNew("More duas", "29 more duas, among them for the funeral prayer and Qunoot in Witr. 109 in all.", "hands.sparkles.fill", .orange)
+                if ArabicStore.isShown { // only where Learn Arabic itself is shown
+                    whatsNew("Better Arabic practice", "Say a line with red words again until they turn green, and practise more dialogues with a partner.", "character.bubble.fill", .red)
+                }
             }
             Section("Version 1.1.5") {
                 whatsNew("Six hadith books", "Bukhari, Muslim, Abu Dawud, Tirmidhi, Nasa’i and Ibn Majah, in Arabic, English and Urdu. They download once and then open without internet. In Learn, under Hadith.", "books.vertical.fill", Palette.gold)

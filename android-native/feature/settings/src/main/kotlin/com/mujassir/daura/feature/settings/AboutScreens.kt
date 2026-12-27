@@ -80,7 +80,9 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
         News("Share as a picture", "Share an ayah, hadith or dua as a picture, with your choice of photo, style and translation.", Icons.Rounded.Share, Tints.purple),
         News("Surahs and parahs", "The Qur’an tab lists surahs and parahs, and a parah opens as a page of its own that runs on through its surahs.", Icons.AutoMirrored.Rounded.MenuBook, Tints.teal),
         News("Search from Today", "Tap the search button on Today to look in the Qur’an and hadith. One button turns the AI on or off, and your recent searches are kept on this device.", Icons.Rounded.TravelExplore, Tints.blue),
-        News("More duas", "23 more duas from the hadith, 103 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
+        News("Pinch to zoom", "Use two fingers to make the ayat larger or smaller, or to zoom a mushaf page. In Reading Mode too.", Icons.Rounded.FormatSize, Tints.indigo),
+        News("More duas", "29 more duas, among them for the funeral prayer and Qunoot in Witr. 109 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
+        News("Better Arabic practice", "Say a line with red words again until they turn green.", Icons.Rounded.RecordVoiceOver, Tints.red),
     )
     News(
         "Version 1.1.5",

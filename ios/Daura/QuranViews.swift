@@ -116,7 +116,7 @@ struct QuranListView: View {
 }
 
 /// A search field that is there only while searching: the search button opens it, so pulling the list down does not.
-private struct SearchWhenAsked: ViewModifier {
+struct SearchWhenAsked: ViewModifier {
     @Binding var query: String
     @Binding var isSearching: Bool
     let prompt: String

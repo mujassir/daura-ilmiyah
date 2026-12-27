@@ -17,7 +17,7 @@ class AppMessages @Inject constructor() {
 
     /** For the parent: it waits behind the parent's check in a child's profile, and is dropped when a child is chosen. */
     private val _forParent = MutableStateFlow<String?>(null)
-    /** A `daura://` link. */
+    /** A `daura://` link, or that of a shared Arabic conversation. */
     val forParent: StateFlow<String?> = _forParent
     fun openForParent(link: String) { _forParent.value = link }
     fun handled() { _forParent.value = null }

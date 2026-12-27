@@ -12,9 +12,9 @@ class LearnDuasTest {
     private val resources = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "ios/Daura/Resources") }.first { it.exists() }
     private val duas = Json { ignoreUnknownKeys = true }.decodeFromString(LearnDuas.serializer(), File(resources, "learn-duas.json").readText())
 
-    @Test fun `a hundred and three duas, each in a set, with its source and its sound`() {
-        assertEquals(103, duas.duas.map { it.id }.distinct().size)
-        assertEquals(19, duas.sets.size)
+    @Test fun `a hundred and nine duas, each in a set, with its source and its sound`() {
+        assertEquals(109, duas.duas.map { it.id }.distinct().size)
+        assertEquals(21, duas.sets.size)
         assertEquals(duas.duas, duas.sets.flatMap { duas.of(it.id) })
         assertEquals(54, duas.of(LearnDuas.QURAN).size)
         assertTrue(duas.duas.none { ',' in it.id || it.id.isEmpty() })

@@ -71,6 +71,25 @@ import kotlinx.serialization.Serializable
 @Serializable data class ArabicPlace(val unit: String, val lesson: Int) {
     val isTest get() = lesson == 0
     val key get() = "$unit-${if (isTest) "test" else lesson}"
+    /** Opens the lesson's dialogue in the app, on either kind of phone, or a page about it without the app. */
+    val link get() = "$LINK/?lesson=$key"
+
+    companion object {
+        // The same as the iPhone app's. The website and both apps must agree on it, and links already sent must go on working.
+        private const val LINK = "https://mujassir.com/daura-ilmiyah/arabic"
+        private const val APP_LINK = "daura://arabic"
+        private val LESSON = Regex("(b[0-9]{1,2}u[0-9]{1,3})-([1-9][0-9]{0,2})")
+
+        /** Whether a link is about Learn Arabic: one that was shared, or the page's own `daura://arabic`. */
+        fun isLink(link: String) = link.substringBefore('?').substringBefore('#').trimEnd('/').let { it == LINK || it == APP_LINK }
+
+        /** The lesson a link is for. It may be one this version of the course does not have. */
+        fun of(link: String): ArabicPlace? {
+            if (!isLink(link)) return null
+            val key = link.substringAfter('?', "").substringBefore('#').split('&').firstOrNull { it.startsWith("lesson=") } ?: return null
+            return LESSON.matchEntire(key.substringAfter('='))?.destructured?.let { (unit, lesson) -> ArabicPlace(unit, lesson.toInt()) }
+        }
+    }
 }
 
 /** The books and their units, in order. */

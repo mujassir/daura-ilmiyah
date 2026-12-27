@@ -83,7 +83,7 @@ object LatestNews {
         Item("Share as a picture", "An ayah, hadith or dua, on a photo.", Icons.Rounded.Share, Tints.purple),
         Item("Surahs and parahs", "Each has its own list and page.", Icons.AutoMirrored.Rounded.MenuBook, Tints.teal),
         Item("Search from Today", "The Qur’an and hadith, with or without AI.", Icons.Rounded.TravelExplore, Tints.blue),
-        Item("More duas", "23 new ones from the hadith, 103 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
+        Item("More duas", "29 new ones, 109 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
     )
 }
 

@@ -13,8 +13,8 @@ from pathlib import Path
 
 IOS = Path(__file__).resolve().parent.parent
 OUT = IOS / "Daura/Resources/learn-duas.json"
-BOOKS = {"bukhari": "Bukhari", "muslim": "Muslim", "abudawud": "Abu Dawud", "tirmidhi": "Tirmidhi"}
-BOOKS_UR = {"bukhari": "صحیح بخاری", "muslim": "صحیح مسلم", "abudawud": "سنن ابو داود", "tirmidhi": "جامع ترمذی"}
+BOOKS = {"bukhari": "Bukhari", "muslim": "Muslim", "abudawud": "Abu Dawud", "tirmidhi": "Tirmidhi", "ibnmajah": "Ibn Majah", "hisn": "Hisn al-Muslim"}
+BOOKS_UR = {"bukhari": "صحیح بخاری", "muslim": "صحیح مسلم", "abudawud": "سنن ابو داود", "tirmidhi": "جامع ترمذی", "ibnmajah": "سنن ابن ماجہ", "hisn": "حصن المسلم"}
 GRADES_RO = {
     "Al-Albani": "Shaykh Albani", "Al-Tirmidhi": "Imam Tirmidhi", "Zubair Ali Zai": "Shaykh Zubair Ali Zai",
     "sahih": "sahih", "hasan": "hasan", "hasan sahih gharib": "hasan sahih gharib", "sahih chain": "sanad sahih hai",
@@ -128,7 +128,7 @@ for dua in made["duas"]:
     dua["gradesRo"] = [[GRADES_RO[part] for part in grade] for grade in dua["grades"]]
     assert dua["source"], f"{where}: no source"
     only_books = {r.split(":")[0] for r in dua["refs"]}
-    assert dua.get("quran") or dua["grades"] or only_books <= {"bukhari", "muslim"}, f"{where}: no grade"
+    assert dua.get("quran") or dua["grades"] or only_books <= {"bukhari", "muslim"} or (only_books == {"hisn"} and dua["note"]), f"{where}: no grade"
     for text in [dua["title"], dua["when"], *dua["lines"], *filter(None, [dua.get("note")])]:
         assert text["en"] and text["ur"], f"{where}: a meaning is missing"
         assert not re.search("[A-Za-z]", text["ur"]), f"{where}: Latin letters in {text['ur']}"

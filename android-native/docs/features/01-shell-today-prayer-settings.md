@@ -107,8 +107,9 @@ Each tab has its own navigation stack, so changing tab keeps the place in each. 
 | `daura://prayer`, `daura://tracker`, `daura://qibla` | Today, with that screen open |
 | `daura://ask` | Ask AI, over Today |
 | `daura://pair?code=ABCD2345` | Connect a device, only when the build has a family service and this device has no family role. Otherwise nothing |
+| `https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1`, `daura://arabic?lesson=b1u01-1` | That Arabic lesson at its dialogue, see [07](07-learn-arabic.md#8-sharing-a-conversation). A lesson the app does not have opens the course |
 
-Unknown links are ignored. A pairing link and a tapped "finished a lesson" alert are **for the parent**:
+Unknown links are ignored. A pairing link, an Arabic lesson and a tapped "finished a lesson" alert are **for the parent**:
 
 - In Myself or with no profile, it opens at once.
 - In a child's profile, the parent's check comes first. Cancelled means the item is dropped. With the lock off there is no question: the app changes to Myself and opens it.
@@ -798,7 +799,7 @@ Material 3 list items in cards. The profile button is an `AssistChip` or avatar 
 
 ## 12. Duas
 
-103 duas in 19 sets (54 from the Qur'an), in the look of Learn Salah: the sets, a set, and each dua on a page with its sound, pronunciation,
+109 duas in 21 sets (54 from the Qur'an), in the look of Learn Salah: the sets, a set, and each dua on a page with its sound, pronunciation,
 meaning (English, Roman Urdu or Urdu) and a Reference: ayah or hadith, and who graded it. Going on to the next marks a dua as read. Search
 looks in every language, whatever the vowel marks. Everyone but a child, from Learn and the "Duas" shortcut.
 
@@ -853,6 +854,7 @@ Where Ask AI opens a dua, and all that a child's view can reach.
 - Title "Duas"; a search field that is always visible, "Search duas"; a row of chips, one chosen at a time:
   All, Morning & evening, After salah, Mosque, Home, Food, Travel, Sleep, Knowledge, From the Qur'an.
 - Each dua: title; a badge such as "3 times" when it has one; Arabic; pronunciation in italics; meaning; source.
+- The menu at the top right turns the pronunciation off and on. It is the same choice as in Learn's Duas (`dua.pronunciation`), but here it is on until somebody turns it off.
 - Long-press: "Copy" (Arabic, new line, meaning) and "Share", which opens the [share preview](../../../ios/docs/share-preview.md). Its Share Text has a blank line between title, Arabic, meaning and "— source". Text can also be selected.
 - Nothing found: the system's standard "no results" page with the words searched for.
 

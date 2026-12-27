@@ -88,6 +88,8 @@ theme. Not for a new install or a child, and it waits until Reading Mode is clos
 
 `ReadingMode.swift`: the ayat, or the pages of a mushaf, move up by themselves on the full screen, with only the speed to
 set (1 to 10, about 4 to 45 lines a minute). A tap stops and goes on. It opens from the button above the play button, on an iPad to the right of the player bar, and starts where the reader is. Closing it over the ayat goes to the Qur'an tab (`QuranTab`) and keeps the place; over a mushaf it goes back to the page in the middle of the screen.
+Two fingers make it larger or smaller and the page waits for them: over the ayat they set the Arabic size of View Options (20 to 52) and the line at the
+top stays there; a mushaf page grows up to three times around the fingers (`ReadingZoom`, not kept) and one finger moves it sideways.
 
 **Highlight with mic** (`ReadingEar.swift`, off until switched on at the foot of Reading Mode) takes the place of the speed: the
 speech checker listens, the word being read is marked, and the page follows it. Words tried again, or the ayah before, leave the mark where it is; it goes back after about ten words
@@ -165,23 +167,28 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 - **Where a line's sound comes from**: a marked Qur'an line from the chosen reciter (`tools/arabic-quran.json` says which words),
   never a computer voice; else the website's clip; else ours at `audio.mujassir.com/arabic` (`tools/arabic-clips.json`); else the
   device's own Arabic voice. When new clips are uploaded, add them to `arabic-clips.json` and run the script.
-- **Practice** (`ArabicPractice.swift`): a dialogue said out loud, alone or with a partner. A dialogue can only be shared out between a
-  male and a female part, which `SPEAKERS` in the script sets for every speaker; any other is for one person. `ReciteEngine/LineTurn.swift`
+- **Practice** (`ArabicPractice.swift`): a dialogue said out loud, alone or with a partner. A dialogue is shared out between its
+  male and female parts, which `SPEAKERS` in the script sets for every speaker, or between its speakers by name if all are men or
+  all women (`ArabicSide.both`). With three or more, one person can take any of them, and two partners have some each, so that they
+  answer each other as often as possible. A text with one speaker is for one person. Its sheet, the menus and Options share two
+  settings: the pronunciation, and the translation (`ArabicLanguage`), which is English, Roman Urdu or Urdu: the supporting language until another is chosen. `ReciteEngine/LineTurn.swift`
   notices when a line has been said, by the voice and, if the speech checker is on the device, by the words. The microphone stays on
   between lines, as starting it loses the first word. While it is said, the word to say is lit and the ones before it take their
   colour. `ReciteEngine/Talk.swift` compares what it heard with how
-  the words should sound and colours them; practice goes on either way. The end has a report (`ArabicReport.swift`) to share as a PDF, a sound file or a video, made on the device; the learner's voice is kept in memory for it until the practice is closed. A word to work on is tapped to hear it cut from the line's clip (a word of the Qur'an: read by a reciter), and then from the learner's voice. The limits and how they were
+  the words should sound and colours them. A line with a red word is played and said again, at most twice more ("Repeat Red Words", on at first); then practice goes on. The end has a report (`ArabicReport.swift`) to share as a PDF, a sound file or a video, made on the device; the learner's voice is kept in memory for it until the practice is closed. A word to work on is tapped to hear it cut from the line's clip (a word of the Qur'an: read by a reciter), and then from the learner's voice. The limits and how they were
   measured are in that file. Face to Face uses the phone's bottom
   and top microphones in turn. The simulator has a made-up voice.
+- **Sharing** (`ArabicPlace.link`): a lesson's menu sends `https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1`, which opens its dialogue in
+  Myself. The app needs the Associated Domains capability, and the website's `apple-app-site-association` must name it.
 - **Urdu script** is ours, in `tools/arabic-urdu`, one file for a unit: the Roman Urdu text and the same in Urdu letters, where `{1}`
   is the first Arabic word of the Roman text. The script says how many are missing; the app shows Roman Urdu for those.
 - Clips are kept after the first play. A unit can be downloaded for use offline. Nothing is locked; 60% finishes a lesson.
 
 ## Duas
 
-Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 103 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,
+Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 109 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,
 and a "Reference" (سند, in Urdu). Turning to the next one marks a dua as read. A child's profile and
-device keep the earlier list (`DuasView`, `duas.json`) for now.
+device keep the earlier list (`DuasView`, `duas.json`) for now. Its menu turns the pronunciation off: the same choice as here, but on at first.
 
 - **The text** is `tools/duas/duas.json`. Edit it there and run `python3 ios/tools/duas.py`, which checks it and writes
   `Resources/learn-duas.json`. The Qur'an's words are never typed: `quran` says which, and the script takes them from the app's Qur'an.
@@ -202,7 +209,7 @@ The Qur'an card on top can be closed, and comes back after five days.
   one, first `python3 ios/tools/hadith.py --add bukhari/2/39` (collection, book, number).
 - A page may show a part of a longer hadith. Our server does not keep who graded one of Tirmidhi or Abu Dawud, so the page names Sunnah.com.
 
-**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The six of Sihah Sitta are green, the eight after them are gold. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
+**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The covers are pictures in `Assets.xcassets/HadithBooks`, named by the book's `slug`: green leather for the six of Sihah Sitta, brown for the eight after them. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
 Hadith opens at Day to Day every time.
 
 - **The file** with all six is not in the app. It is downloaded once from `audio.mujassir.com/hadith/`, in the background when Hadith is opened (not in Low Data Mode:

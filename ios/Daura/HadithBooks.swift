@@ -29,11 +29,6 @@ struct HadithBook: Identifiable, Hashable {
          "riyadussalihin": "Riyad as-Salihin", "bulugh": "Bulugh al-Maram", "forty": "Forty Hadith", "adab": "Al-Adab al-Mufrad",
          "mishkat": "Mishkat", "malik": "Muwatta Malik", "shamail": "Shama’il", "hisn": "Hisn al-Muslim"][slug] ?? en
     }
-    /// What is on its cover.
-    var shortArabic: String {
-        ["bukhari": "البخاري", "muslim": "مسلم", "nasai": "النسائي", "abudawud": "أبو داود", "tirmidhi": "الترمذي", "ibnmajah": "ابن ماجه",
-         "forty": "الأربعون", "mishkat": "المشكاة", "malik": "الموطأ", "shamail": "الشمائل"][slug] ?? ar
-    }
     /// What it has: "268 duas".
     var amount: String { "\(count.formatted()) \(slug == "hisn" ? "duas" : "hadith")" }
     /// The six come first in the file.

@@ -122,6 +122,7 @@ struct PrayerRingCard: View {
 struct PrayerTimesView: View {
     @Environment(AppModel.self) private var model
     @State private var dayOffset = 0
+    @State private var showAlert = false
     @State private var now = Date()
 
     private var day: Date { Calendar.current.date(byAdding: .day, value: dayOffset, to: Date()) ?? Date() }
@@ -164,9 +165,12 @@ struct PrayerTimesView: View {
                                 }
                                 Spacer()
                                 Text(row.kind.arabic).arabicFont(size: 16, relativeTo: .subheadline).foregroundStyle(Palette.muted)
-                                Text(row.date.formatted(date: .omitted, time: .shortened))
-                                    .font(.body.weight(isNext ? .bold : .regular).monospacedDigit())
-                                    .frame(minWidth: 76, alignment: .trailing)
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(row.date.formatted(date: .omitted, time: .shortened))
+                                        .font(.body.weight(isNext ? .bold : .regular).monospacedDigit())
+                                    IqamahNote(prayer: row)
+                                }
+                                .frame(minWidth: 76, alignment: .trailing)
                             }
                             .padding(.vertical, 4)
                             .listRowBackground(isNext ? Palette.green.opacity(0.14) : Palette.card)
@@ -194,15 +198,12 @@ struct PrayerTimesView: View {
                 }
 
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { model.azanEnabled },
-                        set: { value in Task { await model.setAzan(value) } }
-                    )) {
-                        FeatureRow(title: "Prayer reminders", subtitle: nil, symbol: "bell.badge.fill", tint: .red)
+                    SalahAlertSwitch(opens: $showAlert)
+                    if model.azanEnabled {
+                        NavigationLink { SalahAlertView() } label: { IqamahTimesLabel() }
                     }
-                    .tint(Palette.green)
                 } footer: {
-                    Text("A notification at each prayer time, even when Daura is closed.")
+                    Text("A notification at the salah time, at iqamah or at both, even when Daura is closed.")
                 }
             }
 
@@ -221,6 +222,7 @@ struct PrayerTimesView: View {
         .listStyle(.insetGrouped)
         .dauraScreen()
         .navigationTitle("Prayer")
+        .navigationDestination(isPresented: $showAlert) { SalahAlertView() }
         .onAppear { if model.location == nil { model.locate() } }
         .remindersBlockedAlert()
         .locationFailedAlert()
@@ -408,6 +410,8 @@ struct DuasView: View {
     @State private var category: String?
     @State private var sharing: SharePiece?
     @State private var query: String
+    /// The same choice as in Learn's Duas, but here it is shown until somebody turns it off.
+    @AppStorage(LearnBook.duas.pronunciation) private var pronunciation = true
     private let duas: [Dua] = Bundle.main.decode("duas.json")
     private let categories = ["Morning & evening", "After salah", "Mosque", "Home", "Food", "Travel", "Sleep", "Knowledge", "From the Qur'an"]
 
@@ -431,7 +435,7 @@ struct DuasView: View {
                         if let times = dua.times { Badge(text: times, tint: Palette.goldDeep) }
                     }
                     ArabicVerseText(dua.arabic, size: 24, relativeTo: .title2)
-                    Text(dua.translit).font(.subheadline).italic().foregroundStyle(Palette.muted)
+                    if pronunciation { Text(dua.translit).font(.subheadline).italic().foregroundStyle(Palette.muted) }
                     Text(dua.meaning).font(.body)
                     Text(dua.source).font(.caption).foregroundStyle(Color(uiColor: .tertiaryLabel))
                 }
@@ -450,6 +454,13 @@ struct DuasView: View {
         .listStyle(.insetGrouped)
         .dauraScreen()
         .navigationTitle("Duas")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Toggle(isOn: $pronunciation) { Label("Pronunciation", systemImage: "textformat.abc") }
+                } label: { Label("More", systemImage: "ellipsis") }
+            }
+        }
         .sharePreview($sharing)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search duas")

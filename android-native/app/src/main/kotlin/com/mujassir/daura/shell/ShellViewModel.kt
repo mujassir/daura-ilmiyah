@@ -3,6 +3,9 @@ package com.mujassir.daura.shell
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mujassir.daura.core.content.arabic.ArabicContent
+import com.mujassir.daura.core.content.arabic.ArabicPlace
+import com.mujassir.daura.core.content.arabic.hasArabicCourse
 import com.mujassir.daura.core.content.quran.MushafKind
 import com.mujassir.daura.core.content.quran.ReadingPlaces
 import com.mujassir.daura.core.data.AppMessages
@@ -41,7 +44,7 @@ data class Place(val tab: Tab, val route: Any? = null)
 @HiltViewModel
 class ShellViewModel @Inject constructor(
     private val saved: SavedStateHandle, val people: People, val messages: AppMessages, private val settings: AppSettings, private val check: ParentCheck, val support: SupportLanguages, private val places: ReadingPlaces,
-    private val place: PlaceStore,
+    private val place: PlaceStore, private val arabic: ArabicContent,
 ) : ViewModel() {
     val ready = people.ready
     val who = people.who
@@ -87,11 +90,11 @@ class ShellViewModel @Inject constructor(
         viewModelScope.launch { messages.forParent.collect { if (it != null) forParent(it) } }
     }
 
-    /** A `daura://` link. Unknown ones are ignored. */
+    /** A `daura://` link, or that of a shared Arabic conversation. Unknown ones are ignored. */
     fun open(link: String) {
         val place = place(link)
         if (place != null) _asked.value = place
-        else if (host(link) == "pair" || host(link) == "result") messages.openForParent(link)
+        else if (host(link) == "pair" || host(link) == "result" || ArabicPlace.isLink(link)) messages.openForParent(link)
     }
 
     private fun host(link: String) = link.takeIf { it.startsWith("${Links.SCHEME}://") }?.substringAfter("://")?.substringBefore('?')?.trimEnd('/')
@@ -113,7 +116,7 @@ class ShellViewModel @Inject constructor(
         else -> null
     }
 
-    /** A pairing link or a tapped result is for the parent: at once in Myself, after the check in a child's profile. */
+    /** A pairing link, a tapped result or an Arabic conversation is for the parent: at once in Myself, after the check in a child's profile. */
     private suspend fun forParent(link: String) {
         people.ready.first { it }
         val somebody = people.who.first { !it.isChoosing }
@@ -124,6 +127,7 @@ class ShellViewModel @Inject constructor(
         }
         waited = false
         messages.handled()
+        if (ArabicPlace.isLink(link)) return openArabic(ArabicPlace.of(link))
         when (host(link)) {
             "pair" -> if (somebody.role == FamilyRole.None && BuildConfig.FAMILY_API_URL.isNotEmpty()) _asked.value = Place(Tab.Settings, Routes.Pair(query(link, "code").orEmpty()))
             "result" -> {
@@ -131,6 +135,14 @@ class ShellViewModel @Inject constructor(
                 _asked.value = Place(Tab.Learn, Routes.FinishedLesson(query(link, "kind") ?: "qaida", lesson, query(link, "attempt")))
             }
         }
+    }
+
+    /** A lesson this version does not have opens the course. A child's own device has neither. */
+    private suspend fun openArabic(place: ArabicPlace?) {
+        if (!people.now.hasArabicCourse) return messages.show("Learn Arabic", "Learn Arabic is not available on this device.")
+        val lesson = place?.takeIf { arabic.course().lesson(it) != null }
+        // A lesson without a dialogue opens at its first part.
+        _asked.value = Place(Tab.Learn, if (lesson == null) Routes.LearnArabic else Routes.ArabicLesson(lesson.unit, lesson.lesson, "Dialogue"))
     }
 
     private var waited = false

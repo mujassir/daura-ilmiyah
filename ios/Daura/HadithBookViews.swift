@@ -187,7 +187,7 @@ private struct HadithBookTile: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            HadithBookCover(book: book).frame(width: sizeClass == .regular ? 100 : 88).padding(.bottom, 6)
+            HadithBookCover(book: book).frame(width: sizeClass == .regular ? 110 : 96).padding(.bottom, 6)
             Text(book.short).font(.footnote.weight(.medium)).foregroundStyle(Palette.ink)
             HStack(spacing: 4) {
                 Text(book.count.formatted())
@@ -203,44 +203,10 @@ private struct HadithBookTile: View {
     }
 }
 
-/// A closed book, green for Sihah Sitta and gold for the others, with its number in an eight-pointed star and its Arabic name.
+/// A closed book in leather with its Arabic name, green for Sihah Sitta and brown for the others.
 private struct HadithBookCover: View {
     var book: HadithBook
-    @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
-
-    private static let size = CGSize(width: 84, height: 106)
-    private static let green = Color(red: 0.122, green: 0.396, blue: 0.220), gold = Color(red: 0.588, green: 0.412, blue: 0.102)
-    private static let line = Color(red: 0.925, green: 0.816, blue: 0.541), cream = Color(red: 1, green: 0.965, blue: 0.863)
-
-    var body: some View {
-        // Drawn in points of a cover 84 wide, whatever its size on the screen.
-        Canvas { context, size in
-            context.scaleBy(x: size.width / Self.size.width, y: size.height / Self.size.height)
-            let color = book.isSihahSitta ? Self.green : Self.gold
-            context.fill(UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 9, topTrailingRadius: 3).path(in: CGRect(x: 5, y: 3, width: 74, height: 93)), with: .color(color))
-            // The edges of the pages, between the back cover and the front.
-            let pages = UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7).path(in: CGRect(x: 5, y: 88, width: 74, height: 14))
-            context.fill(pages, with: .color(Self.cream))
-            context.stroke(pages, with: .color(color), lineWidth: 2)
-            context.stroke(Path { for y in [93, 97.5] { $0.move(to: CGPoint(x: 14, y: y)); $0.addLine(to: CGPoint(x: 78, y: y)) } }, with: .color(Self.line), lineWidth: 1)
-            context.stroke(Path { $0.move(to: CGPoint(x: 17, y: 3)); $0.addLine(to: CGPoint(x: 17, y: 87)) }, with: .color(.black.opacity(0.22)), lineWidth: 2)
-
-            let square = Path(CGRect(x: -12.5, y: -12.5, width: 25, height: 25))
-            for angle in [0.0, .pi / 4] {
-                context.stroke(square.applying(CGAffineTransform(translationX: 48, y: 33).rotated(by: angle)), with: .color(Self.line), lineWidth: 1.2)
-            }
-            context.draw(Text("\(book.id)").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Self.cream), at: CGPoint(x: 48, y: 33))
-            context.stroke(Path { for y in [56, 82] { $0.move(to: CGPoint(x: 26, y: y)); $0.addLine(to: CGPoint(x: 70, y: y)) } }, with: .color(Self.line), lineWidth: 0.8)
-
-            // The name fits between the lines, in any of the Arabic fonts.
-            let name = context.resolve(Text(book.shortArabic).font(ArabicFont.resolve(arabicFont).font(size: 16)).foregroundStyle(Self.cream))
-            let wide = name.measure(in: CGSize(width: 1000, height: 1000)), scale = min(1, 46 / wide.width, 34 / wide.height)
-            context.translateBy(x: 48, y: 69)
-            context.scaleBy(x: scale, y: scale)
-            context.draw(name, at: .zero)
-        }
-        .aspectRatio(Self.size, contentMode: .fit)
-    }
+    var body: some View { Image("HadithBooks/\(book.slug)").resizable().scaledToFit() }
 }
 
 /// A hadith in a list: where it is, its grade and its first lines.

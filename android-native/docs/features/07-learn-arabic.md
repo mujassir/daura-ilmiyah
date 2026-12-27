@@ -28,9 +28,9 @@ All in `feature:arabic`.
 |---|---|
 | Home | Day streak, stars, words learned; Start here or Continue; the four books and their units; search |
 | Unit | Lessons done, the next lesson, word cards, the lessons, the unit test, download for offline |
-| Lesson | Learn, Dialogue and Words, only those the lesson has. From 820 dp of its own width, words stand beside the dialogue. The menu at the top right has the quiz and Options |
-| Practice | A dialogue said out loud, see [section 7](#7-practice) |
-| Word cards | A unit, or a book with a choice of unit. Hide meanings, shuffle. A new order hides opened meanings again |
+| Lesson | Learn, Dialogue and Words, only those the lesson has. From 820 dp of its own width, words stand beside the dialogue. The menu at the top right has the quiz, Share Conversation and Options |
+| Practice | A dialogue said out loud, see [section 7](#7-practice). The menu turns the pronunciation on or off |
+| Word cards | A unit, or a book with a choice of unit. Hide meanings, shuffle. A new order hides opened meanings again. The menu turns the pronunciation on or off |
 | Quiz | One question at a time; the first answer counts and the right one is always shown; then the stars |
 | Options | Meanings, pronunciation, reciter, the audio on this phone |
 
@@ -75,6 +75,7 @@ Where a line's sound comes from, in this order:
 | `arabic.reciter` | Reciter of the Qur'an lines |
 | `arabic.practice.playFirst` | Play My Line First. Off at first |
 | `arabic.practice.check` | Check My Words. On at first |
+| `arabic.practice.repeat` | Repeat Red Words. On at first; only with Check My Words |
 
 Progress stays on the phone and is not synced.
 
@@ -118,10 +119,14 @@ the last word is not the end, and people talking nearby do not count. The voice 
 from turn to turn.
 
 **Checking** (`Talk.kt` in `recite-engine`, the same as `Talk.swift`: change both). With the speech checker (41 MB, offered in the choice), each
-word becomes green (right), brown (not sure) or red (different). Practice never stops for it. Endings may be dropped, and lengths do not
+word becomes green (right), brown (not sure) or red (different). Endings may be dropped, and lengths do not
 count. It was measured with the course's own computer voices only, not with learners. `TalkClipsTest` says how to run it again.
 
-**Options:** colours on or off, and hearing each line first.
+**Red words.** After a line with a red word the app says the line, and it is said again. The word stays red until it comes right, and
+turns green then. After two more tries (`Practice.REPEATS`) practice goes on, and the word stays in the report. Brown does not hold anyone
+up, as the checker is not sure itself. Next Line always goes on, and keeps what was said before.
+
+**Options:** colours on or off, repeating red words, and hearing each line first.
 
 **The report** comes at the end (`Report.kt`, `ReportScreen.kt`): how many words were right, the words to work on, and every line to hear again,
 as it should sound and as it was said. It can be shared as sound, video or PDF (`ReportFiles.kt`), with the meanings in English, Urdu or
@@ -135,7 +140,20 @@ correctly, as the learner said it, or both.
 - `Microphone.start(end = …)` asks for the top or bottom microphone. Phones that do not say where theirs are use the usual one.
 - TalkBack says whose turn it is once for each line, as the microphone would hear more.
 
-## 8. Acceptance checks
+## 8. Sharing a conversation
+
+A lesson with a dialogue has "Share Conversation" in its menu. It sends the title and
+`https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1` (`ArabicPlace.link`; the iPhone app's is the same: change both). Links already
+sent must go on working.
+
+- The link opens the lesson at its dialogue. It is Myself's: on the profile screen it waits for Myself, in a child's profile the parent's
+  check comes first, and a child's own device says that Learn Arabic is not available.
+- **The website has to do its part**, in its own repository: a page at `/daura-ilmiyah/arabic/` for phones without the app, and this app in
+  `/.well-known/assetlinks.json` (with the fingerprint of the key Google Play signs with) and
+  `/.well-known/apple-app-site-association` (`KMW97A6XG2.com.mujassir.daura`, only `/daura-ilmiyah/arabic*`). Until then the
+  link opens the browser. The page can open the app with `daura://arabic?lesson=b1u01-1`.
+
+## 9. Acceptance checks
 
 - [ ] A child's profile and a child's own device show Learn Arabic neither in Learn nor on Today.
 - [ ] Offline, a new line is read by the phone's voice, and a Qur'an line only says that it needs a connection.
@@ -146,6 +164,8 @@ correctly, as the learner said it, or both.
 - [ ] After the last lesson comes the unit test, and after the test the next unit.
 - [ ] With the largest text nothing is cut off, and TalkBack names every button.
 - [ ] Practice alone: the app says the other part, notices when yours is said, and goes on by itself.
+- [ ] A wrong word stays red while the app says the line, and turns green when it is said right. After two more tries practice goes on.
+- [ ] A shared link opens the lesson's dialogue: with the app closed, open, on the profile screen and in a child's profile.
 - [ ] Practice in a noisy room, and with a soft voice.
 - [ ] Face to Face: the top half can be read and tapped from the other side, and both voices are heard.
 - [ ] A call, the Home button or unplugged headphones pause practice. Music from another app does not come back between lines.

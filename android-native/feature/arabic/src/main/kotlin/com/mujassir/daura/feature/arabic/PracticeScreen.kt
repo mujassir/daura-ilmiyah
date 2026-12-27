@@ -111,7 +111,7 @@ internal fun PracticeScreen(onClose: () -> Unit, model: PracticeModel = hiltView
         val view = LocalView.current
         DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
         val font = LocalArabicFont.current
-        PracticePage(practice, model.title, options, onClose, {
+        PracticePage(practice, model.title, options, course::pronunciation, onClose, {
             val report = remember(practice.state.collectAsStateWithLifecycle().value) { model.report(practice) }
             ReportPage(practice, report, model.voices, { remember(report, options.meaning, font) { ReportFiles(context, report, options.meaning, font, model::clip) } }, onClose)
         }) {
@@ -122,21 +122,21 @@ internal fun PracticeScreen(onClose: () -> Unit, model: PracticeModel = hiltView
 }
 
 @Composable
-internal fun PracticePage(practice: Practice, title: String, options: ArabicOptions, onClose: () -> Unit, ending: @Composable () -> Unit, onSettings: () -> Unit) {
+internal fun PracticePage(practice: Practice, title: String, options: ArabicOptions, onPronunciation: (Boolean) -> Unit, onClose: () -> Unit, ending: @Composable () -> Unit, onSettings: () -> Unit) {
     val state by practice.state.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     LaunchedEffect(state.phase) { if (state.phase == Phase.Heard) haptics.success() }
     when {
         state.phase == Phase.Finished -> ending()
-        practice.way == PracticeWay.FaceToFace -> FaceToFace(practice, state, options, onClose, onSettings)
-        else -> Together(practice, state, title, options, onClose, onSettings)
+        practice.way == PracticeWay.FaceToFace -> FaceToFace(practice, state, options, onPronunciation, onClose, onSettings)
+        else -> Together(practice, state, title, options, onPronunciation, onClose, onSettings)
     }
 }
 
 // On one's own, and Side by Side
 
 @Composable
-private fun Together(practice: Practice, state: Practice.State, title: String, options: ArabicOptions, onClose: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+private fun Together(practice: Practice, state: Practice.State, title: String, options: ArabicOptions, onPronunciation: (Boolean) -> Unit, onClose: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Control("Close", Icons.Rounded.Close, onClick = onClose)
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
@@ -144,6 +144,7 @@ private fun Together(practice: Practice, state: Practice.State, title: String, o
             LinearProgressIndicator({ state.index.toFloat() / practice.items.size }, Modifier.fillMaxWidth(), color = Daura.colors.gold, trackColor = Daura.colors.gold.copy(alpha = 0.16f), drawStopIndicator = {})
         }
         if (practice.way == PracticeWay.SideBySide) Control("Swap places", Icons.Rounded.SwapHoriz, onClick = practice::swap)
+        PronunciationMenu(options.pronunciation, filled = true, onPronunciation)
     }
     val seats: List<ArabicPart?> = when (practice.way) {
         PracticeWay.Myself -> listOf(ArabicPart.Everyone)
@@ -252,7 +253,7 @@ private fun WithoutMicrophone(onSettings: () -> Unit) = Column(horizontalAlignme
 internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPart? = null): String = when (state.phase) {
     Phase.Ready, Phase.Finished -> ""
     Phase.Paused -> "Paused"
-    Phase.Speaking -> if (practice.speaker(state) == null) "Listen" else "Listen, then say it"
+    Phase.Speaking -> if (practice.speaker(state) == null) "Listen" else if (state.repeats > 0) "Listen, then try again" else "Listen, then say it"
     Phase.Heard -> "Heard you!"
     Phase.Listening -> {
         val speaker = practice.speaker(state)
@@ -261,6 +262,7 @@ internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPar
             part != null && speaker != part && speaker != ArabicPart.Everyone -> "Listen to your partner"
             state.hasMicrophone && !state.isHearing -> "One moment…"
             state.hasStarted -> "Listening…"
+            state.repeats > 0 -> "Try again: say the whole line"
             speaker == ArabicPart.Everyone && practice.way != PracticeWay.Myself -> "Say it together"
             practice.way == PracticeWay.SideBySide -> "${speaker.title}: say it out loud"
             else -> "Your turn: say it out loud"
@@ -273,8 +275,9 @@ internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPar
 private fun TurnLabel(practice: Practice, state: Practice.State, part: ArabicPart? = null, speaks: Boolean = false) {
     val speaker = practice.speaker(state)
     val turn = "Line ${state.index + 1}: " + if (speaker == null) "the app speaks" else if (speaker == ArabicPart.Everyone || !practice.way.isShared) "your turn" else "${speaker.title}, your turn"
+    val again = if (state.repeats > 0) ", once more" else ""
     Text(
-        turnText(practice, state, part), if (!speaks) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (state.phase != Phase.Paused) contentDescription = turn },
+        turnText(practice, state, part), if (!speaks) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (state.phase != Phase.Paused) contentDescription = turn + again },
         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (state.phase == Phase.Heard) Daura.colors.green else Daura.colors.ink,
         textAlign = if (part == null) TextAlign.Center else TextAlign.Start, minLines = 1,
     )
@@ -283,7 +286,7 @@ private fun TurnLabel(practice: Practice, state: Practice.State, part: ArabicPar
 // Face to Face
 
 @Composable
-private fun FaceToFace(practice: Practice, state: Practice.State, options: ArabicOptions, onClose: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+private fun FaceToFace(practice: Practice, state: Practice.State, options: ArabicOptions, onPronunciation: (Boolean) -> Unit, onClose: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     Half(practice, state, state.far, options, Modifier.weight(1f).rotate(180f))
     Column(Modifier.fillMaxWidth().background(Daura.colors.card).padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,6 +297,8 @@ private fun FaceToFace(practice: Practice, state: Practice.State, options: Arabi
             Control("Next Line", Icons.Rounded.SkipNext, onClick = practice::skip)
             Spacer(Modifier.weight(1f))
             Control("Swap places", Icons.Rounded.SwapVert, onClick = practice::swap)
+            Spacer(Modifier.size(12.dp))
+            PronunciationMenu(options.pronunciation, filled = true, onPronunciation)
         }
         if (!state.hasMicrophone) WithoutMicrophone(onSettings)
     }

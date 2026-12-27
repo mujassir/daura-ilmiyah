@@ -1,5 +1,7 @@
 package com.mujassir.daura.feature.arabic
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
@@ -52,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -93,6 +97,7 @@ internal fun LessonScreen(place: ArabicPlace, asked: LessonPart?, onBack: () -> 
     var part by rememberSaveable { mutableStateOf(asked ?: LessonPart.Learn) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     val practise = { model.player.stop(); choosing = true }
     SoundOfScreen(model.player)
     LaunchedEffect(place, course) { course?.let { model.opened(place, it) } }
@@ -101,7 +106,7 @@ internal fun LessonScreen(place: ArabicPlace, asked: LessonPart?, onBack: () -> 
         More(quiz = if (lesson?.quiz.isNullOrEmpty()) null else if (progress.score(place) == null) "Take the Quiz" else "Take the Quiz Again", onQuiz = {
             model.player.stop()
             onOpen(QuizRoute(place.unit, place.lesson))
-        }, onOptions = { showOptions = true })
+        }, onShare = if (lesson?.dialogue.isNullOrEmpty()) null else ({ course?.let { share(context, place, it) } }), onOptions = { showOptions = true })
     }, widest = Dp.Infinity) { padding ->
         val lesson = lesson
         val course = course
@@ -140,13 +145,21 @@ internal fun LessonScreen(place: ArabicPlace, asked: LessonPart?, onBack: () -> 
     if (choosing) PracticeSheet(lesson?.dialogue.orEmpty(), model, { choosing = false }) { onOpen(PracticeRoute(place.unit, place.lesson, it.name)) }
 }
 
-/** [quiz]: what its line says, or null without a quiz. */
+/** Sends a link to the lesson's dialogue, with any app of the phone. */
+private fun share(context: Context, place: ArabicPlace, course: ArabicCourse) {
+    val title = course.lesson(place)?.title?.en.orEmpty()
+    val text = "Let’s practise this Arabic conversation in Daura: “$title” (${position(place, course)})\n${place.link}"
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+}
+
+/** [quiz]: what its line says, or null without a quiz. [onShare]: null without a dialogue. */
 @Composable
-private fun More(quiz: String?, onQuiz: () -> Unit, onOptions: () -> Unit) = Box {
+private fun More(quiz: String?, onQuiz: () -> Unit, onShare: (() -> Unit)?, onOptions: () -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "More") }
     DropdownMenu(open, { open = false }) {
         if (quiz != null) DropdownMenuItem({ Text(quiz) }, { open = false; onQuiz() }, leadingIcon = { Icon(Icons.Rounded.Checklist, null) })
+        if (onShare != null) DropdownMenuItem({ Text("Share Conversation") }, { open = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
         DropdownMenuItem({ Text("Options") }, { open = false; onOptions() }, leadingIcon = { Icon(Icons.Rounded.Tune, null) })
     }
 }
