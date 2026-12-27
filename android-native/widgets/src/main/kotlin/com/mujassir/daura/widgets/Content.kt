@@ -1,16 +1,20 @@
 package com.mujassir.daura.widgets
 
-import com.mujassir.daura.core.data.lessons.LearningCard
-import com.mujassir.daura.core.data.people.Stage
+import com.mujassir.daura.core.content.prayer.LearnDua
+import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.data.place.Place
+import com.mujassir.daura.core.data.prayer.Hijri
 import com.mujassir.daura.core.data.prayer.PrayerDay
 import com.mujassir.daura.core.data.prayer.PrayerHistory
 import com.mujassir.daura.core.data.prayer.PrayerKind
+import com.mujassir.daura.core.data.prayer.PrayerSpan
 import com.mujassir.daura.core.data.prayer.PrayerTimes
 import com.mujassir.daura.core.data.prayer.Qibla
 import com.mujassir.daura.core.data.reading.DailyVerse
 import com.mujassir.daura.core.data.reading.QuranPlayback
 import com.mujassir.daura.core.data.settings.SupportLanguage
+import com.mujassir.daura.core.design.Links
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,31 +34,49 @@ sealed interface Shown<out T> {
     data object NoLocation : Shown<Nothing>
 }
 
+/** The prayer card of the Today tab. Sunrise counts as a time here too, because Fajr ends with it. */
 data class PrayerView(
-    val place: String, val kind: PrayerKind, val time: String,
+    val place: String, /** Such as "18 Rajab 1448 AH". */ val hijri: String, /** Such as "Sun, 27 Dec". */ val day: String, /** With the whole names and the year. */ val fullDay: String,
+    /** The time that is now. */
+    val from: PrayerKind, val since: String,
+    /** The one that comes next. */
+    val kind: PrayerKind, val time: String,
     /** When it comes in, for the countdown; null in a preview, which stands still. */
     val at: Instant?,
-    /** The five times of the day [kind] belongs to: after Isha they are tomorrow's. */
-    val list: List<Line>, val isTomorrow: Boolean,
+    /** How much of the time between the two has passed, 0 to 1, in the steps of [Bar]. */
+    val progress: Float,
+    /** Today's five, also after Isha. */
+    val list: List<Line>,
 ) {
     enum class When { Past, Next, Later }
     data class Line(val kind: PrayerKind, val time: String, val on: When)
 
-    val spoken get() = "Next prayer: ${kind.title} at $time, $place. ${if (isTomorrow) "Tomorrow" else "Today"}: " + list.joinToString { "${it.kind.title} ${it.time}" }
+    val spoken get() = "$hijri, $day. Now ${from.title}, since $since. Next ${kind.title} at $time, $place. Today: " + list.joinToString { "${it.kind.title} ${it.time}" }
 
     companion object {
-        fun of(now: Instant, place: Place, zone: ZoneId, time: (Instant) -> String): PrayerView {
+        fun of(now: Instant, place: Place, zone: ZoneId, time: (Instant) -> String, day: (LocalDate) -> String = LocalDate::toString, fullDay: (LocalDate) -> String = day): PrayerView {
             val today = now.atZone(zone).toLocalDate()
-            val next = PrayerTimes.next(now, place, zone)
+            val span = PrayerTimes.span(now, place, zone)
             // Isha can fall after midnight and still belongs to the day before.
-            val (day, times) = (-1L..1L).map { today.plusDays(it) }.map { it to PrayerTimes.on(it, place, zone) }.first { next in it.second }
+            val times = PrayerTimes.on(today.minusDays(1), place, zone).takeIf { span.to in it } ?: PrayerTimes.on(today, place, zone)
             return PrayerView(
-                place.title, next.kind, time(next.at), next.at,
-                times.filter { it.kind.isPrayer }.map { Line(it.kind, time(it.at), if (it == next) When.Next else if (it.at <= now) When.Past else When.Later) },
-                isTomorrow = day > today,
+                place.title, Hijri.english(today), day(today), fullDay(today), span.from.kind, time(span.from.at), span.to.kind, time(span.to.at), span.to.at, Bar.progress(span, now),
+                times.filter { it.kind.isPrayer }.map { Line(it.kind, time(it.at), if (it == span.to) When.Next else if (it.at <= now) When.Past else When.Later) },
             )
         }
     }
+}
+
+/**
+ * The bar from one prayer to the next. A home screen cannot move it by itself, so it goes on in steps: small enough to look
+ * right, and few enough to cost nothing.
+ */
+object Bar {
+    private fun step(span: PrayerSpan) = maxOf(Duration.ofMinutes(5), Duration.between(span.from.at, span.to.at).dividedBy(40)).toMillis()
+    private fun steps(span: PrayerSpan, now: Instant) = Duration.between(span.from.at, now).toMillis() / step(span)
+    fun progress(span: PrayerSpan, now: Instant) = span.progress(span.from.at.plusMillis(steps(span, now) * step(span)))
+    /** When it moves next, or the next prayer comes in. */
+    fun next(span: PrayerSpan, now: Instant): Instant = minOf(span.to.at, span.from.at.plusMillis((steps(span, now) + 1) * step(span)))
 }
 
 data class TrackerView(
@@ -101,39 +123,28 @@ data class QuranView(val label: String, val title: String, val reciter: String, 
     }
 }
 
-/** One place of learning, as its own feature last told it. */
-@Serializable
-data class LearningTile(val stage: Stage, val title: String, val detail: String = "", val progress: Float? = null, val used: Boolean = true, val isLate: Boolean = false) {
-    companion object {
-        fun of(card: LearningCard) = LearningTile(card.stage, card.title, card.detail, card.progress, card.used, card.state == LearningCard.State.Late)
+/** The verse or the hadith of a [day]. [font]: the key of the Arabic font chosen in the app. [language]: of the translation and the reference. */
+data class DailyView(
+    val kind: Kind, val arabic: String, val english: String, val urdu: String, val reference: String, val urduReference: String,
+    val day: LocalDate, val font: String, val language: SupportLanguage = SupportLanguage.English,
+) {
+    enum class Kind(val title: String, val share: String) {
+        Verse("Verse of the day", "Share verse"), Hadith("Hadith of the day", "Share hadith")
+    }
 
-        /** Until the feature has said something, and while nobody is chosen: the Qaida's page is 0 then. */
-        fun plain(stage: Stage, qaidaPage: Int = 0) = when (stage) {
-            Stage.Qaida -> if (qaidaPage > 0) LearningTile(stage, "Page $qaidaPage of $QAIDA_PAGES", progress = qaidaPage.toFloat() / QAIDA_PAGES)
-                else LearningTile(stage, "Start with the letters", progress = 0f, used = false)
-            Stage.Nazra -> LearningTile(stage, "Recite with a reciter", used = false)
-            Stage.Hifz -> LearningTile(stage, "Recite from memory", used = false)
+    val isUrdu get() = language == SupportLanguage.Urdu
+    /** Opens the app on the share preview of what is shown, which can still be yesterday's just after midnight. */
+    val link get() = (if (kind == Kind.Verse) Links.SHARE_VERSE else Links.SHARE_HADITH) + "?day=${day.toEpochDay()}"
+
+    companion object {
+        fun of(verse: DailyVerse, day: LocalDate, font: String, language: SupportLanguage = SupportLanguage.English) =
+            DailyView(Kind.Verse, verse.arabic, verse.english, verse.urdu, verse.reference, verse.urduReference, day, font, language)
+
+        fun of(hadith: LearnDua, day: LocalDate, font: String, language: SupportLanguage = SupportLanguage.English) = hadith.lines.first().let {
+            DailyView(Kind.Hadith, it.ar, it.en, it.ur, hadith.reference(SalahLanguage.English), hadith.reference(SalahLanguage.Urdu), day, font, language)
         }
-
-        private const val QAIDA_PAGES = 39
     }
 }
-
-data class LearningView(val tiles: List<LearningTile>) {
-    /** For the small widget: what is late, otherwise the first place that is used. */
-    val lead get() = tiles.firstOrNull { it.isLate } ?: tiles.firstOrNull { it.used } ?: tiles.first()
-
-    companion object {
-        /** [places]: the ones this person learns in. No other shows, also not one that was told before. */
-        fun of(places: List<Stage>, told: Map<Stage, LearningTile>, qaidaPage: Int) = LearningView(places.map { stage ->
-            told[stage]?.takeIf { it.title.isNotEmpty() || it.detail.isNotEmpty() } ?: LearningTile.plain(stage, qaidaPage)
-        })
-        val nobody = of(Stage.entries, emptyMap(), 0)
-    }
-}
-
-/** [font]: the key of the Arabic font chosen in the app. [language]: of the translation and the reference. */
-data class VerseView(val verse: DailyVerse, val font: String, val language: SupportLanguage = SupportLanguage.English)
 
 data class QiblaView(val degrees: Int, val point: String) {
     val text get() = "$degrees° $point"
@@ -149,6 +160,8 @@ data class QiblaView(val degrees: Int, val point: String) {
 
 /** When a widget changes by itself. */
 enum class Turns {
+    /** With each step of the [Bar], at each prayer and sunrise, and at midnight. */
+    Steps,
     /** At each prayer, which includes the tracker's new day at Fajr, and at midnight. */
     Prayers,
     /** At midnight. */
@@ -161,6 +174,7 @@ enum class Turns {
         fun next(turns: Collection<Turns>, now: Instant, place: Place, zone: ZoneId): Instant? {
             val midnight = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
             return when {
+                Steps in turns -> minOf(midnight, Bar.next(PrayerTimes.span(now, place, zone), now))
                 Prayers in turns -> minOf(midnight, PrayerTimes.next(now, place, zone).at)
                 Days in turns -> midnight
                 else -> null
@@ -172,15 +186,15 @@ enum class Turns {
 /** For the widget picker: an afternoon in Lahore, and nobody's own data. */
 object Samples {
     private val times = listOf("5:32 AM", "12:01 PM", "3:20 PM", "5:05 PM", "6:35 PM")
-    val prayer = PrayerView("Lahore", PrayerKind.Asr, "3:20 PM", null, PrayerKind.daily.mapIndexed { i, kind ->
+    val prayer = PrayerView("Lahore", "18 Rajab 1448 AH", "Sun, 27 Dec", "Sunday, 27 December 2026", PrayerKind.Dhuhr, "12:01 PM", PrayerKind.Asr, "3:20 PM", null, 0.5f, PrayerKind.daily.mapIndexed { i, kind ->
         PrayerView.Line(kind, times[i], if (i < 2) PrayerView.When.Past else if (i == 2) PrayerView.When.Next else PrayerView.When.Later)
-    }, isTomorrow = false)
+    })
     val tracker = TrackerView("", LocalDate.ofEpochDay(0), false, PrayerKind.daily.mapIndexed { i, kind -> TrackerView.Tick(kind, times[i], i < 2, i < 2) }, 6, false)
     val quran = QuranView("15-Line Mushaf", "Page 293 · Al-Kahf 18:10", "Mishary Rashid Alafasy", isOn = false, canPause = false)
-    val learning = LearningView(listOf(
-        LearningTile(Stage.Qaida, "Joined letters", "Page 12 · 10 words", 12 / 39f), LearningTile(Stage.Nazra, "Al-Mulk", "Ayat 1–5"),
-        LearningTile(Stage.Hifz, "An-Naba", "86 ayat memorised"),
-    ))
-    val verse = VerseView(DailyVerse.all[1], "indopak")
+    val verse = DailyView.of(DailyVerse.all[1], LocalDate.ofEpochDay(0), "indopak")
+    val hadith = DailyView(
+        DailyView.Kind.Hadith, "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ", "The best of you are those who learn the Qur’an and teach it.",
+        "تم میں سب سے بہتر وہ ہے جو قرآن سیکھے اور سکھائے۔", "Bukhari 5027 · Sahih", "صحیح بخاری \u20685027\u2069", LocalDate.ofEpochDay(0), "indopak",
+    )
     val qibla = QiblaView(260, "W")
 }

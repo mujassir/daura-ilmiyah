@@ -16,8 +16,6 @@ import com.mujassir.daura.core.content.quran.ReadingPlaces
 import com.mujassir.daura.core.data.db.DauraDatabase
 import com.mujassir.daura.core.data.db.DocWriter
 import com.mujassir.daura.core.data.json.key
-import com.mujassir.daura.core.data.lessons.LearningCard
-import com.mujassir.daura.core.data.lessons.LearningOverview
 import com.mujassir.daura.core.data.people.Child
 import com.mujassir.daura.core.data.people.FamilyRole
 import com.mujassir.daura.core.data.people.People
@@ -28,7 +26,6 @@ import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.prayer.PrayerLog
 import com.mujassir.daura.core.data.reading.QuranPlayback
 import com.mujassir.daura.core.data.settings.AppSettings
-import com.mujassir.daura.core.data.settings.SupportLanguage
 import com.mujassir.daura.core.data.settings.SupportLanguages
 import java.io.File
 import java.time.Instant
@@ -47,6 +44,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import com.mujassir.daura.core.content.prayer.PrayerBooks
+import com.mujassir.daura.core.data.settings.SupportLanguage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,12 +86,8 @@ class WidgetDataTest {
         val quran = QuranContent(ContentFiles(context), scope)
         val reading = ReadingPlaces(settings, people, quran)
         val player = Player()
-        val nazra = object : LearningOverview {
-            override val stage = Stage.Nazra
-            override fun card(): Flow<LearningCard> = people.who.map { LearningCard(stage, "Lesson of ${it.child?.name ?: "Myself"}", "Today", LearningCard.State.Lesson) }
-        }
         val support = SupportLanguages(settings)
-        val data = WidgetData(context, settings, people, places, log, reading, setOf(nazra), Optional.of(player), support)
+        val data = WidgetData(context, settings, people, places, log, reading, PrayerBooks(ContentFiles(context)), Optional.of(player), support)
         val sync = WidgetSync(context, data, settings, places, scope)
 
         fun start() = apply { people.start(FamilyRole.None, emptySet(), null); runBlocking { people.awaitLoaded() }; scope.launch { data.rememberPerson() } }
@@ -112,12 +107,18 @@ class WidgetDataTest {
 
     private suspend fun <T> Flow<Shown<T>>.has(what: (T) -> Boolean): T = withTimeout(20_000) { first { it is Shown.Of && what(it.content) } as Shown.Of }.content
 
-    @Test fun `until the app was opened they ask for that, except the verse`() = run {
+    @Test fun `until the app was opened they ask for that, except the verse and the hadith`() = run {
         val app = Process().start()
         assertEquals(Shown.SetUp, app.data.prayer.first())
         assertEquals(Shown.SetUp, app.data.tracker.first())
         assertEquals(Shown.SetUp, app.data.quran.first())
         assertTrue(app.data.verse.first() is Shown.Of)
+        val hadith = (app.data.hadith.first() as Shown.Of).content
+        assertEquals(SupportLanguage.English, hadith.language)
+        // They follow the supporting language.
+        app.support.choose(SupportLanguage.Urdu)
+        app.data.verse.has { it.isUrdu }
+        assertEquals(hadith.urdu, app.data.hadith.has { it.isUrdu }.urdu)
         app.data.opened()
         // Without a location the times are the time zone's, and the Qibla says why there is none.
         app.data.prayer.has { it.list.size == 5 }
@@ -152,7 +153,6 @@ class WidgetDataTest {
         first.people.share()
         first.people.open(ali)
         first.reading.savePage(MushafKind.Fifteen, 293, "18:10")
-        first.data.learning.has { it.tiles.map { tile -> tile.title } == listOf("Lesson of Ali") }
         val place = first.data.quran.has { it.label == "15-Line Mushaf" }
         assertTrue(place.title, place.title.startsWith("Page 293 · Al-Kahf"))
         first.end()
@@ -160,7 +160,6 @@ class WidgetDataTest {
         val second = Process().start()
         assertEquals("myself", second.people.now.person)
         assertEquals(ali.id.key, second.data.tracker.has { true }.person)
-        assertEquals(listOf("Lesson of Ali"), second.data.learning.has { true }.tiles.map { it.title })
         assertEquals(place, second.data.quran.has { true })
         assertNull("The Qur'an's text was read for a widget", second.quran.textNow)
         second.data.play()
@@ -194,7 +193,7 @@ class WidgetDataTest {
         val english = app.data.verse.has { it.language == SupportLanguage.English }
         app.support.choose(SupportLanguage.Urdu)
         val urdu = app.data.verse.has { it.language == SupportLanguage.Urdu }
-        assertEquals(english.verse, urdu.verse)
+        assertEquals(english.arabic, urdu.arabic)
         // What tells the widget that it has to be drawn again.
         assertFalse(Shown.Of(english).toString() == Shown.Of(urdu).toString())
         app.support.choose(SupportLanguage.English)
@@ -210,13 +209,13 @@ class WidgetDataTest {
 
     private fun turned(app: Process): List<ShadowAlarmManager.ScheduledAlarm> { run { app.sync.turn(again = false) }; return alarms.scheduledAlarms }
 
-    @Test fun `one alarm, for the next prayer, and no exact one without the right`() {
+    @Test fun `one alarm, for the next step of the bar, and no exact one without the right`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         put(WidgetKind.Prayer, 1)
         val app = Process().start().apply { data.opened() }
         val alarm = turned(app).single()
         val place = runBlocking { app.places.current() }
-        val expected = Turns.next(listOf(Turns.Prayers), Instant.now(), place, ZoneId.systemDefault())!!
+        val expected = Turns.next(listOf(Turns.Steps), Instant.now(), place, ZoneId.systemDefault())!!
         assertEquals(expected.toEpochMilli(), alarm.triggerAtMs)
         assertEquals(AlarmManager.RTC, alarm.type)
         // Planned again, it takes the place of the first.

@@ -3,11 +3,11 @@ package com.mujassir.daura.widgets
 import android.content.Context
 import android.text.format.DateFormat
 import android.util.Log
+import com.mujassir.daura.core.content.prayer.LearnBook
+import com.mujassir.daura.core.content.prayer.PrayerBooks
 import com.mujassir.daura.core.content.quran.MushafKind
 import com.mujassir.daura.core.content.quran.ReadingPlaces
-import com.mujassir.daura.core.data.lessons.LearningOverview
 import com.mujassir.daura.core.data.people.People
-import com.mujassir.daura.core.data.people.Stage
 import com.mujassir.daura.core.data.place.PlaceStore
 import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.prayer.PrayerLog
@@ -43,13 +43,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** What the widgets show, from the app's own stores. Works the same with the app open and in a process started for a widget. */
@@ -57,7 +54,7 @@ import kotlinx.serialization.json.Json
 @Singleton
 class WidgetData @Inject constructor(
     @ApplicationContext private val context: Context, private val settings: AppSettings, private val people: People, private val places: PlaceStore,
-    private val log: PrayerLog, private val reading: ReadingPlaces, private val overviews: Set<@JvmSuppressWildcards LearningOverview>, player: Optional<QuranPlayback>,
+    private val log: PrayerLog, private val reading: ReadingPlaces, private val books: PrayerBooks, player: Optional<QuranPlayback>,
     support: SupportLanguages,
 ) {
     private val playback = player.getOrNull()
@@ -95,11 +92,13 @@ class WidgetData @Inject constructor(
 
     // Prayer
 
-    private fun time(): (Instant) -> String =
-        TimeFormat(context.resources.configuration.locales[0], DateFormat.is24HourFormat(context))::time
+    private fun format() = TimeFormat(context.resources.configuration.locales[0], DateFormat.is24HourFormat(context))
+    private fun time(): (Instant) -> String = format()::time
 
     val prayer: Flow<Shown<PrayerView>> = onceSetUp(
-        combine(places.place.filterNotNull(), turn) { place, _ -> Shown.Of(PrayerView.of(Instant.now(), place, ZoneId.systemDefault(), time())) },
+        combine(places.place.filterNotNull(), turn) { place, _ ->
+            format().let { Shown.Of(PrayerView.of(Instant.now(), place, ZoneId.systemDefault(), it::time, it::shortDay, it::fullDay)) }
+        },
     )
 
     val tracker: Flow<Shown<TrackerView>> = onceSetUp(person.flatMapLatest { shown ->
@@ -151,32 +150,15 @@ class WidgetData @Inject constructor(
         withTimeoutOrNull(PLAY_WAIT) { playback.now.first { it.status != QuranPlayback.Status.Loading } }
     }
 
-    // Learning
+    // The verse, the hadith and the Qibla are nobody's own.
 
-    val learning: Flow<Shown<LearningView>> = onceSetUp(combine(person, turn) { shown, _ -> shown }.flatMapLatest { shown ->
-        if (shown == null) return@flatMapLatest flowOf(Shown.Of(LearningView.nobody))
-        combine(told(shown), settings.flow(Settings.qaidaPage.of(shown.person))) { told, page -> Shown.Of(LearningView.of(shown.places, told, page)) }
-    })
-
-    /** What the practice features say. What they said last comes first, so that a widget never waits for them. */
-    private fun told(shown: WidgetPerson): Flow<Map<Stage, LearningTile>> {
-        val tiles = ListSerializer(LearningTile.serializer())
-        val kept = keep(LEARNING.of(shown.person), tiles).orEmpty().associateBy { it.stage }
-        val features = overviews.filter { it.stage in shown.places }
-        if (!shown.isLive || features.isEmpty()) return flowOf(kept)
-        return combine(features.map { one ->
-            one.card().map<_, LearningTile?> { LearningTile.of(it) }.onStart { emit(kept[one.stage]) }
-                .catch { Log.w(TAG, "No overview of ${one.stage}", it); emit(kept[one.stage]) }
-        }) { all -> all.filterNotNull().associateBy { it.stage } }.distinctUntilChanged().onEach { new ->
-            if (new != kept) keep(LEARNING.of(shown.person), tiles, new.values.toList())
-        }
-    }
-
-    // The verse and the Qibla are nobody's own.
-
-    val verse: Flow<Shown<VerseView>> = combine(turn, settings.flow(Settings.arabicFont), support.language) { _, font, language ->
-        Shown.Of(VerseView(DailyVerse.on(LocalDate.now()), font, language))
+    val verse: Flow<Shown<DailyView>> = combine(turn, settings.flow(Settings.arabicFont), support.language) { _, font, language ->
+        LocalDate.now().let { Shown.Of(DailyView.of(DailyVerse.on(it), it, font, language)) }
     }.distinctUntilChanged()
+
+    val hadith: Flow<Shown<DailyView>> = combine(turn, settings.flow(Settings.arabicFont), support.language) { _, font, language ->
+        LocalDate.now().let { Shown.Of(DailyView.of(books.learn(LearnBook.Hadith).on(it), it, font, language)) }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     val qibla: Flow<Shown<QiblaView>> = onceSetUp(places.place.filterNotNull().map { if (it.isEstimate) Shown.NoLocation else Shown.Of(QiblaView.of(it)) })
 
@@ -194,6 +176,5 @@ class WidgetData @Inject constructor(
         val OPENED = setting("widget.opened", false)
         val LAST_CHILD = setting("widget.lastChild", "")
         val READING = setting("widget.reading", "")
-        val LEARNING = setting("widget.learning", "")
     }
 }

@@ -14,13 +14,13 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quran" />
         </receiver>
-        <receiver android:name=".LearningReceiver" android:exported="false" android:label="@string/widget_learning">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_learning" />
-        </receiver>
         <receiver android:name=".VerseReceiver" android:exported="false" android:label="@string/widget_verse">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_verse" />
+        </receiver>
+        <receiver android:name=".HadithReceiver" android:exported="false" android:label="@string/widget_hadith">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_hadith" />
         </receiver>
         <receiver android:name=".QiblaReceiver" android:exported="false" android:label="@string/widget_qibla">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

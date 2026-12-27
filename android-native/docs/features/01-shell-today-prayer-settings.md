@@ -106,6 +106,7 @@ Each tab has its own navigation stack, so changing tab keeps the place in each. 
 | `daura://learn`, `daura://qaida`, `daura://nazra`, `daura://hifz` | Learn tab (the tab only, not the lesson screen) |
 | `daura://prayer`, `daura://tracker`, `daura://qibla` | Today, with that screen open |
 | `daura://ask` | Ask AI, over Today |
+| `daura://share-verse?day=N`, `daura://share-hadith?day=N` | Android only, for the share icon of the widgets: the share preview of that day's verse or hadith. N is the day number of [the verse of the day](#3-today). iOS uses a button intent instead (`ShareDailyIntent`) |
 | `daura://pair?code=ABCD2345` | Connect a device, only when the build has a family service and this device has no family role. Otherwise nothing |
 | `https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1`, `daura://arabic?lesson=b1u01-1` | That Arabic lesson at its dialogue, see [07](07-learn-arabic.md#8-sharing-a-conversation). A lesson the app does not have opens the course |
 
@@ -248,6 +249,7 @@ Big, the Hijri date comes first: "13 Rajab 1448 AH · Tuesday, 22 December".
 | `arabic` | "Learn Arabic" | Once Learn Arabic was opened, and only for Myself | Where the course goes on, see [07](07-learn-arabic.md#6-learn-and-today) |
 | `shortcuts` | "Shortcuts" | Always | Six buttons, four in a row |
 | `verse` | "Verse of the Day" | Always | Arabic, one translation, reference, share |
+| `hadith` | "Hadith of the Day" | Always, except for a child | The same, with a hadith |
 
 **Differences by person.** The Children card lists only the children the current person may see; in a child's profile, that child. In
 a child's profile the Nazra and Hifz cards do not show the surah practised last, because free practice is the parent's. The layout, card
@@ -294,6 +296,10 @@ so it changes at local midnight. Order: 0 Al-Baqarah 2:152, 1 Ash-Sharh 94:6, 2 
 With Urdu as the supporting language, the card, what is shared and the widget have Muhammad Junagarhi's translation
 instead of the English one, and the reference in Urdu: "سورۃ البقرہ 2:152". The heading stays English.
 
+**Hadith of the day.** The 37 shortest of the hadith in Learn, listed as `daily` in `learn-hadith.json` (chosen in
+[hadith.py](../../../ios/tools/hadith.py), which checks their length). The index is made as for the verse, mod 37. The card, sharing and
+the supporting language work as for the verse. A child has no Hadith in the app, so no card either.
+
 ### Workflow: opening Today
 
 1. The first time Today is **on screen** each calendar day, the verse card moves to the top and the page scrolls to the top.
@@ -305,7 +311,7 @@ instead of the English one, and the reference in Urdu: "سورۃ البقرہ 2:
 ### Workflow: Customize Today
 
 1. "Customize Today" opens a sheet with every card, including those not showing now, each with a symbol, name, description, switch and drag handle.
-2. Descriptions: `prayer` "Hijri date, now and next prayer, and a timeline"; `tracker` "Tick off the five prayers and keep a streak"; `quran` "Now playing, and continue reading or listening"; `children` "Each child's lesson, progress and practice today. Shows once you've added a child in Settings."; `qaida` "Pick up your lesson. Shows once you've opened the Qaida."; `nazra` "Recite after a reciter, from the surah you practised last"; `hifz` "Recite from memory, with the ayat you've memorised"; `arabic` "Go on with your lesson. Shows once you've opened Learn Arabic."; `shortcuts` "Qibla, duas, Nazra, Hifz and more"; `verse` "A new ayah each day. Comes first when you open Today for the first time that day."
+2. Descriptions: `prayer` "Hijri date, now and next prayer, and a timeline"; `tracker` "Tick off the five prayers and keep a streak"; `quran` "Now playing, and continue reading or listening"; `children` "Each child's lesson, progress and practice today. Shows once you've added a child in Settings."; `qaida` "Pick up your lesson. Shows once you've opened the Qaida."; `nazra` "Recite after a reciter, from the surah you practised last"; `hifz` "Recite from memory, with the ayat you've memorised"; `arabic` "Go on with your lesson. Shows once you've opened Learn Arabic."; `shortcuts` "Qibla, duas, Nazra, Hifz and more"; `verse` "A new ayah each day. Comes first when you open Today for the first time that day."; `hadith` "A short, authentic hadith each day."
 3. Under "Next Prayer", while it is on: Small, Medium, Big.
 4. Footer: "Drag to reorder. Turn a widget off to hide it from Today."
 5. "Reset to Default" restores the order, shows everything and sets Big. It is off when nothing was changed.
@@ -315,7 +321,7 @@ instead of the English one, and the reference in Urdu: "سورۃ البقرہ 2:
 
 | Key | Value |
 |---|---|
-| `today.layout` | Text: keys in order, separated by commas; a leading `-` means hidden. Default `prayer,tracker,quran,children,qaida,nazra,hifz,arabic,shortcuts,verse` |
+| `today.layout` | Text: keys in order, separated by commas; a leading `-` means hidden. Default `prayer,tracker,quran,children,qaida,nazra,hifz,arabic,shortcuts,verse,hadith` |
 | `today.prayerSize` | `small`, `medium` or `big` (default) |
 | `today.lastOpened` | Date and time Today was last opened |
 
@@ -338,7 +344,7 @@ Every card has text for first use, as above. Today needs no network and shows no
 - [ ] First opening of the day on Today: verse first. Background and return: verse in its own place.
 - [ ] First opening of the day on the Prayer tab, then Today: verse first.
 - [ ] New install: no Children and no Qaida card. Opening the Qaida once shows its card.
-- [ ] `verse,-prayer,quran` is read as: verse, prayer (hidden), tracker, quran, children, qaida, nazra, hifz, arabic, shortcuts.
+- [ ] `verse,-prayer,quran` is read as: verse, hadith, prayer (hidden), tracker, quran, children, qaida, nazra, hifz, arabic, shortcuts.
 - [ ] On 22 December 2026 (local) the verse is index 5, Al-Baqarah 2:286; on 23 December it is index 6, Az-Zumar 39:53.
 
 ### Source
@@ -1104,11 +1110,11 @@ Six widgets. They work without opening the app, from data the app saved last. Un
 
 | Widget | iOS sizes | Shows | Tap opens |
 |---|---|---|---|
-| "Prayer Times": "The next prayer with a countdown, and today's times." | Small, medium, lock screen (round, rectangle, line) | Next prayer without sunrise, its time and time left. Medium adds the five times | Prayer tab |
+| "Prayer Times": "The prayer now and next with the time left, both dates, and today's times." | Small, medium, large, lock screen (round, rectangle, line) | The green prayer card of Today: Hijri and Gregorian date, now and next, the bar between them, the time left. Medium and large add the place and today's five times. Sunrise counts as now and next, as on the card; the lock screen passes over it | Prayer tab |
 | "Salah Tracker": "Tick off today's prayers and keep your streak." | Small, medium, large, lock screen (round, rectangle) | Count, streak, ticks. Large adds Arabic names and times | Prayer tab |
 | "Qur'an": "Carry on reading, or listen from where you stopped." | Small, medium | Last reader and place, or what is playing; reciter; play or pause | Qur'an tab |
-| "Learning": "Your progress in the Noorani Qaida, Nazra and Hifz." | Small, medium | Small: Qaida page and bar. Medium: Qaida, Nazra (last surah), Hifz ("N ayat memorised") | Learn tab; in medium each part has its own link |
-| "Verse of the Day": "A new ayah each day, with its meaning." | Small, medium, large, lock screen (rectangle) | Small and lock screen: the translation only. Others: Arabic and the translation. It is English, or Urdu with that [supporting language](#12-duas) | Today |
+| "Verse of the Day": "A new ayah each day, with its meaning." | Small, medium, large, lock screen (rectangle) | Small and lock screen: the translation only. Others: Arabic and the translation. It is English, or Urdu with that [supporting language](#12-duas) | Today; the share icon opens the share preview |
+| "Hadith of the Day": "A short, authentic hadith each day, with its meaning." | As the verse | As the verse | As the verse |
 | "Qibla": "The direction of the Qibla from true north." | Lock screen (round, line) | Fixed bearing and one of 8 directions, such as "268° W". **Not a live compass** | Prayer tab |
 
 ### Actions without opening the app
@@ -1118,19 +1124,13 @@ Six widgets. They work without opening the app, from data the app saved last. Un
 
 ### When they update
 
-1. At every prayer time (sunrise too) for the next 24 hours, and at midnight for the verse.
-2. When the app saves new data that differs from the last: place, reading, recitation state, a new ayah while playing (not each word), Qaida page, practice.
+1. At every prayer time (sunrise too) for the next 24 hours, and at midnight for the verse and the hadith. The bar moves by itself on iOS. On Android it goes on in steps of 5 minutes or a fortieth of the time between the two, whichever is longer, with an alarm that does not wake the phone.
+2. When the app saves new data that differs from the last: place, reading, recitation state, a new ayah while playing (not each word), supporting language.
 3. When a prayer is ticked, in the app or a widget.
 
 ### Profiles
 
-The Learning widget follows the person:
-
-- Choosing: nothing personal (page 0, no surah, 0 ayat).
-- Child's profile: the child's Qaida page, the surah of the next planned Nazra lesson (or else Hifz), and the ayat passed in Hifz.
-- Otherwise: the parent's own practice.
-
-The tracker, place and reading place are the same for everyone.
+The widgets show nothing of a child's learning. The tracker, place and reading place are the same for everyone.
 
 ### Data
 
@@ -1139,10 +1139,10 @@ Shared storage `group.com.mujassir.daura`: `widget.snapshot` as JSON, and `praye
 ```
 place    { latitude, longitude, name, isEstimate }
 quran    { reader, place, reciter, state: idle|loading|playing|paused, playing? }
-learning { qaidaPage, qaidaPages (39), qaidaStarted, surah?, memorised }
+language en|ur
 ```
 
-Prayer times are worked out by the widget itself from the place. "Qur'an" memorised total: the ticked ayat of all 114 surahs.
+Prayer times are worked out by the widget itself from the place.
 
 ### Android (suggestion)
 
@@ -1156,9 +1156,11 @@ Prayer times are worked out by the widget itself from the place. "Qur'an" memori
 ### Acceptance checks
 
 - [ ] The prayer widget moves to the next prayer within a minute with the app closed, and after a restart.
+- [ ] After Isha the prayer widget shows Isha to Fajr, with today's five passed; from midnight the new dates, with Fajr marked.
 - [ ] Ticking from the widget changes the count, the streak and the app.
 - [ ] Before Fajr the tracker widget says "Yesterday's prayers, until Fajr" (medium, large).
-- [ ] On the profile screen, the Learning widget shows nothing of the last person.
+- [ ] The share icon of the verse and the hadith opens the share preview, with the app open and closed.
+- [ ] Changing the supporting language changes both.
 
 ### Source
 

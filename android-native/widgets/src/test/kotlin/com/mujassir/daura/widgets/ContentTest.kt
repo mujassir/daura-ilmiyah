@@ -3,7 +3,6 @@ package com.mujassir.daura.widgets
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.mujassir.daura.core.data.json.key
-import com.mujassir.daura.core.data.lessons.LearningCard
 import com.mujassir.daura.core.data.people.Child
 import com.mujassir.daura.core.data.people.FamilyRole
 import com.mujassir.daura.core.data.people.Profile
@@ -15,7 +14,11 @@ import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.prayer.PrayerTimes
 import com.mujassir.daura.core.data.reading.QuranPlayback
 import com.mujassir.daura.widgets.PrayerView.When
+import com.mujassir.daura.core.content.prayer.LearnDuas
+import com.mujassir.daura.core.data.reading.DailyVerse
+import java.io.File
 import java.time.Instant
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -37,9 +40,12 @@ class ContentTest {
 
     // Prayer times
 
-    @Test fun `the next prayer passes over sunrise`() {
-        val view = prayer(time(PrayerKind.Sunrise).minusSeconds(60))
-        assertEquals(PrayerKind.Dhuhr, view.kind)
+    @Test fun `Fajr ends with sunrise, which is not one of the five`() {
+        val before = prayer(time(PrayerKind.Sunrise).minusSeconds(60))
+        assertEquals(PrayerKind.Fajr to PrayerKind.Sunrise, before.from to before.kind)
+        assertEquals(listOf(When.Past, When.Later, When.Later, When.Later, When.Later), before.list.map { it.on })
+        val view = prayer(time(PrayerKind.Sunrise))
+        assertEquals(PrayerKind.Sunrise to PrayerKind.Dhuhr, view.from to view.kind)
         assertEquals(listOf(When.Past, When.Next, When.Later, When.Later, When.Later), view.list.map { it.on })
         assertEquals(PrayerKind.daily, view.list.map { it.kind })
     }
@@ -50,18 +56,21 @@ class ContentTest {
         assertEquals(PrayerKind.Maghrib, prayer(asr).kind)
     }
 
-    @Test fun `after Isha the list is tomorrow's, with its Fajr next`() {
+    @Test fun `both dates are those of the calendar day`() {
+        assertEquals("13 Rajab 1448 AH" to "2026-12-22", prayer(at(23, 59)).let { it.hijri to it.day })
+        assertEquals("14 Rajab 1448 AH" to "2026-12-23", prayer(at(0, on = day.plusDays(1))).let { it.hijri to it.day })
+    }
+
+    @Test fun `after Isha all of today's have passed, and Fajr is next`() {
         val view = prayer(at(23))
-        assertTrue(view.isTomorrow)
+        assertEquals(PrayerKind.Isha, view.from)
         assertEquals(PrayerKind.Fajr, view.kind)
         assertEquals(time(PrayerKind.Fajr, day.plusDays(1)), view.at)
-        assertEquals(listOf(When.Next) + List(4) { When.Later }, view.list.map { it.on })
-        assertEquals(view.time, view.list.first().time)
+        assertTrue(view.list.all { it.on == When.Past })
     }
 
     @Test fun `before Fajr the list is today's`() {
         val view = prayer(at(1))
-        assertFalse(view.isTomorrow)
         assertEquals(time(PrayerKind.Fajr), view.at)
         assertEquals(When.Next, view.list.first().on)
     }
@@ -74,7 +83,39 @@ class ContentTest {
         assertEquals(PrayerKind.Isha, view.kind)
         assertEquals(When.Next, view.list.last().on)
         assertTrue(view.list.dropLast(1).all { it.on == When.Past })
-        assertFalse(view.isTomorrow)
+    }
+
+    // The bar
+
+    @Test fun `the bar goes from nothing to nearly full in steps, and each has its alarm`() {
+        for (kind in PrayerKind.entries) {
+            val start = time(kind)
+            val span = PrayerTimes.span(start, lahore, zone)
+            assertEquals(0f, prayer(start).progress)
+            var now = start
+            var last = -1f
+            var count = 0
+            while (now < span.to.at) {
+                val view = prayer(now)
+                assertEquals(kind, view.from)
+                assertTrue(view.progress > last && view.progress <= span.progress(now))
+                last = view.progress
+                // Nothing changes before the alarm.
+                val next = Bar.next(span, now)
+                assertEquals(view.progress, prayer(next.minusSeconds(1)).progress)
+                assertTrue(java.time.Duration.between(now, next).toMinutes() <= 20)
+                now = next
+                count++
+            }
+            assertEquals(span.to.at, now)
+            assertTrue("$count steps from $kind", count in 10..42)
+            assertTrue(last > 0.9f)
+        }
+    }
+
+    @Test fun `the alarm of the bar also comes at midnight`() {
+        assertEquals(at(0, on = day.plusDays(1)), next(at(23, 59), Turns.Steps))
+        assertEquals(Bar.next(PrayerTimes.span(at(14), lahore, zone), at(14)), next(at(14), Turns.Prayers, Turns.Steps))
     }
 
     // When they change
@@ -156,28 +197,6 @@ class ContentTest {
         assertFalse(view(QuranPlayback.Status.Paused).canPause)
     }
 
-    // Learning
-
-    @Test fun `only the places somebody learns in show`() {
-        val told = Stage.entries.associateWith { LearningTile(it, "Told ${it.key}") }
-        assertEquals(listOf("Told nazra"), LearningView.of(listOf(Stage.Nazra), told, 12).tiles.map { it.title })
-    }
-
-    @Test fun `without the features the Qaida still has its page`() {
-        val view = LearningView.of(Stage.entries, emptyMap(), 12)
-        assertEquals("Page 12 of 39", view.lead.title)
-        assertEquals(listOf("Page 12 of 39", "Recite with a reciter", "Recite from memory"), view.tiles.map { it.title })
-        assertTrue(LearningView.nobody.tiles.none { it.used })
-    }
-
-    @Test fun `the small one shows what is late, then what is used`() {
-        fun card(stage: Stage, state: LearningCard.State, used: Boolean = true) = LearningTile.of(LearningCard(stage, "T", "D", state, used = used))
-        val nazra = card(Stage.Nazra, LearningCard.State.Free)
-        val hifz = card(Stage.Hifz, LearningCard.State.Late)
-        assertEquals(Stage.Hifz, LearningView(listOf(card(Stage.Qaida, LearningCard.State.Free), nazra, hifz)).lead.stage)
-        assertEquals(Stage.Nazra, LearningView(listOf(card(Stage.Qaida, LearningCard.State.Nothing, used = false), nazra)).lead.stage)
-    }
-
     // Whose they are
 
     private val ali = Child(name = "Ali", stages = listOf(Stage.Nazra))
@@ -193,7 +212,7 @@ class ContentTest {
 
     @Test fun `a process started for a widget stays with the child`() {
         val person = WidgetPerson.of(shared, isOpened = false, lastChild = ali.id.key)
-        assertEquals(WidgetPerson(ali.id.key, listOf(Stage.Nazra), isLive = false), person)
+        assertEquals(WidgetPerson(ali.id.key), person)
         assertEquals(person, WidgetPerson.of(shared.copy(locked = false, profile = Profile.Myself), isOpened = false, lastChild = ali.id.key))
         // Removed, moved to a phone of their own, or sharing was turned off.
         assertNull(WidgetPerson.of(shared.copy(all = listOf(Child(name = "Sara"))), isOpened = false, lastChild = ali.id.key))
@@ -203,14 +222,24 @@ class ContentTest {
 
     @Test fun `each person has their own, and a visit changes nothing`() {
         val child = shared.copy(profile = Profile.OfChild(ali.id))
-        assertEquals(WidgetPerson(ali.id.key, listOf(Stage.Nazra), isLive = true), WidgetPerson.of(child, true, ""))
-        assertEquals(listOf(Stage.Nazra), WidgetPerson.of(child.copy(visiting = true), true, "")?.places)
-        assertEquals(Stage.entries, WidgetPerson.of(shared.copy(profile = Profile.Myself), true, "")?.places)
+        assertEquals(WidgetPerson(ali.id.key), WidgetPerson.of(child, true, ""))
+        assertEquals(WidgetPerson(ali.id.key), WidgetPerson.of(child.copy(visiting = true), true, ""))
+        assertEquals(WidgetPerson("myself"), WidgetPerson.of(shared.copy(profile = Profile.Myself), true, ""))
         val own = Who(all = listOf(ali), role = FamilyRole.OwnDevice(ali.id))
         assertEquals(ali.id.key, WidgetPerson.of(own, false, "")?.person)
         assertEquals(ali.id.key, WidgetPerson.lastChild(child))
         assertEquals("", WidgetPerson.lastChild(shared))
         assertEquals("", WidgetPerson.lastChild(own))
+    }
+
+    // The verse and the hadith
+
+    @Test fun `the hadith of the picker is the app's own, and each says where to share it`() {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "ios/Daura/Resources/learn-hadith.json") }.first { it.exists() }
+        val hadith = Json { ignoreUnknownKeys = true }.decodeFromString(LearnDuas.serializer(), file.readText()).dua("best-of-you")!!
+        assertEquals(DailyView.of(hadith, LocalDate.ofEpochDay(0), "indopak"), Samples.hadith)
+        assertEquals("share-hadith?day=0", Samples.hadith.link)
+        assertEquals("share-verse?day=${day.toEpochDay()}", DailyView.of(DailyVerse.on(day), day, "indopak").link)
     }
 
     // The rest
@@ -223,7 +252,7 @@ class ContentTest {
 
     @Test fun `what looks the same has the same mark in every process`() {
         val view = Shown.Of(prayer(at(14)))
-        assertEquals(view.toString(), Shown.Of(prayer(at(14, 5))).toString())
+        assertEquals(view.toString(), Shown.Of(prayer(at(13, 59))).toString())
         assertNotEquals(view.toString(), Shown.Of(prayer(at(16))).toString())
         assertFalse(view.toString().contains('@'))
         assertEquals("SetUp", Shown.SetUp.toString())
@@ -236,13 +265,11 @@ class ContentTest {
         assertEquals(PrayerForm.Small, PrayerForm.of(size(165, 185)))
         assertEquals(PrayerForm.Strip, PrayerForm.of(size(250, 110)))
         assertEquals(PrayerForm.Wide, PrayerForm.of(size(340, 185)))
+        assertEquals(PrayerForm.Large, PrayerForm.of(size(340, 380)))
         assertEquals(PrayerForm.Tall, PrayerForm.of(size(165, 380)))
         assertEquals(TrackerForm.Small, TrackerForm.of(size(165, 185)))
         assertEquals(TrackerForm.Row, TrackerForm.of(size(340, 185)))
         assertEquals(TrackerForm.Large, TrackerForm.of(size(340, 380)))
         assertEquals(TrackerForm.Marks, TrackerForm.of(roomOf(size(340, 185), 2f), size(340, 185)))
-        assertEquals(LearningForm.Tiles, LearningForm.of(size(340, 185), 3))
-        assertEquals(LearningForm.List, LearningForm.of(size(165, 380), 3))
-        assertEquals(LearningForm.Small, LearningForm.of(size(340, 185), 1))
     }
 }

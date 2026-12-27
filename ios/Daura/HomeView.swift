@@ -50,10 +50,12 @@ struct HomeView: View {
 
     @AppStorage(SupportLanguage.key) private var language = SupportLanguage.english
     private var verse: Verse { dailyVerse(on: today) }
+    private var hadith: DailyHadith { .on(today) }
 
     private var widgets: [TodayWidget] {
         let visible = layout.visible(qaidaStarted: model.qaidaStarted, hasChildren: !ChildStore.shared.children.isEmpty, places: ChildStore.shared.places,
-                                     arabicStarted: ArabicStore.isShown && ArabicStore.shared.progress.opened)
+                                     arabicStarted: ArabicStore.isShown && ArabicStore.shared.progress.opened,
+                                     hasHadith: !Family.isChildDevice)
         guard verseLeads, visible.contains(.verse) else { return visible }
         return [.verse] + visible.filter { $0 != .verse }
     }
@@ -120,6 +122,7 @@ struct HomeView: View {
         .animation(.snappy, value: audio.state == .idle)
         .dauraScreen(readable: false)
         .navigationTitle("Today")
+        .sharePreview($sharing)
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { today = Date() }
@@ -231,6 +234,11 @@ struct HomeView: View {
                 SectionTitle(title: "Verse of the day")
                 verseCard
             }
+        case .hadith:
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(title: "Hadith of the day")
+                hadithCard
+            }
         }
     }
 
@@ -245,7 +253,7 @@ struct HomeView: View {
     private func weight(_ widget: TodayWidget) -> Double {
         switch widget {
         case .prayer: prayerSize == .big ? 4.2 : prayerSize == .medium ? 3 : 1.6
-        case .verse: 2.4
+        case .verse, .hadith: 2.4
         case .tracker: 2.2
         case .quran: 1.8
         case .qaida, .nazra, .hifz, .arabic: 1.1
@@ -340,28 +348,38 @@ struct HomeView: View {
     }
 
     private var verseCard: some View {
+        dailyCard(arabic: verse.arabic, english: verse.english, urdu: verse.urdu, reference: verse.reference, urduReference: verse.urduReference,
+                  share: "Share verse") { .daily(verse) }
+    }
+
+    private var hadithCard: some View {
+        dailyCard(arabic: hadith.arabic, english: hadith.english, urdu: hadith.urdu, reference: hadith.reference, urduReference: hadith.urduReference,
+                  share: "Share hadith") { .daily(hadith) }
+    }
+
+    private func dailyCard(arabic: String, english: String, urdu: String, reference: String, urduReference: String,
+                           share: String, piece: @escaping () -> SharePiece?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ArabicVerseText(verse.arabic, size: 28)
+            ArabicVerseText(arabic, size: 28)
             // One translation only, in the supporting language.
             if language == .urdu {
-                UrduText(verse.urdu, size: .text)
+                UrduText(urdu, size: .text)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
-                Text("“\(verse.english)”")
+                Text("“\(english)”")
                     .font(.body)
                     .foregroundStyle(Palette.ink)
             }
             HStack {
-                Badge(text: language == .urdu ? verse.urduReference : verse.reference, tint: Palette.goldDeep).urdu(language == .urdu)
+                Badge(text: language == .urdu ? urduReference : reference, tint: Palette.goldDeep).urdu(language == .urdu)
                 Spacer()
-                Button { sharing = .daily(verse) } label: {
+                Button { sharing = piece() } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.body.weight(.medium))
                 }
-                .accessibilityLabel("Share verse")
-                .sharePreview($sharing)
+                .accessibilityLabel(share)
             }
         }
         .card(padding: 18)
@@ -1121,7 +1139,7 @@ private struct TightLabelStyle: LabelStyle {
 // MARK: - Customizable widgets
 
 enum TodayWidget: String, CaseIterable, Identifiable {
-    case prayer, tracker, quran, children, qaida, nazra, hifz, arabic, shortcuts, verse
+    case prayer, tracker, quran, children, qaida, nazra, hifz, arabic, shortcuts, verse, hadith
 
     var id: String { rawValue }
 
@@ -1140,6 +1158,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         case .arabic: "Learn Arabic"
         case .shortcuts: "Shortcuts"
         case .verse: "Verse of the Day"
+        case .hadith: "Hadith of the Day"
         }
     }
 
@@ -1155,6 +1174,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         case .arabic: "Go on with your lesson. Shows once you've opened Learn Arabic."
         case .shortcuts: "Qibla, duas, Nazra, Hifz and more"
         case .verse: "A new ayah each day. Comes first when you open Today for the first time that day."
+        case .hadith: "A short, authentic hadith each day"
         }
     }
 
@@ -1170,6 +1190,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         case .arabic: "character.bubble.fill"
         case .shortcuts: "square.grid.2x2.fill"
         case .verse: "quote.opening"
+        case .hadith: "text.quote"
         }
     }
 
@@ -1185,6 +1206,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         case .arabic: .indigo
         case .shortcuts: .indigo
         case .verse: Palette.gold
+        case .hadith: Palette.goldDeep
         }
     }
 }
@@ -1250,10 +1272,10 @@ struct TodayLayout: RawRepresentable, Equatable {
         order.map { hidden.contains($0) ? "-\($0.rawValue)" : $0.rawValue }.joined(separator: ",")
     }
 
-    func visible(qaidaStarted: Bool, hasChildren: Bool, places: [Child.Stage], arabicStarted: Bool) -> [TodayWidget] {
+    func visible(qaidaStarted: Bool, hasChildren: Bool, places: [Child.Stage], arabicStarted: Bool, hasHadith: Bool) -> [TodayWidget] {
         order.filter {
             !hidden.contains($0) && (qaidaStarted || $0 != .qaida) && (hasChildren || $0 != .children)
-                && ($0.place.map(places.contains) ?? true) && (arabicStarted || $0 != .arabic)
+                && ($0.place.map(places.contains) ?? true) && (arabicStarted || $0 != .arabic) && (hasHadith || $0 != .hadith)
         }
     }
 }

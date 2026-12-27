@@ -78,7 +78,7 @@ quran,qaida,noorani,hifz,nazra,tajweed,tilawat,recitation,memorize,prayer times,
 • Noorani Qaida lessons for your children: add each child, plan lessons day by day, and follow their scores and progress.
 • Better reports: see which words and rules to practise, tap a word to hear it, and share the report.
 • Choose the first and last ayah to practise, handy for long surahs.
-• Widgets for the Home Screen and Lock Screen: prayer times, prayer tracker, the Qur'an and lessons.
+• Widgets for the Home Screen and Lock Screen: prayer times, prayer tracker, the Qur'an, and a verse and a hadith each day.
 • Nazra Quran and Practice Hifz now use the whole screen on iPad.
 • Translations are now two in English and two in Urdu.
 ```

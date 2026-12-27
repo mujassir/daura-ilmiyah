@@ -104,6 +104,9 @@ struct DuaLibrary: Codable {
     static let duas: DuaLibrary = Bundle.main.decode("learn-duas.json")
     static let hadith: DuaLibrary = Bundle.main.decode("learn-hadith.json")
 
+    /// The whole of a hadith of the day.
+    static func daily(_ hadith: DailyHadith) -> LearnDua? { self.hadith.duas.first { $0.id == hadith.id } }
+
     /// Each dua's words for the search, without vowel signs or the marks over Latin letters. No two of both books have the same id.
     private static let index: [String: String] = Dictionary(uniqueKeysWithValues: (duas.duas + hadith.duas).map { dua in
         var words = [dua.title.en, dua.title.ro, dua.title.ur, dua.when.en, dua.when.ro, dua.when.ur] + dua.source + dua.sourceUr

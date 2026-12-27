@@ -15,7 +15,6 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.updateAll
 import com.mujassir.daura.core.data.AppStart
 import com.mujassir.daura.core.data.db.AppScope
-import com.mujassir.daura.core.data.lessons.LearningOverview
 import com.mujassir.daura.core.data.place.PlaceStore
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.setting
@@ -28,7 +27,6 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
-import dagger.multibindings.Multibinds
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -48,11 +46,11 @@ import kotlinx.coroutines.launch
 
 /** The six widgets. */
 enum class WidgetKind(val widget: DauraWidget<*>, val receiver: KClass<out GlanceAppWidgetReceiver>, val turns: Turns) {
-    Prayer(PrayerTimesWidget, PrayerTimesReceiver::class, Turns.Prayers),
+    Prayer(PrayerTimesWidget, PrayerTimesReceiver::class, Turns.Steps),
     Tracker(SalahTrackerWidget, SalahTrackerReceiver::class, Turns.Prayers),
     Quran(QuranWidget, QuranReceiver::class, Turns.Never),
-    Learning(LearningWidget, LearningReceiver::class, Turns.Days),
     Verse(VerseWidget, VerseReceiver::class, Turns.Days),
+    Hadith(HadithWidget, HadithReceiver::class, Turns.Days),
     Qibla(QiblaWidget, QiblaReceiver::class, Turns.Never),
 }
 
@@ -211,6 +209,4 @@ interface WidgetAccess {
 @InstallIn(SingletonComponent::class)
 internal interface WidgetModule {
     @Binds @IntoSet fun sync(it: WidgetSync): AppStart
-    /** Empty until the practice features add theirs. */
-    @Multibinds fun overviews(): Set<LearningOverview>
 }

@@ -24,7 +24,6 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
@@ -46,15 +45,13 @@ import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextAlign
 import androidx.glance.unit.ColorProvider
-import com.mujassir.daura.core.data.people.Stage
 import com.mujassir.daura.core.data.settings.SupportLanguage
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.DauraSchemes
-import com.mujassir.daura.core.design.Tints
 
 class QuranReceiver : DauraReceiver(QuranWidget)
-class LearningReceiver : DauraReceiver(LearningWidget)
 class VerseReceiver : DauraReceiver(VerseWidget)
+class HadithReceiver : DauraReceiver(HadithWidget)
 class QiblaReceiver : DauraReceiver(QiblaWidget)
 
 // Qur'an
@@ -121,133 +118,95 @@ class PlayQuran : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = WidgetAccess.of(context).data().play()
 }
 
-// Learning
+// Verse and hadith of the day
 
-internal enum class LearningForm {
-    Line, Small, /** Every place, one under the other. */ List, /** Side by side. */ Tiles;
+object VerseWidget : DailyWidget(Samples.verse) { override fun shown(data: WidgetData) = data.verse }
+object HadithWidget : DailyWidget(Samples.hadith) { override fun shown(data: WidgetData) = data.hadith }
 
-    companion object {
-        fun of(room: DpSize, places: Int) = when {
-            places > 1 && room.width >= 250.dp && room.height >= 100.dp -> Tiles
-            places > 1 && room.height >= 60.dp * places + 40.dp && room.width >= 130.dp -> List
-            room.height >= 100.dp -> Small
-            else -> Line
+abstract class DailyWidget(sample: DailyView) : DauraWidget<DailyView>("today", R.drawable.widget_quote, sample, DpSize(320.dp, 180.dp)) {
+
+    /** Where the share icon goes. It lies over the content, so that a finger has more room than the icon takes. */
+    internal enum class Share {
+        /** In the corner across from the title or the quotation mark, where nothing else is. */
+        Corner,
+        /** Beside the words, which leave [SIDE] free. */
+        Beside,
+        /** In the corner beside the reference, which leaves [FOOT] free. */
+        Foot,
+        /** No room: a tap opens the app. */
+        None;
+
+        companion object {
+            fun of(room: DpSize) = if (hasArabic(room) || room.height >= 120.dp) Corner else if (room.width >= 150.dp) Beside else if (room.height >= 96.dp) Foot else None
         }
     }
-}
-
-object LearningWidget : DauraWidget<LearningView>("learn", R.drawable.widget_school, Samples.learning, DpSize(320.dp, 160.dp)) {
-    override fun shown(data: WidgetData) = data.learning
 
     @Composable
-    override fun Content(content: LearningView, room: DpSize) = when (LearningForm.of(room, content.tiles.size)) {
-        LearningForm.Line -> OneLine(content.lead, GlanceModifier.fillMaxSize(), room.height < TINY)
-        LearningForm.Small -> Tile(content.lead, room, GlanceModifier.fillMaxSize(), content.lead.stage.title)
-        LearningForm.List -> Column(GlanceModifier.fillMaxSize()) { for (tile in content.tiles) OneLine(tile, link(tile).fillMaxWidth().defaultWeight(), tiny = false) }
-        LearningForm.Tiles -> Column(GlanceModifier.fillMaxSize(), Alignment.Vertical.CenterVertically) {
-            if (room.height >= 150.dp) {
-                Label("Learning", 12.sp, color = GlanceTheme.colors.onSurfaceVariant, weight = FontWeight.Medium)
-                Spacer(GlanceModifier.height(8.dp))
+    override fun Content(content: DailyView, room: DpSize) {
+        val share = Share.of(room)
+        val isBeside = share == Share.Beside
+        // Urdu's quotation mark is on the right, also on a phone that is itself in a language written from there.
+        val isRtl = LocalContext.current.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val atStart = content.isUrdu && !hasArabic(room) && !isRtl
+        Box(GlanceModifier.fillMaxSize()) {
+            Box(GlanceModifier.fillMaxSize().let { if (!isBeside) it else if (atStart) it.padding(start = SIDE) else it.padding(end = SIDE) }) {
+                val width = LocalSize.current.width - PADDING * 2 - if (isBeside) SIDE else 0.dp
+                val foot = width - if (share == Share.Foot) FOOT else 0.dp
+                if (content.isUrdu) InUrdu(content, room, width, foot) else InEnglish(content, room, width, foot)
             }
-            Row(GlanceModifier.fillMaxWidth()) {
-                content.tiles.forEachIndexed { index, tile ->
-                    if (index > 0) Spacer(GlanceModifier.width(10.dp))
-                    Tile(tile, room, link(tile).defaultWeight(), tile.stage.short)
+            if (share != Share.None) {
+                val corner = Alignment(
+                    if (atStart) Alignment.Horizontal.Start else Alignment.Horizontal.End,
+                    when (share) { Share.Beside -> Alignment.Vertical.CenterVertically; Share.Foot -> Alignment.Vertical.Bottom; else -> Alignment.Vertical.Top },
+                )
+                Box(GlanceModifier.fillMaxSize(), corner) {
+                    Box(GlanceModifier.size(if (share == Share.Corner) 40.dp else SIDE).clickable(open(content.link)).semantics { contentDescription = content.kind.share }, corner) {
+                        Icon(R.drawable.widget_share, if (share == Share.Foot) 16.dp else 20.dp, GlanceTheme.colors.primary)
+                    }
                 }
             }
         }
     }
 
-    private fun link(tile: LearningTile) = GlanceModifier.clickable(open(tile.stage.key))
-
     @Composable
-    private fun Tile(tile: LearningTile, room: DpSize, modifier: GlanceModifier, name: String) = Column(modifier, Alignment.Vertical.CenterVertically) {
-        val roomy = room.height >= 134.dp
-        Icon(icon(tile), 24.dp, tint(tile))
-        Spacer(GlanceModifier.height(4.dp))
-        Label(name, 14.sp, weight = FontWeight.Bold)
-        Label(tile.title.ifEmpty { tile.detail }, 12.sp, lines = if (room.height >= 120.dp) 2 else 1)
-        if (roomy && tile.title.isNotEmpty() && tile.detail.isNotEmpty()) Detail(tile, 2)
-        Bar(tile)
-    }
-
-    @Composable
-    private fun OneLine(tile: LearningTile, modifier: GlanceModifier, tiny: Boolean) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon(tile), 24.dp, tint(tile))
-        Spacer(GlanceModifier.width(10.dp))
-        if (tiny) Label(tile.stage.short, fittingLine(tile.stage.short, 14, LocalSize.current.width - 62.dp), GlanceModifier.defaultWeight(), weight = FontWeight.Bold)
-        else Column(GlanceModifier.defaultWeight()) {
-            Label(tile.stage.short, 14.sp, weight = FontWeight.Bold)
-            Label(listOf(tile.title, tile.detail).filter { it.isNotEmpty() }.joinToString(" · "), 12.sp, color = if (tile.isLate) GlanceTheme.colors.secondary else GlanceTheme.colors.onSurfaceVariant)
-            Bar(tile)
-        }
-    }
-
-    @Composable
-    private fun Detail(tile: LearningTile, lines: Int) =
-        Label(tile.detail, 11.sp, color = if (tile.isLate) GlanceTheme.colors.secondary else GlanceTheme.colors.onSurfaceVariant, lines = lines)
-
-    @Composable
-    private fun Bar(tile: LearningTile) {
-        val progress = tile.progress ?: return
-        Spacer(GlanceModifier.height(5.dp))
-        LinearProgressIndicator(progress.coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(4.dp), tint(tile), GlanceTheme.colors.surfaceVariant)
-    }
-
-    private fun icon(tile: LearningTile) = when (tile.stage) {
-        Stage.Qaida -> R.drawable.widget_qaida
-        Stage.Nazra -> R.drawable.widget_nazra
-        Stage.Hifz -> R.drawable.widget_hifz
-    }
-
-    @Composable
-    private fun tint(tile: LearningTile) = when (tile.stage) {
-        Stage.Qaida -> GlanceTheme.colors.tertiary
-        Stage.Nazra -> plain(Tints.red)
-        Stage.Hifz -> plain(Tints.purple)
-    }
-}
-
-// Verse of the day
-
-object VerseWidget : DauraWidget<VerseView>("today", R.drawable.widget_quote, Samples.verse, DpSize(320.dp, 180.dp)) {
-    override fun shown(data: WidgetData) = data.verse
-
-    /** The Arabic needs room: below this only the meaning shows, as on iOS. */
-    internal fun hasArabic(room: DpSize) = room.width >= 200.dp && room.height >= 140.dp
-
-    @Composable
-    override fun Content(content: VerseView, room: DpSize) {
-        if (content.language == SupportLanguage.Urdu) return InUrdu(content, room)
-        val verse = content.verse
+    private fun InEnglish(content: DailyView, room: DpSize, width: Dp, foot: Dp) {
+        val size = LocalSize.current
+        val scale = LocalContext.current.resources.configuration.fontScale
         if (!hasArabic(room)) return Column(GlanceModifier.fillMaxSize(), Alignment.Vertical.CenterVertically) {
-            val size = LocalSize.current
             val quote = room.height >= 120.dp
             val reference = room.height >= 74.dp
             if (quote) Icon(R.drawable.widget_quote, 22.dp, GlanceTheme.colors.tertiary)
-            val taken = (if (quote) 52.dp else 14.dp) + (if (reference) 19.dp else 0.dp) * LocalContext.current.resources.configuration.fontScale + if (!quote && room.height >= 96.dp) 18.dp else 0.dp
-            Label(verse.english, fitting(verse.english, if (quote) 16 else 14, size.width - PADDING * 2, size.height - taken), weight = FontWeight.Medium, lines = 9)
-            if (reference) Label(verse.reference, fittingLine(verse.reference, 11, size.width - PADDING * 2), GlanceModifier.padding(top = 3.dp), GlanceTheme.colors.primary, FontWeight.Medium)
+            val taken = (if (quote) 52.dp else 14.dp) + (if (reference) 19.dp else 0.dp) * scale + if (!quote && room.height >= 96.dp) 18.dp else 0.dp
+            Label(content.english, fitting(content.english, if (quote) 16 else 14, width, size.height - taken, least = 8), weight = FontWeight.Medium, lines = 9)
+            // Where it is narrow, without the grade.
+            val source = if (room.width < 140.dp) content.reference.substringBefore(" · ") else content.reference
+            if (reference) Label(source, fittingLine(source, 11, foot), GlanceModifier.padding(top = 3.dp), GlanceTheme.colors.primary, FontWeight.Medium)
         }
         val large = room.height >= 260.dp
+        val largest = if (large) 17 else 14
+        // On two lines, or in smaller letters on three; the Arabic takes what the other lines leave.
+        val line = (if (large) 23.dp else 19.dp) * scale
+        val two = fitting(content.english, largest, width, line * 2)
+        val lines = if (two.value >= largest) 2 else 3
+        val meaning = if (lines == 2) two else fitting(content.english, largest, width, line * 3)
         Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Label("Verse of the day", 12.sp, GlanceModifier.fillMaxWidth(), GlanceTheme.colors.onSurfaceVariant, FontWeight.Medium)
-            // What the other lines leave, with the meaning on two of them.
-            Arabic(content, GlanceModifier.fillMaxWidth().defaultWeight(), large, LocalSize.current.height - PADDING * 2 - (if (large) 100.dp else 74.dp) * LocalContext.current.resources.configuration.fontScale)
-            Label(verse.english, if (large) 17.sp else 14.sp, align = TextAlign.Center, lines = 3)
+            Title(content)
+            Arabic(content, GlanceModifier.fillMaxWidth().defaultWeight(), large, size.height - PADDING * 2 - (if (large) 100.dp else 74.dp) * scale - if (lines == 2) 0.dp else line)
+            Label(content.english, meaning, align = TextAlign.Center, lines = 4)
             Spacer(GlanceModifier.height(if (large) 8.dp else 3.dp))
-            Label(verse.reference, 12.sp, color = GlanceTheme.colors.secondary, weight = FontWeight.Medium)
+            Label(content.reference, 12.sp, color = GlanceTheme.colors.secondary, weight = FontWeight.Medium)
         }
     }
 
+    @Composable
+    private fun Title(content: DailyView) = Label(content.kind.title, 12.sp, GlanceModifier.fillMaxWidth(), GlanceTheme.colors.onSurfaceVariant, FontWeight.Medium)
+
     /** The same with the meaning and the reference in Urdu. */
     @Composable
-    private fun InUrdu(content: VerseView, room: DpSize) {
+    private fun InUrdu(content: DailyView, room: DpSize, width: Dp, foot: Dp) {
         val context = LocalContext.current
         val size = LocalSize.current
         val scale = context.resources.configuration.fontScale
-        val width = size.width - PADDING * 2
-        val verse = content.verse
         val arabic = hasArabic(room)
         val large = arabic && room.height >= 260.dp
         val quote = !arabic && room.height >= 120.dp
@@ -258,11 +217,11 @@ object VerseWidget : DauraWidget<VerseView>("today", R.drawable.widget_quote, Sa
         }
         val align = if (arabic) LetterAlign.Center else LetterAlign.Right
         val reference = if (room.height < 74.dp) null else remember(content, size) {
-            Drawings.urdu(context, verse.urduReference, width, space * 0.36f, if (arabic) 12 else 11, Medium, align, lines = 1)
+            Drawings.urdu(context, content.urduReference, foot, space * 0.36f, if (arabic) 12 else 11, Medium, align, lines = 1)
         }
         val left = space - (reference?.let { heightOf(it, context) } ?: 0.dp)
         val meaning = remember(content, size) {
-            Drawings.urdu(context, verse.urdu, width, if (arabic) left * 0.5f else left, if (large) 21 else if (arabic || !quote) 17 else 19, if (arabic) Normal else Medium, align)
+            Drawings.urdu(context, content.urdu, width, if (arabic) left * 0.5f else left, if (large) 21 else if (arabic || !quote) 17 else 19, if (arabic) Normal else Medium, align)
         }
         if (!arabic) return Column(
             GlanceModifier.fillMaxSize(), Alignment.Vertical.CenterVertically,
@@ -270,15 +229,15 @@ object VerseWidget : DauraWidget<VerseView>("today", R.drawable.widget_quote, Sa
             if (context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) Alignment.Horizontal.Start else Alignment.Horizontal.End,
         ) {
             if (quote) Icon(R.drawable.widget_quote, 22.dp, GlanceTheme.colors.tertiary)
-            Urdu(verse.urdu, meaning, left, GlanceTheme.colors.onSurface)
-            reference?.let { Urdu(verse.urduReference, it, space, GlanceTheme.colors.primary) }
+            Urdu(content.urdu, meaning, left, GlanceTheme.colors.onSurface)
+            reference?.let { Urdu(content.urduReference, it, space, GlanceTheme.colors.primary) }
         }
         Column(GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Label("Verse of the day", 12.sp, GlanceModifier.fillMaxWidth(), GlanceTheme.colors.onSurfaceVariant, FontWeight.Medium)
+            Title(content)
             Arabic(content, GlanceModifier.fillMaxWidth().defaultWeight(), large, left - heightOf(meaning, context))
-            Urdu(verse.urdu, meaning, left, GlanceTheme.colors.onSurface)
+            Urdu(content.urdu, meaning, left, GlanceTheme.colors.onSurface)
             if (large) Spacer(GlanceModifier.height(8.dp))
-            reference?.let { Urdu(verse.urduReference, it, space, GlanceTheme.colors.secondary) }
+            reference?.let { Urdu(content.urduReference, it, space, GlanceTheme.colors.secondary) }
         }
     }
 
@@ -297,13 +256,19 @@ object VerseWidget : DauraWidget<VerseView>("today", R.drawable.widget_quote, Sa
      * takes the largest size that fits, so nothing is ever cut.
      */
     @Composable
-    private fun Arabic(view: VerseView, modifier: GlanceModifier, large: Boolean, room: Dp) {
+    private fun Arabic(view: DailyView, modifier: GlanceModifier, large: Boolean, room: Dp) {
         val context = LocalContext.current
         val size = LocalSize.current
         val width = size.width - PADDING * 2
         val height = room.coerceAtLeast(40.dp)
-        val picture = remember(view, size) { Drawings.arabic(context, view.verse.arabic, ArabicFont.of(view.font), width, height, if (large) 40 else 30) }
-        Image(ImageProvider(picture), view.verse.arabic, modifier, ContentScale.Fit, ColorFilter.tint(GlanceTheme.colors.primary))
+        val picture = remember(view, size) { Drawings.arabic(context, view.arabic, ArabicFont.of(view.font), width, height, if (large) 40 else 30) }
+        Image(ImageProvider(picture), view.arabic, modifier, ContentScale.Fit, ColorFilter.tint(GlanceTheme.colors.primary))
+    }
+    internal companion object {
+        /** The Arabic needs room: below this only the meaning shows, as on iOS. */
+        fun hasArabic(room: DpSize) = room.width >= 200.dp && room.height >= 140.dp
+        private val SIDE = 36.dp
+        private val FOOT = 20.dp
     }
 }
 

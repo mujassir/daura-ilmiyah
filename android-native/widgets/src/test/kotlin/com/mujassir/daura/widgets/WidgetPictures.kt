@@ -17,11 +17,16 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
+import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.reading.DailyVerse
 import com.mujassir.daura.core.data.settings.SupportLanguage
+import com.mujassir.daura.core.content.prayer.LearnDua
+import com.mujassir.daura.core.content.prayer.LearnDuas
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,11 +90,11 @@ class WidgetPictures {
         for (size in sizes) {
             val at = "${size.width.value.toInt()}x${size.height.value.toInt()}$suffix"
             fun <T : Any> one(name: String, widget: DauraWidget<T>, content: T) = "$name-$at".let { check(it, draw(it, widget, Shown.Of(content), size)) }
-            one("prayer", PrayerTimesWidget, Samples.prayer.copy(isTomorrow = size.width == 340.dp, at = Instant.now().plusSeconds(5_900)))
+            one("prayer", PrayerTimesWidget, Samples.prayer.copy(at = Instant.now().plusSeconds(5_900)))
             one("tracker", SalahTrackerWidget, Samples.tracker.copy(isLastNight = true))
             one("quran", QuranWidget, Samples.quran)
-            one("learning", LearningWidget, Samples.learning)
             one("verse", VerseWidget, Samples.verse)
+            if (size.height >= 100.dp) one("hadith", HadithWidget, Samples.hadith)
             one("qibla", QiblaWidget, Samples.qibla)
             "choose-$at".let { check(it, draw(it, SalahTrackerWidget, Shown.Choose, size)) }
         }
@@ -100,16 +105,65 @@ class WidgetPictures {
     @Test @Config(qualifiers = "+night") fun dark() = all("-dark")
     @Test fun largeText() { RuntimeEnvironment.setFontScale(2f); all("-large") }
 
-    /** Every verse at every size: one translation, in Urdu, and each picture whole and inside the widget. */
-    private fun urdu(suffix: String) {
-        for (size in sizes) DailyVerse.all.forEachIndexed { index, verse ->
-            val name = "verse-urdu-$index-${size.width.value.toInt()}x${size.height.value.toInt()}$suffix"
-            val root = draw(name, VerseWidget, Shown.Of(VerseView(verse, "indopak", SupportLanguage.Urdu)), size)
+    /** At the edges of each layout, with the longest names, and at times of the day that look different. */
+    private fun prayers(suffix: String) {
+        val zone = java.time.ZoneId.of("Asia/Riyadh")
+        val place = com.mujassir.daura.core.data.place.Place(24.71, 46.68, "Riyadh")
+        val format = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)
+        fun at(hour: Int) = PrayerView.of(
+            LocalDate.of(2026, 12, 27).atTime(hour, 40).atZone(zone).toInstant(), place, zone, { format.format(it.atZone(zone)) }, { "Sun, 27 Dec" }, { "Sunday, 27 December 2026" },
+        ).copy(at = Instant.now().plusSeconds(5_900))
+        val long = at(17).copy(place = "Al Madinah Al Munawwarah", hijri = "29 Jumada al-Akhirah 1448 AH", day = "Wed, 27 Sept", fullDay = "Wednesday, 27 September 2026")
+        val edges = listOf(DpSize(130.dp, 138.dp), DpSize(165.dp, 153.dp), DpSize(130.dp, 280.dp), DpSize(250.dp, 104.dp), DpSize(250.dp, 150.dp), DpSize(340.dp, 150.dp), DpSize(250.dp, 300.dp), DpSize(340.dp, 300.dp))
+        for (size in sizes + edges) for ((name, view) in listOf("night" to at(22), "asr" to at(15), "fajr" to at(5), "long" to long)) {
+            val at = "prayer-$name-${size.width.value.toInt()}x${size.height.value.toInt()}$suffix"
+            val root = draw(at, PrayerTimesWidget, Shown.Of(view), size)
+            check(at, root)
+            val texts = views(root).filterIsInstance<TextView>().map { it.text.toString() }
+            val names = PrayerKind.entries.map { it.title }
+            for (name in views(root).filterIsInstance<TextView>()) if (name.text.toString() in names) assertEquals("$at: ${name.text}", 0, name.layout.getEllipsisCount(0))
+            val form = PrayerForm.of(roomOf(size, context.resources.configuration.fontScale))
+            if (form in listOf(PrayerForm.Tall, PrayerForm.Strip, PrayerForm.Wide, PrayerForm.Large)) assertTrue("$at: $texts", view.list.all { it.kind.title in texts })
+            if (form in listOf(PrayerForm.Small, PrayerForm.Tall, PrayerForm.Wide, PrayerForm.Large)) assertTrue("$at: $texts", view.hijri in texts && (view.day in texts || view.fullDay in texts))
+            assertTrue("$at: $texts", texts.any { view.kind.title in it } && texts.any { view.time in it })
+        }
+        "prayer-setup$suffix".let { check(it, draw(it, PrayerTimesWidget, Shown.SetUp, DpSize(340.dp, 185.dp))) }
+        assertEquals("", cut.joinToString("\n"))
+    }
+
+    @Test fun prayer() = prayers("")
+    @Test fun prayerLargeText() { RuntimeEnvironment.setFontScale(1.3f); prayers("-large") }
+
+    private val day = LocalDate.ofEpochDay(20_000)
+    private val hadith = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "ios/Daura/Resources/learn-hadith.json") }.first { it.exists() }
+        .let { Json { ignoreUnknownKeys = true }.decodeFromString(LearnDuas.serializer(), it.readText()) }
+    /** The longest in each language, or with `DAURA_PICTURES` all of them. */
+    private val shown = if (folder != null) hadith.daily else listOf<(LearnDua.Line) -> String>({ it.en }, { it.ur }, { it.ar })
+        .flatMap { text -> hadith.daily.sortedByDescending { text(hadith.dua(it)!!.lines.first()).length }.take(2) }.distinct()
+    private fun daily(language: SupportLanguage) = DailyVerse.all.mapIndexed { index, verse -> "verse-$index" to DailyView.of(verse, day, "indopak", language) } +
+        shown.map { "hadith-$it" to DailyView.of(hadith.dua(it)!!, day, "indopak", language) }
+
+    /** Every verse and hadith at every size: one translation, in the supporting language, each text and picture whole and inside the widget, and the share icon. */
+    private fun daily(suffix: String, language: SupportLanguage) {
+        // The hadith cannot be made lower than this: see widget_hadith.xml.
+        for (size in sizes) for ((id, view) in daily(language)) if (view.kind == DailyView.Kind.Verse || size.height >= 100.dp) {
+            val name = "$id-${language.name.lowercase()}-${size.width.value.toInt()}x${size.height.value.toInt()}$suffix"
+            val root = draw(name, if (view.kind == DailyView.Kind.Verse) VerseWidget else HadithWidget, Shown.Of(view), size)
             check(name, root)
+            val scale = context.resources.configuration.fontScale
+            val share = views(root).filter { it.contentDescription == view.kind.share }
+            assertEquals(name, if (DailyWidget.Share.of(roomOf(size, scale)) == DailyWidget.Share.None) 0 else 1, share.size)
+            assertTrue(name, share.all { it.hasOnClickListeners() || (it.parent as View).hasOnClickListeners() })
+            val texts = views(root).filterIsInstance<TextView>().map { it.text.toString() }
             val pictures = views(root).filterIsInstance<ImageView>().filter { it.contentDescription != null }
-            assertEquals(name, 1, pictures.count { it.contentDescription == verse.urdu })
-            assertTrue(name, pictures.all { it.contentDescription in listOf(verse.arabic, verse.urdu, verse.urduReference) })
-            for (text in views(root).filterIsInstance<TextView>()) assertEquals(name, "Verse of the day", text.text.toString())
+            if (view.isUrdu) {
+                assertEquals(name, 1, pictures.count { it.contentDescription == view.urdu })
+                assertTrue(name, pictures.all { it.contentDescription in listOf(view.arabic, view.urdu, view.urduReference) })
+                assertTrue(name, texts.all { it == view.kind.title })
+            } else {
+                assertEquals(name, 1, texts.count { it == view.english })
+                assertTrue(name, pictures.all { it.contentDescription == view.arabic })
+            }
             for (picture in pictures) {
                 var top = 0
                 var at: View = picture
@@ -120,8 +174,10 @@ class WidgetPictures {
         assertEquals("", cut.joinToString("\n"))
     }
 
-    @Test fun urdu() = urdu("")
-    @Test fun urduLargeText() { RuntimeEnvironment.setFontScale(2f); urdu("-large") }
+    @Test fun english() = daily("", SupportLanguage.English)
+    @Test fun englishLargeText() { RuntimeEnvironment.setFontScale(2f); daily("-large", SupportLanguage.English) }
+    @Test fun urdu() = daily("", SupportLanguage.Urdu)
+    @Test fun urduLargeText() { RuntimeEnvironment.setFontScale(2f); daily("-large", SupportLanguage.Urdu) }
 
     @Test fun previews() {
         for (kind in WidgetKind.entries) {
@@ -131,8 +187,8 @@ class WidgetPictures {
                 WidgetKind.Prayer -> one(PrayerTimesWidget, Samples.prayer, DpSize(320.dp, 180.dp))
                 WidgetKind.Tracker -> one(SalahTrackerWidget, Samples.tracker, DpSize(320.dp, 170.dp))
                 WidgetKind.Quran -> one(QuranWidget, Samples.quran, DpSize(320.dp, 110.dp))
-                WidgetKind.Learning -> one(LearningWidget, Samples.learning, DpSize(320.dp, 160.dp))
                 WidgetKind.Verse -> one(VerseWidget, Samples.verse, DpSize(320.dp, 180.dp))
+                WidgetKind.Hadith -> one(HadithWidget, Samples.hadith, DpSize(320.dp, 180.dp))
                 WidgetKind.Qibla -> one(QiblaWidget, Samples.qibla, DpSize(160.dp, 160.dp))
             }
         }

@@ -81,6 +81,8 @@ import com.mujassir.daura.core.design.SupportTitle
 import com.mujassir.daura.core.design.Tints
 import com.mujassir.daura.core.design.inNastaliq
 import com.mujassir.daura.core.design.rememberHaptics
+import com.mujassir.daura.core.content.prayer.LearnDua
+import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.share.SharePiece
 import com.mujassir.daura.core.share.SharePreviews
 import com.mujassir.daura.feature.prayer.TimeFormat
@@ -360,17 +362,26 @@ internal fun ShortcutsCard(places: List<Stage>, isChild: Boolean, across: Int, o
 }
 
 @Composable
-internal fun VerseCard(verse: DailyVerse) {
+internal fun VerseCard(verse: DailyVerse) =
+    DailyCard(verse.arabic, verse.english, verse.urdu, verse.reference, verse.urduReference, "Share verse") { SharePiece.daily(verse) }
+
+@Composable
+internal fun HadithCard(hadith: LearnDua) = hadith.lines.first().let {
+    DailyCard(it.ar, it.en, it.ur, hadith.reference(SalahLanguage.English), hadith.reference(SalahLanguage.Urdu), "Share hadith") { SharePiece.learn(hadith) }
+}
+
+@Composable
+private fun DailyCard(arabic: String, english: String, urdu: String, reference: String, urduReference: String, share: String, piece: () -> SharePiece) {
     val language = LocalSupportLanguage.current
     DauraCard(padding = 18.dp) {
-        ArabicText(verse.arabic, size = 28.sp)
+        ArabicText(arabic, size = 28.sp)
         // One translation only, in the supporting language.
-        if (language == SupportLanguage.Urdu) Text(verse.urdu, Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = TextAlign.Right, style = MaterialTheme.typography.bodyLarge.inNastaliq())
-        else Text("“${verse.english}”", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge)
+        if (language == SupportLanguage.Urdu) Text(urdu, Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = TextAlign.Right, style = MaterialTheme.typography.bodyLarge.inNastaliq())
+        else Text("“$english”", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            if (language == SupportLanguage.Urdu) Badge(verse.urduReference, Daura.colors.goldDeep, style = MaterialTheme.typography.labelSmall.inNastaliq())
-            else Badge(verse.reference, Daura.colors.goldDeep)
-            IconButton({ SharePreviews.open(SharePiece.daily(verse)) }) { Icon(Icons.Rounded.Share, "Share verse", tint = Daura.colors.green) }
+            if (language == SupportLanguage.Urdu) Badge(urduReference, Daura.colors.goldDeep, style = MaterialTheme.typography.labelSmall.inNastaliq())
+            else Badge(reference, Daura.colors.goldDeep)
+            IconButton({ SharePreviews.open(piece()) }) { Icon(Icons.Rounded.Share, share, tint = Daura.colors.green) }
         }
     }
 }

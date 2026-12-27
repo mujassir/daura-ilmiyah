@@ -28,6 +28,7 @@ class TimeFormat(private val locale: Locale, private val is24: Boolean) {
     private val bare = DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm", locale)
     private val long = date("EEEEdMMMM")
     private val short = date("EEEdMMM")
+    private val withYear = date("EEEEdMMMMyyyy")
 
     private fun date(skeleton: String) = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 
@@ -38,6 +39,8 @@ class TimeFormat(private val locale: Locale, private val is24: Boolean) {
     fun day(day: LocalDate): String = long.format(day)
     /** Such as "Tue, 22 Dec". */
     fun shortDay(day: LocalDate): String = short.format(day)
+    /** Such as "Tuesday, 22 December 2026". */
+    fun fullDay(day: LocalDate): String = withYear.format(day)
 
     private fun Instant.local(): TemporalAccessor = atZone(ZoneId.systemDefault())
 }

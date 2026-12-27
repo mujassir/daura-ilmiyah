@@ -1,0 +1,4 @@
+<!-- The khatam, an eight-pointed star of overlapping squares. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="174dp" android:height="174dp" android:viewportWidth="174" android:viewportHeight="174">
+    <path android:pathData="M59.8,59.8h54.4v54.4h-54.4zM87,48.5l38.5,38.5l-38.5,38.5l-38.5,-38.5zM42.7,42.7h88.6v88.6h-88.6zM87,24.4l62.6,62.6l-62.6,62.6l-62.6,-62.6zM25.6,25.6h122.8v122.8h-122.8zM87,0.2l86.8,86.8l-86.8,86.8l-86.8,-86.8z" android:strokeColor="#12FFFFFF" android:strokeWidth="1" />
+</vector>

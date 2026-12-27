@@ -88,6 +88,7 @@ fun TodayScreen(onOpen: (Any) -> Unit, model: TodayViewModel = hiltViewModel()) 
             TodayCard.Arabic -> ArabicRow(state.arabic) { open(Routes.LearnArabic) }
             TodayCard.Shortcuts -> Titled("Shortcuts") { ShortcutsCard(state.who.places, state.who.isChildView, shortcuts, open) }
             TodayCard.Verse -> Titled("Verse of the day") { VerseCard(state.verse) }
+            TodayCard.Hadith -> state.hadith?.let { hadith -> Titled("Hadith of the day") { HadithCard(hadith) } } ?: Unit
         }
     }
     @Composable fun Date() {
@@ -168,7 +169,7 @@ internal object TodayColumns {
     /** About how tall a card is, to keep the columns even. */
     private fun height(card: TodayCard, size: PrayerCardSize, children: Int) = when (card) {
         TodayCard.Prayer -> when (size) { PrayerCardSize.Big -> 4.2; PrayerCardSize.Medium -> 3.0; else -> 1.6 }
-        TodayCard.Verse -> 2.4
+        TodayCard.Verse, TodayCard.Hadith -> 2.4
         TodayCard.Tracker -> 2.2
         TodayCard.Quran -> 1.8
         TodayCard.Children -> 0.5 + 0.9 * children

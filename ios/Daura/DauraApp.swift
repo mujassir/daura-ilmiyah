@@ -85,13 +85,16 @@ struct RootView: View {
     @State private var started = false
     /// A widget's link opened the app before a profile was chosen, and says where to go after.
     @State private var linked = false
+    /// The verse or hadith whose share icon was tapped in a widget.
+    @State private var daily = DailyShare.shared
+    @State private var sharing: SharePiece?
     @State private var news = News.shared
     @State private var again = ReadingAgain.shared
     @AppStorage(ReadingAyah.openKey) private var isReading = false
 
     /// It is for the parent, and waits while the app reopened in Reading Mode.
     private var showsNews: Bool {
-        started && news.isDue && !profiles.isChoosing && !Family.isChildDevice && !(again.isShown && isReading)
+        started && news.isDue && sharing == nil && !profiles.isChoosing && !Family.isChildDevice && !(again.isShown && isReading)
     }
 
     private struct PairingCode: Identifiable {
@@ -124,6 +127,16 @@ struct RootView: View {
         }
     }
 
+    /// Opens the share preview over Today. On the profile screen it waits until somebody is chosen.
+    private func shareDaily() {
+        guard let asked = daily.asked else { return }
+        ReadingAgain.shared.isShown = false
+        guard !profiles.isChoosing else { return linked = true }
+        daily.asked = nil
+        (tab, section, showPrayer) = (.today, .today, false)
+        sharing = asked.isHadith ? .daily(DailyHadith.on(asked.day)) : .daily(dailyVerse(on: asked.day))
+    }
+
     var body: some View {
         Group {
             // A full iPad window gets the sidebar; the iPhone, and an iPad window too narrow for it, keep the tabs.
@@ -145,7 +158,7 @@ struct RootView: View {
             guard !started else { return }
             started = true
             if profiles.isOn { (tab, section) = (.today, .today) }
-            guard !profiles.isChoosing, profiles.childID == nil else { return }
+            guard !profiles.isChoosing, profiles.childID == nil, daily.asked == nil, sharing == nil else { return }
             ReadingAgain.shared.start()
             if ReadingAgain.shared.isShown { (tab, section) = (.today, .today) }
         }
@@ -154,7 +167,10 @@ struct RootView: View {
             // A child starts on their lessons, a parent on Today; never in the last person's settings.
             if !linked { (tab, section) = now == .myself ? (.today, .today) : (.learn, PadSection.qaida.allowed) }
             linked = false
+            shareDaily()
         }
+        .onChange(of: daily.asked, initial: true) { shareDaily() }
+        .sharePreview($sharing)
         .onChange(of: profiles.current) { _, now in
             guard let item = waiting, !asking else { return }
             if now == .myself { open(item) } else if now != .choosing { waiting = nil }
