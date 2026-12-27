@@ -10,6 +10,8 @@ struct SalahActivity: ActivityAttributes {
 
     var prayer: String
     var start: Date
+    /// Whether it announces the salah time itself, in place of the text alert.
+    var announces = false
 
     var kind: PrayerKind { PrayerKind(rawValue: prayer) ?? .fajr }
 
