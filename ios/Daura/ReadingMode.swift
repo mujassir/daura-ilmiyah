@@ -98,6 +98,8 @@ enum ReadingSpeed {
 
     /// Where the word being read stands, from the top of the screen: just above the middle.
     static let wordAt: CGFloat = 0.4
+    /// Where the words to begin with stand without the microphone: in the middle. The page moves on from there.
+    static let beginAt: CGFloat = 0.5
 
     /// How far to go in this frame to bring the word being read to its place: fast when it is far, then ever slower,
     /// so that the page glides at the reader's own pace rather than jump from line to line.
@@ -314,6 +316,8 @@ private struct ReadingRoll<Rows: View>: View {
     /// The rows were set anew and are on their way back to their place.
     @State private var isSettling = false
     @State private var isPlaced = false
+    /// It began to move by itself, or the user did something before that.
+    @State private var isStarted = false
     /// 0 while the marked words are not shown: the place is still known.
     @State private var glow = 1.0
     @State private var blinking: Task<Void, Never>?
@@ -350,6 +354,7 @@ private struct ReadingRoll<Rows: View>: View {
         .environment(\.isReadingAloud, true)
         .environment(\.readingSpan, ear.span)
         .environment(\.readingGlow, glow)
+        .environment(\.isReadingFirst, withMic && ear.isFirst)
         .environment(\.readingRows, marks)
         .sensoryFeedback(.success, trigger: ticks)
         .overlay { if showsTick { RingTick().id(ticks) } }
@@ -358,6 +363,8 @@ private struct ReadingRoll<Rows: View>: View {
             try? await Task.sleep(for: .seconds(1.8))
             if !Task.isCancelled { showsTick = false }
         }
+        // They have found the place.
+        .onChange(of: ear.isHeard) { if withMic, ear.isHeard { showGloss() } }
         .onChange(of: ear.problem) { if ear.problem != nil { move(false); hint = nil } }
         .onChange(of: ear.isOpen) { if withMic, isMoving, !ear.isOpen, ear.problem == nil { move(false) } } // the end of the Qur'an
         .onReceive(MicrophoneTrouble.publisher) { if withMic, isMoving { move(false) } }
@@ -413,7 +420,11 @@ private struct ReadingRoll<Rows: View>: View {
         }
         // A line has another height now.
         .onChange(of: lineHeight(width)) { setSpeed() }
-        .onTapGesture { if isPlaced, !roller.isHolding, ear.problem == nil { move(!isMoving) } }
+        .onTapGesture {
+            guard isPlaced, !roller.isHolding, ear.problem == nil else { return }
+            // Before it moves, a tap keeps it where it is.
+            move(isStarted && !isMoving)
+        }
         .opacity(isPlaced ? 1 : 0)
         .overlay { if !isPlaced { ProgressView() } }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -443,22 +454,25 @@ private struct ReadingRoll<Rows: View>: View {
             }
             guard !Task.isCancelled else { return }
             top = start
+            let marks = begin != nil
             if let word = begin {
                 begin = nil
                 if !withMic, let words = ReadingAyah.markedWords(in: text), words.lowerBound == word { ear.show(words) } else { ear.begin(at: word, text: text) }
-                // Just above the middle, with what comes before it in view; a surah begins at the top.
-                await bringIn(to: text.verseAyah[text.verseIndex(forWord: word)] == 1 ? nil : PageRoller.wordAt)
+                // In the middle, or with the microphone just above it, where a surah begins at the top.
+                let isTop = text.verseAyah[text.verseIndex(forWord: word)] == 1
+                await bringIn(to: withMic ? (isTop ? nil : PageRoller.wordAt) : PageRoller.beginAt)
                 blink()
             }
             isPlaced = true
-            roller.frame = { [marks] in marks.frame(of: $0, in: $1) }
+            roller.frame = { [marks = self.marks] in marks.frame(of: $0, in: $1) }
             roller.start()
             roller.onHold = mark
             // A page that moves by itself would run away from VoiceOver.
-            guard !voiceOver else { return }
+            guard !voiceOver else { isStarted = true; return }
             hint = withMic ? "Read aloud. The page follows you" : "Tap the page to stop"
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
+            // Without the microphone the words blink first. With it, it listens meanwhile.
+            try? await Task.sleep(for: .seconds(marks && !withMic ? Self.blinking : 1))
+            guard !Task.isCancelled, !isStarted else { return }
             move(true, keepingHint: true)
             try? await Task.sleep(for: .seconds(3))
             if isMoving { hint = nil }
@@ -527,19 +541,23 @@ private struct ReadingRoll<Rows: View>: View {
         }
     }
 
-    /// Twice, to show where to go on. Without the microphone the mark then goes away.
+    /// How long the marked words blink, and how long they then stay without the microphone, in seconds.
+    private static var blinking: Double { 0.35 + 6 * (ReadGloss.blink + 0.04) }
+    private static var staying: Double { 5 }
+
+    /// Three times, to show where to go on. With the microphone the mark stays until a word is heard; without it, it goes away after a while.
     private func blink() {
         blinking?.cancel()
         blinking = Task {
             try? await Task.sleep(for: .milliseconds(350)) // the mark comes up first
-            for next in [0, 1, 0, 1.0] {
+            for next in [0, 1, 0, 1, 0, 1.0] {
                 guard !Task.isCancelled else { return }
                 if !reduceMotion { glow = next }
                 try? await Task.sleep(for: .seconds(ReadGloss.blink + 0.04))
             }
             guard !withMic else { return }
-            try? await Task.sleep(for: .milliseconds(300))
-            if !Task.isCancelled { glow = 0 }
+            try? await Task.sleep(for: .seconds(Self.staying))
+            if !Task.isCancelled, !withMic { glow = 0 }
         }
     }
 
@@ -569,7 +587,10 @@ private struct ReadingRoll<Rows: View>: View {
             // More than once: the rows that come in above it may be higher than was guessed.
             if abs(place - goal) < 0.01 { return }
             let end = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
-            view.contentOffset.y = max(-view.adjustedContentInset.top, min(end, view.contentOffset.y + (place - goal) * view.bounds.height))
+            let top = -view.adjustedContentInset.top
+            // Nothing is above it to fill the screen down to there.
+            if place < goal, view.contentOffset.y <= top { return }
+            view.contentOffset.y = max(top, min(end, view.contentOffset.y + (place - goal) * view.bounds.height))
         }
     }
 
@@ -590,6 +611,7 @@ private struct ReadingRoll<Rows: View>: View {
     }
 
     private func move(_ on: Bool, keepingHint: Bool = false) {
+        isStarted = true
         isMoving = on
         if on, !withMic { ReadingAyah.kept = nil }
         if !keepingHint { hint = on ? nil : "Tap the page to go on" }

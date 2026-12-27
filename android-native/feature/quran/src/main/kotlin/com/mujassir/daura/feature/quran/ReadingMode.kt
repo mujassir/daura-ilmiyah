@@ -8,6 +8,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -143,21 +144,29 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
     var wasStarted by rememberSaveable { mutableStateOf(false) }
     var hint by rememberSaveable { mutableStateOf<String?>(null) }
     val keep = rememberUpdatedState(onHeard)
-    fun move(on: Boolean) { isMoving = on; hint = if (on) null else "Tap the page to go on" }
+    /** It began to move by itself, or the user did something before that. */
+    var isStarted by rememberSaveable { mutableStateOf(false) }
+    fun move(on: Boolean) { isStarted = true; isMoving = on; hint = if (on) null else "Tap the page to go on" }
 
     FullScreen()
     LaunchedEffect(Unit) { onOpen(true) }
     /** The app went away while it listened, and listens again when it comes back. */
     var isAway by rememberSaveable { mutableStateOf(false) }
+    var isPlaced by remember { mutableStateOf(begin == null || isMoving) }
     var blinks by remember { mutableIntStateOf(if (begin != null && !isMoving) 1 else 0) }
     // Without the microphone the mark goes away after it.
-    LaunchedEffect(blinks) { if (blinks > 0) { places.mark.blink(); if (!ear.isOn.value) places.mark.hide() } else places.mark.glow = 1f }
+    LaunchedEffect(blinks) { if (blinks > 0) { snapshotFlow { isPlaced }.first { it }; places.mark.blink(); if (!ear.isOn.value) places.mark.hide() } else places.mark.glow = 1f }
     /** Grows with every mark, for its tick; 0 for none. */
     var ticks by remember { mutableIntStateOf(0) }
     LaunchedEffect(ticks) { if (ticks > 0) { delay(1_750); ticks = 0 } }
     /** Words were marked since it opened. They stay to be seen. */
     var hasMarked by rememberSaveable { mutableStateOf(false) }
     fun showGloss() { blinks = 0; places.mark.glow = 1f }
+    // They have found the place.
+    LaunchedEffect(Unit) { ear.isHeard.collect { if (it && ear.isOn.value) showGloss() } }
+    // Darker while the microphone waits for the first word.
+    val isFirst by ear.isFirst.collectAsStateWithLifecycle()
+    LaunchedEffect(places, withMic, isFirst) { animate(places.mark.depth, if (withMic && isFirst) 1f else 0f, animationSpec = tween(300)) { now, _ -> places.mark.depth = now } }
     LaunchedEffect(places) { ear.words.collect { places.mark.words = it } }
     val view = LocalView.current
     DisposableEffect(view, isMoving) { view.keepScreenOn = isMoving; onDispose { view.keepScreenOn = false } }
@@ -167,7 +176,14 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
         if (!wasStarted) {
             wasStarted = true
             begin?.let { verse -> marked()?.takeIf { it.verse == verse && !ear.isOn.value }?.let(ear::show) ?: ear.begin(verse, text) }
-            if (!talkBack) { hint = if (ear.isOn.value) READ_ALOUD else "Tap the page to stop"; delay(1_000); isMoving = true }
+            if (!talkBack) {
+                hint = if (ear.isOn.value) READ_ALOUD else "Tap the page to stop"
+                snapshotFlow { isPlaced }.first { it }
+                // Without the microphone the words blink first. With it, it listens meanwhile.
+                delay(if (begin != null && !ear.isOn.value) ReadingMark.BLINKING else 1_000)
+                if (!isStarted) isMoving = true
+            }
+            isStarted = true
         }
         else if (hasMarked && !ear.isOn.value) marked()?.let(ear::show)
         if (isMoving) { delay(3_000); if (isMoving) hint = null }
@@ -181,14 +197,13 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
         val verse = ear.reading.value.verse?.takeIf { wordPlace()?.let { it in 0f..1f } == true }
         ear.start(verse ?: where.value.verseAtTop(), text)
     }
-    var isPlaced by remember { mutableStateOf(begin == null || isMoving) }
     // The word to begin with may be far down a page of the mushaf, which comes a moment later with its letters.
     LaunchedEffect(Unit) {
         if (!isPlaced) withTimeoutOrNull(900) {
             while (wordPlace() == null) withFrameNanos {}
-            // Just above the middle, with what comes before it in view; a surah begins at the top.
-            val isTop = text.ayahOf(begin!!) == 1
-            wordPlace()?.takeIf { !isTop || it > 0.6f }?.let { list.scrollBy((it - WORD_AT) * list.layoutInfo.viewportSize.height) }
+            // In the middle, or with the microphone just above it, where a surah begins at the top.
+            val isTop = withMic && text.ayahOf(begin!!) == 1
+            wordPlace()?.takeIf { !isTop || it > 0.6f }?.let { list.scrollBy((it - if (withMic) WORD_AT else BEGIN_AT) * list.layoutInfo.viewportSize.height) }
         }
         isPlaced = true
     }
@@ -244,7 +259,7 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
         /** For the microphone's whole name between the close button and the speed. */
         val roomy = maxWidth >= 440.dp * LocalDensity.current.fontScale
         val safe = WindowInsets.displayCutout.asPaddingValues()
-        val onTap = rememberUpdatedState { if (problem == null) move(!isMoving) }
+        val onTap = rememberUpdatedState { if (problem == null) move(isStarted && !isMoving) } // before it moves, a tap keeps it where it is
         val touch = LocalHapticFeedback.current
         /** Marks the words under a finger that is held, or takes its mark away, and waits there. */
         val onHold = rememberUpdatedState { at: Offset ->
@@ -302,6 +317,8 @@ private fun ReadingRoll(list: LazyListState, listen: ListenViewModel, ear: Readi
 private const val READ_ALOUD = "Read aloud. The page follows you"
 /** The part of the screen above the word being read. */
 private const val WORD_AT = 0.4f
+/** The same for the words to begin with, without the microphone: the middle. The page moves on from there. */
+private const val BEGIN_AT = 0.5f
 
 /** How the page finds what is read. */
 private class ReadingPlace(

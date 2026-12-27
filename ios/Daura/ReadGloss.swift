@@ -4,6 +4,8 @@ import SwiftUI
 /// word to word. On a new line it comes up at the first word.
 struct ReadGloss: View, Animatable {
     var box: CGRect
+    /// How much darker it is, 0 to 1: for the words the microphone waits for.
+    var depth = 0.0
     /// Half a blink, in seconds.
     static let blink = 0.24
     @Environment(\.colorScheme) private var scheme
@@ -13,9 +15,13 @@ struct ReadGloss: View, Animatable {
     private static let deep = Color(red: 0.05, green: 0.27, blue: 0.16)
     private static let water = Color(red: 0.28, green: 0.69, blue: 0.53)
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
-        get { .init(.init(box.minX, box.minY), .init(box.width, box.height)) }
-        set { box = CGRect(x: newValue.first.first, y: newValue.first.second, width: newValue.second.first, height: newValue.second.second) }
+    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>, Double> {
+        get { .init(.init(.init(box.minX, box.minY), .init(box.width, box.height)), depth) }
+        set {
+            let (place, size) = (newValue.first.first, newValue.first.second)
+            box = CGRect(x: place.first, y: place.second, width: size.first, height: size.second)
+            depth = newValue.second
+        }
     }
 
     var body: some View {
@@ -27,7 +33,7 @@ struct ReadGloss: View, Animatable {
 
     private func draw(_ box: CGRect, in context: GraphicsContext) {
         guard box.width > 1, box.height > 1 else { return }
-        let isDark = scheme == .dark, unit = box.height / 94
+        let isDark = scheme == .dark, unit = box.height / 94, depth = min(1, max(0, depth)) // the spring goes past its end
         func shape(_ inset: CGFloat) -> Path {
             let rect = box.insetBy(dx: inset, dy: inset)
             return Path(roundedRect: rect, cornerRadius: max(0, min(rect.width / 2, 28 * unit - inset)), style: .continuous)
@@ -42,6 +48,7 @@ struct ReadGloss: View, Animatable {
         outside.addFilter(.shadow(color: Self.deep.opacity(isDark ? 0.25 : 0.11), radius: 5 * unit, y: unit))
         outside.fill(whole, with: .color(.black))
 
+        if depth > 0 { context.fill(whole, with: .color(Palette.green.opacity((isDark ? 0.28 : 0.22) * depth))) }
         // Almost no colour, so that the letters stay clear.
         context.fill(whole, with: down([.init(color: Self.water.opacity(isDark ? 0.067 : 0.058), location: 0),
                                         .init(color: Color(red: 0.15, green: 0.47, blue: 0.30).opacity(isDark ? 0.08 : 0.058), location: 1)]))
@@ -68,7 +75,7 @@ struct ReadGloss: View, Animatable {
                                                  .init(color: .white.opacity(0), location: 0.38)]))
         // Its edge: dark within, a bright line round it.
         context.stroke(shape(3 * unit), with: .color(Self.deep.opacity(0.025)), lineWidth: 4 * unit)
-        context.stroke(shape(0.5 * unit), with: .color((isDark ? Self.water : Self.deep).opacity(0.16)), lineWidth: max(0.5, unit))
+        context.stroke(shape(0.5 * unit), with: .color((isDark ? Self.water : Self.deep).opacity(0.16 + (isDark ? 0.20 : 0.10) * depth)), lineWidth: max(0.5, unit))
         context.stroke(shape(1.8 * unit), with: down([.init(color: .white.opacity(isDark ? 0.40 : 0.75), location: 0.25), .init(color: .white.opacity(isDark ? 0.14 : 0.35), location: 0.75)]),
                        lineWidth: max(0.6, 1.5 * unit))
     }
@@ -83,14 +90,16 @@ private struct ReadGlossPlace: View {
     let place: Place?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.readingGlow) private var glow
+    @Environment(\.isReadingFirst) private var isFirst
     @Environment(\.wordMark) private var mark
 
     var body: some View {
         ZStack {
-            if let place { ReadGloss(box: place.box).id(place.line).transition(.opacity) }
+            if let place { ReadGloss(box: place.box, depth: isFirst ? 1 : 0).id(place.line).transition(.opacity) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.1), value: place)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isFirst)
         .opacity(glow)
         .animation(.easeInOut(duration: ReadGloss.blink), value: glow)
         .background {
