@@ -105,6 +105,8 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Daura uses the microphone so you can recite and have each word checked, to highlight the words as you read the Qur’an, to follow you when you practise Arabic dialogues, and to hear a question you ask by voice.
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Daura turns speech into text to follow your recitation and to write down a question you ask by voice.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        # The bar from a salah time to its iqamah.
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
   # Home Screen and Lock Screen widgets: prayer times, the Salah tracker, the Qur'an, learning, the verse and the Qibla.

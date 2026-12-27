@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import UserNotifications
 
@@ -26,6 +27,9 @@ struct SalahAlertPlan: Equatable {
     static let most = 60
 
     var moment = Moment.both
+    /// The Live Activity from the salah time to iqamah, when iqamah is used.
+    var progress = true
+    var showsProgress: Bool { progress && moment != .salah }
     private var minutes: [PrayerKind: Int] = [:]
 
     static func usual(_ kind: PrayerKind) -> Int { kind == .maghrib ? 5 : 15 }
@@ -59,12 +63,14 @@ struct SalahAlertPlan: Equatable {
     // MARK: Saved
 
     private static let momentKey = "salah-alert.at"
+    private static let progressKey = "salah-alert.progress"
     private static func key(_ kind: PrayerKind) -> String { "salah-alert.iqamah.\(kind.rawValue)" }
 
     /// Someone who had reminders on before there was an iqamah keeps one alert, at the salah time.
     static func load(from store: UserDefaults = .standard) -> SalahAlertPlan {
         var plan = SalahAlertPlan()
         plan.moment = store.string(forKey: momentKey).flatMap(Moment.init) ?? (store.bool(forKey: "azan") ? .salah : .both)
+        plan.progress = store.object(forKey: progressKey) as? Bool ?? true
         for kind in PrayerKind.allCases {
             if let saved = store.object(forKey: key(kind)) as? Int { plan.set(saved, for: kind) }
         }
@@ -73,6 +79,7 @@ struct SalahAlertPlan: Equatable {
 
     func save(to store: UserDefaults = .standard) {
         store.set(moment.rawValue, forKey: Self.momentKey)
+        store.set(progress, forKey: Self.progressKey)
         for kind in PrayerKind.allCases {
             if let value = minutes[kind] { store.set(value, forKey: Self.key(kind)) } else { store.removeObject(forKey: Self.key(kind)) }
         }
@@ -179,6 +186,13 @@ struct SalahAlertView: View {
             .opacity(model.azanEnabled && usesIqamah ? 1 : 0.45)
 
             Section {
+                Toggle("Progress bar until iqamah", isOn: $model.salahAlert.progress).tint(Palette.green)
+            } footer: {
+                Text(progressNote)
+            }
+            .disabled(!model.azanEnabled || !usesIqamah)
+
+            Section {
                 Button("Reset to 15 min, Maghrib 5") { withAnimation { model.salahAlert.reset() } }
                     .frame(maxWidth: .infinity)
                     .disabled(model.salahAlert.isUsual || !model.azanEnabled || !usesIqamah)
@@ -190,6 +204,13 @@ struct SalahAlertView: View {
         .navigationBarTitleDisplayMode(.inline)
         .remindersBlockedAlert()
         .onAppear { UserDefaults.standard.set(true, forKey: SalahAlertSwitch.seen) }
+    }
+
+    private var progressNote: String {
+        if !ActivityAuthorizationInfo().areActivitiesEnabled { return "Live Activities are off for Daura. Allow them in the Settings app to see the bar." }
+        let what = "On the Lock Screen, a bar fills from the salah time to iqamah."
+        if #available(iOS 26.0, *) { return what }
+        return what + " Open Daura after the salah time to start it. From iOS 26 it starts by itself."
     }
 
     private func footer(_ place: PrayerPlace) -> String {

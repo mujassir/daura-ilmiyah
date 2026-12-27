@@ -27,7 +27,8 @@ final class AppModel {
         didSet {
             guard salahAlert != oldValue else { return }
             salahAlert.save()
-            Task { await renewAzan() }
+            // A moment later, as + and − are often tapped several times.
+            Task { await renewAzan(after: .milliseconds(600)) }
         }
     }
     private var renewing: Task<Void, Never>?
@@ -53,6 +54,7 @@ final class AppModel {
             askedToLocate = false
         }
         restorePlace()
+        SalahActivityBridge.renew = { [weak self] in await self?.renewAzan() }
         if ChildStore.closedOnChild {
             ChildStore.shared.select(nil)
             qaidaPage = QaidaLessonStore.shared.track.page ?? 1
@@ -135,11 +137,12 @@ final class AppModel {
     }
 
     /// Plans the alerts of the coming week again. A newer call replaces one still under way, or both would leave theirs.
-    func renewAzan() async {
+    func renewAzan(after wait: Duration = .zero) async {
         let before = renewing
         before?.cancel()
         let task = Task {
             await before?.value
+            if wait > .zero { try? await Task.sleep(for: wait) }
             if !Task.isCancelled { await planAzan() }
         }
         renewing = task
@@ -149,13 +152,19 @@ final class AppModel {
     private func planAzan() async {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: (0..<64).map { "azan-\($0)" })
-        guard azanEnabled, let location else { return }
+        guard azanEnabled, let location else {
+            await SalahProgress.renew([], plan: salahAlert)
+            return
+        }
         let now = Date()
         let calendar = Calendar.current
         // From yesterday: the iqamah of its Isha can still be to come.
         let prayers = (-1..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.flatMap {
             PrayerCalculator.times(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, on: $0)
         }
+        // Notifications go off at the full minute, so the bar runs between full minutes too.
+        .map { PrayerMoment(kind: $0.kind, date: calendar.dateInterval(of: .minute, for: $0.date)?.start ?? $0.date) }
+        await SalahProgress.renew(prayers.sorted { $0.date < $1.date }, plan: salahAlert, now: now)
         for (index, alert) in salahAlert.alerts(for: prayers, after: now).enumerated() {
             if Task.isCancelled { return }
             let content = UNMutableNotificationContent()
