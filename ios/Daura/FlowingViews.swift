@@ -212,6 +212,8 @@ struct FlowingReaderView: View {
     /// Where Reading Mode stopped.
     @State private var readTo: FlowingReadingView.Place?
     @State private var scroll = ScrollBox()
+    /// Two fingers are changing the size of the text, and do not scroll it.
+    @State private var isPinching = false
     /// The page goes with the recitation: it was started here, or the reader was opened to listen.
     @State private var follows: Bool
     /// The page is where the user reads, and not where the reciter has brought it.
@@ -439,6 +441,8 @@ struct FlowingReaderView: View {
         // The whole width, as the reader asked for; margins, not padding: keeping the place would shift the page sideways.
         .contentMargins(.horizontal, Device.isPad ? 32 : 16, for: .scrollContent)
         .scrollPosition(id: $top, anchor: .top)
+        .scrollDisabled(isPinching)
+        .gesture(PinchGesture(onBegin: beginPinch, onChange: { factor, _ in pinch(factor) }, onEnd: endPinch))
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { ReadingAyah.kept = nil }
             if phase != .idle, !follows || audio.state == .idle || audio.state == .paused { reads = true }
@@ -635,6 +639,26 @@ struct FlowingReaderView: View {
 
     // MARK: Actions
 
+    private func beginPinch() {
+        scroll.pinched = current
+        scroll.size = arabicSize
+        isPinching = true
+    }
+
+    /// The same sizes as the slider in View Options.
+    private func pinch(_ factor: CGFloat) {
+        guard let size = scroll.size else { return }
+        let new = min(max(size * factor, 20), 52)
+        scroll.size = new
+        if new.rounded() != arabicSize.rounded() { arabicSize = new.rounded() }
+    }
+
+    private func endPinch() {
+        scroll.pinched = nil
+        scroll.size = nil
+        isPinching = false
+    }
+
     /// Reading Mode has no player, so what plays stops.
     private func startReading() { startReading(at: nil) }
 
@@ -781,7 +805,7 @@ struct FlowingReaderView: View {
             set[next.first] = await new.lines(next.verses, surah: next.surah, text: text)
             guard !Task.isCancelled else { return }
         }
-        let place = pendingVerse ?? current
+        let place = pendingVerse ?? scroll.pinched ?? current
         pendingAyah = nil
         for index in stretches.indices { stretches[index].lines = set[stretches[index].first] ?? [] }
         isSet = new
@@ -809,7 +833,7 @@ struct FlowingReaderView: View {
         top = row
         for _ in 1...2 {
             try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled, let view = scroll.view, !view.isTracking else { return }
+            guard !Task.isCancelled, let view = scroll.view, !view.isTracking || isPinching else { return }
             scroll.proxy?.scrollTo(row, anchor: .top)
         }
     }
@@ -956,6 +980,9 @@ private extension FlowingLine {
     var line: CGFloat?
     var ayah: CGFloat?
     var following: Task<Void, Never>?
+    /// While two fingers change the size of the text: the ayah that stays at the top, and the size, which is stored in whole points.
+    var pinched: Int?
+    var size: CGFloat?
 }
 
 /// The card a parah opens with: its number, and from where to where it goes.

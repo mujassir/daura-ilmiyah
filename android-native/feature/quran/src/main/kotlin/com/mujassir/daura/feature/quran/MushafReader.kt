@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -63,6 +65,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -70,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -227,6 +232,9 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
     val heard by remember { derivedStateOf { marks.value.word?.let(layout::pageOfWord) ?: recitation.value.forReaders.verse?.let { layout.pageOfWord(text.firstWord(it)) } ?: 0 } }
     val isOn by remember { derivedStateOf { recitation.value.forReaders.isOn } }
 
+    /** The page is looked at like a picture. The next one is whole again. */
+    val zoom = remember(span) { PageZoom() }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { zoom.reset() } }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (leaf(page) != it) page = pagesOf(it).first } }
     LaunchedEffect(page, reads) { if (reads) model.save(mushaf, page) }
     LaunchedEffect(isOn, follows) { if (isOn && follows) reads = false }
@@ -264,13 +272,15 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
         val shown = bars || talkBack.value
         val top by animateDpAsState(if (shown && topHeight > 0) with(density) { topHeight.toDp() } else safe.calculateTopPadding(), label = "top")
         val foot by animateDpAsState(maxOf(with(density) { footHeight.toDp() }, safe.calculateBottomPadding()), label = "foot")
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        var space by remember { mutableStateOf(IntSize.Zero) }
+        fun room() = with(density) { Rect(0f, top.toPx(), space.width.toFloat(), space.height - foot.toPx()) }
+        BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { if (it != space) { space = it; zoom.reset() } }.zooms(zoom, ::room)) {
             // A phone on its side: lines as wide as the screen, to scroll.
             val large = maxHeight < 480.dp && maxWidth > maxHeight
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 HorizontalPager(pager, Modifier.fillMaxSize(), reverseLayout = true, beyondViewportPageCount = 1, key = { it }) { index ->
                     val sides = safe.calculateStartPadding(LayoutDirection.Ltr) + safe.calculateEndPadding(LayoutDirection.Ltr)
-                    Box {
+                    Box(if (index == pager.settledPage) Modifier.clipToBounds().zoomed(zoom, ::room) else Modifier) {
                         if (span == 2) Paper(minOf((this@BoxWithConstraints.maxWidth - sides) / 2, (this@BoxWithConstraints.maxHeight - top - foot) * PAGE_SHAPE) * 2, Modifier.align(Alignment.Center).padding(top = top, bottom = foot))
                         Row {
                             // From the right: the higher page is on the left.
@@ -281,6 +291,7 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
                                 else OnePage(
                                     now, marks, marked, actions, { bars = !bars || talkBack.value }, large, (this@BoxWithConstraints.maxWidth - sides) / span, this@BoxWithConstraints.maxHeight, top, foot,
                                     if (talkBack.value) { verse -> "Ayah ${text.key(verse)}. ${text.plain(verse)}" } else null,
+                                    { if (index == pager.settledPage) zoom.scroll = it },
                                     // The two meet at the fold.
                                     if (span == 1) Alignment.Center else if (number % 2 == 0) Alignment.CenterEnd else Alignment.CenterStart,
                                 )
@@ -326,10 +337,11 @@ private fun OpenMushaf(mushaf: MushafViewModel.Mushaf, nav: NavController, model
 @Composable
 private fun OnePage(
     ink: PageInk, marks: State<PageMarks>, bookmarked: Set<Int>, actions: AyahActions, onBlank: () -> Unit, large: Boolean, width: Dp, height: Dp, top: Dp, foot: Dp,
-    describe: ((Int) -> String)?, at: Alignment = Alignment.Center,
+    describe: ((Int) -> String)?, /** Its own scrolling, or null. */ onScroll: (ScrollState?) -> Unit, at: Alignment = Alignment.Center,
 ) {
     val density = LocalDensity.current.density
     if (!large) {
+        SideEffect { onScroll(null) }
         val room = height - top - foot
         // On a wide screen a page keeps the shape of a page.
         val across = min(width, room * PAGE_SHAPE)
@@ -340,6 +352,7 @@ private fun OnePage(
     val across = min(width, 900.dp).value * density
     val geometry = remember(ink, across) { PageGeometry(ink, across, PageGeometry.tall(ink, across, density), density) }
     val scroll = rememberScrollState()
+    SideEffect { onScroll(scroll) }
     // The line being recited stays in sight.
     val line by remember(geometry) { derivedStateOf { marks.value.word?.let(geometry::cell)?.line } }
     val above = rememberUpdatedState(with(LocalDensity.current) { top.toPx() })

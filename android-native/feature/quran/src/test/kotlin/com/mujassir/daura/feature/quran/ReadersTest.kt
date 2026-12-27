@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.swipeUp
@@ -981,6 +983,91 @@ class ReadersTest {
         save("mushaf-hidden")
         assertEquals("15", own(Settings.lastReader))
         assertTrue(own(Settings.lastPlace).startsWith("18:"))
+    }
+
+    /** Two fingers move apart from the middle, or together. */
+    private fun pinch(from: Float, to: Float) = compose.onRoot().performTouchInput {
+        pinch(center - Offset(width * from, 0f), center - Offset(width * to, 0f), center + Offset(width * from, 0f), center + Offset(width * to, 0f))
+    }
+
+    @Test fun `a mushaf page zooms like a picture`() {
+        show { MushafReader(rememberNavController(), mushaf("15", 293), listen, ear) }
+        wait("Page 293 of 610")
+        compose.waitForIdle()
+        pinch(0.1f, 0.25f)
+        save("mushaf-zoomed")
+        fun drag() = compose.onRoot().performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.9f) }
+        // One finger moves the page, up to its edge. The next drag from there turns it.
+        repeat(2) { drag() }
+        compose.waitForIdle()
+        assertEquals(293, own(Settings.mushafPage("15")))
+        save("mushaf-zoomed-edge")
+        drag()
+        compose.waitUntil(10_000) { own(Settings.mushafPage("15")) == 294 }
+        // The new page is whole: a single drag turns it.
+        compose.waitForIdle()
+        save("mushaf-zoomed-next")
+        drag()
+        compose.waitUntil(10_000) { own(Settings.mushafPage("15")) == 295 }
+        // Together again, it is whole as well.
+        compose.waitForIdle()
+        pinch(0.1f, 0.25f)
+        pinch(0.4f, 0.05f)
+        drag()
+        compose.waitUntil(10_000) { own(Settings.mushafPage("15")) == 296 }
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-420dpi") fun `on its side a zoomed page still scrolls to its end`() {
+        show { MushafReader(rememberNavController(), mushaf("16", 45), listen, ear) }
+        wait("Page 45 of 548")
+        compose.waitForIdle()
+        pinch(0.1f, 0.2f)
+        repeat(30) { compose.onRoot().performTouchInput { swipe(Offset(width * 0.3f, height * 0.6f), Offset(width * 0.3f, height * 0.25f)) } }
+        save("mushaf-wide-zoomed")
+        assertEquals(45, own(Settings.mushafPage("16")))
+    }
+
+    @Test fun `a zoomed page stays under the fingers and fills its room`() {
+        val zoom = PageZoom()
+        val room = Rect(0f, 100f, 1000f, 1900f)
+        zoom.change(2f, Offset(500f, 1000f), Offset.Zero, room)
+        assertEquals(Offset(-500f, -1000f), zoom.offset)
+        zoom.change(1f, Offset.Zero, Offset(5_000f, 5_000f), room)
+        assertEquals("The page's corner is at the room's", 0f, (zoom.offset - Offset(0f, -100f)).getDistance(), 0.01f)
+        assertTrue(zoom.isAtEdge(1f, room) && !zoom.isAtEdge(-1f, room))
+        zoom.change(100f, Offset.Zero, Offset.Zero, room)
+        assertEquals(PageZoom.LARGEST, zoom.scale)
+        zoom.change(0.001f, Offset(300f, 300f), Offset.Zero, room)
+        assertEquals(1f, zoom.scale)
+        assertEquals(0f, zoom.offset.getDistance(), 0.01f)
+    }
+
+    @Test fun `a pinch sets the running text larger and smaller, at the same ayah`() {
+        settings[LS.continuous] = true
+        show { FlowingReader(rememberNavController(), flowing(2, 255), listen, tajweed, ear) }
+        wait("Ayah 255")
+        pinch(0.15f, 0.21f)
+        val large = settings[LS.arabicSize]
+        assertTrue("$large", large in 31..39)
+        Thread.sleep(500)
+        compose.waitForIdle()
+        wait("Ayah 255")
+        save("continuous-pinched")
+        pinch(0.45f, 0.05f)
+        assertEquals(20, settings[LS.arabicSize])
+        Thread.sleep(500)
+        compose.waitForIdle()
+        wait("Ayah 255")
+        assertEquals("2:255", own(Settings.lastPlace))
+    }
+
+    @Test fun `a pinch sets ayat with a line of their own larger`() {
+        show { FlowingReader(rememberNavController(), flowing(2, 255), listen, tajweed, ear) }
+        wait("translation of ayah 255,")
+        pinch(0.15f, 0.21f)
+        assertTrue(settings[LS.arabicSize] > 30)
+        wait("translation of ayah 255,")
+        assertEquals("2:255", own(Settings.lastPlace))
     }
 
     @Test fun `an ayah that was asked for is highlighted`() {
