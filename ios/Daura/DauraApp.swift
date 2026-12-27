@@ -61,6 +61,7 @@ struct RootView: View {
     @State private var showPrayer = false
     @SceneStorage("pad.section") private var section: PadSection = .today
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var phase
     @State private var family = FamilySession.shared
     /// The code of a "Connect a device" link that opened the app.
     @State private var pairing: PairingCode?
@@ -190,6 +191,10 @@ struct RootView: View {
         .task {
             if model.location == nil { model.locate() }
             await model.renewAzan()
+        }
+        .onChange(of: phase) { _, now in
+            // Clears a finished Live Activity and plans the next ones, which iOS allows only while Daura is open.
+            if now == .active { Task { await model.renewAzan() } }
         }
         .task(id: family.isPairedDevice) {
             // A child's device left open learns within half a minute that a parent removed it.

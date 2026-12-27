@@ -10,6 +10,7 @@ struct DauraWidgets: WidgetBundle {
         LearningWidget()
         VerseWidget()
         QiblaWidget()
+        SalahActivityWidget()
     }
 }
 

@@ -43,7 +43,7 @@ READ THE QUR'AN
 
 PRAYER
 • Prayer times for your location, calculated on your device.
-• A daily prayer tracker and optional prayer reminders.
+• A daily prayer tracker and an optional Salah alert with iqamah times.
 • Qibla compass.
 • Duas with meanings, and Learn Salah step by step.
 

@@ -19,7 +19,7 @@ c) Learn tab → Noorani Qaida: tap any letter or line to hear it. Checklist but
 d) Learn tab → Nazra Quran: tap "Download (41 MB)" once (the speech model), then Start. The app plays an ayah, then listens while you recite it, and marks each word correct, to improve or missed. Any recitation of Al-Fatihah played near the device works. A report appears at the end.
 e) Learn tab → Practice Hifz: tap Start, recite from memory, tap Stop for the report.
 f) Learn tab → Duas and Learn Salah: daily supplications and the prayer step by step.
-g) Prayer tab: times, tracker, Qibla compass (needs a physical device) and optional prayer reminders (local notifications).
+g) Prayer tab: times, tracker, Qibla compass (needs a physical device) and an optional Salah alert at the salah time, at iqamah or at both (local notifications).
 h) On iPad the same features are in a sidebar.
 
 4. EXTERNAL SERVICES
@@ -37,7 +37,7 @@ None. The app works the same in every region. The interface is in English with A
 6. REGULATED INDUSTRY / THIRD-PARTY MATERIAL
 Not a regulated industry. Third-party material is credited in Settings → Terms of Service, under Sources and credits: Qur'an text and page layouts from the Quranic Universal Library and Quran.com (King Fahd Complex Madinah Mushaf), recitations and translations from Quran.com, EveryAyah.com and QuranEnc.com, Noorani Qaida pages by Qamar Apps (CC BY-SA 4.0), the KFGQPC Hafs font under its free licence, and the speech model HisnLabs Tajweed v2 (Apache 2.0). Daura is an independent app; it is not affiliated with any of these sources or with any school or organisation.
 
-Permissions: Location (when in use) for prayer times and Qibla; Microphone and Speech Recognition for recitation practice; Notifications only if prayer reminders are turned on. No camera, photos, contacts or tracking.
+Permissions: Location (when in use) for prayer times and Qibla; Microphone and Speech Recognition for recitation practice; Notifications only if the Salah alert is turned on. No camera, photos, contacts or tracking.
 Privacy policy: https://mujassir.com/daura-ilmiyah/privacy/
 ```
 
