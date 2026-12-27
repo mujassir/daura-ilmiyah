@@ -36,6 +36,7 @@ struct SettingsView: View {
     @State private var updateMessage: String?
     @State private var checking = false
     @State private var showUpdate = false
+    @State private var showAlert = false
     /// A parent's setting opened from a child's profile.
     @State private var locked: LockedSetting?
     /// Off where Settings is a page of its own (the iPad sidebar) rather than a sheet.
@@ -152,13 +153,10 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle(isOn: Binding(
-                    get: { model.azanEnabled },
-                    set: { value in Task { await model.setAzan(value) } }
-                )) {
-                    FeatureRow(title: "Prayer Reminders", subtitle: nil, symbol: "bell.badge.fill", tint: .red)
+                SalahAlertSwitch(title: "Salah Alert", opens: $showAlert)
+                if model.azanEnabled {
+                    NavigationLink { SalahAlertView() } label: { IqamahTimesLabel(title: "Iqamah Times") }
                 }
-                .tint(Palette.green)
                 Button { model.locate(asked: true) } label: {
                     HStack {
                         FeatureRow(title: "Location", subtitle: nil, symbol: "location.fill", tint: .blue)
@@ -234,6 +232,7 @@ struct SettingsView: View {
         }
         .dauraScreen()
         .navigationTitle("Settings")
+        .navigationDestination(isPresented: $showAlert) { SalahAlertView() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsDone {

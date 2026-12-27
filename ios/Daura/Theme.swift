@@ -637,7 +637,7 @@ extension View {
     func locationFailedAlert() -> some View { modifier(LocationFailedAlert()) }
 }
 
-/// Tells the user why the Prayer Reminders switch went back off: notifications are not allowed for Daura.
+/// Tells the user why the Salah alert switch went back off: notifications are not allowed for Daura.
 private struct RemindersBlockedAlert: ViewModifier {
     @Environment(AppModel.self) private var model
 
@@ -648,7 +648,7 @@ private struct RemindersBlockedAlert: ViewModifier {
             }
             Button("Not Now", role: .cancel) {}
         } message: {
-            Text("Prayer reminders need notifications. Allow notifications for Daura in Settings, then turn reminders on.")
+            Text("The Salah alert needs notifications. Allow notifications for Daura in Settings, then turn the alert on.")
         }
     }
 }

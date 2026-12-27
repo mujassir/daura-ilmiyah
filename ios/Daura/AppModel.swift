@@ -19,9 +19,18 @@ final class AppModel {
     var locationFailed = false
     /// Whether the person asked for the update under way, rather than a screen that needs a location.
     private var askedToLocate = false
-    /// Set when prayer reminders were asked for but notifications are turned off for Daura.
+    /// Set when the Salah alert was asked for but notifications are turned off for Daura.
     var remindersBlocked = false
     var azanEnabled = UserDefaults.standard.bool(forKey: "azan")
+    /// When the alert goes off, and the iqamah times.
+    var salahAlert = SalahAlertPlan.load() {
+        didSet {
+            guard salahAlert != oldValue else { return }
+            salahAlert.save()
+            Task { await renewAzan() }
+        }
+    }
+    private var renewing: Task<Void, Never>?
     var qaidaPage = UserDefaults.standard.integer(forKey: "qaida-page")
     /// Set the first time the Qaida is opened (or if a page was already saved), so Today shows it only once begun.
     var qaidaStarted = UserDefaults.standard.bool(forKey: "qaida-started") || UserDefaults.standard.integer(forKey: "qaida-page") > 0
@@ -108,6 +117,8 @@ final class AppModel {
     }
 
     func setAzan(_ on: Bool) async {
+        // Before the switch changes, as what is not saved yet follows from it.
+        salahAlert.save()
         azanEnabled = on
         UserDefaults.standard.set(on, forKey: "azan")
         if on {
@@ -119,28 +130,41 @@ final class AppModel {
                 return
             }
         }
-        await renewAzan()
+        // Not awaited: planning a week takes a moment, and the switch should answer at once.
+        Task { await renewAzan() }
     }
 
+    /// Plans the alerts of the coming week again. A newer call replaces one still under way, or both would leave theirs.
     func renewAzan() async {
+        let before = renewing
+        before?.cancel()
+        let task = Task {
+            await before?.value
+            if !Task.isCancelled { await planAzan() }
+        }
+        renewing = task
+        await task.value
+    }
+
+    private func planAzan() async {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: (0..<40).map { "azan-\($0)" })
+        center.removePendingNotificationRequests(withIdentifiers: (0..<64).map { "azan-\($0)" })
         guard azanEnabled, let location else { return }
-        var index = 0
+        let now = Date()
         let calendar = Calendar.current
-        for offset in 0..<7 {
-            guard let day = calendar.date(byAdding: .day, value: offset, to: Date()) else { continue }
-            for prayer in PrayerCalculator.times(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, on: day)
-            where prayer.kind != .sunrise && prayer.date > Date() {
-                let content = UNMutableNotificationContent()
-                content.title = prayer.kind.title
-                content.body = "It is time for \(prayer.kind.title)."
-                content.sound = .default
-                let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: prayer.date)
-                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-                try? await center.add(UNNotificationRequest(identifier: "azan-\(index)", content: content, trigger: trigger))
-                index += 1
-            }
+        // From yesterday: the iqamah of its Isha can still be to come.
+        let prayers = (-1..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.flatMap {
+            PrayerCalculator.times(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, on: $0)
+        }
+        for (index, alert) in salahAlert.alerts(for: prayers, after: now).enumerated() {
+            if Task.isCancelled { return }
+            let content = UNMutableNotificationContent()
+            content.title = alert.title
+            content.body = alert.body
+            content.sound = .default
+            let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: alert.date)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "azan-\(index)", content: content, trigger: trigger))
         }
     }
 
