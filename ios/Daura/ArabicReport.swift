@@ -30,7 +30,9 @@ struct ArabicPracticeReport {
         let id: Int
         let line: ArabicLine
         /// Which of the learners it belonged to; nil for the app.
-        let speaker: ArabicLine.Part?
+        let speaker: ArabicSide?
+        /// The colour of whoever says it in the dialogue.
+        let tint: Color
         /// How its words were said; nil if they were not checked.
         var marks: [SaidWord?]?
         var voice: Voice?
@@ -55,8 +57,8 @@ struct ArabicPracticeReport {
     let topic: ArabicWords?
     var date = Date()
     let seconds: Double
-    /// Two people said it to each other.
-    let isTogether: Bool
+    /// The two who said it to each other; none if one person practised.
+    let partners: [ArabicSide]
     let lines: [Line]
 
     var mine: [Line] { lines.filter(\.isMine) }
@@ -79,10 +81,13 @@ struct ArabicPracticeReport {
         var all: [String] = []
         if checked > 0 { all.append("\(count(.right)) of \(checked) words right") }
         all.append("\(said) of \(mine.count) \(mine.count == 1 ? "line" : "lines") said · \(QaidaLessonReport.duration(seconds))")
-        if isTogether, checked > 0 {
-            for part in [ArabicLine.Part.male, .female] {
-                let own = mine.filter { $0.speaker == part }, words = own.reduce(0) { $0 + $1.checked }
-                if words > 0 { all.append("\(part.title): \(own.reduce(0) { $0 + $1.count(.right) }) of \(words) words right") }
+        if checked > 0 {
+            for side in partners {
+                let own = mine.filter { $0.speaker == side }, words = own.reduce(0) { $0 + $1.checked }
+                guard words > 0 else { continue }
+                let score = "\(own.reduce(0) { $0 + $1.count(.right) }) of \(words) words right"
+                // An Arabic name at the start would turn the line around.
+                all.append(side.who.map { "\(score) · \($0)" } ?? "\(side.title): \(score)")
             }
         }
         return all
@@ -445,7 +450,7 @@ private struct ArabicPageRow: View {
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(line.isMine && line.checked > 0 ? (line.count(.right) == line.checked ? Palette.green : Palette.goldDeep) : Color.secondary)
                 Spacer()
-                if let who = line.line.who { Text(font.styled(who, size: 15)).foregroundStyle(line.line.part?.tint ?? Palette.green) }
+                if let who = line.line.who { Text(font.styled(who, size: 15)).foregroundStyle(line.tint) }
             }
             Text(ArabicPracticeReport.text(line, size: 21, font: font))
                 .lineSpacing(6)
@@ -491,7 +496,7 @@ private struct ArabicVideoCover: View {
         VStack(spacing: 14) {
             Spacer()
             Text("Learn Arabic").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.goldDeep)
-            Text(report.isTogether ? "Our dialogue" : "My dialogue").font(.system(size: 34, weight: .bold))
+            Text(!report.partners.isEmpty ? "Our dialogue" : "My dialogue").font(.system(size: 34, weight: .bold))
             if let topic = report.topic {
                 if let arabic = topic.ar { Text(ArabicPracticeReport.font.styled(arabic, size: 28)).foregroundStyle(Palette.goldDeep) }
                 Text(topic.en).font(.system(size: 17, weight: .semibold))
@@ -521,7 +526,7 @@ private struct ArabicVideoPage: View {
         VStack(spacing: 10) {
             // Only the last ones can be seen, so only those are drawn.
             ForEach(report.lines[max(0, index - 7)...index]) { line in
-                let now = line.id == index, tint = line.line.part?.tint ?? Palette.green
+                let now = line.id == index, tint = line.tint
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 5) {
                         if let who = line.line.who { Text(font.styled(who, size: 14)) }
@@ -581,7 +586,7 @@ private struct ArabicVideoReport: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(report.isTogether ? "Our report" : "My report").font(.system(size: 21, weight: .bold))
+                Text(!report.partners.isEmpty ? "Our report" : "My report").font(.system(size: 21, weight: .bold))
                 Spacer()
                 if pages > 1 { Text("\(page) of \(pages)").font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary) }
             }

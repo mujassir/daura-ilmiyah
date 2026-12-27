@@ -10,7 +10,7 @@ import SwiftUI
 /// How a dialogue is practised.
 enum ArabicPracticeWay: Hashable, Identifiable {
     case myself
-    case part(ArabicLine.Part)
+    case side(ArabicSide)
     /// Next to each other, with one microphone for both.
     case sideBySide
     /// Opposite each other: each has half of the screen, turned to them, and the microphone nearest to them.
@@ -20,7 +20,7 @@ enum ArabicPracticeWay: Hashable, Identifiable {
     var roles: ArabicRoles {
         switch self {
         case .myself: .myself
-        case .part(let part): .part(part)
+        case .side(let side): .side(side)
         case .sideBySide, .faceToFace: .partners
         }
     }
@@ -30,7 +30,13 @@ extension ArabicLine.Part {
     var title: String { self == .male ? "Male" : self == .female ? "Female" : "Everyone" }
     var symbol: String { self == .male ? "figure.stand" : self == .female ? "figure.stand.dress" : "person.fill" }
     var tint: Color { self == .female ? Palette.goldDeep : Palette.green }
-    var other: Self { self == .male ? .female : .male }
+}
+
+extension ArabicSide {
+    var title: String { who ?? part.title }
+    var symbol: String { part.symbol }
+    /// Two sides by name have a colour each too.
+    var tint: Color { who == nil ? part.tint : isSecond ? Palette.goldDeep : Palette.green }
 }
 
 // MARK: - Checking
@@ -137,6 +143,8 @@ struct ArabicPracticeChoice: View {
     @AppStorage(ArabicPractice.playFirstKey) private var playFirst = false
     @AppStorage(ArabicLineChecker.key) private var checks = true
     @AppStorage(ArabicPractice.repeatKey) private var repeats = true
+    @AppStorage(pronunciationKey) private var pronunciation = true
+    @ArabicLanguage private var language
     private var speech: ReciteModel { .shared }
 
     var body: some View {
@@ -152,14 +160,23 @@ struct ArabicPracticeChoice: View {
                             option($repeats, "Repeat Red Words", "Stays on a line with a red word: the app says it, and you say it again, up to \(ArabicPractice.repeats) times.")
                         }
                         if checks, !speech.ready { SpeechDownload() }
+                        Divider()
+                        Toggle("Pronunciation", isOn: $pronunciation).font(.headline).foregroundStyle(Palette.ink).tint(Palette.green)
+                        Divider()
+                        translationRow
                     }
                     .card(padding: 14, radius: 18)
                     .padding(.bottom, 10)
                     Text("On My Own").font(.headline).accessibilityAddTraits(.isHeader)
-                    if ArabicRoles.canShare(lines) {
-                        row(.part(.male), "Male", names(.male), "The app says the female part.", "figure.stand", Palette.green)
-                        row(.part(.female), "Female", names(.female), "The app says the male part.", "figure.stand.dress", Palette.goldDeep)
+                    let sides = ArabicSide.both(lines), alone = ArabicSide.alone(lines)
+                    if !sides.isEmpty {
+                        ForEach(alone, id: \.self) { side in
+                            row(.side(side), side.who == nil ? side.title : nil, side.who ?? names(side.part),
+                                side.who != nil ? theRest(side, isOneOfTwo: alone.count == 2) : side.part == .male ? "The app says the female part." : "The app says the male part.",
+                                side.symbol, side.tint)
+                        }
                         Text("With a Partner").font(.headline).padding(.top, 10).accessibilityAddTraits(.isHeader)
+                        if alone.count > 2 { shared(sides) }
                         row(.sideBySide, "Side by Side", nil, "Sit together. One microphone hears you both.", "person.2.fill", .indigo)
                         row(.faceToFace, "Face to Face", nil, "Lay the \(Device.name) between you. Each of you gets half of the screen\(Device.isPad ? "." : " and the nearest microphone.")",
                             "person.line.dotted.person.fill", .teal)
@@ -178,6 +195,24 @@ struct ArabicPracticeChoice: View {
         .presentationDetents([.height(height + 80), .large])
     }
 
+    private var translationRow: some View {
+        HStack(spacing: 8) {
+            Text("Translation").font(.headline).foregroundStyle(Palette.ink).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            Menu { ArabicTranslationPicker() } label: {
+                HStack(spacing: 5) {
+                    Text(language.title).multilineTextAlignment(.trailing)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(Palette.green)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .padding(.vertical, -8) // room to tap, without a taller row
+            .accessibilityLabel("Translation").accessibilityValue(language.title)
+        }
+    }
+
     private func option(_ isOn: Binding<Bool>, _ title: String, _ detail: String) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 3) {
@@ -188,13 +223,34 @@ struct ArabicPracticeChoice: View {
         .tint(Palette.green)
     }
 
+    /// With several speakers some have only a line or two, so that is said.
+    private func theRest(_ side: ArabicSide, isOneOfTwo: Bool) -> String {
+        if isOneOfTwo { return "The app says the other part." }
+        let count = lines.filter { side.says($0) }.count
+        return "\(count) \(count == 1 ? "line" : "lines"). The app says the other parts."
+    }
+
+    /// Which speakers each of the partners has.
+    private func shared(_ sides: [ArabicSide]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Each of you says these parts:").font(.subheadline).foregroundStyle(Palette.muted)
+            ForEach(sides, id: \.self) { side in
+                HStack(spacing: 10) {
+                    Image(systemName: side.symbol).foregroundStyle(side.tint).accessibilityHidden(true)
+                    ArabicLabel(side.title, size: 19).foregroundStyle(side.tint).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private func names(_ part: ArabicLine.Part) -> String {
         var names: [String] = []
         for line in lines where line.part == part { if let who = line.who, !names.contains(who) { names.append(who) } }
         return names.joined(separator: "، ")
     }
 
-    private func row(_ way: ArabicPracticeWay, _ title: String, _ names: String?, _ detail: String, _ symbol: String, _ tint: Color) -> some View {
+    private func row(_ way: ArabicPracticeWay, _ title: String?, _ names: String?, _ detail: String, _ symbol: String, _ tint: Color) -> some View {
         Button {
             choose(way)
             dismiss()
@@ -206,8 +262,8 @@ struct ArabicPracticeChoice: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(title).font(.headline).foregroundStyle(Palette.ink)
-                        if let names { ArabicLabel(names, size: 17).foregroundStyle(tint).lineLimit(1) }
+                        if let title { Text(title).font(.headline).foregroundStyle(Palette.ink) }
+                        if let names { ArabicLabel(names, size: title == nil ? 22 : 17).foregroundStyle(tint).lineLimit(1) }
                     }
                     Text(detail).font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
@@ -247,6 +303,8 @@ final class ArabicPractice {
 
     let way: ArabicPracticeWay
     let items: [ArabicPlayer.Item]
+    /// The two sides of the dialogue, if it has them.
+    let sides: [ArabicSide]
     private(set) var state = State.ready
     private(set) var index = 0
     /// How loud the voice was over the last moments, from 0 to 1.
@@ -296,18 +354,27 @@ final class ArabicPractice {
     @ObservationIgnored private var turnNumber = 0
     @ObservationIgnored private var isOpen = false
 
-    init(way: ArabicPracticeWay, items: [ArabicPlayer.Item]) { (self.way, self.items) = (way, items) }
+    init(way: ArabicPracticeWay, items: [ArabicPlayer.Item]) {
+        (self.way, self.items) = (way, items)
+        sides = ArabicSide.both(items.map(\.line))
+        // Whoever speaks first holds the near end of the phone.
+        let first = items.lazy.compactMap { [sides] item in item.line.part == .everyone ? nil : sides.first { $0.says(item.line) } }.first
+        far = sides.first { $0 != first } ?? .everyone
+    }
 
     var line: ArabicLine { items[index].line }
     var next: ArabicLine? { index + 1 < items.count ? items[index + 1].line : nil }
     /// Whose turn it is; nil for the app.
-    var speaker: ArabicLine.Part? { way.roles.speaker(line) }
+    var speaker: ArabicSide? { speaker(line) }
+    /// The name of who speaks now, where the sides go by name. A partner can have several.
+    var character: String? { speaker?.who == nil ? nil : line.who }
+    func speaker(_ line: ArabicLine) -> ArabicSide? { way.roles.speaker(line, of: sides) }
 
     /// The line a seat says now, or else its next one, or its last. For its character's name.
-    func line(of part: ArabicLine.Part?) -> ArabicLine? {
-        let isTheirs = { [way] (item: ArabicPlayer.Item) in
-            let speaker = way.roles.speaker(item.line)
-            return speaker == part || (part != nil && speaker == .everyone)
+    func line(of side: ArabicSide?) -> ArabicLine? {
+        let isTheirs = { [way, sides] (item: ArabicPlayer.Item) in
+            let speaker = way.roles.speaker(item.line, of: sides)
+            return speaker == side || (side != nil && speaker == .everyone)
         }
         return (items[index...].first(where: isTheirs) ?? items[..<index].last(where: isTheirs))?.line
     }
@@ -396,7 +463,7 @@ final class ArabicPractice {
             await say()
             guard !Task.isCancelled else { return }
             // Whoever answers may do so at once.
-            let isAnswered = next.map { way.roles.speaker($0) != nil } ?? false
+            let isAnswered = next.map { speaker($0) != nil } ?? false
             if !isAnswered { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             go(to: index + 1, afterApp: true)
@@ -590,8 +657,10 @@ final class ArabicPractice {
         return true
     }
 
-    /// The part of the partner at the top of the phone.
-    var far = ArabicLine.Part.female
+    /// The side of the partner at the top of the phone, and of the one at the near end.
+    private(set) var far: ArabicSide
+    var near: ArabicSide { sides.first { $0 != far } ?? .everyone }
+    func swapPlaces() { far = near }
 
     #if targetEnvironment(simulator)
     /// The simulator would listen to the Mac's room. This is the line's own clip next to a fan instead, or every third time
@@ -638,10 +707,7 @@ struct ArabicPracticeView: View {
 
     init(way: ArabicPracticeWay, items: [ArabicPlayer.Item], title: String, position: String, topic: ArabicWords?) {
         (self.way, self.title, self.position, self.topic) = (way, title, position, topic)
-        let practice = ArabicPractice(way: way, items: items)
-        // Whoever speaks first holds the near end of the phone.
-        if let first = items.first(where: { $0.line.part == .male || $0.line.part == .female })?.line.part { practice.far = first.other }
-        _practice = State(initialValue: practice)
+        _practice = State(initialValue: ArabicPractice(way: way, items: items))
     }
 
     var body: some View {
@@ -670,7 +736,7 @@ struct ArabicPracticeView: View {
     /// VoiceOver says whose turn it is.
     private func announce() {
         guard practice.state != .ready || practice.index > 0 else { return }
-        AccessibilityNotification.Announcement(practice.speaker == nil ? "The app speaks" : practice.repeated > 0 ? "Listen, then try again" : way.roles == .partners ? "\(practice.speaker!.title), your turn" : "Your turn").post()
+        AccessibilityNotification.Announcement(practice.speaker == nil ? "The app speaks" : practice.repeated > 0 ? "Listen, then try again" : way.roles == .partners ? "\(practice.character ?? practice.speaker!.title), your turn" : "Your turn").post()
     }
 
     // MARK: On one's own, and Side by Side
@@ -684,7 +750,7 @@ struct ArabicPracticeView: View {
             }
             .frame(maxHeight: .infinity)
             VStack(spacing: 14) {
-                HStack(alignment: .top, spacing: 0) { ForEach(seats, id: \.self) { ArabicSeat(practice: practice, part: $0, isAlone: seats.count == 1).frame(maxWidth: .infinity) } }
+                HStack(alignment: .top, spacing: 0) { ForEach(seats, id: \.self) { ArabicSeat(practice: practice, side: $0, isAlone: seats.count == 1).frame(maxWidth: .infinity) } }
                 ArabicTurnLabel(practice: practice)
                 controls
                 if !practice.hasMicrophone { withoutMicrophone }
@@ -695,11 +761,11 @@ struct ArabicPracticeView: View {
     }
 
     /// Who sits where: the learner and the app, two partners, or one person.
-    private var seats: [ArabicLine.Part?] {
+    private var seats: [ArabicSide?] {
         switch way {
         case .myself: [.everyone]
-        case .part(let mine): [mine, nil]
-        case .sideBySide, .faceToFace: [practice.far.other, practice.far]
+        case .side(let mine): [mine, nil]
+        case .sideBySide, .faceToFace: [practice.near, practice.far]
         }
     }
 
@@ -747,13 +813,13 @@ struct ArabicPracticeView: View {
     }
 
     private var more: some View {
-        ArabicPronunciationMenu { Image(systemName: "ellipsis").font(.headline).frame(width: 30, height: 30) }.secondaryActionStyle()
+        ArabicTextMenu { Image(systemName: "ellipsis").font(.headline).frame(width: 30, height: 30) }.secondaryActionStyle()
     }
 
     /// The partners sit the other way round.
     private var swap: some View {
         Button {
-            withAnimation(.snappy) { practice.far = practice.far.other }
+            withAnimation(.snappy) { practice.swapPlaces() }
             if practice.state == .listening { practice.pause(); practice.resume() } // the other microphone
         } label: { Image(systemName: way == .faceToFace ? "arrow.up.arrow.down" : "arrow.left.arrow.right").font(.headline).frame(width: 30, height: 30) }
             .secondaryActionStyle()
@@ -821,7 +887,7 @@ struct ArabicPracticeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(Palette.card)
-            half(practice.far.other)
+            half(practice.near)
         }
     }
 
@@ -829,8 +895,8 @@ struct ArabicPracticeView: View {
     private var gap: some View { Color.clear.frame(maxWidth: 12).frame(height: 1) }
 
     /// What one partner sees: the line, bright when it is theirs.
-    private func half(_ part: ArabicLine.Part) -> some View {
-        let isMine = practice.speaker == part || practice.speaker == .everyone
+    private func half(_ side: ArabicSide) -> some View {
+        let isMine = practice.speaker == side || practice.speaker == .everyone
         let line = ArabicPracticeLine(line: practice.line, tint: practice.speaker?.tint ?? .indigo, marks: practice.marks, word: practice.word, isCompact: true)
         return VStack(spacing: 8) {
             ViewThatFits(in: .vertical) {
@@ -840,10 +906,10 @@ struct ArabicPracticeView: View {
             .frame(maxHeight: .infinity)
             .opacity(isMine ? 1 : 0.45)
             HStack(spacing: 10) {
-                ArabicSeat(practice: practice, part: part, isAlone: false, size: 46, isNamed: false)
+                ArabicSeat(practice: practice, side: side, isAlone: false, size: 46, isNamed: false)
                 VStack(alignment: .leading, spacing: 0) {
-                    if let who = practice.line(of: part)?.who { ArabicLabel(who, size: 19).foregroundStyle(part.tint).lineLimit(1) }
-                    ArabicTurnLabel(practice: practice, part: part)
+                    if let who = practice.line(of: side)?.who { ArabicLabel(who, size: 19).foregroundStyle(side.tint).lineLimit(1) }
+                    ArabicTurnLabel(practice: practice, side: side)
                 }
                 Spacer(minLength: 0)
                 if isMine { playLine(.subheadline) }
@@ -852,16 +918,17 @@ struct ArabicPracticeView: View {
         .padding(12)
         .frame(maxWidth: 620, maxHeight: .infinity)
         .frame(maxWidth: .infinity)
-        .background(part.tint.opacity(isMine ? 0.12 : 0))
+        .background(side.tint.opacity(isMine ? 0.12 : 0))
         .animation(.snappy, value: practice.index)
     }
 
     // MARK: The end
 
     private var report: ArabicPracticeReport {
-        ArabicPracticeReport(title: title, position: position, topic: topic, seconds: practice.seconds, isTogether: way.roles == .partners,
+        ArabicPracticeReport(title: title, position: position, topic: topic, seconds: practice.seconds, partners: way.roles == .partners ? practice.sides : [],
                              lines: practice.items.enumerated().map { index, item in
-            .init(id: index, line: item.line, speaker: way.roles.speaker(item.line), marks: practice.said[index], voice: practice.voices[index])
+            .init(id: index, line: item.line, speaker: practice.speaker(item.line),
+                  tint: practice.sides.first { $0.says(item.line) }?.tint ?? item.line.part?.tint ?? Palette.green, marks: practice.said[index], voice: practice.voices[index])
         })
     }
 
@@ -883,7 +950,7 @@ struct ArabicPracticeView: View {
                         Button {
                             stopVoice()
                             chosen = nil
-                            practice.far = practice.far.other
+                            practice.swapPlaces()
                             practice.again()
                         } label: { Label("Swap Places", systemImage: "arrow.left.arrow.right").frame(maxWidth: .infinity) }.secondaryActionStyle()
                     }
@@ -896,6 +963,18 @@ struct ArabicPracticeView: View {
             .padding(16)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
+        }
+        // Back to the lesson, in sight however far the report is scrolled.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Button { dismiss() } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 30, height: 30) }
+                    .secondaryActionStyle()
+                    .accessibilityLabel("Back")
+                Spacer()
+            }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Palette.canvas)
         }
         .task { await cutWords() }
         .sheet(isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil; wordPlayer.stop() } })) { wordPanel(focus) }
@@ -998,13 +1077,13 @@ private struct ArabicPracticeLine: View {
 private struct ArabicTurnLabel: View {
     let practice: ArabicPractice
     /// Said to this partner only.
-    var part: ArabicLine.Part?
+    var side: ArabicSide?
 
     var body: some View {
         Text(text).font(.headline).foregroundStyle(practice.state == .heard ? Palette.green : Palette.ink)
             .contentTransition(.opacity)
             .lineLimit(2).minimumScaleFactor(0.7)
-            .multilineTextAlignment(part == nil ? .center : .leading)
+            .multilineTextAlignment(side == nil ? .center : .leading)
     }
 
     private var text: String {
@@ -1015,12 +1094,14 @@ private struct ArabicTurnLabel: View {
         case .heard: return "Heard you!"
         case .listening:
             guard let speaker = practice.speaker else { return " " }
-            if let part, speaker != part, speaker != .everyone { return "Listen to your partner" }
+            if let side, speaker != side, speaker != .everyone { return "Listen to your partner" }
             if practice.hasMicrophone, !practice.isHearing { return "One moment…" }
             if practice.hasStarted { return "Listening…" }
             if practice.repeated > 0 { return "Try again: say the whole line" }
             if speaker == .everyone { return practice.way == .myself ? "Your turn: say it out loud" : "Say it together" }
-            return practice.way == .sideBySide ? "\(speaker.title): say it out loud" : "Your turn: say it out loud"
+            guard practice.way == .sideBySide else { return "Your turn: say it out loud" }
+            // An Arabic name at the start would turn the sentence around.
+            return practice.character.map { "Your turn, \($0)" } ?? "\(speaker.title): say it out loud"
         }
     }
 }
@@ -1029,18 +1110,18 @@ private struct ArabicTurnLabel: View {
 private struct ArabicSeat: View {
     let practice: ArabicPractice
     /// nil for the app.
-    var part: ArabicLine.Part?
+    var side: ArabicSide?
     var isAlone: Bool
     var size: CGFloat = 66
     var isNamed = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isListening: Bool { practice.state == .listening && (practice.isHearing || !practice.hasMicrophone) && part != nil && (practice.speaker == part || practice.speaker == .everyone) }
+    private var isListening: Bool { practice.state == .listening && (practice.isHearing || !practice.hasMicrophone) && side != nil && (practice.speaker == side || practice.speaker == .everyone) }
     /// The app says this one's line, for them to hear first, or its own.
-    private var isSpeaking: Bool { practice.state == .speaking && practice.speaker == part }
-    private var isHeard: Bool { practice.state == .heard && (practice.speaker == part || practice.speaker == .everyone) && part != nil }
+    private var isSpeaking: Bool { practice.state == .speaking && practice.speaker == side }
+    private var isHeard: Bool { practice.state == .heard && (practice.speaker == side || practice.speaker == .everyone) && side != nil }
     private var isActive: Bool { isListening || isSpeaking || isHeard }
-    private var tint: Color { part?.tint ?? .indigo }
+    private var tint: Color { side?.tint ?? .indigo }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -1051,7 +1132,7 @@ private struct ArabicSeat: View {
                     ZStack {
                         rings(now)
                         Circle().fill(isActive ? tint.gradient : Color(uiColor: .systemGray3).gradient)
-                        Image(systemName: isHeard ? "checkmark" : isListening ? "mic.fill" : isSpeaking ? "speaker.wave.3.fill" : (part ?? character?.part)?.symbol ?? "text.quote")
+                        Image(systemName: isHeard ? "checkmark" : isListening ? "mic.fill" : isSpeaking ? "speaker.wave.3.fill" : (side?.part ?? character?.part)?.symbol ?? "text.quote")
                             .font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.white)
                             .contentTransition(.symbolEffect(.replace))
                             .symbolEffect(.variableColor.iterative, isActive: isSpeaking && !reduceMotion)
@@ -1071,13 +1152,13 @@ private struct ArabicSeat: View {
         .accessibilityHidden(true) // the words under it say the same
     }
 
-    private var character: ArabicLine? { practice.line(of: part) }
+    private var character: ArabicLine? { practice.line(of: side) }
 
     private var role: String? {
         switch practice.way {
         case .myself: "Me"
-        case .part: part == nil ? nil : "Me"
-        case .sideBySide, .faceToFace: part?.title
+        case .side: side == nil ? nil : "Me"
+        case .sideBySide, .faceToFace: side?.who == nil ? side?.title : nil // the name is above it already
         }
     }
 

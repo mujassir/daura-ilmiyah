@@ -56,8 +56,16 @@ struct ArabicQuestion: Codable, Hashable {
     var answer: Int
 
     func urdu(_ option: Int) -> String? { urduOptions.flatMap { $0.indices.contains(option) ? $0[option] : nil } }
-    /// An option without its Roman Urdu.
-    func english(_ option: Int) -> String { options[option].components(separatedBy: " / ")[0] }
+    /// An option in English or in Roman Urdu only. One in Arabic, which has no Urdu, can have a stroke of its own and stays whole.
+    func latin(_ option: Int, isUrdu: Bool) -> String {
+        let whole = options[option], parts = whole.components(separatedBy: " / ")
+        guard urdu(option) != nil, parts.count == 2 else { return whole }
+        // Arabic with its meaning after it: "في الغُرْفَة (in the room / kamre mein)".
+        if let open = parts[0].lastIndex(of: "("), !parts[0][open...].contains(")") {
+            return isUrdu ? parts[0][...open] + parts[1] : parts[0] + ")"
+        }
+        return parts[isUrdu ? 1 : 0]
+    }
 }
 
 struct ArabicLesson: Codable, Identifiable, Hashable {
@@ -291,26 +299,75 @@ enum ArabicSearch {
 
 // MARK: - Practising a dialogue
 
+/// What one person says in a dialogue: the male or the female part, or speakers by name if all are men or all are women.
+struct ArabicSide: Hashable {
+    let part: ArabicLine.Part
+    /// Only if the part alone does not tell them apart. One partner can have several, if there are more than two speakers.
+    var names: [String] = []
+    /// Of two partners by name, the one who does not begin: shown in the other colour.
+    var isSecond = false
+
+    /// What both say together, or everything when someone practises alone.
+    static let everyone = ArabicSide(part: .everyone)
+
+    var who: String? { names.isEmpty ? nil : names.joined(separator: "، ") }
+
+    func says(_ line: ArabicLine) -> Bool {
+        line.part == .everyone || (line.part == part && (names.isEmpty || line.who.map(names.contains) == true))
+    }
+
+    /// The two sides of a dialogue: male and female, or else its speakers by name, shared out between two. None if only one speaks.
+    static func both(_ lines: [ArabicLine]) -> [ArabicSide] {
+        let people = lines.filter { $0.part == .male || $0.part == .female }
+        let parts = Set(people.compactMap(\.part))
+        if parts.count == 2 { return [ArabicSide(part: .male), ArabicSide(part: .female)] }
+        let turns = people.compactMap(\.who)
+        var names: [String] = []
+        for who in turns where !names.contains(who) { names.append(who) }
+        guard let part = parts.first, (2...10).contains(names.count) else { return [] }
+        // Of all the ways to share them out, the one where the partners answer each other most, and then the most even one.
+        // The first speaker is always on the first side; a bit says who is on the second.
+        let order = turns.map { names.firstIndex(of: $0)! }
+        func cost(_ second: Int) -> (Int, Int) {
+            let isSecond = order.map { second >> $0 & 1 == 1 }
+            let repeats = zip(isSecond, isSecond.dropFirst()).filter { $0 == $1 }.count
+            return (repeats, abs(isSecond.count - 2 * isSecond.filter { $0 }.count))
+        }
+        let best = stride(from: 2, to: 1 << names.count, by: 2).min { cost($0) < cost($1) }!
+        func side(_ isSecond: Bool) -> ArabicSide {
+            ArabicSide(part: part, names: names.indices.filter { (best >> $0 & 1 == 1) == isSecond }.map { names[$0] }, isSecond: isSecond)
+        }
+        return [side(false), side(true)]
+    }
+
+    /// What one person can take while the app says the rest: a side, or any speaker of a side with several, in the colour of that side.
+    static func alone(_ lines: [ArabicLine]) -> [ArabicSide] {
+        let sides = both(lines)
+        guard sides.contains(where: { $0.names.count > 1 }) else { return sides }
+        var all: [ArabicSide] = []
+        for line in lines {
+            guard let who = line.who, let side = sides.first(where: { $0.names.contains(who) }), !all.contains(where: { $0.names == [who] }) else { continue }
+            all.append(ArabicSide(part: side.part, names: [who], isSecond: side.isSecond))
+        }
+        return all
+    }
+}
+
 /// Who says which line when a dialogue is practised.
 enum ArabicRoles: Hashable {
     /// One person says every line.
     case myself
-    /// One person takes a part, and the app says the rest.
-    case part(ArabicLine.Part)
-    /// Two people, each with a part.
+    /// One person takes a side, and the app says the rest.
+    case side(ArabicSide)
+    /// Two people, each with a side.
     case partners
 
-    /// A dialogue between male and female speakers can be shared out. Any other is for one person.
-    static func canShare(_ lines: [ArabicLine]) -> Bool {
-        lines.contains { $0.part == .male } && lines.contains { $0.part == .female }
-    }
-
-    /// Who says a line: a part, or nil for the app.
-    func speaker(_ line: ArabicLine) -> ArabicLine.Part? {
+    /// Who says a line: one of the two `sides`, everyone, or nil for the app.
+    func speaker(_ line: ArabicLine, of sides: [ArabicSide]) -> ArabicSide? {
         switch self {
         case .myself: .everyone
-        case .part(let mine): line.part == mine || line.part == .everyone ? mine : nil
-        case .partners: line.part
+        case .side(let mine): mine.says(line) ? mine : nil
+        case .partners: line.part == .everyone ? .everyone : sides.first { $0.says(line) }
         }
     }
 }

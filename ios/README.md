@@ -167,8 +167,11 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 - **Where a line's sound comes from**: a marked Qur'an line from the chosen reciter (`tools/arabic-quran.json` says which words),
   never a computer voice; else the website's clip; else ours at `audio.mujassir.com/arabic` (`tools/arabic-clips.json`); else the
   device's own Arabic voice. When new clips are uploaded, add them to `arabic-clips.json` and run the script.
-- **Practice** (`ArabicPractice.swift`): a dialogue said out loud, alone or with a partner. A dialogue can only be shared out between a
-  male and a female part, which `SPEAKERS` in the script sets for every speaker; any other is for one person. `ReciteEngine/LineTurn.swift`
+- **Practice** (`ArabicPractice.swift`): a dialogue said out loud, alone or with a partner. A dialogue is shared out between its
+  male and female parts, which `SPEAKERS` in the script sets for every speaker, or between its speakers by name if all are men or
+  all women (`ArabicSide.both`). With three or more, one person can take any of them, and two partners have some each, so that they
+  answer each other as often as possible. A text with one speaker is for one person. Its sheet, the menus and Options share two
+  settings: the pronunciation, and the translation (`ArabicLanguage`), which is English, Roman Urdu or Urdu: the supporting language until another is chosen. `ReciteEngine/LineTurn.swift`
   notices when a line has been said, by the voice and, if the speech checker is on the device, by the words. The microphone stays on
   between lines, as starting it loses the first word. While it is said, the word to say is lit and the ones before it take their
   colour. `ReciteEngine/Talk.swift` compares what it heard with how
@@ -183,7 +186,7 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 
 ## Duas
 
-Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 103 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,
+Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 109 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,
 and a "Reference" (سند, in Urdu). Turning to the next one marks a dua as read. A child's profile and
 device keep the earlier list (`DuasView`, `duas.json`) for now. Its menu turns the pronunciation off: the same choice as here, but on at first.
 
@@ -206,7 +209,7 @@ The Qur'an card on top can be closed, and comes back after five days.
   one, first `python3 ios/tools/hadith.py --add bukhari/2/39` (collection, book, number).
 - A page may show a part of a longer hadith. Our server does not keep who graded one of Tirmidhi or Abu Dawud, so the page names Sunnah.com.
 
-**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The six of Sihah Sitta are green, the eight after them are gold. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
+**Books**, the second tab, shows each book as its cover, three across on an iPhone and six on a wide iPad. The covers are pictures in `Assets.xcassets/HadithBooks`, named by the book's `slug`: green leather for the six of Sihah Sitta, brown for the eight after them. The six are Bukhari, Muslim, Nasa'i, Abu Dawud, Tirmidhi and Ibn Majah, complete, in Arabic, English and Urdu (`HadithBooks.swift`, `HadithBookViews.swift`).
 Hadith opens at Day to Day every time.
 
 - **The file** with all six is not in the app. It is downloaded once from `audio.mujassir.com/hadith/`, in the background when Hadith is opened (not in Low Data Mode:
