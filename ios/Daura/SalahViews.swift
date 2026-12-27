@@ -367,7 +367,7 @@ struct SalahView: View {
                 Text("From the summary of “The Prophet’s Prayer” by Shaykh al-Albani, with pictures prepared by Mahmood ad-Dulaimi.")
                     .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
             }
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.horizontal, sizeClass == .regular ? ScreenEdge.wide : 16)
             .padding(.bottom, 24)
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)
@@ -522,7 +522,7 @@ struct SalahChapterView: View {
                     }
                 }
             }
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.horizontal, sizeClass == .regular ? ScreenEdge.wide : 16)
             .padding(.vertical, 12)
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)

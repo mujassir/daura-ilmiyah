@@ -8,6 +8,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
@@ -334,6 +336,7 @@ class AskTest {
         wait { model.isChild.value }
         assertEquals(listOf("quran:18:1"), ids(search("surah kahf").places))
         assertEquals(emptyList<AskPlace>(), search("tanween").places)
+        assertTrue(model.recent.value.isEmpty())
         assertEquals(emptyList<AskPlace>(), search("safar ki dua").places)
         assertEquals(AskModel.Note.NotFound, model.state.value.note)
         assertEquals(listOf("quran:2:255"), ids(search("2:255").places))
@@ -342,7 +345,7 @@ class AskTest {
         show()
         compose.onNodeWithText("Nothing found").assertExists()
         save("child")
-        compose.onAllNodesWithText("Use AI").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Use AI").assertCountEquals(0)
         // The phone's speech recognition may send the sound away, so a child only types.
         compose.onAllNodesWithContentDescription("Ask by voice").assertCountEquals(0)
         model.speak()
@@ -401,6 +404,34 @@ class AskTest {
         assertEquals(Routes.FlowingReader(2, 153), opened.last())
         compose.onNodeWithText("Start Over").performClick()
         compose.onNodeWithText("Ask in your own words").assertExists()
+    }
+
+    @Test fun `one button turns the AI on and off, and asks before it is on`() {
+        show()
+        val button = compose.onNodeWithContentDescription("Use AI")
+        button.assertIsNotSelected().performClick()
+        compose.onNodeWithText("Allow").performClick()
+        wait { model.permission.value == AskPermission.Allowed }
+        button.assertIsSelected()
+        compose.onNodeWithText("Search with AI").assertExists()
+        button.performClick()
+        wait { model.permission.value == AskPermission.Declined }
+        button.assertIsNotSelected()
+    }
+
+    @Test fun `recent searches take the place of the examples`() {
+        show()
+        compose.onNodeWithText("2:255").assertExists()
+        for (question in listOf("one", "two", "three", "four", "five", "six", "seven", "THREE")) search(question)
+        wait { model.recent.value == listOf("THREE", "seven", "six", "five", "four", "two") }
+        model.clear()
+        compose.onNodeWithText("Recent searches").assertExists()
+        compose.onNodeWithText("seven").assertExists()
+        compose.onAllNodesWithText("2:255").assertCountEquals(0)
+        save("recent")
+        compose.onNodeWithContentDescription("Clear recent searches").performClick()
+        wait { model.recent.value.isEmpty() }
+        compose.onNodeWithText("2:255").assertExists()
     }
 
     @Test fun `not found, dark, with large text`() {

@@ -61,6 +61,8 @@ struct RootView: View {
     @State private var showPrayer = false
     @SceneStorage("pad.section") private var section: PadSection = .today
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The time of day the Today tab shows.
+    @State private var nowIn = PrayerKind.sunrise
     @Environment(\.scenePhase) private var phase
     @State private var family = FamilySession.shared
     /// The code of a "Connect a device" link that opened the app.
@@ -192,6 +194,16 @@ struct RootView: View {
             if model.location == nil { model.locate() }
             await model.renewAzan()
         }
+        .task(id: phase) {
+            // The place can change too, so it looks again every minute.
+            while phase != .background, !Task.isCancelled {
+                let now = Date()
+                let span = PrayerSpan(now: now, place: .current(model))
+                if nowIn != span.from.kind { nowIn = span.from.kind }
+                let left = span.to.date.timeIntervalSince(now)
+                try? await Task.sleep(for: .seconds(left > 0 ? min(60, left + 0.1) : 60))
+            }
+        }
         .onChange(of: phase) { _, now in
             // Clears a finished Live Activity and plans the next ones, which iOS allows only while Daura is open.
             if now == .active { Task { await model.renewAzan() } }
@@ -232,7 +244,7 @@ struct RootView: View {
 
     private var tabs: some View {
         TabView(selection: $tab) {
-            Tab("Today", systemImage: "sun.horizon", value: AppTab.today) {
+            Tab("Today", image: nowIn.tabImage, value: AppTab.today) {
                 NavigationStack { HomeView(tab: $tab, showPrayer: $showPrayer) }
             }
             Tab("Qur'an", systemImage: "book", value: AppTab.quran) {
@@ -243,7 +255,7 @@ struct RootView: View {
             }
             // A child has their lessons only.
             if !Family.isChildDevice {
-                Tab("Hadith", systemImage: "quote.bubble", value: AppTab.hadith) {
+                Tab("Hadith", image: "tab-hadith", value: AppTab.hadith) {
                     NavigationStack { LearnDuaView(book: .hadith) }
                 }
             }
@@ -251,7 +263,6 @@ struct RootView: View {
                 NavigationStack { SettingsView(showsDone: false) }.id(settingsTurn)
             }
         }
-        .modifier(MinimizingTabBar())
     }
 }
 
@@ -283,6 +294,20 @@ extension PadSection {
     }
 }
 
+private extension PrayerKind {
+    /// The sun or moon of the Today tab while this time lasts.
+    var tabImage: String {
+        switch self {
+        case .fajr: "tab-today-fajr"
+        case .sunrise: "tab-today-morning"
+        case .dhuhr: "tab-today-noon"
+        case .asr: "tab-today-afternoon"
+        case .maghrib: "tab-today-evening"
+        case .isha: "tab-today-night"
+        }
+    }
+}
+
 extension AppTab: RawRepresentable {
     init?(rawValue: String) {
         switch rawValue {
@@ -302,17 +327,6 @@ extension AppTab: RawRepresentable {
         case .learn: "learn"
         case .hadith: "hadith"
         case .settings: "settings"
-        }
-    }
-}
-
-/// On iOS 26 and later the tab bar shrinks while reading so long pages get the screen.
-private struct MinimizingTabBar: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            content
         }
     }
 }

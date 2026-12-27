@@ -26,9 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
@@ -72,18 +72,18 @@ import kotlinx.coroutines.delay
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.5"
+    const val VERSION = "1.1.6"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Six hadith books", "Bukhari, Muslim and four more, to read offline.", Icons.Rounded.AutoStories, Daura.colors.gold),
-        Item("Hadith in Ask AI", "Ask in your own words and open the hadith.", Icons.Rounded.TravelExplore, Tints.purple),
-        Item("Two new reciters", "Muhammad Ayyub and Ali Al-Hudhaify.", Icons.Rounded.GraphicEq, Tints.teal),
-        Item("Tamil translations", "Abdul Hameed Baqavi and Omar Sharif.", Icons.Rounded.Translate, Tints.blue),
-        Item("New Duas screen", "Easier to find and learn a dua.", Icons.Rounded.VolunteerActivism, Tints.orange),
+        Item("Hadith tab, 14 books", "Eight more books, and a tab of its own.", Icons.Rounded.AutoStories, Daura.colors.gold),
+        Item("Share as a picture", "An ayah, hadith or dua, on a photo.", Icons.Rounded.Share, Tints.purple),
+        Item("Surahs and parahs", "Each has its own list and page.", Icons.AutoMirrored.Rounded.MenuBook, Tints.teal),
+        Item("Search from Today", "The Qur’an and hadith, with or without AI.", Icons.Rounded.TravelExplore, Tints.blue),
+        Item("More duas", "29 new ones, 109 in all.", Icons.Rounded.VolunteerActivism, Tints.orange),
     )
 }
 

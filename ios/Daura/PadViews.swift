@@ -308,7 +308,7 @@ struct PadQuranLibraryView: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, ScreenEdge.wide)
             .padding(.bottom, 28)
             .frame(maxWidth: 1180)
             .frame(maxWidth: .infinity)
@@ -426,7 +426,7 @@ struct PadPrayerView: View {
                         .font(.footnote.weight(.semibold))
                 }
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, ScreenEdge.wide)
             .padding(.bottom, 28)
             .frame(maxWidth: 1180)
             .frame(maxWidth: .infinity)

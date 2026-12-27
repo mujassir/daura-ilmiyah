@@ -84,6 +84,10 @@ class AskModel @Inject constructor(
     private fun hadithLanguage(key: String) = SalahLanguage.of(key.ifEmpty { support.now.key })
     val translation = settings.flow(ListenSettings.translation).map(::translation).stateIn(viewModelScope, SharingStarted.Eagerly, translation(settings[ListenSettings.translation]))
     private fun translation(id: Int) = Translation.find(id) ?: Translation.offered.first()
+    /** What was searched for last, newest first, to search again. Kept on this phone only, and never in a child's view. */
+    val recent = settings.flow(RECENT).map(::recent).stateIn(viewModelScope, SharingStarted.Eagerly, recent(settings[RECENT]))
+    private fun recent(kept: String) = kept.lines().filter { it.isNotBlank() }
+    fun clearRecent() { settings[RECENT] = "" }
     val hasService get() = service.exists
 
     private var loading: Deferred<AskLibrary>? = null
@@ -131,6 +135,10 @@ class AskModel @Inject constructor(
     fun search(question: String, ai: Boolean = permission.value == AskPermission.Allowed) {
         job?.cancel()
         val who = people.who.value
+        if (!who.isChildView) {
+            val new = question.lines().joinToString(" ")
+            settings[RECENT] = (listOf(new) + recent(settings[RECENT]).filter { !it.equals(new, ignoreCase = true) }).take(MOST_RECENT).joinToString("\n")
+        }
         val usesAi = ai && hasService && !who.isChildView
         // Nothing asked without the AI is told to it later.
         if (!usesAi) talk = emptyList()
@@ -228,6 +236,8 @@ class AskModel @Inject constructor(
 
     companion object {
         private val PERMISSION = setting("ask.permission", "notAsked")
+        private val RECENT = setting("ask.recent", "")
+        internal const val MOST_RECENT = 6
         private val LANGUAGE = setting("ask.language", "english")
 
         private val HADITH = listOf("hadith", "hadees", "hadis", "ahadith", "حديث", "حدیث", "احادیث", "أحاديث")

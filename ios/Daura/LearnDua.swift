@@ -347,7 +347,7 @@ struct LearnDuaView: View {
                     sets
                 }
             }
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.horizontal, sizeClass == .regular ? ScreenEdge.wide : 16)
             .padding(.bottom, 24)
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)
@@ -358,7 +358,7 @@ struct LearnDuaView: View {
                 LearnSearchField(query: $query, prompt: tab == .books ? "Search the books" : "Search \(book.many)") {
                     withAnimation(.snappy) { (query, searchOpen) = ("", false) }
                 }
-                .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+                .padding(.horizontal, sizeClass == .regular ? ScreenEdge.wide : 16)
                 .padding(.vertical, 10)
                 .background(Palette.canvas, ignoresSafeAreaEdges: [])
                 .transition(.opacity)
@@ -588,7 +588,7 @@ private struct DuaSetView: View {
                     }
                 }
             }
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.horizontal, sizeClass == .regular ? ScreenEdge.wide : 16)
             .padding(.vertical, 12)
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)

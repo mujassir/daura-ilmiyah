@@ -1259,7 +1259,8 @@ and without one the app searches by words.
 
 ### Rules
 
-- **Asked first.** Before the first question a sheet says what is sent and to whom. "Search Without AI" searches by words. The menu turns it on and off.
+- **Asked first.** Before the first question a sheet says what is sent and to whom. "Search Without AI" searches by words. The AI button at the top right turns it on and off.
+- **Recent searches.** The last six take the place of the example questions, with Clear beside them. Kept on the phone only, and never in a child's view.
 - **Sent:** the question (300 characters at most), a random number for the phone, the last two questions with the places found for them, and, for
   "Show More", the places already shown. For hadith also short pieces of those found on the phone. Nothing else.
 - **Hadith:** the service gives words to search with, the phone looks for them in its six books, and the AI chooses among what was found (`/v1/hadith`).

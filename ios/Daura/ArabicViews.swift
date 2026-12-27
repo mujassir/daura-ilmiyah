@@ -306,7 +306,7 @@ struct ArabicHomeView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if isSearching { results } else { course }
             }
-            .padding(.horizontal, sizeClass == .regular ? 28 : 16)
+            .padding(.horizontal, sizeClass == .regular ? ScreenEdge.wide : 16)
             .padding(.bottom, 24)
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)
