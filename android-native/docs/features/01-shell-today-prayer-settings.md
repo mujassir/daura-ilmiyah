@@ -107,8 +107,9 @@ Each tab has its own navigation stack, so changing tab keeps the place in each. 
 | `daura://prayer`, `daura://tracker`, `daura://qibla` | Today, with that screen open |
 | `daura://ask` | Ask AI, over Today |
 | `daura://pair?code=ABCD2345` | Connect a device, only when the build has a family service and this device has no family role. Otherwise nothing |
+| `https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1`, `daura://arabic?lesson=b1u01-1` | That Arabic lesson at its dialogue, see [07](07-learn-arabic.md#8-sharing-a-conversation). A lesson the app does not have opens the course |
 
-Unknown links are ignored. A pairing link and a tapped "finished a lesson" alert are **for the parent**:
+Unknown links are ignored. A pairing link, an Arabic lesson and a tapped "finished a lesson" alert are **for the parent**:
 
 - In Myself or with no profile, it opens at once.
 - In a child's profile, the parent's check comes first. Cancelled means the item is dropped. With the lock off there is no question: the app changes to Myself and opens it.

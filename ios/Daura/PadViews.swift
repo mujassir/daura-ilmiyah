@@ -122,6 +122,8 @@ enum PadSection: String, CaseIterable, Identifiable {
 struct PadRootView: View {
     @Environment(AppModel.self) private var model
     @Binding var section: PadSection
+    /// Goes up to open Learn Arabic from its start, for a link.
+    var turn = 0
 
     var body: some View {
         NavigationSplitView {
@@ -131,6 +133,7 @@ struct PadRootView: View {
             // A fresh stack for each section, so a section opens at its start.
             NavigationStack { detail }
                 .id(section.allowed)
+                .id(section.allowed == .arabic ? turn : 0)
         }
     }
 

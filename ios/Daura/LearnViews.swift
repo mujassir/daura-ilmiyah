@@ -3,6 +3,10 @@ import UIKit
 
 struct LearnHubView: View {
     @Environment(AppModel.self) private var model
+    @State private var arabic = ArabicStore.shared
+    /// What a shared link opened.
+    @State private var opening: ArabicHomeView.Opening?
+    @State private var showArabic = false
 
     var body: some View {
         List {
@@ -71,6 +75,13 @@ struct LearnHubView: View {
         .listStyle(.insetGrouped)
         .dauraScreen()
         .navigationTitle("Learn")
+        .navigationDestination(item: $opening) { ArabicLessonView(place: $0.place, part: $0.part) }
+        .navigationDestination(isPresented: $showArabic) { ArabicHomeView() }
+        .onChange(of: arabic.asked, initial: true) { _, asked in
+            guard let asked else { return }
+            arabic.asked = nil
+            if let place = asked.place { opening = .init(place: place, part: .dialogue) } else { showArabic = true }
+        }
         .toolbar { if Profiles.shared.isOn { ToolbarItem(placement: .primaryAction) { SwitchProfileButton() } } }
     }
 }

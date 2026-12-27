@@ -11,6 +11,7 @@ class SectionTest {
 
     @Test fun `a link opens the section it is about`() {
         assertEquals(Section.Nazra, Section.of(Tab.Learn, Routes.Nazra(), who))
+        assertEquals(Section.Arabic, Section.of(Tab.Learn, Routes.ArabicLesson("b1u01", 1, "Dialogue"), who))
         assertEquals(Section.Prayer, Section.of(Tab.Today, Routes.Prayer, who))
         assertEquals(Section.Surahs, Section.of(Tab.Quran, null, who))
         // Learn is a list of what the sidebar has; other screens open on top of a section.

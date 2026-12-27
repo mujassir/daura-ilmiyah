@@ -316,10 +316,14 @@ class ScreensTest {
         save("practice-choice")
         for (way in listOf("Male", "Female", "Side by Side", "Face to Face")) compose.onNodeWithText(way).performScrollTo().performClick()
         assertEquals(PracticeWay.entries - PracticeWay.Myself, chosen)
+        compose.onNodeWithText("Repeat Red Words").performScrollTo().performClick()
+        compose.waitUntil { !settings[REPEAT_WRONG] }
         compose.onNodeWithText("Check My Words").performScrollTo().performClick()
         compose.waitUntil { compose.onAllNodesWithText("Download (41 MB)").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Play My Line First").performClick()
         compose.waitUntil { settings[PLAY_FIRST] && !settings[CHECK_WORDS] }
+        // Nothing to repeat without the colours.
+        compose.onNodeWithText("Repeat Red Words").assertDoesNotExist()
         lines = lines.filter { it.part == ArabicPart.Male }
         compose.onNodeWithText("Myself").performScrollTo().performClick()
         assertEquals(PracticeWay.Myself, chosen.last())
@@ -335,6 +339,19 @@ class ScreensTest {
         assertEquals(PracticeRoute(shared.first.unit, shared.first.lesson, "SideBySide"), opened.last())
     }
 
+    @Test fun `a conversation is shared as a link`() {
+        show { LessonScreen(shared.first, LessonPart.Dialogue, {}, open, model) }
+        wait("Play All")
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Share Conversation").performClick()
+        compose.waitForIdle()
+        val chooser = shadowOf(context as android.app.Application).nextStartedActivity
+        @Suppress("DEPRECATION") val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        val text = sent.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+        assertEquals(shared.first, ArabicPlace.of(text.lines().last()))
+        assertTrue(text, course.lesson(shared.first)!!.title.en in text)
+    }
+
     /** The report as the model makes it, with everything it would play. */
     private fun report(practice: Practice, state: Practice.State = practice.state.value) = DialogueReport("Lesson 2", position(shared.first, course), course.lesson(shared.first)?.title, 83.0, practice.way.isShared,
         practice.items.mapIndexed { index, item -> DialogueReport.Line(index, item.line, practice.way.roles.speaker(item.line), state.said[index], state.voices[index]) })
@@ -348,6 +365,8 @@ class ScreensTest {
     private val voices = WordVoices(source, File(context.cacheDir, "practice"), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
 
     @Test fun `side by side, from the first line to the report`() {
+        // The made-up voice always says the same.
+        stage.repeats = false
         val practice = practice(PracticeWay.SideBySide)
         show {
             PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.BothUrdu), {}, {
