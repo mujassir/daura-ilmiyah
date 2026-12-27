@@ -148,12 +148,12 @@ object PrayerTimes {
         return PrayerSpan(moments[index], moments[index + 1])
     }
 
-    /**
-     * The next reminder, and the moment it goes off: the start of its minute, as clocks show it. Asked again at that very
-     * moment, it gives the prayer after it.
-     */
-    fun nextReminder(now: Instant, place: Place, zone: ZoneId = ZoneId.systemDefault()): PrayerMoment =
-        around(now, place, zone).filter { it.kind.isPrayer }.map { it.copy(at = it.at.truncatedTo(ChronoUnit.MINUTES)) }.first { it.at > now }
+    /** The five prayers of yesterday, today and tomorrow as the alerts have them: at the start of the minute, as clocks show it. */
+    fun reminders(now: Instant, place: Place, zone: ZoneId = ZoneId.systemDefault()): List<PrayerMoment> =
+        around(now, place, zone).filter { it.kind.isPrayer }.map { it.copy(at = it.at.truncatedTo(ChronoUnit.MINUTES)) }
+
+    /** The next of [reminders]. Asked again at that very moment, it gives the prayer after it. */
+    fun nextReminder(now: Instant, place: Place, zone: ZoneId = ZoneId.systemDefault()): PrayerMoment = reminders(now, place, zone).first { it.at > now }
 }
 
 /** Days of the Umm al-Qura calendar. They change at midnight, as on iOS. */

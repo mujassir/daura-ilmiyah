@@ -41,6 +41,8 @@ object Routes {
     // Prayer and Learn
     /** Prayer times. They open from Today. */
     @Serializable data object Prayer
+    /** When to be alerted, and the iqamah of each salah. */
+    @Serializable data object SalahAlert
     @Serializable data object Tracker
     @Serializable data object Qibla
     /** [query]: a search already made, to show one dua. */

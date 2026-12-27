@@ -104,9 +104,9 @@ fun LocationNews(text: String, modifier: Modifier = Modifier) = Row(
     Text(text, style = MaterialTheme.typography.bodySmall, color = Daura.colors.green)
 }
 
-/** One switch for the whole phone. It asks for what Android wants, and is off when Android does not let reminders show. */
+/** One switch for the whole phone. It asks for what Android wants, and is off when Android does not let alerts show. */
 @Composable
-fun ReminderSwitch(title: String, reminders: Reminders, modifier: Modifier = Modifier) {
+fun ReminderSwitch(title: String, reminders: Reminders, modifier: Modifier = Modifier, /** It was turned on for the first time. */ onFirst: () -> Unit = {}) {
     val state by reminders.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var blocked by rememberSaveable { mutableStateOf(false) }
@@ -114,7 +114,8 @@ fun ReminderSwitch(title: String, reminders: Reminders, modifier: Modifier = Mod
     val granted by rememberUpdatedState { yes: Boolean ->
         if (yes && reminders.allowed) {
             reminders.turn(true)
-            late = !reminders.exact
+            // The question comes first, as it belongs to this screen.
+            if (!reminders.exact) late = true else if (reminders.isNew) onFirst()
         } else {
             reminders.turn(false)
             blocked = true
@@ -133,20 +134,21 @@ fun ReminderSwitch(title: String, reminders: Reminders, modifier: Modifier = Mod
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Daura.colors.ink)
         Switch(state.on, null)
     }
-    if (state.blocked) ReminderNote("Notifications are turned off for Daura, so no reminder can show.", "Open Settings") { context.open(notificationSettings(context)) }
-    else if (state.on && !state.exact) ReminderNote("Reminders may come a few minutes late.", "Allow exact times") { context.open(alarmSettings(context)) }
+    if (state.blocked) ReminderNote("Notifications are turned off for Daura, so no alert can show.", "Open Settings") { context.open(notificationSettings(context)) }
+    else if (state.on && !state.exact) ReminderNote("Alerts may come a few minutes late.", "Allow exact times") { context.open(alarmSettings(context)) }
 
     if (blocked) AlertDialog(
         { blocked = false }, title = { Text("Notifications are off") },
-        text = { Text("Prayer reminders need notifications. Allow notifications for Daura in Settings, then turn reminders on.") },
+        text = { Text("The Salah alert needs notifications. Allow notifications for Daura in Settings, then turn the alert on.") },
         confirmButton = { TextButton({ blocked = false; context.open(notificationSettings(context)) }) { Text("Open Settings") } },
         dismissButton = { TextButton({ blocked = false }) { Text("Not Now") } },
     )
+    val answered = { late = false; if (reminders.isNew) onFirst() }
     if (late) AlertDialog(
-        { late = false }, title = { Text("On the minute") },
-        text = { Text("Reminders are on. For them to come exactly on time, allow Daura to set alarms. Without it, they may come a few minutes late.") },
-        confirmButton = { TextButton({ late = false; context.open(alarmSettings(context)) }) { Text("Open Settings") } },
-        dismissButton = { TextButton({ late = false }) { Text("Not Now") } },
+        answered, title = { Text("On the minute") },
+        text = { Text("The Salah alert is on. For it to come exactly on time, allow Daura to set alarms. Without that, it may come a few minutes late.") },
+        confirmButton = { TextButton({ answered(); context.open(alarmSettings(context)) }) { Text("Open Settings") } },
+        dismissButton = { TextButton(answered) { Text("Not Now") } },
     )
 }
 
