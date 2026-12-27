@@ -739,8 +739,11 @@ class ReadersTest {
         compose.onNodeWithContentDescription("Reading Mode").assertDoesNotExist()
         assertEquals("2:257", said)
         assertEquals(1, ear.reading.value.position)
+        assertEquals("darker until a word is heard", true to false, ear.isFirst.value to ear.isHeard.value)
+        run(1)
         save("continue-reading")
         run(4)
+        assertEquals(false to true, ear.isFirst.value to ear.isHeard.value)
         // Heard from there on, and kept.
         assertTrue(reader.isOpen)
         assertTrue(own(Settings.heardPlace).startsWith("2:25"))
@@ -814,6 +817,9 @@ class ReadersTest {
         assertEquals(9 to 2, ear.reading.value.position to ear.words.value)
         run(2)
         save("mark-running")
+        // Three blinks, five seconds, and then the mark goes away.
+        run(4)
+        save("mark-running-stays")
         run(3)
         save("mark-running-gone")
         hold(0.75f)
@@ -832,7 +838,7 @@ class ReadersTest {
         run(2)
         assertEquals("2:144", said)
         save("mark-mushaf")
-        compose.onRoot().performTouchInput { down(Offset(width * 0.6f, height * 0.58f)) }
+        compose.onRoot().performTouchInput { down(Offset(width * 0.6f, height * 0.68f)) }
         run(1)
         compose.onRoot().performTouchInput { up() }
         compose.mainClock.advanceTimeBy(500)

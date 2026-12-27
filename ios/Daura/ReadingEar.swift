@@ -14,6 +14,10 @@ final class ReadingEar {
     private(set) var word: Int?
     /// How many words from there are marked: a few to begin with, and then the one being read.
     private(set) var span = 1
+    /// The words that reading begins at are marked, and none was heard since.
+    private(set) var isFirst = false
+    /// A word was heard since it began to listen.
+    private(set) var isHeard = false
     private(set) var isOpen = false
     private(set) var problem: Problem?
 
@@ -31,6 +35,7 @@ final class ReadingEar {
     func start(at first: Int, text: MushafText) {
         close()
         hold = ReadingHold()
+        isHeard = false
         problem = nil
         guard ReciteModel.saved != nil else { problem = .noModel; return }
         isOpen = true
@@ -53,12 +58,14 @@ final class ReadingEar {
         // The last is the ayah's sign.
         span = min(3, max(1, text.wordRange(text.verseIndex(forWord: first)).upperBound - 1 - first))
         word = first
+        isFirst = true
     }
 
     /// Marks the words the user marked themselves.
     func show(_ words: Range<Int>) {
         span = words.count
         word = words.lowerBound
+        isFirst = true
     }
 
     /// Closes the microphone. The word stays marked.
@@ -74,6 +81,8 @@ final class ReadingEar {
         close()
         word = nil
         span = 1
+        isFirst = false
+        isHeard = false
         problem = nil
     }
 
@@ -127,6 +136,8 @@ final class ReadingEar {
         let new = min(words.lowerBound + position, words.upperBound - 2)
         guard hold.follows(word: new, verse: verse) else { return }
         ReadingAyah.kept = verse
+        if !isHeard { isHeard = true }
+        if isFirst { isFirst = false }
         if span != 1 { span = 1 }
         show(new, first: words.lowerBound)
     }
@@ -158,6 +169,8 @@ extension EnvironmentValues {
     @Entry var readStarts: [ReadStart] = []
     /// How clearly the mark shows, for it to blink.
     @Entry var readingGlow = 1.0
+    /// The mark is darker: the words the microphone waits for.
+    @Entry var isReadingFirst = false
 }
 
 /// The ayah the microphone heard last, by its number in the Qur'an. It says more exactly than the page where reading

@@ -102,7 +102,8 @@ Each has a place of its own (`QuranResume`, `ListeningPlace`) and a card on Toda
 (`QuranResume.verse`: the ayah the microphone heard last, or else the one at the top of the page); what plays is paused. Closing it goes to the Qur'an tab, or to the mushaf page.
 With the microphone off, a long press in Reading Mode marks the words under the finger (`ReadingAyah.markedWords`), and `RingTick` comes up. An app that was closed in
 Reading Mode opens there again (`ReadingAgain`), or with the microphone on at the ayah heard last, and listens. The first three
-words are marked and blink twice; with the microphone off the highlight then goes away.
+words are marked and blink three times. With the microphone off they stand in the middle of the screen (or as near as the page above allows), the page moves on from there
+after the blinks, and the highlight goes away five seconds later. With it on they stand at 40%, in a darker green, and stay until the first word is heard.
 "Continue Listening" goes on with the recitation where it stopped, and is the player while something plays. A page the reciter brings along is
 not saved as read; once a finger moves it, it is. Before anything was played, listening starts at the reading place. The idle widget shows the
 listening place, which is where its button goes on.

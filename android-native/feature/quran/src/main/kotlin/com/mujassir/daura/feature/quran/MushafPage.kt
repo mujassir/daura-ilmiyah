@@ -224,7 +224,7 @@ fun MushafPage(
         val gloss = listOf(rememberReadGloss { place(0) }, rememberReadGloss { place(1) })
         Canvas(Modifier.matchParentSize()) {
             drawMarks(geometry, marks.value, colors)
-            for (one in gloss) with(one) { draw(colors.isDark, mark?.glow ?: 1f) }
+            for (one in gloss) with(one) { draw(colors.isDark, mark?.glow ?: 1f, mark?.depth ?: 0f) }
         }
         val brush = remember(geometry) { PagePaints(geometry) }
         Canvas(Modifier.matchParentSize()) { drawPage(geometry, brush, bookmarked, colors) }

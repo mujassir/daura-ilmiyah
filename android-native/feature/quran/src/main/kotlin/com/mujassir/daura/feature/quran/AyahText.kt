@@ -113,7 +113,7 @@ fun AyahText(ayah: SetAyah, size: TextUnit, quran: QuranText, /** The word's pos
         BasicText(
             ayah.text,
             modifier.fillMaxWidth().drawWithContent {
-                with(gloss) { draw(isDark, mark?.glow ?: 1f) }
+                with(gloss) { draw(isDark, mark?.glow ?: 1f, mark?.depth ?: 0f) }
                 drawContent()
             },
             style = TextStyle(

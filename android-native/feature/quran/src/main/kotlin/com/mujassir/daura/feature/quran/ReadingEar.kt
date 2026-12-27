@@ -136,6 +136,12 @@ class ReadingEar internal constructor(private val hearing: Hearing, private val 
     /** How many words from there are marked: a few to begin with, and then the one being read. */
     private val _words = MutableStateFlow(1)
     val words: StateFlow<Int> = _words
+    /** The words that reading begins at are marked, and none was heard since. */
+    private val _isFirst = MutableStateFlow(false)
+    val isFirst: StateFlow<Boolean> = _isFirst
+    /** A word was heard since it began to listen. */
+    private val _isHeard = MutableStateFlow(false)
+    val isHeard: StateFlow<Boolean> = _isHeard
     private val _problem = MutableStateFlow<Problem?>(null)
     val problem: StateFlow<Problem?> = _problem
     private val _isOpen = MutableStateFlow(false)
@@ -154,6 +160,7 @@ class ReadingEar internal constructor(private val hearing: Hearing, private val 
     fun start(verse: Int, text: QuranText) {
         close()
         hold = ReadingHold()
+        _isHeard.value = false
         _problem.value = null
         if (!hearing.model.value.ready) { _problem.value = Problem.NoModel; return }
         if (!hearing.isAllowed) { _problem.value = Problem.NoMicrophone; return }
@@ -184,7 +191,7 @@ class ReadingEar internal constructor(private val hearing: Hearing, private val 
     }
 
     /** Takes the mark away too. */
-    fun forget() { close(); _reading.value = Recitation(); _words.value = 1; _problem.value = null }
+    fun forget() { close(); _reading.value = Recitation(); _words.value = 1; _isFirst.value = false; _isHeard.value = false; _problem.value = null }
 
     override fun onCleared() = close()
 
@@ -192,12 +199,14 @@ class ReadingEar internal constructor(private val hearing: Hearing, private val 
     fun begin(verse: Int, text: QuranText) {
         // The last is the ayah's sign.
         _words.value = (text.lastWord(verse) - text.firstWord(verse)).coerceIn(1, 3)
+        _isFirst.value = true
         mark(verse, 1)
     }
 
     /** Marks the words the user marked themselves. */
     fun show(marked: MarkedWords) {
         _words.value = marked.words
+        _isFirst.value = true
         mark(marked.verse, marked.position)
     }
 
@@ -238,6 +247,8 @@ class ReadingEar internal constructor(private val hearing: Hearing, private val 
     private fun move(verse: Int, word: Int, count: Int, text: QuranText) {
         if (!hold.follows(text.firstWord(verse) + word, verse)) return
         _words.value = 1
+        _isFirst.value = false
+        _isHeard.value = true
         val new = (1..count).lastOrNull { text.wordAt(verse, it, Script.Uthmani) <= word + 1 } ?: 1
         val old = _reading.value
         if (old.verse == verse && old.position == new) return
@@ -273,12 +284,24 @@ class ReadingMark {
     val texts = mutableMapOf<Int, ReadText>()
     /** How clearly the mark shows, for it to blink. 0 while the marked words are not shown: the place is still known. */
     var glow by mutableFloatStateOf(1f)
-    /** Twice, to show where to go on. */
+    /** How much darker the mark is, 0 to 1: for the words the microphone waits for. */
+    var depth by mutableFloatStateOf(0f)
+    /** Three times, to show where to go on. */
     suspend fun blink() {
-        delay(350) // the mark comes up first
-        for (next in listOf(0f, 1f, 0f, 1f)) animate(glow, next, animationSpec = tween(280)) { now, _ -> glow = now }
+        delay(COME_UP) // the mark comes up first
+        repeat(BLINKS) { for (next in listOf(0f, 1f)) animate(glow, next, animationSpec = tween(HALF_BLINK)) { now, _ -> glow = now } }
     }
-    suspend fun hide() { delay(300); animate(glow, 0f, animationSpec = tween(280)) { now, _ -> glow = now } }
+    /** After a while, for the eye to find the place. */
+    suspend fun hide() { delay(STAY); animate(glow, 0f, animationSpec = tween(HALF_BLINK)) { now, _ -> glow = now } }
+
+    companion object {
+        private const val COME_UP = 350L
+        private const val HALF_BLINK = 280
+        private const val BLINKS = 3
+        private const val STAY = 5_000L
+        /** How long [blink] takes, in milliseconds. */
+        const val BLINKING = COME_UP + 2 * BLINKS * HALF_BLINK
+    }
 }
 
 /** Where the words of an ayah's text are. */

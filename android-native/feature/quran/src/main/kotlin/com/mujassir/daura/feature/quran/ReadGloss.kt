@@ -66,10 +66,10 @@ internal class ReadGloss {
         }
     }
 
-    /** [glow]: how clearly, for it to blink. */
-    fun DrawScope.draw(isDark: Boolean, glow: Float) {
-        if (leaving.value * glow > 0f) gloss(left, isDark, leaving.value * glow)
-        if (shown.value * glow > 0f) gloss(box.value, isDark, shown.value * glow)
+    /** [glow]: how clearly, for it to blink. [depth]: how much darker, 0 to 1. */
+    fun DrawScope.draw(isDark: Boolean, glow: Float, depth: Float) {
+        if (leaving.value * glow > 0f) gloss(left, isDark, leaving.value * glow, depth)
+        if (shown.value * glow > 0f) gloss(box.value, isDark, shown.value * glow, depth)
     }
 
     private companion object { const val FADE = 220 }
@@ -100,10 +100,13 @@ internal const val BAND_ALPHA = 0.09f
 
 private val DEEP = Color(0.05f, 0.27f, 0.16f)
 private val WATER = Color(0.28f, 0.69f, 0.53f)
+/** The app's green, light and dark, for the words the microphone waits for. */
+private val GREEN = Color(0.122f, 0.392f, 0.220f)
+private val GREEN_DARK = Color(0.408f, 0.741f, 0.518f)
 private val MINT = Color(0.80f, 0.98f, 0.88f)
 
 /** A piece of clear glass with a bright rim, as on iOS. */
-private fun DrawScope.gloss(box: Rect, isDark: Boolean, alpha: Float) {
+private fun DrawScope.gloss(box: Rect, isDark: Boolean, alpha: Float, depth: Float) {
     if (box.width <= 1 || box.height <= 1) return
     val unit = box.height / 94
     fun shape(inset: Float) = Path().apply { box.deflate(inset).let { addRoundRect(RoundRect(it, CornerRadius(minOf(it.width / 2, 28 * unit - inset).coerceAtLeast(0f)))) } }
@@ -114,6 +117,7 @@ private fun DrawScope.gloss(box: Rect, isDark: Boolean, alpha: Float) {
     for (ring in 1..4) drawPath(shape(-ring * 1.6f * unit), DEEP, (if (isDark) 0.06f else 0.022f) * alpha, Stroke(ring * 2.2f * unit))
     // Almost no colour, so that the letters stay clear.
     val whole = shape(0f)
+    if (depth > 0f) drawPath(whole, if (isDark) GREEN_DARK else GREEN, (if (isDark) 0.28f else 0.22f) * depth * alpha)
     drawPath(whole, down(0f to WATER.copy(alpha = if (isDark) 0.067f else 0.058f), 1f to Color(0.15f, 0.47f, 0.30f, if (isDark) 0.08f else 0.058f)), alpha)
     // Light in the glass, which stays where it is while the box glides through it.
     clipPath(shape(2 * unit)) {
@@ -131,6 +135,6 @@ private fun DrawScope.gloss(box: Rect, isDark: Boolean, alpha: Float) {
     drawPath(shape(4 * unit), down(0.04f to white(if (isDark) 0.16f else 0.48f), 0.16f to white(if (isDark) 0.128f else 0.416f), 0.38f to white(0f)), alpha)
     // Its edge: dark within, a bright line round it.
     drawPath(shape(3 * unit), DEEP, 0.025f * alpha, Stroke(4 * unit))
-    drawPath(shape(0.5f * unit), if (isDark) WATER else DEEP, 0.16f * alpha, Stroke(maxOf(0.5f * density, unit)))
+    drawPath(shape(0.5f * unit), if (isDark) WATER else DEEP, (0.16f + (if (isDark) 0.20f else 0.10f) * depth) * alpha, Stroke(maxOf(0.5f * density, unit)))
     drawPath(shape(1.8f * unit), down(0.25f to white(if (isDark) 0.40f else 0.75f), 0.75f to white(if (isDark) 0.14f else 0.35f)), alpha, Stroke(maxOf(0.6f * density, 1.5f * unit)))
 }

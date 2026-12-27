@@ -198,7 +198,7 @@ internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: T
                 val now = layout?.takeIf { it.layoutInput.text == text } ?: return@drawWithContent
                 val at = current()
                 val scale = size.toPx() / TajweedLetters.UNIT
-                with(gloss) { draw(isDark, mark?.glow ?: 1f) }
+                with(gloss) { draw(isDark, mark?.glow ?: 1f, mark?.depth ?: 0f) }
                 drawIntoCanvas { canvas ->
                     val native = canvas.nativeCanvas
                     words.forEachIndexed { index, word ->

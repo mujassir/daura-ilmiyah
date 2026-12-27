@@ -296,7 +296,7 @@ internal fun LineRow(
         ) {
             val baseline = pens.baseline(size.height)
             var right = size.width
-            with(gloss) { draw(colors.isDark, mark?.glow ?: 1f) }
+            with(gloss) { draw(colors.isDark, mark?.glow ?: 1f, mark?.depth ?: 0f) }
             // The shade first, whole for each ayah, so that it does not lie over a neighbour's marks. Round where the ayah starts and ends.
             var index = 0
             while (index < line.words.size) {
