@@ -165,8 +165,11 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 - **Where a line's sound comes from**: a marked Qur'an line from the chosen reciter (`tools/arabic-quran.json` says which words),
   never a computer voice; else the website's clip; else ours at `audio.mujassir.com/arabic` (`tools/arabic-clips.json`); else the
   device's own Arabic voice. When new clips are uploaded, add them to `arabic-clips.json` and run the script.
-- **Practice** (`ArabicPractice.swift`): a dialogue said out loud, alone or with a partner. A dialogue can only be shared out between a
-  male and a female part, which `SPEAKERS` in the script sets for every speaker; any other is for one person. `ReciteEngine/LineTurn.swift`
+- **Practice** (`ArabicPractice.swift`): a dialogue said out loud, alone or with a partner. A dialogue is shared out between its
+  male and female parts, which `SPEAKERS` in the script sets for every speaker, or between its speakers by name if all are men or
+  all women (`ArabicSide.both`). With three or more, one person can take any of them, and two partners have some each, so that they
+  answer each other as often as possible. A text with one speaker is for one person. Its sheet, the menus and Options share two
+  settings: the pronunciation, and the translation (`ArabicLanguage`), which is English, Roman Urdu or Urdu: the supporting language until another is chosen. `ReciteEngine/LineTurn.swift`
   notices when a line has been said, by the voice and, if the speech checker is on the device, by the words. The microphone stays on
   between lines, as starting it loses the first word. While it is said, the word to say is lit and the ones before it take their
   colour. `ReciteEngine/Talk.swift` compares what it heard with how
