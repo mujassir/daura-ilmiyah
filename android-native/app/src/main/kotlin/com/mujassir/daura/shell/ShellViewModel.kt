@@ -1,5 +1,6 @@
 package com.mujassir.daura.shell
 
+import android.app.Activity
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +32,8 @@ import com.mujassir.daura.core.share.SharePiece
 import com.mujassir.daura.core.share.SharePreviews
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.feature.prayer.minutes
+import com.mujassir.daura.feature.settings.AppUpdate
+import com.mujassir.daura.feature.settings.AppUpdates
 import com.mujassir.daura.feature.settings.LatestNews
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
@@ -50,7 +53,7 @@ data class Place(val tab: Tab, val route: Any? = null)
 @HiltViewModel
 class ShellViewModel @Inject constructor(
     private val saved: SavedStateHandle, val people: People, val messages: AppMessages, private val settings: AppSettings, private val check: ParentCheck, val support: SupportLanguages, private val places: ReadingPlaces,
-    private val place: PlaceStore, private val arabic: ArabicContent, private val books: PrayerBooks,
+    private val place: PlaceStore, private val arabic: ArabicContent, private val books: PrayerBooks, private val updates: AppUpdates,
 ) : ViewModel() {
     val ready = people.ready
     val who = people.who
@@ -75,6 +78,22 @@ class ShellViewModel @Inject constructor(
         LatestNews.VERSION == BuildConfig.VERSION_NAME && seen != LatestNews.VERSION && reopened != null && !(reopened && isReading) && !who.isChoosing && !who.isChildView
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun newsSeen() { settings[Settings.newsSeen] = LatestNews.VERSION }
+
+    /** For the parent, once it is known what the app opens with, and after the news. */
+    private val mayTellOfUpdate = combine(people.who, reopened, showsNews) { who, reopened, news -> reopened != null && !news && !who.isChoosing && !who.isChildView }
+    /** A new version to offer, once. */
+    val offersUpdate: StateFlow<Boolean> = combine(mayTellOfUpdate, updates.update, settings.flow(Settings.updateAsked)) { may, update, asked -> may && update?.isOffered(asked) == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun offerUpdate(activity: Activity) {
+        settings[Settings.updateAsked] = updates.update.value?.version ?: return
+        viewModelScope.launch { updates.start(activity) }
+    }
+    /** Downloaded, and not put off since the app started. Settings has it too. */
+    private val isPutOff = MutableStateFlow(false)
+    val hasUpdateReady: StateFlow<Boolean> = combine(mayTellOfUpdate, updates.update, isPutOff) { may, update, off -> may && !off && update?.stage == AppUpdate.Stage.Ready }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun putOffUpdate() { isPutOff.value = true }
+    fun restartUpdated() = updates.restart()
 
     var tab: Tab
         get() = Tab.entries.firstOrNull { it.key == saved.get<String>("tab") } ?: Tab.Today

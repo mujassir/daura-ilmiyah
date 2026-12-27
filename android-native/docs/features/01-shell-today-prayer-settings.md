@@ -1103,7 +1103,12 @@ Asks `https://itunes.apple.com/lookup?bundleId=com.mujassir.daura` and compares 
 
 - Theme with `UiModeManager.setApplicationNightMode`, so that the start screen follows it too.
 - Offer three fonts: Indo-Pak, Madinah Mushaf, and a bundled plain Naskh. Read unknown keys as Indo-Pak.
-- Replace Check for Updates with Google Play's in-app updates, or a row that opens the Play listing. Do not call Apple's address.
+- **Updates (done):** Google Play's in-app updates, the flexible kind, instead of Check for Updates. Do not call Apple's address.
+  - Google Play is asked each time the app comes to the front. A new version is offered once, by Play's own dialog, to the parent only, on a tab's first
+    screen, and after *What's New*. It never comes over reading or a lesson.
+  - It downloads while the app is used. Then a message at the bottom says "The new version of Daura is ready." with "Restart". Closed, it comes back the next time the app starts.
+  - "Daura on Google Play" in Settings shows the version, and "Update available", "Downloading the update…" or "Update ready. Tap to restart Daura."; otherwise it opens the Play listing.
+  - It works only in an app installed from Google Play, on any track, and only for a higher version code. To try it: internal app sharing, or two releases on a test track.
 - The parent's check is `BiometricPrompt` with the phone's screen lock as fallback; see the profiles document.
 - **Write the Privacy, Terms and What's New texts again for Android.** The iOS text names Apple, Face ID, iOS and iPhone. It must match the Play Data safety form.
 - Follow Android's per-app language setting once there is more than one language.

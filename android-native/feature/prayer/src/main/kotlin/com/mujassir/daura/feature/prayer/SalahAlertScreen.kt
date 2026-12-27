@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -102,12 +105,12 @@ internal fun SalahAlertScreen(onBack: () -> Unit, place: Place?, reminders: Remi
             SettingsGroup { ReminderSwitch("Salah alert", reminders) }
             Column {
                 SettingsTitle("Alert me at")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { // all as high as one with two lines
                     SalahAlertPlan.Moment.entries.forEachIndexed { index, one ->
                         SegmentedButton(
                             one == plan.moment, { haptics.tick(); reminders.change { it.copy(moment = one) } }, SegmentedButtonDefaults.itemShape(index, SalahAlertPlan.Moment.entries.size),
-                            Modifier.heightIn(min = 48.dp), enabled = on, icon = {},
-                        ) { Text(one.title, maxLines = 1) }
+                            Modifier.heightIn(min = 48.dp).fillMaxHeight(), enabled = on, icon = {},
+                        ) { Text(one.title, textAlign = TextAlign.Center, maxLines = 2) }
                     }
                 }
             }
@@ -175,13 +178,13 @@ private fun IqamahRow(prayer: PrayerMoment, plan: SalahAlertPlan, enabled: Boole
     val iqamah: @Composable () -> Unit = {
         val at = format.time(plan.iqamah(prayer))
         Text(
-            at, Modifier.widthIn(min = 72.dp).semantics { contentDescription = "Iqamah at $at" }, textAlign = TextAlign.End, maxLines = 1,
+            at, Modifier.widthIn(min = 80.dp).semantics { contentDescription = "Iqamah at $at" }, textAlign = TextAlign.End, maxLines = 1,
             style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = Daura.colors.green,
         )
     }
     BoxWithConstraints(Modifier.fillMaxWidth().alpha(if (enabled) 1f else FADED).padding(horizontal = 16.dp, vertical = 8.dp)) {
         // A small phone or large text: the name above, the rest below.
-        if (largeText || maxWidth < 288.dp) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        if (largeText || maxWidth < 304.dp) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
             salah(Modifier)
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { change(); iqamah() }
         } else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { salah(Modifier.weight(1f)); change(); iqamah() }

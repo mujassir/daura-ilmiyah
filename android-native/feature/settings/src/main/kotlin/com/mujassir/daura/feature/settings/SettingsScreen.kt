@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +98,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 enum class Appearance(val key: String, val title: String, val mode: Int) {
     System("system", "System", UiModeManager.MODE_NIGHT_AUTO),
@@ -106,7 +109,7 @@ enum class Appearance(val key: String, val title: String, val mode: Int) {
 }
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(@ApplicationContext private val context: Context, private val settings: AppSettings, people: People, private val support: SupportLanguages) : ViewModel() {
+class SettingsViewModel @Inject constructor(@ApplicationContext private val context: Context, private val settings: AppSettings, people: People, private val support: SupportLanguages, val updates: AppUpdates) : ViewModel() {
     val who = people.who
     val appearance = settings.flow(Settings.appearance).map(Appearance::of)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Appearance.of(settings[Settings.appearance]))
@@ -181,9 +184,15 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
                 Line()
                 FeatureRow("Terms of Service", Icons.Rounded.Description, Tints.gray, onClick = { onOpen(TermsRoute) }) { Arrow() }
                 Line()
-                FeatureRow("Daura on Google Play", Icons.Rounded.SystemUpdate, Daura.colors.green, subtitle = "Updates and reviews", onClick = { openListing(context) }) {
-                    Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.semantics { contentDescription = "Version ${BuildConfig.VERSION_NAME}" },
-                        style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
+                val update by model.updates.update.collectAsStateWithLifecycle()
+                val activity = LocalActivity.current
+                val scope = rememberCoroutineScope()
+                VersionRow(update) {
+                    when (update?.stage) {
+                        AppUpdate.Stage.Ready -> model.updates.restart()
+                        AppUpdate.Stage.Available -> scope.launch { if (activity == null || !model.updates.start(activity)) openListing(context) }
+                        else -> openListing(context)
+                    }
                 }
             }
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
@@ -191,6 +200,21 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
                 Text("Daura-e-Ilmiyah Shariyah", style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
             }
         }
+    }
+}
+
+/** The version of the app, and a newer one if Google Play has it. */
+@Composable
+internal fun VersionRow(update: AppUpdate?, onClick: () -> Unit) {
+    val news = when (update?.stage) {
+        AppUpdate.Stage.Available -> "Update available"
+        AppUpdate.Stage.Downloading -> "Downloading the update…"
+        AppUpdate.Stage.Ready -> "Update ready. Tap to restart Daura."
+        null -> "Updates and reviews"
+    }
+    FeatureRow("Daura on Google Play", Icons.Rounded.SystemUpdate, Daura.colors.green, subtitle = news, onClick = onClick) {
+        Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.semantics { contentDescription = "Version ${BuildConfig.VERSION_NAME}" },
+            style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
     }
 }
 

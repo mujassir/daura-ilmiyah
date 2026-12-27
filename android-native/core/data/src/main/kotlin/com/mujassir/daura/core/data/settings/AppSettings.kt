@@ -84,6 +84,8 @@ object Settings {
     val arabicFont = setting("arabic.font", "indopak")
     /** The version whose news were shown last, or that was installed first. */
     val newsSeen = setting("news.seen", "")
+    /** The version code of the update that was offered last. */
+    val updateAsked = setting("update.asked", 0)
     /** Whether the letters a tajweed rule falls on are coloured, reading ayah by ayah. */
     val tajweed = setting("quran.tajweed", false)
     /** Whose colours: `tarteel`, `mushaf` or `qamar`. */
