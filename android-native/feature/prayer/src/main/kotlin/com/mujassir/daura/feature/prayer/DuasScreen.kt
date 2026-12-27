@@ -3,6 +3,7 @@ package com.mujassir.daura.feature.prayer
 import android.content.ClipData
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,8 +21,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,8 +53,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.mujassir.daura.core.content.prayer.Dua
+import com.mujassir.daura.core.content.prayer.LearnBook
 import com.mujassir.daura.core.content.prayer.search
+import com.mujassir.daura.core.data.settings.AppSettings
+import com.mujassir.daura.core.data.settings.setting
 import com.mujassir.daura.core.design.ArabicText
 import com.mujassir.daura.core.design.Badge
 import com.mujassir.daura.core.design.Daura
@@ -65,10 +73,18 @@ import com.mujassir.daura.core.share.SharePiece
 import com.mujassir.daura.core.share.SharePreviews
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class BooksViewModel @Inject constructor(val books: Books) : ViewModel()
+class BooksViewModel @Inject constructor(val books: Books, private val settings: AppSettings) : ViewModel() {
+    /** The same choice as in Learn's Duas, but here it is shown until somebody turns it off. */
+    private val spoken = setting("${LearnBook.Duas.key}.pronunciation", true)
+    val pronunciation: StateFlow<Boolean> = settings.flow(spoken).stateIn(viewModelScope, SharingStarted.Eagerly, settings[spoken])
+    fun pronunciation(on: Boolean) { settings[spoken] = on }
+}
 
 /** [asked]: opens with a search already made, to show one dua. */
 @Composable
@@ -78,7 +94,8 @@ fun DuasScreen(onBack: () -> Unit, asked: String = "", model: BooksViewModel = h
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val haptics = rememberHaptics()
-    DauraScreen("Duas", onBack) { padding ->
+    val pronunciation by model.pronunciation.collectAsStateWithLifecycle()
+    DauraScreen("Duas", onBack, { PronunciationMenu(pronunciation, model::pronunciation) }) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search duas") }, singleLine = true, shape = CircleShape,
@@ -96,14 +113,21 @@ fun DuasScreen(onBack: () -> Unit, asked: String = "", model: BooksViewModel = h
                 shown.isEmpty() -> MessageState("No results for “${query.trim()}”", "Check the spelling, or search in All.", icon = Icons.Rounded.Search)
                 else -> LazyColumn(
                     Modifier.fillMaxSize(), contentPadding = PaddingValues(padding.side + 16.dp, 8.dp, padding.side + 16.dp, padding.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { items(shown, { it.title }) { DuaCard(it, Modifier.animateItem()) } }
+                ) { items(shown, { it.title }) { DuaCard(it, pronunciation, Modifier.animateItem()) } }
             }
         }
     }
 }
 
 @Composable
-private fun DuaCard(dua: Dua, modifier: Modifier) {
+private fun PronunciationMenu(on: Boolean, onChange: (Boolean) -> Unit) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    IconButton({ isOpen = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+    DropdownMenu(isOpen, { isOpen = false }) { Toggle("Pronunciation", on, onChange) }
+}
+
+@Composable
+private fun DuaCard(dua: Dua, pronunciation: Boolean, modifier: Modifier) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     DauraCard(modifier) {
@@ -114,7 +138,7 @@ private fun DuaCard(dua: Dua, modifier: Modifier) {
                     dua.times?.let { Badge(it, Daura.colors.goldDeep) }
                 }
                 ArabicText(dua.arabic, size = 24.sp)
-                Text(dua.translit, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Daura.colors.muted)
+                if (pronunciation) Text(dua.translit, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = Daura.colors.muted)
                 Text(dua.meaning, style = MaterialTheme.typography.bodyLarge)
             }
         }
