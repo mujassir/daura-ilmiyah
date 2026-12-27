@@ -7,6 +7,8 @@
 = food | Khana
 = mosque | Azaan aur masjid
 = salah | Namaz ke baad
+= witr | Namaz-e-witr
+= janazah | Namaz-e-janazah
 = people | Safar, log aur baarish
 = hard-times | Pareshani aur faisle
 = knowledge | Tawakkul aur ilm
@@ -102,6 +104,35 @@
 - Aye Allah! Jo tu de use koi rokne wala nahin, jo tu rok le use koi dene wala nahin, aur kisi maal wale ko us ka maal tere muqable mein faida nahin deta.
 # help-me-remember | Zikr aur shukr ki dua | Har namaz ke aakhir mein
 - Aye Allah! Apne zikr, apne shukr aur apni achhi ibadat mein meri madad farma.
+# qunoot | Dua-e-Qunoot | Witr ki aakhri rak'at mein
+- Aye Allah! Mujhe hidayat de kar un mein shaamil farma jinhein tu ne hidayat di, mujhe aafiyat de kar un mein shaamil farma jinhein tu ne aafiyat di, aur mera kaarsaaz ban kar mujhe un mein shaamil farma jin ka tu kaarsaaz bana.
+- Jo kuchh tu ne diya us mein mujhe barkat de, aur jo faisla tu ne kiya us ke shar se mujhe bacha. Be shak tu hi faisla karta hai aur tere khilaaf faisla nahin kiya ja sakta.
+- Jise tu dost rakhe woh zaleel nahin hota, aur jis se tu dushmani rakhe woh izzat nahin paata. Aye hamare Rab! Tu barkat wala aur buland hai.
+~ Nabi ﷺ ne yeh kalimaat apne nawase Hazrat Hasan ko sikhaye. Wa la ya'izzu man 'adayt ke alfaaz Abu Dawud mein hain, Tirmidhi mein nahin.
+# qunoot-umar | Hazrat Umar ki Dua-e-Qunoot | Witr ki aakhri rak'at mein
+- Aye Allah! Hum teri hi ibadat karte hain, tere hi liye namaz padhte aur sajda karte hain, aur teri hi taraf daudte aur khidmat ke liye haazir hote hain.
+- Hum teri rahmat ki ummeed rakhte hain aur tere azaab se darte hain. Be shak tera azaab kaafiron ko pahunchne wala hai.
+- Aye Allah! Hum tujh se madad aur bakhshish maangte hain, teri achhi ta'reef karte hain, aur teri nashukri nahin karte.
+- Hum tujh par imaan rakhte hain, tere aage jhukte hain, aur jo teri nashukri kare use chhod dete hain.
+~ Yeh Hazrat Umar ke alfaaz hain, Nabi ﷺ ke nahin. Imam Bayhaqi aur Shaykh Albani ne sanad ko sahih kaha hai. Bahut se log ise Allahumma inna nasta'eenuka se shuru karte hain, aur kuchh alfaaz bhi mukhtalif hain.
+# janazah | Namaz-e-janazah: baaligh ke liye dua | Namaz-e-janazah mein teesri takbeer ke baad
+- Aye Allah! Hamare zindon aur murdon ko, hamare haazir aur ghaib ko, hamare chhoton aur badon ko, aur hamare mardon aur auraton ko bakhsh de.
+- Aye Allah! Hum mein se jise tu zinda rakhe use Islam par zinda rakh, aur hum mein se jise tu wafaat de use imaan par wafaat de.
+- Aye Allah! Humein is ke ajr se mehroom na kar, aur is ke baad humein gumraah na kar.
+~ Mard aur aurat dono ke liye yahi alfaaz hain. Tirmidhi mein dua 'alal-imaan par khatm hoti hai. Aakhri satr Ibn Majah ki hai.
+# janazah-forgive | Namaz-e-janazah: mayyit ki bakhshish ki dua | Namaz-e-janazah mein teesri takbeer ke baad
+- Aye Allah! Ise bakhsh de aur is par rahm farma, ise aafiyat de aur ise maaf farma, is ki ba-izzat mehmani farma, aur is ki qabr kushada kar de.
+- Ise paani, barf aur olon se dho de, aur ise gunahon se aise saaf kar de jaise tu ne safed kapde ko mail se saaf kiya.
+- Ise is ke ghar se behtar ghar, is ke ghar walon se behtar ghar wale, aur is ke jode se behtar joda ata farma.
+- Ise jannat mein daakhil farma, aur ise qabr ke azaab se bacha.
+~ Aurat ke liye laha aur warhamha kahein, ya'ni har jagah muzakkar ki zameer ki jagah muannas ki zameer. Raavi ne aakhir mein aag ke azaab ka bhi zikr kiya hai.
+# janazah-protect | Namaz-e-janazah: mayyit ki hifazat ki dua | Namaz-e-janazah mein teesri takbeer ke baad
+- Aye Allah! Fulan bin fulan tere zimme aur teri panah mein hai, pas ise qabr ki aazmaish aur aag ke azaab se bacha.
+- Tu waada poora karne wala aur haq wala hai, pas ise bakhsh de aur is par rahm farma. Be shak tu hi bakhshne wala, rahm karne wala hai.
+~ Fulan bin fulan ki jagah mayyit ka aur us ke waalid ka naam lein.
+# janazah-child | Namaz-e-janazah: bachche ke liye dua | Bachche ki namaz-e-janazah mein
+- Aye Allah! Is bachche ko hamare liye aage pahunchne wala, pesh-rau aur ajr bana de.
+~ Yeh Nabi ﷺ ke alfaaz nahin hain. Sahaba ke shagird Hasan Basri yeh dua padhte the, aur Imam Bukhari ne ise sanad ke baghair zikr kiya hai.
 # riding | Sawari ki dua | Sawari par baithte ya safar shuru karte waqt
 - Paak hai woh zaat jis ne ise hamare qaabu mein kar diya, halanke hum khud ise qaabu mein nahin la sakte the, aur hum apne Rab hi ki taraf lautne wale hain.
 # stopping-somewhere | Kisi jagah thehrne ki dua | Jab kisi jagah thehrein ya aaraam karein
