@@ -24,11 +24,17 @@ import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
 import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.design.Links
+import com.mujassir.daura.core.content.prayer.LearnBook
+import com.mujassir.daura.core.content.prayer.PrayerBooks
+import com.mujassir.daura.core.data.reading.DailyVerse
+import com.mujassir.daura.core.share.SharePiece
+import com.mujassir.daura.core.share.SharePreviews
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.feature.prayer.minutes
 import com.mujassir.daura.feature.settings.LatestNews
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,7 +50,7 @@ data class Place(val tab: Tab, val route: Any? = null)
 @HiltViewModel
 class ShellViewModel @Inject constructor(
     private val saved: SavedStateHandle, val people: People, val messages: AppMessages, private val settings: AppSettings, private val check: ParentCheck, val support: SupportLanguages, private val places: ReadingPlaces,
-    private val place: PlaceStore, private val arabic: ArabicContent,
+    private val place: PlaceStore, private val arabic: ArabicContent, private val books: PrayerBooks,
 ) : ViewModel() {
     val ready = people.ready
     val who = people.who
@@ -94,7 +100,18 @@ class ShellViewModel @Inject constructor(
     fun open(link: String) {
         val place = place(link)
         if (place != null) _asked.value = place
+        else if (host(link) == Links.SHARE_VERSE || host(link) == Links.SHARE_HADITH) viewModelScope.launch { shareDaily(link) }
         else if (host(link) == "pair" || host(link) == "result" || ArabicPlace.isLink(link)) messages.openForParent(link)
+    }
+
+    /** The share icon of the verse and the hadith widget. Once somebody is chosen, over Today. */
+    private suspend fun shareDaily(link: String) {
+        val day = query(link, "day")?.toLongOrNull()?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() } ?: LocalDate.now()
+        val piece = if (host(link) == Links.SHARE_VERSE) SharePiece.daily(DailyVerse.on(day)) else SharePiece.learn(books.learn(LearnBook.Hadith).on(day))
+        _asked.value = Place(Tab.Today)
+        people.ready.first { it }
+        people.who.first { !it.isChoosing }
+        SharePreviews.open(piece)
     }
 
     private fun host(link: String) = link.takeIf { it.startsWith("${Links.SCHEME}://") }?.substringAfter("://")?.substringBefore('?')?.trimEnd('/')

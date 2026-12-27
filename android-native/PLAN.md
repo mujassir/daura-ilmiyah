@@ -209,7 +209,7 @@ children's voices and noisy rooms.
 
 - Lesson filming with CameraX, small copies for sync, and Wi-Fi-only upload
 - Shareable lesson videos with Media3 or MediaCodec
-- Six widgets: prayer times, Salah tracker, Qur'an player, learning, verse and Qibla
+- Six widgets: prayer times, Salah tracker, Qur'an player, verse, hadith and Qibla
 
 **Done when** videos keep sound and picture together on both chips, and widgets update on time on the One UI home screen.
 

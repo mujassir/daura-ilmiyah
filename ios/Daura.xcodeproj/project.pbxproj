@@ -74,9 +74,11 @@
 		55E5FC073C865A7E4187D7C4 /* mushaf-madinah-words.json in Resources */ = {isa = PBXBuildFile; fileRef = 7C4EEA76ADDE74850BBCF31E /* mushaf-madinah-words.json */; };
 		5733D4FEDD6076C040448FAB /* Talk.swift in Sources */ = {isa = PBXBuildFile; fileRef = B54F78F74994831A8E192917 /* Talk.swift */; };
 		581EADF818DFE06231F9E0AF /* Microphone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581A3ADECFEB0AB0C79B86E5 /* Microphone.swift */; };
+		5899BAF154306A203E010800 /* GeometricPattern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587766F5ED579FCA80CF61A /* GeometricPattern.swift */; };
 		5BB17BB08EE6B9152B8B2834 /* 06.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2D3A5E72966FAB34B6D38613 /* 06.webp */; };
 		5C7974E7484A4B78EF5DA1A0 /* TajweedUrdu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A714379A90BD57BE4E41B8A2 /* TajweedUrdu.swift */; };
 		5CB12B06E7F29076589604BD /* translator-151.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A431C26E7C80642970205E97 /* translator-151.jpg */; };
+		5DAD4EAE7B9B7A470ED152EA /* DailyHadith.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC91518D5AE08CD0B44FAEC3 /* DailyHadith.swift */; };
 		6118E131942286DB326EE9B2 /* 18.webp in Resources */ = {isa = PBXBuildFile; fileRef = 528E06ACB3F5307F2D14D7D3 /* 18.webp */; };
 		6150030855DB0003478FF54D /* TranslationPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9806F5A1CAB02D76CAB8D1C8 /* TranslationPicker.swift */; };
 		6215D5FD296E62EF727A6869 /* p20_x1039.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5557A371570749A88087CCD4 /* p20_x1039.jpg */; };
@@ -169,12 +171,14 @@
 		BB8B1B84B84196AABA9A09BD /* SurahSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */; };
 		BBEB812EC1568844F8EE4D86 /* FamilySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3721E44BF0CB7F7C62984714 /* FamilySync.swift */; };
 		BC5F50E31909CFADCA2ED1D3 /* QaidaTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2710A019CC7B5FC56FE043 /* QaidaTrackView.swift */; };
+		BD67675941DB11096F93DDB4 /* learn-hadith.json in Resources */ = {isa = PBXBuildFile; fileRef = 0175B63A258217249EB8DA56 /* learn-hadith.json */; };
 		BEB9060148AEC033D7505984 /* translator-19.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1D61F0289CC6F05DDB1C6907 /* translator-19.jpg */; };
 		BF1E85CEE8DA4830FADE745E /* 37.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6848D4498B8F2F8698638438 /* 37.webp */; };
 		C04DDB10EF533DA648B78B08 /* AskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D5811FC245F5B4D9A5840D /* AskView.swift */; };
 		C1A5B12B44E1FE98BBF1DE40 /* QaidaLessonReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 587387B3318A332863B79B28 /* QaidaLessonReport.swift */; };
 		C26BE50A68DBE4120682F73D /* SharePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */; };
 		C2CF0B70C71436E39A0AE0F0 /* 03.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8E4D26B066B1B156AAB3136C /* 03.webp */; };
+		C4F494E83EE9014D943EA8BF /* GeometricPattern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587766F5ED579FCA80CF61A /* GeometricPattern.swift */; };
 		C5DA6BCD775DE68A3D57AB47 /* PrayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC105355B8BD301FA11A1F62 /* PrayerViews.swift */; };
 		C5DD21777C831B4CB6563D55 /* LineTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6901DC85B1DC59D06345A78 /* LineTurn.swift */; };
 		C748017761640F2DD587ACF5 /* mushaf-16.json in Resources */ = {isa = PBXBuildFile; fileRef = 74CE3CFBF32C12CD91D10B99 /* mushaf-16.json */; };
@@ -187,6 +191,7 @@
 		D12B2812D501AD80C0002179 /* translator-32.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5C8AF4AE47679C3C324E9B84 /* translator-32.jpg */; };
 		D15B6D4A74B676D4406F140B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8413A79C7F428D7657F0EB25 /* Assets.xcassets */; };
 		D2C31991AB51BD6C3DAEA298 /* salah-steps.json in Resources */ = {isa = PBXBuildFile; fileRef = 579363E72275A86749A38951 /* salah-steps.json */; };
+		D325202A98A7F6B3317D710F /* DailyHadith.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC91518D5AE08CD0B44FAEC3 /* DailyHadith.swift */; };
 		D38345FD4832D6504428F991 /* 39.webp in Resources */ = {isa = PBXBuildFile; fileRef = 020669901C294C43860D65D7 /* 39.webp */; };
 		D3DAA6928DEE077EE01DCE41 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 516DC2D6015447CECD18537B /* PrivacyInfo.xcprivacy */; };
 		D609262A60E46AA98A3C12ED /* p43_x2408.jpg in Resources */ = {isa = PBXBuildFile; fileRef = EE5B1980F1D57A5145A3648B /* p43_x2408.jpg */; };
@@ -381,6 +386,7 @@
 		8E4D26B066B1B156AAB3136C /* 03.webp */ = {isa = PBXFileReference; path = 03.webp; sourceTree = "<group>"; };
 		8EE7FE129ADD179CB15A0A2F /* 36.webp */ = {isa = PBXFileReference; path = 36.webp; sourceTree = "<group>"; };
 		9044B17A85D2E12E8DFF6A51 /* QuranLessonVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranLessonVideo.swift; sourceTree = "<group>"; };
+		9587766F5ED579FCA80CF61A /* GeometricPattern.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometricPattern.swift; sourceTree = "<group>"; };
 		959CDADB9920B946AECB9212 /* p47_x2569.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = p47_x2569.jpg; sourceTree = "<group>"; };
 		9806F5A1CAB02D76CAB8D1C8 /* TranslationPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationPicker.swift; sourceTree = "<group>"; };
 		98DCF148ACEC093D8EA84D2F /* PrayerCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerCalculator.swift; sourceTree = "<group>"; };
@@ -436,6 +442,7 @@
 		CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurahSearch.swift; sourceTree = "<group>"; };
 		CADAAA04AB599FEA2B55E486 /* translator-35.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "translator-35.jpg"; sourceTree = "<group>"; };
 		CC7224CA3497C47495EF4BF2 /* QuranViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranViews.swift; sourceTree = "<group>"; };
+		CC91518D5AE08CD0B44FAEC3 /* DailyHadith.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyHadith.swift; sourceTree = "<group>"; };
 		CEF0225F16D6125582C4E6AF /* 02.webp */ = {isa = PBXFileReference; path = 02.webp; sourceTree = "<group>"; };
 		CF0F8A4C2BEF279EE8D3E03A /* SharePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePreview.swift; sourceTree = "<group>"; };
 		CF83DA3BF668CB13628280B1 /* MoreWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreWidgets.swift; sourceTree = "<group>"; };
@@ -764,7 +771,9 @@
 		D2FFDA243F3F1D1EEF4716DB /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				CC91518D5AE08CD0B44FAEC3 /* DailyHadith.swift */,
 				A8DE83D99542951142913CE7 /* DailyVerse.swift */,
+				9587766F5ED579FCA80CF61A /* GeometricPattern.swift */,
 				98DCF148ACEC093D8EA84D2F /* PrayerCalculator.swift */,
 				67C243094D3F7D42CFDF4CE1 /* PrayerLog.swift */,
 				4B032F0C019337176D67158D /* SalahActivity.swift */,
@@ -899,6 +908,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D3DAA6928DEE077EE01DCE41 /* PrivacyInfo.xcprivacy in Resources */,
+				BD67675941DB11096F93DDB4 /* learn-hadith.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1044,6 +1054,7 @@
 				C04DDB10EF533DA648B78B08 /* AskView.swift in Sources */,
 				822E7978594F700DEDBCA0E0 /* AskVoice.swift in Sources */,
 				88F366880E92AE79ADDE2D11 /* Children.swift in Sources */,
+				D325202A98A7F6B3317D710F /* DailyHadith.swift in Sources */,
 				B59BB24F81AFCDD08C0E0E61 /* DailyVerse.swift in Sources */,
 				F4C16F7197D51C76E2ECE8CC /* DauraApp.swift in Sources */,
 				8490D5B26B3982D6CE703587 /* Download.swift in Sources */,
@@ -1058,6 +1069,7 @@
 				F67BF3E87199E007F3C03186 /* FamilyViews.swift in Sources */,
 				531BC5432405D35138E202EB /* FlowingLines.swift in Sources */,
 				73FEFF247C6D37A98586016F /* FlowingViews.swift in Sources */,
+				5899BAF154306A203E010800 /* GeometricPattern.swift in Sources */,
 				2A152B6DE744FC809BBF5021 /* HadithBookViews.swift in Sources */,
 				B28978AB49330FE45DA161A7 /* HadithBooks.swift in Sources */,
 				342A547DEA7E4E1780A61211 /* HifzView.swift in Sources */,
@@ -1138,8 +1150,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5DAD4EAE7B9B7A470ED152EA /* DailyHadith.swift in Sources */,
 				8621946671F81DC423DC034B /* DailyVerse.swift in Sources */,
 				A073A4032E7C3B62F31AF0D8 /* DauraWidgets.swift in Sources */,
+				C4F494E83EE9014D943EA8BF /* GeometricPattern.swift in Sources */,
 				841592895D7BA839002858AC /* MoreWidgets.swift in Sources */,
 				4E0A9614524A80DFB0146800 /* PrayerCalculator.swift in Sources */,
 				9627F00CA70BEB8D2C2BDEA9 /* PrayerLog.swift in Sources */,

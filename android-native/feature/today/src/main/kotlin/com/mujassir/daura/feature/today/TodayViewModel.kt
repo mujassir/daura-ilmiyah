@@ -1,5 +1,10 @@
 package com.mujassir.daura.feature.today
 
+import kotlinx.coroutines.flow.flow
+import com.mujassir.daura.core.content.prayer.PrayerBooks
+import com.mujassir.daura.core.content.prayer.LearnDuas
+import com.mujassir.daura.core.content.prayer.LearnDua
+import com.mujassir.daura.core.content.prayer.LearnBook
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mujassir.daura.core.audio.ListenSettings
@@ -94,17 +99,19 @@ class TodayViewModel @Inject constructor(
     private val people: People, private val settings: AppSettings, places: PlaceStore, private val quran: QuranContent,
     private val qaidaLessons: QaidaLessonStore, private val quranLessons: QuranLessonStore, private val openings: Openings,
     private val arabicContent: ArabicContent, private val arabicStore: ArabicStore, overviews: Set<@JvmSuppressWildcards LearningOverview>, playback: Optional<QuranPlayback>,
-    val photos: ReciterPhotos, private val readings: ReadingPlaces,
+    val photos: ReciterPhotos, private val readings: ReadingPlaces, private val books: PrayerBooks,
 ) : ViewModel() {
     data class State(
         val who: Who, val layout: TodayLayout, val size: PrayerCardSize, val day: LocalDate, val verseLeads: Boolean, val qaidaStarted: Boolean,
         val learning: Map<Stage, LearningCard>,
         /** Where Learn Arabic goes on; null until it was opened once, and for a child. */
         val arabic: ArabicPlaceNow? = null,
+        /** Null for the moment it takes to read them. */
+        val hadith: LearnDua? = null,
     ) {
         val verse = DailyVerse.on(day)
         /** In their own order, which the first opening of the day does not change. */
-        val visible = layout.visible(qaidaStarted, who.children.isNotEmpty(), who.places, arabic != null)
+        val visible = layout.visible(qaidaStarted, who.children.isNotEmpty(), who.places, arabic != null, hasHadith = !who.isChildView && hadith != null)
         val leads get() = verseLeads && TodayCard.Verse in visible
         val cards = if (leads) listOf(TodayCard.Verse) + (visible - TodayCard.Verse) else visible
     }
@@ -140,14 +147,16 @@ class TodayViewModel @Inject constructor(
             cards.filterNotNull().associateBy { it.stage }
         }
 
-    private fun state(who: Who, own: Own, day: LocalDate, leads: Boolean, learning: Map<Stage, LearningCard>) =
-        State(who, own.layout, own.size, day, leads, own.qaidaStarted || learning[Stage.Qaida]?.used == true, learning, own.arabic.takeIf { who.hasArabicCourse })
+    private val hadith: Flow<LearnDuas?> = flow { emit(books.learnNow(LearnBook.Hadith)); emit(books.learn(LearnBook.Hadith)) }.distinctUntilChanged()
 
-    val state: StateFlow<State> = combine(people.who, own, day, verseLeads, learning, ::state)
+    private fun state(who: Who, own: Own, day: LocalDate, leads: Boolean, learning: Map<Stage, LearningCard>, hadith: LearnDuas?) =
+        State(who, own.layout, own.size, day, leads, own.qaidaStarted || learning[Stage.Qaida]?.used == true, learning, own.arabic.takeIf { who.hasArabicCourse }, hadith?.on(day))
+
+    val state: StateFlow<State> = combine(people.who, own, day, verseLeads, combine(learning, hadith, ::Pair)) { who, own, day, leads, (learning, hadith) -> state(who, own, day, leads, learning, hadith) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), people.now.let { who ->
             val started = settings[Settings.qaidaStarted.of(who.person)] || settings[Settings.qaidaPage.of(who.person)] > 0
             val layout = TodayLayout.of(settings[Settings.todayLayout.of(who.person)])
-            state(who, Own(who.person, layout, PrayerCardSize.of(settings[Settings.todayPrayerSize.of(who.person)]), started, if (arabicStore.progress.value.opened) ArabicPlaceNow() else null), LocalDate.now(), verseLeads.value, emptyMap())
+            state(who, Own(who.person, layout, PrayerCardSize.of(settings[Settings.todayPrayerSize.of(who.person)]), started, if (arabicStore.progress.value.opened) ArabicPlaceNow() else null), LocalDate.now(), verseLeads.value, emptyMap(), books.learnNow(LearnBook.Hadith))
         })
 
     // Opening Today

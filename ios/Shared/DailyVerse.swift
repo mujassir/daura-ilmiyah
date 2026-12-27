@@ -32,6 +32,10 @@ let dailyVerses = [
 
 /// The verse for the calendar day `date` falls on in `timeZone`, so it changes at local midnight.
 func dailyVerse(on date: Date, timeZone: TimeZone = .current) -> Verse {
-    let localSeconds = date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))
-    return dailyVerses[Int(localSeconds / 86_400) % dailyVerses.count]
+    dailyVerses[dayNumber(date, timeZone: timeZone) % dailyVerses.count]
+}
+
+/// Goes up by one at each local midnight.
+func dayNumber(_ date: Date, timeZone: TimeZone = .current) -> Int {
+    Int((date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))) / 86_400)
 }

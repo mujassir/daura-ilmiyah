@@ -83,5 +83,8 @@ object Routes {
 /** Links into the app: `daura://…`. */
 object Links {
     const val SCHEME = "daura"
+    /** The share preview of the verse or the hadith of a day: "share-verse?day=20814", in days since 1970; without one, today's. */
+    const val SHARE_VERSE = "share-verse"
+    const val SHARE_HADITH = "share-hadith"
     fun to(place: String) = "$SCHEME://$place"
 }

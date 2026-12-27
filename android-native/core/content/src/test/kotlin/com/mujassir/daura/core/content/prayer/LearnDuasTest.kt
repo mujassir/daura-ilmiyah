@@ -2,6 +2,7 @@ package com.mujassir.daura.core.content.prayer
 
 import com.mujassir.daura.core.content.arabic.ArabicSound
 import java.io.File
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,5 +51,19 @@ class LearnDuasTest {
         assertNull(duas.next("", SalahRead(duas.duas.map { it.id }.toSet())))
         assertEquals("1.1", duas.number(first))
         assertEquals(listOf("In the morning", first.lines[0].ar + "\n" + first.lines[0].en, "— Tirmidhi 3391"), first.shared(SalahLanguage.English).split("\n\n"))
+    }
+
+    @Test fun `the hadith of the day`() {
+        val hadith = Json { ignoreUnknownKeys = true }.decodeFromString(LearnDuas.serializer(), File(resources, "learn-hadith.json").readText())
+        assertEquals(37, hadith.daily.distinct().size)
+        val monday = LocalDate.parse("2026-12-28")
+        // Each once, then again from the first.
+        assertEquals(hadith.daily.toSet(), (0L..36L).map { hadith.on(monday.plusDays(it)).id }.toSet())
+        assertEquals(hadith.on(monday), hadith.on(monday.plusDays(37)))
+        for (one in hadith.daily.map { hadith.dua(it)!! }) assertTrue(one.id, one.lines.size == 1 && one.strength.isNotEmpty())
+        assertEquals("Bukhari 1 · Sahih", hadith.dua("intentions")!!.reference(SalahLanguage.English))
+        assertEquals("صحیح بخاری \u20681\u2069", hadith.dua("intentions")!!.reference(SalahLanguage.Urdu))
+        assertEquals("Tirmidhi 3375 · Hasan", hadith.dua("a-moist-tongue")!!.reference(SalahLanguage.English))
+        assertEquals("جامع ترمذی \u20683375\u2069 · حسن", hadith.dua("a-moist-tongue")!!.reference(SalahLanguage.Urdu))
     }
 }

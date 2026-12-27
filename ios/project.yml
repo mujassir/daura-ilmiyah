@@ -109,13 +109,16 @@ targets:
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
-  # Home Screen and Lock Screen widgets: prayer times, the Salah tracker, the Qur'an, learning, the verse and the Qibla.
+  # Home Screen and Lock Screen widgets: prayer times, the Salah tracker, the Qur'an, the verse, the hadith and the Qibla.
   DauraWidgets:
     type: app-extension
     platform: iOS
     sources:
       - path: DauraWidgets
       - path: Shared
+      # For the hadith of the day.
+      - path: Daura/Resources/learn-hadith.json
+        buildPhase: resources
     entitlements:
       path: DauraWidgets/DauraWidgets.entitlements
       properties:

@@ -89,88 +89,12 @@ struct QuranPlayerView: View {
     }
 }
 
-// MARK: - Learning
-
-struct LearningWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "Learning", provider: DauraProvider()) { entry in
-            LearningView(entry: entry)
-                .widgetURL(DauraLink.learn.url)
-        }
-        .configurationDisplayName("Learning")
-        .description("Your progress in the Noorani Qaida, Nazra and Hifz.")
-        .supportedFamilies([.systemSmall, .systemMedium])
-    }
-}
-
-struct LearningView: View {
-    var entry: DauraEntry
-    @Environment(\.widgetFamily) private var family
-
-    var body: some View {
-        Group {
-            if let learning = entry.snapshot?.learning {
-                if family == .systemSmall { small(learning) } else { medium(learning) }
-            } else {
-                OpenAppPrompt(symbol: "graduationcap.fill")
-            }
-        }
-        .widgetCard()
-    }
-
-    private func qaidaText(_ learning: WidgetSnapshot.Learning) -> String {
-        learning.qaidaPage > 0 ? "Page \(learning.qaidaPage) of \(learning.qaidaPages)" : "Start with the letters"
-    }
-
-    private func small(_ learning: WidgetSnapshot.Learning) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "character.book.closed.fill").font(.title2).foregroundStyle(WidgetPalette.gold)
-            Spacer(minLength: 0)
-            Text("Noorani Qaida").font(.headline)
-            Text(qaidaText(learning)).font(.caption).foregroundStyle(.secondary)
-            ProgressView(value: Double(learning.qaidaPage), total: Double(learning.qaidaPages)).tint(WidgetPalette.gold)
-        }
-    }
-
-    private func medium(_ learning: WidgetSnapshot.Learning) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Learning").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 10) {
-                Link(destination: DauraLink.qaida.url) {
-                    tile(symbol: "character.book.closed.fill", tint: WidgetPalette.gold, title: "Qaida",
-                         detail: qaidaText(learning),
-                         progress: Double(learning.qaidaPage) / Double(max(1, learning.qaidaPages)))
-                }
-                Link(destination: DauraLink.nazra.url) {
-                    tile(symbol: "mic.fill", tint: .red, title: "Nazra",
-                         detail: learning.surah ?? "Recite with a reciter", progress: nil)
-                }
-                Link(destination: DauraLink.hifz.url) {
-                    tile(symbol: "brain.head.profile.fill", tint: .purple, title: "Hifz",
-                         detail: learning.memorised > 0 ? "\(learning.memorised) ayat memorised" : "Recite from memory",
-                         progress: nil)
-                }
-            }
-        }
-    }
-
-    private func tile(symbol: String, tint: Color, title: String, detail: String, progress: Double?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(tint)
-            Text(title).font(.subheadline.weight(.semibold))
-            Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-            if let progress { ProgressView(value: progress).tint(tint) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: - Verse of the day
+// MARK: - Verse and hadith of the day
 
 struct VerseWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "VerseOfTheDay", provider: DauraProvider()) { entry in
-            VerseView(entry: entry)
+            DailyView(entry: entry, words: .init(entry.verse))
                 .widgetURL(DauraLink.today.url)
         }
         .configurationDisplayName("Verse of the Day")
@@ -179,8 +103,43 @@ struct VerseWidget: Widget {
     }
 }
 
-struct VerseView: View {
+struct HadithWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "HadithOfTheDay", provider: DauraProvider()) { entry in
+            DailyView(entry: entry, words: .init(entry.hadith))
+                .widgetURL(DauraLink.today.url)
+        }
+        .configurationDisplayName("Hadith of the Day")
+        .description("A short, authentic hadith each day, with its meaning.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
+    }
+}
+
+/// What the verse and the hadith have in common.
+struct DailyWords {
+    var isHadith: Bool
+    var arabic: String
+    var english: String
+    var urdu: String
+    var reference: String
+    var urduReference: String
+
+    init(_ verse: Verse) {
+        (isHadith, arabic, english, urdu) = (false, verse.arabic, verse.english, verse.urdu)
+        (reference, urduReference) = (verse.reference, verse.urduReference)
+    }
+
+    init(_ hadith: DailyHadith) {
+        (isHadith, arabic, english, urdu) = (true, hadith.arabic, hadith.english, hadith.urdu)
+        (reference, urduReference) = (hadith.reference, hadith.urduReference)
+    }
+
+    var title: String { isHadith ? "Hadith of the day" : "Verse of the day" }
+}
+
+struct DailyView: View {
     var entry: DauraEntry
+    var words: DailyWords
     @Environment(\.widgetFamily) private var family
 
     /// The translation and the reference are in the app's supporting language.
@@ -190,53 +149,88 @@ struct VerseView: View {
     /// Nastaliq, which iOS otherwise uses only if Urdu is among the iPhone's languages, looks smaller than Latin letters
     /// of the same size, so it has its own.
     private func meaning(urdu: CGFloat, english: Font) -> some View {
-        Text(isUrdu ? entry.verse.urdu : entry.verse.english)
+        Text(isUrdu ? words.urdu : words.english)
             .font(isUrdu ? .system(size: urdu) : english)
             .typesettingLanguage(.init(languageCode: .urdu), isEnabled: isUrdu)
     }
 
     private var reference: some View {
-        Text(isUrdu ? entry.verse.urduReference : entry.verse.reference)
+        Text(isUrdu ? words.urduReference : words.reference)
             .typesettingLanguage(.init(languageCode: .urdu), isEnabled: isUrdu)
     }
 
+    @ScaledMetric(relativeTo: .subheadline) private var subheadline = 15.0
+    @ScaledMetric(relativeTo: .title3) private var title3 = 20.0
+
+    /// In the largest letters in which all of the words fit: none of an ayah or a hadith is ever cut off.
+    private func fitted(@ViewBuilder _ content: @escaping (Double) -> some View) -> some View {
+        ViewThatFits(in: .vertical) {
+            ForEach([1, 0.93, 0.87, 0.8, 0.74, 0.68, 0.62, 0.55], id: \.self) { content($0).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    /// Opens the app on the share preview. It takes taps around it too, without taking room from the words.
+    private var share: some View {
+        Button(intent: ShareDailyIntent(isHadith: words.isHadith, day: entry.date)) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(WidgetPalette.green)
+                .padding(14)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(-14)
+        .accessibilityLabel(words.isHadith ? "Share hadith" : "Share verse")
+    }
+
     var body: some View {
-        let verse = entry.verse
         Group {
             switch family {
             case .accessoryRectangular:
                 VStack(alignment: side.horizontal, spacing: 1) {
                     meaning(urdu: 14, english: .caption).lineLimit(isUrdu ? 2 : 3)
                         .multilineTextAlignment(isUrdu ? .trailing : .leading)
-                        .minimumScaleFactor(isUrdu ? 0.8 : 1)
+                        .minimumScaleFactor(isUrdu ? 0.8 : 0.75)
                     reference.font(.caption2).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: side)
             case .systemSmall:
                 VStack(alignment: side.horizontal, spacing: 6) {
-                    Image(systemName: "quote.opening").foregroundStyle(WidgetPalette.gold)
-                    meaning(urdu: 18, english: .subheadline.weight(.medium))
-                        .multilineTextAlignment(isUrdu ? .trailing : .leading)
-                        .minimumScaleFactor(0.8)
+                    HStack {
+                        if isUrdu { share; Spacer() }
+                        Image(systemName: "quote.opening").foregroundStyle(WidgetPalette.gold)
+                        if !isUrdu { Spacer(); share }
+                    }
+                    fitted { scale in
+                        meaning(urdu: 18 * scale, english: .system(size: subheadline * scale, weight: .medium))
+                            .multilineTextAlignment(isUrdu ? .trailing : .leading)
+                    }
                     Spacer(minLength: 0)
                     reference.font(.caption2.weight(.semibold)).foregroundStyle(WidgetPalette.green)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity, alignment: side)
             default:
-                VStack(spacing: family == .systemLarge ? 18 : isUrdu ? 5 : 8) {
-                    Text("Verse of the day").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                let isLarge = family == .systemLarge
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(words.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Spacer()
+                        share
+                    }
                     Spacer(minLength: 0)
-                    Text(verse.arabic)
-                        .font(.system(size: family == .systemLarge ? 34 : 24))
-                        .environment(\.layoutDirection, .rightToLeft)
+                    fitted { scale in
+                        VStack(spacing: isLarge ? 18 * scale : scale < 1 || isUrdu ? 4 : 8) {
+                            Text(words.arabic)
+                                .font(.system(size: (isLarge ? 34 : 24) * scale))
+                                .environment(\.layoutDirection, .rightToLeft)
+                                .foregroundStyle(WidgetPalette.green)
+                                .padding(.top, 7) // its marks reach above the line
+                            meaning(urdu: (isLarge ? 25 : 17) * scale, english: .system(size: (isLarge ? title3 : subheadline) * scale))
+                            reference.font(.caption.weight(.semibold)).foregroundStyle(WidgetPalette.gold)
+                        }
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(WidgetPalette.green)
-                        .minimumScaleFactor(0.6)
-                    meaning(urdu: family == .systemLarge ? 25 : 17, english: family == .systemLarge ? .title3 : .subheadline)
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.8)
-                    reference.font(.caption.weight(.semibold)).foregroundStyle(WidgetPalette.gold)
+                    }
                     Spacer(minLength: 0)
                 }
             }

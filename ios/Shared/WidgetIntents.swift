@@ -48,3 +48,40 @@ struct PlayQuranIntent: AudioPlaybackIntent {
 enum QuranWidgetBridge {
     static var handler: (@MainActor () async -> Void)?
 }
+
+/// The share icon of the verse and the hadith: opens the app on the share preview of what the widget shows. An intent and not a
+/// link, because a small widget can only have one link, for all of it.
+struct ShareDailyIntent: AppIntent {
+    static let title: LocalizedStringResource = "Share from Widget"
+    static let description = IntentDescription("Opens Daura to share the verse or the hadith of the day.")
+    static let isDiscoverable = false
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Hadith") var isHadith: Bool
+    @Parameter(title: "Day") var day: Date
+
+    init() {}
+
+    init(isHadith: Bool, day: Date) {
+        self.isHadith = isHadith
+        self.day = day
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        DailyShare.shared.asked = .init(isHadith: isHadith, day: day)
+        return .result()
+    }
+}
+
+/// What a widget asked the app to share, until the app shows it.
+@MainActor @Observable
+final class DailyShare {
+    struct Request: Equatable {
+        var isHadith: Bool
+        var day: Date
+    }
+
+    static let shared = DailyShare()
+    var asked: Request?
+}

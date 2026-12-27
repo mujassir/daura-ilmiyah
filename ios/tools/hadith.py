@@ -23,6 +23,12 @@ BOOKS = {"bukhari": ("Bukhari", "صحیح بخاری"), "muslim": ("Muslim", "ص
 # Where the grade is from, for the books that are graded one by one. Our server does not keep who gave it.
 JUDGE = "Sunnah.com"
 GRADES = {"sahih": ("sahih", "sahih", "صحیح"), "hasan": ("hasan", "hasan", "حسن"), "hasan sahih": ("hasan sahih", "hasan sahih", "حسن صحیح")}
+# The Hadith of the Day, on Today and in the widget: one line, short enough for a widget, and clear without what comes before it.
+# The order is the days'; next to each other are different matters.
+DAILY = """intentions best-character salawat no-cheating purity show-mercy health-and-time best-of-you every-kindness do-not-be-angry
+closest-in-sajdah tongue-and-hand true-wealth understanding shepherds a-moist-tongue mirror half-a-date believe-and-stay-firm modesty
+congregation like-a-traveller showing-the-way-to-good dua-is-worship thanking-people branches-of-faith work-of-own-hands living-and-dead
+like-a-building upper-hand convey ask-allah heaviest-on-the-scale with-those-you-love repeating-everything thanks-for-food cutting-ties""".split()
 MARKS = "[\u064b-\u065f\u0670]"
 source = json.loads(SOURCE.read_text()) if SOURCE.exists() else {}
 
@@ -161,6 +167,12 @@ def build():
     for one in out["duas"]:
         del one["rank"]
     assert len({one["title"]["en"] for one in out["duas"]}) == len(out["duas"]), "Two have the same title"
+    assert len(set(DAILY)) == len(DAILY), "A daily hadith is there twice"
+    by_id = {one["id"]: one["lines"] for one in out["duas"]}
+    for name in DAILY:
+        [line] = by_id[name]
+        assert len(line["en"]) <= 90 and len(line["ur"]) <= 90 and len(line["ar"]) <= 110, f"{name} is too long for a widget"
+    out["daily"] = DAILY
     # The cover is an ayah, from the app's own Qur'an.
     mushaf = json.loads((IOS / "Daura/Resources/mushaf-text.json").read_text())
     start = next(first for s, a, first in mushaf["verses"] if (s, a) == (59, 7)) - 1

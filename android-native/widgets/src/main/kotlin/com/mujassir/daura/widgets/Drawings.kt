@@ -3,8 +3,10 @@ package com.mujassir.daura.widgets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -44,6 +46,17 @@ internal object Drawings {
     fun ring(size: Int, part: Float) = square(size) { s ->
         val line = s * 0.11f
         drawArc(line / 2, line / 2, s - line / 2, s - line / 2, -90f, 360 * part, false, paint(line))
+    }
+
+    /** The time between two prayers, filled up to now, in its own colours. [fromRight]: on a phone in a language written from there. */
+    fun bar(width: Int, height: Int, part: Float, fromRight: Boolean): Bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
+        val (w, h) = width.toFloat() to height.toFloat()
+        Canvas(it).run {
+            if (fromRight) scale(-1f, 1f, w / 2, 0f)
+            drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint().apply { alpha = 51 })
+            val end = (w * part).coerceIn(h, w)
+            drawRoundRect(0f, 0f, end, h, h / 2, h / 2, paint().apply { shader = LinearGradient(0f, 0f, end, 0f, 0xB3E4BF71.toInt(), 0xFFE4BF71.toInt(), Shader.TileMode.CLAMP) })
+        }
     }
 
     /** A circle with a mark for each eighth and N at the top. */
@@ -131,9 +144,9 @@ internal object Drawings {
     }
 
     /** In sp. [width] and [height] in dp. Never below what is 10 sp without enlarged text. */
-    fun fitting(text: String, largest: Int, fontScale: Float, width: Float, height: Float): TextUnit {
+    fun fitting(text: String, largest: Int, fontScale: Float, width: Float, height: Float, least: Int = 10): TextUnit {
         var size = largest.toFloat()
-        val smallest = 10 / fontScale.coerceAtLeast(1f)
+        val smallest = least / fontScale.coerceAtLeast(1f)
         while (size > smallest) {
             // Ten times as large, so that rounding does not matter. Bold is wider: a little room is left for it.
             val paint = TextPaint().apply { textSize = size * fontScale * 10; typeface = Typeface.create(Typeface.DEFAULT, 500, false) }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -76,6 +77,9 @@ abstract class DauraWidget<T : Any>(
     /** [room]: see [roomOf]. */
     @Composable protected abstract fun Content(content: T, room: DpSize)
 
+    /** On the green of the prayer card in the app, instead of the paper of the others. */
+    protected open val isGreen = false
+
     /** What TalkBack says for the whole widget; null when its texts say it all. */
     internal open fun spoken(content: T): String? = null
 
@@ -93,11 +97,11 @@ abstract class DauraWidget<T : Any>(
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { Paper(Shown.Of(sample), 0) }
 
     @Composable
-    internal fun Paper(shown: Shown<T>, turn: Int) = GlanceTheme(Colors) {
+    internal fun Paper(shown: Shown<T>, turn: Int) = GlanceTheme(if (isGreen) OnGreen else Colors) {
         val room = roomOf(LocalSize.current, LocalContext.current.resources.configuration.fontScale)
         val said = (shown as? Shown.Of)?.let { spoken(it.content) }
         Box(
-            GlanceModifier.fillMaxSize().appWidgetBackground().card()
+            GlanceModifier.fillMaxSize().appWidgetBackground().card(isGreen)
                 .clickable(open(link)).padding(if (room.width < 140.dp) 10.dp else PADDING, if (room.height < LOW) 5.dp else PADDING).let { if (said != null) it.semantics { contentDescription = said } else it },
             Alignment.Center,
         ) {
@@ -113,7 +117,8 @@ abstract class DauraWidget<T : Any>(
 
 /** Before Android 12 a widget rounds its own corners, with a picture. */
 @Composable
-private fun GlanceModifier.card() = if (Build.VERSION.SDK_INT < 31) background(ImageProvider(R.drawable.widget_card))
+private fun GlanceModifier.card(isGreen: Boolean) = if (isGreen) background(ImageProvider(R.drawable.widget_green)).let { if (Build.VERSION.SDK_INT < 31) it else it.cornerRadius(android.R.dimen.system_app_widget_background_radius) }
+    else if (Build.VERSION.SDK_INT < 31) background(ImageProvider(R.drawable.widget_card))
     else background(GlanceTheme.colors.surface).cornerRadius(android.R.dimen.system_app_widget_background_radius)
 
 internal val PADDING = 14.dp
@@ -125,6 +130,13 @@ private val hasDark = Build.VERSION.SDK_INT >= 31
 private val Colors by lazy {
     val light = DauraSchemes.light.copy(surface = DauraSchemes.light.surfaceContainerLow)
     ColorProviders(light, if (hasDark) DauraSchemes.dark.copy(surface = DauraSchemes.dark.surfaceContainerLow) else light)
+}
+
+/** White, and gold that reads on the green: the same in light and dark. */
+private val OnGreen by lazy {
+    val gold = Color(0xFFE4BF71)
+    val scheme = DauraSchemes.light.copy(onSurface = Color.White, onSurfaceVariant = Color.White.copy(alpha = 0.8f), primary = gold, tertiary = gold, surface = Color(0xFF133C29))
+    ColorProviders(scheme, scheme)
 }
 
 /** Goes up when the time was read again, so that a countdown is set anew. */
@@ -142,14 +154,14 @@ private fun Prompt(@DrawableRes icon: Int, text: String, room: DpSize) = Column(
 
 /** The largest size, up to [largest] sp, at which all of [text] fits. A widget's text cannot shrink by itself. */
 @Composable
-internal fun fitting(text: String, largest: Int, width: Dp, height: Dp): TextUnit {
+internal fun fitting(text: String, largest: Int, width: Dp, height: Dp, least: Int = 10): TextUnit {
     val metrics = LocalContext.current.resources.configuration
-    return remember(text, largest, width, height) { Drawings.fitting(text, largest, metrics.fontScale, width.value, height.value) }
+    return remember(text, largest, width, height, least) { Drawings.fitting(text, largest, metrics.fontScale, width.value, height.value, least) }
 }
 
 /** The same for a text that must stay on one line. */
 @Composable
-internal fun fittingLine(text: String, largest: Int, width: Dp) = fitting(text.replace(' ', '\u00A0'), largest, width, 1000.dp)
+internal fun fittingLine(text: String, largest: Int, width: Dp, least: Int = 10) = fitting(text.replace(' ', '\u00A0'), largest, width, 1000.dp, least)
 
 internal fun open(link: String): Action = actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Links.to(link))).setPackage(APP))
 private const val APP = "com.mujassir.daura"
@@ -184,15 +196,16 @@ internal fun plain(day: Color, night: Color = day) = ColorProvider(day, if (hasD
  * on below zero: the time since the prayer came in. [at] null: a preview.
  */
 @Composable
-internal fun Countdown(at: Instant?, atEnd: Boolean = false) {
+internal fun Countdown(at: Instant?, atEnd: Boolean = false, color: Color = Color.White) {
     val context = LocalContext.current
     // Without a size it would take all there is.
     val scale = context.resources.configuration.fontScale
     val modifier = GlanceModifier.width(68.dp * scale).height(19.dp * scale)
-    if (at == null) return Label("1:38:20", 13.sp, modifier, GlanceTheme.colors.onSurfaceVariant, FontWeight.Medium, if (atEnd) TextAlign.End else TextAlign.Start)
+    if (at == null) return Label("1:38:20", 13.sp, modifier, plain(color), FontWeight.Medium, if (atEnd) TextAlign.End else TextAlign.Start)
     val views = remember(at, atEnd, LocalTurn.current) {
         RemoteViews(context.packageName, if (atEnd) R.layout.widget_countdown_end else R.layout.widget_countdown).apply {
             setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + Duration.between(Instant.now(), at).toMillis(), null, true)
+            setTextColor(R.id.widget_countdown, color.toArgb())
         }
     }
     AndroidRemoteViews(views, modifier)

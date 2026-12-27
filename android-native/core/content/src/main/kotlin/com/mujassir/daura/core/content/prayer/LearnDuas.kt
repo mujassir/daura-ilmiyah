@@ -4,6 +4,7 @@ import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicQuote
 import com.mujassir.daura.core.content.arabic.ArabicSearch
 import com.mujassir.daura.core.content.quran.QuranSearch
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
 // The duas to learn, in sets, and the hadith, a second book of the same kind. The text is made and checked by ios/tools/duas.py
@@ -44,6 +45,10 @@ data class LearnDua(
     /** Its grade in a word, for the lists: "Sahih". */
     val strength get() = if (isInSahihCollection) "Sahih" else grades.firstOrNull()?.get(1)?.replaceFirstChar(Char::uppercase).orEmpty()
 
+    /** Its place and its grade: "Bukhari 1 · Sahih". The marks keep the number in order in Urdu, where the names of Bukhari's and Muslim's books say it. */
+    fun reference(language: SalahLanguage) = if (language != SalahLanguage.Urdu) "${source.first()} · $strength"
+        else sourceUr.first().let { "${it.substringBeforeLast(' ')} \u2068${it.substringAfterLast(' ')}\u2069" } + (gradesUr.firstOrNull()?.last()?.let { " · $it" } ?: "")
+
     fun shared(language: SalahLanguage) =
         (listOf(title[language]) + lines.map { it.ar + (it.times?.let { times -> " (×$times)" } ?: "") + "\n" + it.meaning[language] } + "— ${source.joinToString(", ")}").joinToString("\n\n")
 }
@@ -55,7 +60,11 @@ enum class DuaVoice(val key: String, val title: String, val detail: String) {
 }
 
 @Serializable
-class LearnDuas(val cover: Cover, val sets: List<Group>, val duas: List<LearnDua>) {
+class LearnDuas(
+    val cover: Cover, val sets: List<Group>, val duas: List<LearnDua>,
+    /** The ids of the short ones for the Hadith of the Day, in the order of the days. The duas have none. */
+    val daily: List<String> = emptyList(),
+) {
     @Serializable data class Group(val id: String, val en: String, val ro: String, val ur: String) { val name get() = SalahText(en, ur, ro) }
     @Serializable data class Cover(val ar: String, val tr: String, val en: String, val ro: String, val ur: String, val source: String) { val meaning get() = SalahText(en, ur, ro) }
 
@@ -68,6 +77,8 @@ class LearnDuas(val cover: Cover, val sets: List<Group>, val duas: List<LearnDua
     }
 
     fun dua(id: String) = byId[id]
+    /** The hadith of a day on this phone, the same as on the iPhone. It changes at midnight. */
+    fun on(day: LocalDate): LearnDua = byId.getValue(daily[Math.floorMod(day.toEpochDay(), daily.size.toLong()).toInt()])
     /** The duas of a set, or with [QURAN] all that are from the Qur'an. */
     fun of(set: String) = if (set == QURAN) duas.filter { it.quran != null } else duas.filter { it.set == set }
     fun name(set: String) = if (set == QURAN) SalahText("Duas from the Qur’an", "قرآن کی دعائیں", "Quran ki duayein") else sets.first { it.id == set }.name

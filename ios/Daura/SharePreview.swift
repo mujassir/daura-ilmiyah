@@ -52,6 +52,9 @@ extension SharePiece {
                    source: DuaText(en: verse.reference, ro: verse.reference, ur: verse.urduReference))
     }
 
+    /// The hadith of the day, with its title and grade as in Learn.
+    static func daily(_ hadith: DailyHadith) -> SharePiece? { DuaLibrary.daily(hadith).map(learn) }
+
     static func hadith(_ entry: HadithEntry) -> SharePiece {
         let hadith = entry.hadith, first = hadith.g?.first { $0.count > 1 }
         // The grade the app shows beside the hadith, or else the first scholar's own words.

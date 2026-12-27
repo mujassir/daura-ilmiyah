@@ -231,7 +231,7 @@ section with the current person (the parent's account name, or "Myself") and "Sw
 - **A child sees only the tracks a parent chose for them** (`ChildStore.places`), in their profile and on their own connected
   device: in Learn, in the Today cards and shortcuts, and in the Qur'an practice menu. Learn also leaves out Duas and Learn Salah for a child. Everyone else, and a locked-setting visit, sees all three.
 - The Qaida opens at the page of whoever is using the app.
-- Widgets show nothing personal while nobody is chosen, and only that child's learning in a child's profile.
+- Widgets show nothing of a child's learning.
 - Sync runs whichever profile is open, for all the children.
 
 ### Links and alerts while a profile is open

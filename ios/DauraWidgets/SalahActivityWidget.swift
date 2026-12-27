@@ -4,16 +4,13 @@ import WidgetKit
 
 /// The bar from the salah time to iqamah, on the Lock Screen and in the Dynamic Island. iOS moves it, not the app.
 struct SalahActivityWidget: Widget {
-    /// Gold that reads on the black of the Dynamic Island, and on the green card, in light mode too.
-    fileprivate static let gold = Color(red: 0.894, green: 0.749, blue: 0.443)
-
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SalahActivity.self) { context in
             SalahLockView(salah: context.attributes, iqamah: context.state.iqamah, isTime: context.isStale)
                 // One look for light and dark: iOS 27 can draw the card in one and its text in the other.
                 .environment(\.colorScheme, .dark)
                 .activityBackgroundTint(WidgetPalette.greenDeep)
-                .activitySystemActionForegroundColor(Self.gold)
+                .activitySystemActionForegroundColor(WidgetPalette.goldOnGreen)
                 .widgetURL(DauraLink.prayer.url)
         } dynamicIsland: { context in
             let salah = context.attributes, iqamah = context.state.iqamah
@@ -21,32 +18,32 @@ struct SalahActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Label(salah.kind.title, systemImage: salah.kind.symbol)
                         .font(.headline)
-                        .foregroundStyle(Self.gold)
+                        .foregroundStyle(WidgetPalette.goldOnGreen)
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if context.isStale {
-                        PrayedButton(salah: salah, tint: Self.gold)
+                        PrayedButton(salah: salah, tint: WidgetPalette.goldOnGreen)
                     } else {
                         Countdown(from: salah.start, to: iqamah).font(.headline).frame(width: 70, alignment: .trailing).padding(.trailing, 4)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    SalahBar(from: salah.start, to: iqamah, tint: Self.gold)
+                    SalahBar(from: salah.start, to: iqamah, tint: WidgetPalette.goldOnGreen)
                         // Clear of the island's round corners.
                         .padding(.horizontal, 10)
                         .padding(.bottom, 6)
                 }
             } compactLeading: {
-                Image(systemName: salah.kind.symbol).foregroundStyle(Self.gold)
+                Image(systemName: salah.kind.symbol).foregroundStyle(WidgetPalette.goldOnGreen)
             } compactTrailing: {
                 if context.isStale {
-                    Text(salah.kind.title).foregroundStyle(Self.gold)
+                    Text(salah.kind.title).foregroundStyle(WidgetPalette.goldOnGreen)
                 } else {
-                    Countdown(from: salah.start, to: iqamah).foregroundStyle(Self.gold).frame(width: 46)
+                    Countdown(from: salah.start, to: iqamah).foregroundStyle(WidgetPalette.goldOnGreen).frame(width: 46)
                 }
             } minimal: {
-                Image(systemName: salah.kind.symbol).foregroundStyle(Self.gold)
+                Image(systemName: salah.kind.symbol).foregroundStyle(WidgetPalette.goldOnGreen)
             }
             .widgetURL(DauraLink.prayer.url)
         }
@@ -64,7 +61,7 @@ private struct SalahLockView: View {
             HStack(spacing: 12) {
                 Image(systemName: salah.kind.symbol)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(SalahActivityWidget.gold)
+                    .foregroundStyle(WidgetPalette.goldOnGreen)
                     .frame(width: 40, height: 40)
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .accessibilityHidden(true)
@@ -74,16 +71,16 @@ private struct SalahLockView: View {
                 }
                 Spacer(minLength: 8)
                 if isTime {
-                    PrayedButton(salah: salah, tint: SalahActivityWidget.gold)
+                    PrayedButton(salah: salah, tint: WidgetPalette.goldOnGreen)
                 } else {
                     Countdown(from: salah.start, to: iqamah)
                         .font(.title2.weight(.bold))
-                        .foregroundStyle(SalahActivityWidget.gold)
+                        .foregroundStyle(WidgetPalette.goldOnGreen)
                         .frame(maxWidth: 100, alignment: .trailing)
                 }
             }
             .frame(height: 44)
-            SalahBar(from: salah.start, to: iqamah, tint: SalahActivityWidget.gold)
+            SalahBar(from: salah.start, to: iqamah, tint: WidgetPalette.goldOnGreen)
         }
         .padding(16)
     }
@@ -113,7 +110,7 @@ private struct SalahBar: View {
     }
 }
 
-private struct Countdown: View {
+struct Countdown: View {
     var from: Date
     var to: Date
     var body: some View {

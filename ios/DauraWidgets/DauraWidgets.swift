@@ -7,8 +7,8 @@ struct DauraWidgets: WidgetBundle {
         PrayerTimesWidget()
         SalahTrackerWidget()
         QuranPlayerWidget()
-        LearningWidget()
         VerseWidget()
+        HadithWidget()
         QiblaWidget()
         SalahActivityWidget()
     }
@@ -26,6 +26,10 @@ struct DauraEntry: TimelineEntry {
     /// The five daily prayers of the prayer day, with sunrise left out.
     var prayers: [PrayerMoment]
     var next: PrayerMoment?
+    /// The time that is now and the one after it. Sunrise counts here, because Fajr ends with it, as on the Today tab.
+    var span: (from: PrayerMoment, to: PrayerMoment)?
+    /// The five daily prayers of the calendar day.
+    var today: [PrayerMoment] = []
     var prayed: Set<PrayerKind>
     var streak: Int
     var excused: Bool
@@ -33,6 +37,7 @@ struct DauraEntry: TimelineEntry {
     var count: Int { prayed.count }
     var place: WidgetSnapshot.Place? { snapshot?.place }
     var verse: Verse { dailyVerse(on: date) }
+    var hadith: DailyHadith { .on(date) }
 
     func hasOpened(_ kind: PrayerKind) -> Bool {
         (prayers.first { $0.kind == kind }?.date ?? date) <= date
@@ -52,6 +57,12 @@ struct DauraEntry: TimelineEntry {
         let day = log.prayerDay(at: now, fajr: fajr)
         let isLastNight = now < fajr
         let prayers = isLastNight ? times(day) : today
+        // Isha can fall after midnight, so the three days are put in order together.
+        let around = (-1...1).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: now) }
+            .flatMap { PrayerCalculator.times(latitude: place.latitude, longitude: place.longitude, on: $0) }
+            .sorted { $0.date < $1.date }
+        let after = around.firstIndex { $0.date > now }
+        let span = after.flatMap { $0 > 0 ? (from: around[$0 - 1], to: around[$0]) : nil }
         return DauraEntry(
             date: now,
             snapshot: snapshot,
@@ -59,6 +70,10 @@ struct DauraEntry: TimelineEntry {
             isLastNight: isLastNight,
             prayers: prayers,
             next: PrayerCalculator.next(after: now, latitude: place.latitude, longitude: place.longitude),
+            span: span,
+            // Isha can fall after midnight and still belongs to the day before.
+            today: span?.to.kind == .isha && !today.contains { $0.date == span?.to.date }
+                ? times(Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now) : today,
             prayed: Set(PrayerKind.daily.filter { log.isPrayed($0, on: day) }),
             streak: log.streak(today: day),
             excused: log.isExcused(day)
@@ -70,8 +85,7 @@ struct DauraEntry: TimelineEntry {
         let snapshot = WidgetSnapshot(
             place: .init(latitude: 31.55, longitude: 74.34, name: "Lahore", isEstimate: false),
             quran: .init(reader: "15-line Mushaf", place: "Page 293 · Al-Kahf 18:10", reciter: "Mishary Rashid Alafasy",
-                         state: .idle, playing: nil),
-            learning: .init(qaidaPage: 12, qaidaPages: 39, qaidaStarted: true, surah: "Al-Mulk", memorised: 86)
+                         state: .idle, playing: nil)
         )
         var entry = make(at: .now, snapshot: snapshot, log: PrayerLog(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         entry.prayed = [.fajr, .dhuhr]
@@ -91,7 +105,7 @@ struct DauraProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<DauraEntry>) -> Void) {
         let now = Date()
         let snapshot = SharedStore.snapshot
-        // A new entry at every prayer time over the next day, and at midnight for the verse.
+        // A new entry at every prayer time over the next day, and at midnight for the verse and the hadith.
         var moments = [now]
         if let place = snapshot?.place {
             for offset in 0...1 {
@@ -124,6 +138,8 @@ enum WidgetPalette {
     static let gold = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.851, green: 0.682, blue: 0.333, alpha: 1)
         : UIColor(red: 0.635, green: 0.463, blue: 0.110, alpha: 1) })
+    /// Gold that reads on the green card and on the black of the Dynamic Island, in light mode too.
+    static let goldOnGreen = Color(red: 0.894, green: 0.749, blue: 0.443)
     static let paper = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
         : UIColor(red: 0.992, green: 0.984, blue: 0.965, alpha: 1) })
@@ -144,5 +160,21 @@ struct OpenAppPrompt: View {
 extension View {
     func widgetCard() -> some View {
         containerBackground(for: .widget) { WidgetPalette.paper }
+    }
+
+    /// The green of the prayer card on the Today tab, the same in light and dark.
+    func greenCard() -> some View {
+        foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
+            .containerBackground(for: .widget) {
+                LinearGradient(colors: [Color(red: 0.137, green: 0.353, blue: 0.247), WidgetPalette.greenDeep],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay {
+                        GeometricPattern()
+                            .stroke(.white.opacity(0.07), lineWidth: 1)
+                            .frame(width: 220, height: 220)
+                            .offset(x: 120, y: -40)
+                    }
+            }
     }
 }

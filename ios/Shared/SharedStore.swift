@@ -36,7 +36,7 @@ enum SharedStore {
     }
 }
 
-/// What the widgets show that only the app can work out: the place, the Qur'an and lesson progress.
+/// What the widgets show that only the app can work out: the place and the Qur'an.
 struct WidgetSnapshot: Codable, Equatable {
     struct Place: Codable, Equatable {
         var latitude: Double
@@ -57,19 +57,8 @@ struct WidgetSnapshot: Codable, Equatable {
         var playing: String?
     }
 
-    struct Learning: Codable, Equatable {
-        var qaidaPage: Int
-        var qaidaPages: Int
-        var qaidaStarted: Bool
-        /// The surah last practised in Nazra or Hifz.
-        var surah: String?
-        /// Ayat ticked as memorised across every surah.
-        var memorised: Int
-    }
-
     var place: Place
     var quran: Quran
-    var learning: Learning
     /// The app's supporting language ("ur"); nil in a snapshot saved before widgets knew it.
     var language: String?
 }
