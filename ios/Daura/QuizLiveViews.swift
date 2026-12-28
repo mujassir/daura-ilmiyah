@@ -265,7 +265,7 @@ private struct QuizQuestionView: View {
         .onChange(of: play.answer) { _, now in
             if now == .sent, play.closed == nil { say("Answer sent") } else if now == .late { say("Too late. This answer does not count.") }
         }
-        .onChange(of: play.closed) { _, now in if now != nil, play.choice == nil { say("Time is up. No answer.") } }
+        .onChange(of: play.closed) { _, now in if now != nil, play.choice == nil { say("Time is up") } }
     }
 
     private var heading: some View {
@@ -339,17 +339,17 @@ private struct QuizOptionRow: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: 14) {
-                Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(isMine ? .white : Palette.goldDeep).fixedSize().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .frame(minWidth: 34, minHeight: 34).background(isMine ? QuizLook.green : Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(isMine ? Palette.canvas : Palette.goldDeep).fixedSize().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .frame(minWidth: 34, minHeight: 34).background(isMine ? Palette.ink : Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     QuizWords(option.text).foregroundStyle(Palette.ink)
-                    if let note { Text(note).font(.caption.weight(.semibold)).foregroundStyle(state == .late ? QuizLook.red : Palette.green) }
+                    if let note { Text(note).font(.caption.weight(.semibold)).foregroundStyle(Palette.muted) }
                 }
                 sign.accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 72) // room for "Your answer", so that nothing moves
-            .background(isMine ? Palette.green.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(isMine ? Palette.ink.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(border, lineWidth: isMine ? 2.5 : 1.5) }
             .contentShape(RoundedRectangle(cornerRadius: 16))
@@ -363,13 +363,8 @@ private struct QuizOptionRow: View {
         .accessibilityAction { if state == .open { tap() } }
     }
 
-    private var border: Color {
-        switch state {
-        case .sending, .sent: Palette.green
-        case .late: QuizLook.red
-        default: Palette.line
-        }
-    }
+    /// Neither green nor red: that would look like right or wrong.
+    private var border: Color { isMine ? Palette.ink : Palette.line }
 
     /// Words beside the colour and the sign.
     private var note: String? {
@@ -392,34 +387,27 @@ private struct QuizOptionRow: View {
     @ViewBuilder private var sign: some View {
         switch state {
         case .sending: ProgressView()
-        case .sent: Image(systemName: "paperplane.fill").foregroundStyle(Palette.green)
-        case .late: Image(systemName: "clock.badge.xmark").foregroundStyle(QuizLook.red)
+        case .sent: Image(systemName: "paperplane.fill").foregroundStyle(Palette.muted)
+        case .late: Image(systemName: "clock").foregroundStyle(Palette.muted)
         default: EmptyView()
         }
     }
 }
 
-/// The line under the options.
+/// The lines under the options.
 private struct QuizStatus: View {
     var question: QuizQuestion
     var play: QuizPlay
 
     var body: some View {
         QuizTicking(every: 0.25) { now in
-            Group {
-                if let closed = play.closed {
-                    let left = QuizClock.seconds(until: closed.until, now: now)
-                    Text("\(play.answer == .sent ? "Your answer is in." : play.answer == .late ? "Too late. This answer does not count." : "No answer.") \(question.index + 1 == question.total ? "Results" : "Next question") in \(left) second\(left == 1 ? "" : "s")")
-                } else {
-                    switch play.answer {
-                    case .none: Text(now >= question.closesAt ? "Time is up" : "Tap once. You cannot change it after.")
-                    case .sending: Text("Sending your answer…")
-                    case .sent: Label("Answer sent", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.green)
-                    case .late: Label("Too late. This answer does not count.", systemImage: "clock.badge.xmark").foregroundStyle(QuizLook.red)
-                    }
-                }
+            let lines = play.lines(now: now)
+            VStack(spacing: 2) {
+                Text(lines.first ?? "")
+                // Its room is always there, so that nothing moves in the pause.
+                Text(lines.count > 1 ? lines[1] : " ").accessibilityHidden(lines.count < 2)
             }
-            .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted).monospacedDigit().multilineTextAlignment(.center)
+            .font(.footnote.weight(.medium)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
     }
 }

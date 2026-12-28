@@ -37,6 +37,15 @@ struct QuizCard: View {
     @ViewBuilder private func card(_ moment: QuizMoment, _ now: Int64) -> some View {
         switch moment {
         case .hidden: EmptyView()
+        case .unplanned:
+            HeroCard(patternOffset: CGSize(width: 160, height: -30)) {
+                Text(store.title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text(Self.noDate).font(.subheadline).opacity(0.88)
+                if let last { link("See the last results") { store.open(results: last) } }
+                // The way to delete it must not wait for the next quiz.
+                if store.hasToken { link("My registration") { store.open() } }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         case .open(let round):
             HeroCard {
                 HStack(spacing: 14) {
@@ -52,13 +61,13 @@ struct QuizCard: View {
                 pill(isClosed ? "How to play" : "Register", wide: true) { store.open() }.padding(.vertical, 6)
                 Text("Not registering? Join on \(QuizDate.short(round.joinOpensAt)) and just play.")
                     .font(.footnote).opacity(0.85).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                if let last = store.next?.lastResults { link("See the last results") { store.open(results: last) } }
+                if let last { link("See the last results") { store.open(results: last) } }
             }
             .fixedSize(horizontal: false, vertical: true)
         case .registered(let round, let enrolled):
             small(enrolled ? "You’re in the prize round" : "You’re registered",
                   enrolled ? "Starts in \(QuizDate.wait(until: round.startsAt, now: now))" : "Waiting for the prize list", "Details",
-                  last: store.next?.lastResults) { store.open() }
+                  last: last) { store.open() }
         case .joining(let round, let registered, let joined):
             let left = QuizClock.seconds(until: round.startsAt, now: now)
             small("Starts in \(QuizClock.text(left))",
@@ -79,10 +88,14 @@ struct QuizCard: View {
             small("See who won", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? "The quiz is over", "Results",
                   register: next.flatMap { now < $0.registerClosesAt && !isRegistered($0) ? $0 : nil }) { store.open(results: results) }
         case .cancelled(let next, let registered):
-            small("This quiz is cancelled", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? "The next one will show here",
+            small("This quiz is cancelled", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? Self.noDate,
                   next == nil ? nil : registered ? "Details" : "Register") { store.open() }
         }
     }
+
+    static let noDate = "The next date will be announced here"
+
+    private var last: String? { store.next.flatMap { QuizMoment.last(store.now, $0)?.id } }
 
     private func isRegistered(_ round: QuizTarget) -> Bool {
         round.id == store.next?.round?.id ? store.next?.me?.registered ?? false : store.next?.me?.followingRegistered ?? false
@@ -102,7 +115,7 @@ struct QuizCard: View {
                 if let action { pill(action, isNow: isNow, tap: tap) }
             }
             if let last { link("See the last results") { store.open(results: last) } }
-            if let register { link("Register for \(QuizDate.day(register.startsAt))") { store.open(register: register) } }
+            if let register { link("Register for the next one") { store.open(register: register) } }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -237,14 +250,15 @@ struct QuizScreen: View {
             case .missed(let next?, true), .cancelled(let next?, true): QuizRegisteredView(round: next, isEnrolled: false, isJoining: false, path: $path)
             case .missed(let next?, false): QuizChooseView(round: next, notice: "The quiz is on now, and joining has closed. You can register for the next one.", path: $path)
             case .cancelled(let next?, false): QuizChooseView(round: next, notice: "This quiz is cancelled. You can register for the next one.", path: $path)
-            case .missed: QuizMessageView(symbol: "clock", title: "The quiz is on", text: "Joining has closed. The next quiz will show in Learn Salah.")
-            case .cancelled: QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "The next one will show in Learn Salah.")
+            case .missed: QuizMessageView(symbol: "clock", title: "The quiz is on", text: "Joining has closed. The next date will be announced in Learn Salah.")
+            case .cancelled: QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "The next date will be announced in Learn Salah.")
+            case .unplanned: QuizUnplannedView(path: $path)
             case .playing, .finished: LoadingState(text: "Opening the quiz…").dauraScreen()
             case .hidden:
                 if store.next == nil, !hasAsked { LoadingState(text: "Looking for the next quiz…").dauraScreen() } else if store.next == nil {
                     QuizMessageView(symbol: "wifi.slash", title: "The quiz could not be reached", text: "Check your internet connection. This page goes on by itself when it is back.")
                 } else {
-                    QuizMessageView(symbol: "calendar", title: "No quiz at the moment", text: "The next one will show in Learn Salah.")
+                    QuizMessageView(symbol: "calendar", title: "No quiz at the moment", text: "The next date will be announced in Learn Salah.")
                 }
             }
         }
@@ -472,20 +486,90 @@ struct QuizLanguageChoice: View {
     var body: some View {
         let allowed = QuizLanguages.read(languages)
         if allowed.count == 1 {
-            Label("The questions are in \(QuizLanguages.name(allowed[0])).", systemImage: "globe").font(.subheadline)
+            Text("Quiz language: \(QuizLanguages.name(allowed[0]))").font(.subheadline.weight(.semibold))
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Language of the questions").font(.subheadline.weight(.semibold))
-                Picker("Language of the questions", selection: Binding(get: { store.language(languages) }, set: { store.choose($0) })) {
+                Text("Quiz language").font(.subheadline.weight(.semibold))
+                Picker("Quiz language", selection: Binding(get: { store.language(languages) }, set: { store.choose($0) })) {
                     ForEach(allowed) { Text($0.name).tag($0).accessibilityLabel(QuizLanguages.name($0)) }
                 }
                 .pickerStyle(.segmented)
                 .environment(\.colorScheme, isOnGreen ? .dark : colours)
+                Text("Questions and answers will be in this language.").font(.footnote).foregroundStyle(isOnGreen ? .white.opacity(0.85) : Palette.muted)
             }
         }
     }
 
     @Environment(\.colorScheme) private var colours
+}
+
+/// "This quiz is in English.", once, to someone who chose another language before.
+private struct QuizLanguageNews: View {
+    var round: QuizTarget
+    @State private var news: String?
+
+    var body: some View {
+        // Always a view, so that it comes to look.
+        VStack(spacing: 0) { if let news { Label(news, systemImage: "globe").font(.subheadline).foregroundStyle(Palette.goldDeep) } }
+            .onAppear { if news == nil { news = QuizStore.shared.languageNews(round) } }
+    }
+}
+
+/// For someone registered before, while they are in no coming round.
+private struct QuizDeleteButton: View {
+    @State private var store = QuizStore.shared
+    @State private var asks = false
+    @State private var isBusy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Button("Delete my registration") { asks = true }
+                .font(.subheadline).foregroundStyle(QuizLook.red).frame(maxWidth: .infinity, minHeight: 44).disabled(isBusy)
+                .confirmationDialog("Delete your registration?", isPresented: $asks, titleVisibility: .visible) {
+                    Button("Delete my registration", role: .destructive) {
+                        Task {
+                            (isBusy, error) = (true, nil)
+                            do { try await store.deletePlayer() } catch { self.error = error.localizedDescription }
+                            isBusy = false
+                        }
+                    }
+                    Button("Keep it", role: .cancel) {}
+                } message: { Text("This removes your name, email and answers from Daura for good.") }
+            QuizErrorText(text: error)
+        }
+    }
+}
+
+/// On, and no quiz planned.
+private struct QuizUnplannedView: View {
+    @Binding var path: [QuizStep]
+    @State private var store = QuizStore.shared
+
+    var body: some View {
+        QuizPage(title: store.title) {
+            HeroCard {
+                VStack(spacing: 6) {
+                    Text("No date yet").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    Text(QuizCard.noDate).font(.subheadline)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            }
+            if store.hasToken {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Your email is confirmed").font(.headline).foregroundStyle(Palette.ink)
+                    Text(store.name).foregroundStyle(Palette.ink)
+                    Text(store.email).font(.subheadline).foregroundStyle(Palette.ink)
+                    Text("When the next quiz has a date, you can register for it with one tap.").font(.footnote).foregroundStyle(Palette.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+                QuizDeleteButton()
+            }
+            QuizRulesLink()
+        } foot: { EmptyView() }
+    }
 }
 
 /// The rules, when there are some, and who runs the contest.
@@ -539,12 +623,14 @@ struct QuizChooseView: View {
             QuizPage(title: store.title) {
                 QuizHeading(title: "How do you want to play?",
                             text: "\(QuizDate.full(round.startsAt)) your time. Everyone gets the same \(store.next?.round?.questions ?? 0) questions.")
+                QuizLanguageNews(round: round)
                 if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
                 prize(isClosed)
                 justPlay(now)
                 Label("Questions in \(QuizLanguages.read(round.languages).map(QuizLanguages.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))).", systemImage: "globe")
                     .font(.subheadline).foregroundStyle(Palette.ink).padding(.horizontal, 4)
                 QuizRulesLink()
+                if store.hasToken { QuizDeleteButton() }
             } foot: {
                 Text(isClosed ? "Registering has closed. You can still join on \(QuizDate.short(round.joinOpensAt)) and just play."
                     : "Registering closes at \(QuizDate.clock(round.registerClosesAt)) on \(QuizDate.weekday(round.registerClosesAt)). After that you can still join and just play.")
@@ -640,6 +726,7 @@ struct QuizRegisterView: View {
                     .font(.footnote).foregroundStyle(Palette.muted)
             }
             .card()
+            QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             // Not at the foot, where they would leave no room over the keyboard.
             VStack(spacing: 6) {
                 Text("Your name, email and answers are sent to Daura. You can delete your registration at any time.")
@@ -811,6 +898,7 @@ struct QuizRegisteredView: View {
                 .frame(maxWidth: .infinity)
             }
             next
+            QuizLanguageNews(round: round)
             QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Registered as").font(.footnote).foregroundStyle(Palette.muted)
@@ -907,6 +995,7 @@ struct QuizJoinView: View {
                 }
             }
             QuizNameCard(name: $name, note: "First name or nickname only.")
+            QuizLanguageNews(round: round)
             QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             VStack(alignment: .leading, spacing: 12) {
                 Text("You’re joining just to play").font(.headline).foregroundStyle(Palette.ink)

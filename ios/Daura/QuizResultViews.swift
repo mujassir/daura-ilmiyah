@@ -96,7 +96,7 @@ struct QuizResultsView: View {
             QuizErrorText(text: failed)
             QuizRulesLink()
         } foot: {
-            if !results.review.isEmpty { QuizButton("Review all \(results.review.count) questions") { path.append(.review(results)) } }
+            if !results.review.isEmpty { QuizButton("See all answers") { path.append(.review(results)) } }
             if let next = upcoming { QuizSoftButton("Register for \(QuizDate.day(next.startsAt))") { path.append(.choose(next)) } }
         }
     }
@@ -129,13 +129,14 @@ struct QuizResultsView: View {
             Text("Your report card").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(me.place.map { "\(quizOrdinal($0)) place" } ?? "\(me.points) points").font(.title.weight(.bold)).foregroundStyle(Palette.green)
-                Text(me.place != nil ? results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round" : "Well played, \(me.name)").foregroundStyle(Palette.ink)
+                Text(me.place != nil ? "\(results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round"), with \(me.points) points" : "Well played, \(me.name)").foregroundStyle(Palette.ink)
             }
             Divider()
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
             layout {
-                if me.place != nil { fact("\(me.points)", "points") }
-                fact("\(me.right) of \(me.total)", "right")
+                fact("\(me.right)", "right")
+                fact("\(results.wrong)", "wrong")
+                fact("\(results.missed)", "missed")
                 if let time = me.averageMs { fact(String(format: "%.1f s", time / 1000), "average time", spoken: String(format: "%.1f seconds average time", time / 1000)) }
             }
         }
@@ -226,7 +227,7 @@ struct QuizReviewView: View {
         .environment(\.quizLanguage, language)
         .readableWidth(QuizLook.width)
         .dauraScreen(readable: false)
-        .navigationTitle("All questions")
+        .navigationTitle("All answers")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -237,7 +238,7 @@ struct QuizReviewView: View {
                 Text("Question \(item.index + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Palette.goldDeep)
                 Spacer()
                 if results.me != nil {
-                    Label(isRight ? "Right" : item.yourChoice == nil ? "No answer" : "Not right", systemImage: isRight ? "checkmark" : item.yourChoice == nil ? "minus" : "xmark")
+                    Label(isRight ? "Right" : item.yourChoice == nil ? "Missed" : "Wrong", systemImage: isRight ? "checkmark" : item.yourChoice == nil ? "minus" : "xmark")
                         .font(.footnote.weight(.semibold)).foregroundStyle(isRight ? Palette.green : item.yourChoice == nil ? Palette.muted : QuizLook.red)
                 }
             }

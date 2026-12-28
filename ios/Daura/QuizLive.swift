@@ -34,6 +34,18 @@ struct QuizPlay: Equatable {
         }
     }
 
+    /// What stands under the options: how the answer stands, and in the pause what comes. Never whether it was right: nobody here knows.
+    func lines(now: Int64) -> [String] {
+        guard let question else { return [] }
+        let state = switch answer {
+        case .none: closed != nil || now >= question.closesAt ? "Time is up" : "Tap once. You cannot change it after."
+        case .sending: "Sending your answer…"
+        case .sent: "Answer sent"
+        case .late: "Too late. This answer does not count."
+        }
+        return closed == nil ? [state] : [state, question.index + 1 == question.total ? "Working out the results…" : "Next question"]
+    }
+
     mutating func hear(_ message: QuizMessage) {
         switch message {
         case .welcome(let welcome):

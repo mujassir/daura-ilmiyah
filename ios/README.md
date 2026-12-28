@@ -158,8 +158,8 @@ edit `tools/salah-english/*.txt` and run `python3 tools/salah_english.py`, which
 
 ## Daura Live Quiz
 
-The last card in Learn Salah: a live quiz on the book, the same questions for everyone at the same moment. The server (`daura-quiz`, in the
-other repository, with the contract in its `quiz/API.md`) keeps the time and the score. Its address is `QUIZ_API_URL` in `project.yml`; empty hides the quiz. A debug
+The last card in Learn Salah: a live quiz on the book, the same questions for everyone at the same moment. The server (`web-admin/`, with the
+contract in its `API.md` and what was decided in `DECISIONS.md`) keeps the time and the score. Its address is `QUIZ_API_URL` in `project.yml`; empty hides the quiz. A debug
 build takes another one as a launch argument: `-quiz.api http://localhost:8791`.
 
 - **`QuizCore.swift`** is the contract, the server's time (`QuizClock`), the card at each moment (`QuizMoment`) and the plan of the reminders, without screens.
@@ -168,7 +168,8 @@ build takes another one as a launch argument: `-quiz.api http://localhost:8791`.
 - **Everything opens in one cover** (`QuizScreen`), from the card, a reminder or `daura://quiz`, and starts with what the moment calls for.
 - **The right answers and the points** are not on the device before the results. The order of the options is worked out from the device, the round and the question, so it stays the same.
 - **Reminders** are for one round, move with it and go with it. iOS keeps 64 waiting notifications: `SalahAlertPlan.most` leaves room for these.
-- **The language** of the questions is Learn Salah's until another is chosen in the quiz, of those the server allows in the round.
+- **The quiz language** is the quiz's own choice, of those allowed in the round; until one is made, Learn Salah's (`QuizLanguages.pick`).
+- **A quiz can be on any date**, and often none is planned. Never write a fixed weekday or "every week".
 - **Not for children**: `QuizStore.isAllowed`.
 - **Tests**: `DauraTests`, run with Cmd-U or `xcodebuild test -scheme Daura`.
 

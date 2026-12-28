@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-// Daura Live Quiz without its screens: what the server says (the contract is quiz/API.md in the server's repository),
+// Daura Live Quiz without its screens: what the server says (the contract is web-admin/API.md, with the decisions beside it),
 // the server's time, the card's states and the plan of the reminders. Foundation only, so that DauraTests can check it.
 
 // MARK: - What the server says
@@ -51,8 +51,10 @@ enum QuizLanguages {
         return known.isEmpty ? [.english, .urdu, .roman] : known
     }
 
-    /// The language wished for, or the first one allowed.
-    static func pick(_ wish: SalahLanguage, from allowed: [SalahLanguage]) -> SalahLanguage { allowed.contains(wish) ? wish : allowed.first ?? .english }
+    /// The one selected at first: chosen in an earlier quiz, else that of Learn Salah, else Urdu on a phone in Urdu, else English, else the first allowed.
+    static func pick(quiz: SalahLanguage?, learn: SalahLanguage?, isPhoneUrdu: Bool, from allowed: [SalahLanguage]) -> SalahLanguage {
+        [quiz, learn, isPhoneUrdu ? .urdu : nil, .english].compactMap { $0 }.first(where: allowed.contains) ?? allowed.first ?? .english
+    }
 
     static func name(_ language: SalahLanguage) -> String { language == .urdu ? "Urdu" : language.name }
 }
@@ -156,6 +158,10 @@ struct QuizResults: Codable, Equatable {
     var winners: [Winner]
     var me: Me?
     var review: [Review]
+
+    /// Questions this player gave no answer to in time.
+    var missed: Int { review.count { $0.yourChoice == nil } }
+    var wrong: Int { max(0, (me?.total ?? 0) - (me?.right ?? 0) - missed) }
 }
 
 // MARK: - The live round
@@ -357,6 +363,8 @@ struct QuizMemory: Equatable {
 /// The card at each moment, and with it what the quiz opens with.
 enum QuizMoment: Equatable {
     case hidden
+    /// On, and no quiz planned.
+    case unplanned
     /// Before, not registered.
     case open(QuizTarget)
     /// Before, registered: waiting for the prize list, or chosen.
@@ -367,35 +375,40 @@ enum QuizMoment: Equatable {
     case playing(round: String, question: Int, total: Int)
     /// Running, and this device did not join.
     case missed(next: QuizTarget?, registered: Bool)
-    /// Over, and its results not opened here yet.
+    /// Over not long ago, and its results not opened here yet.
     case finished(results: String, next: QuizTarget?)
     case cancelled(next: QuizTarget?, registered: Bool)
 
-    /// How long after its end a round that the server could not be asked about is still spoken of.
-    private static let stale: Int64 = 24 * 3600 * 1000
     /// How long after a round its winners are news. Later the results are a link on the card.
-    private static let news: Int64 = 3 * 24 * 3600 * 1000
+    private static let news: Int64 = 7 * 24 * 3600 * 1000
     /// A round may end a little later than planned.
     private static let slack: Int64 = 60_000
 
     static func at(_ now: Int64, next: QuizNext?, memory: QuizMemory) -> QuizMoment {
-        guard let next, next.on, let round = next.round, let target = next.target else { return .hidden }
-        let me = next.me, after = next.followingTarget, afterRegistered = me?.followingRegistered ?? false
-        if round.state == .cancelled { return .cancelled(next: after, registered: afterRegistered) }
-        let isOver = round.state == .finished || now >= round.endsAt + slack
-        if isOver {
-            guard now < round.endsAt + stale else { return .hidden }
-            return .finished(results: round.id, next: after)
+        guard let next, next.on else { return .hidden }
+        var target = next.target, isRegistered = next.me?.registered ?? false, isEnrolled = next.me?.enrolled ?? false
+        if let round = next.round, let coming = target {
+            let after = next.followingTarget, isAfterRegistered = next.me?.followingRegistered ?? false
+            if round.state == .cancelled { return .cancelled(next: after, registered: isAfterRegistered) }
+            if round.state == .finished || now >= round.endsAt + slack {
+                (target, isRegistered, isEnrolled) = (after, isAfterRegistered, false)
+            } else if now >= round.startsAt || round.state == .running {
+                guard memory.joined.contains(round.id) else { return .missed(next: after, registered: isAfterRegistered) }
+                let number = memory.question ?? Int((now - round.startsAt) / max(1, round.each)) + 1
+                return .playing(round: round.id, question: min(max(1, number), round.questions), total: round.questions)
+            } else if now >= round.joinOpensAt {
+                return .joining(coming, registered: isRegistered, joined: round.joined ?? 0)
+            }
         }
-        if now >= round.startsAt || round.state == .running {
-            guard memory.joined.contains(round.id) else { return .missed(next: after, registered: afterRegistered) }
-            let number = memory.question ?? Int((now - round.startsAt) / max(1, round.each)) + 1
-            return .playing(round: round.id, question: min(max(1, number), round.questions), total: round.questions)
-        }
-        if now >= round.joinOpensAt { return .joining(target, registered: me?.registered ?? false, joined: round.joined ?? 0) }
-        if let me, me.registered { return .registered(target, enrolled: me.enrolled) }
-        if let last = next.lastResults, last != memory.seen, next.lastResultsStartsAt.map({ now - $0 < news }) ?? false { return .finished(results: last, next: target) }
-        return .open(target)
+        if let target, isRegistered { return .registered(target, enrolled: isEnrolled) }
+        if let last = last(now, next), last.id != memory.seen, now - last.startsAt < news { return .finished(results: last.id, next: target) }
+        return target.map(QuizMoment.open) ?? .unplanned
+    }
+
+    /// The last round that is over: as the server told, or the one that ended since it was asked.
+    static func last(_ now: Int64, _ next: QuizNext) -> (id: String, startsAt: Int64)? {
+        if let round = next.round, round.state == .finished || round.state != .cancelled && now >= round.endsAt + slack { return (round.id, round.startsAt) }
+        return next.lastResults.map { ($0, next.lastResultsStartsAt ?? 0) }
     }
 
     /// When the card changes by itself next, so that the server is asked then.

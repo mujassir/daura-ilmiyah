@@ -56,6 +56,10 @@ final class QuizTests: XCTestCase {
         let results = try JSONDecoder().decode(QuizResults.self, from: Data(text.utf8))
         XCTAssertNil(results.me?.averageMs)
         XCTAssertEqual(results.winners.map(\.place), [1, 1])
+        XCTAssertEqual([results.me?.right, results.wrong, results.missed], [0, 0, 1])
+        var answered = results
+        answered.review[0].yourChoice = "b"
+        XCTAssertEqual([answered.wrong, answered.missed], [1, 0])
     }
 
     func testTextFallsBackToEnglish() {
@@ -66,9 +70,31 @@ final class QuizTests: XCTestCase {
         XCTAssertTrue(QuizText(en: "", ur: "ہاتھ").shown(.english).isUrdu) // a round in Urdu only
         XCTAssertEqual(QuizLanguages.read(["en", "ur", "fr"]), [.english, .urdu])
         XCTAssertEqual(QuizLanguages.read(nil).count, 3)
-        XCTAssertEqual(QuizLanguages.pick(.roman, from: [.urdu]), .urdu)
-        XCTAssertEqual(QuizLanguages.pick(.urdu, from: [.english, .urdu]), .urdu)
         XCTAssertEqual(207.quizDigits(true), "۲۰۷")
+    }
+
+    func testLanguageSelectedAtFirst() {
+        func pick(_ quiz: SalahLanguage?, _ learn: SalahLanguage?, _ isPhoneUrdu: Bool, _ allowed: [SalahLanguage]) -> SalahLanguage {
+            QuizLanguages.pick(quiz: quiz, learn: learn, isPhoneUrdu: isPhoneUrdu, from: allowed)
+        }
+        let all: [SalahLanguage] = [.english, .urdu, .roman]
+        XCTAssertEqual(pick(.roman, .urdu, true, all), .roman)
+        XCTAssertEqual(pick(nil, .roman, true, all), .roman)
+        XCTAssertEqual(pick(nil, nil, true, all), .urdu)
+        XCTAssertEqual(pick(nil, nil, false, all), .english)
+        // The earlier choice is not allowed any more.
+        XCTAssertEqual(pick(.roman, .urdu, false, [.english, .urdu]), .urdu)
+        XCTAssertEqual(pick(.roman, nil, false, [.english, .urdu]), .english)
+        XCTAssertEqual(pick(.english, nil, false, [.urdu, .roman]), .urdu)
+        // One allowed.
+        for one in all { XCTAssertEqual(pick(.roman, .urdu, true, [one]), one) }
+    }
+
+    func testQuestionIsShownInTheChosenLanguage() {
+        let text = QuizText(en: "Hands", ur: "ہاتھ", roman: "Haath")
+        XCTAssertEqual([SalahLanguage.english, .urdu, .roman].map { text[$0] }, ["Hands", "ہاتھ", "Haath"])
+        XCTAssertTrue(text.shown(.urdu).isUrdu)
+        XCTAssertFalse(text.shown(.roman).isUrdu)
     }
 
     // MARK: The card
@@ -80,7 +106,18 @@ final class QuizTests: XCTestCase {
     func testCardIsHidden() throws {
         XCTAssertEqual(QuizMoment.at(start, next: nil, memory: QuizMemory()), .hidden)
         XCTAssertEqual(try moment(start, json(on: false)), .hidden)
-        XCTAssertEqual(try moment(start, json(round: false)), .hidden)
+        XCTAssertEqual(try moment(start, json(on: false, round: false)), .hidden)
+    }
+
+    /// On, and no quiz planned: usual after a quiz.
+    func testCardWithoutADate() throws {
+        XCTAssertEqual(try moment(start, json(round: false)), .unplanned)
+        XCTAssertEqual(try moment(start, json(me: me(false), round: false)), .unplanned)
+        let week: Int64 = 7 * 86_400_000, text = json(last: #""r0""#, lastAt: start, round: false)
+        XCTAssertEqual(try moment(start + week - 1, text), .finished(results: "r0", next: nil))
+        XCTAssertEqual(try moment(start + week, text), .unplanned)
+        XCTAssertEqual(try moment(start + minute, text, seen: "r0"), .unplanned)
+        XCTAssertNil(QuizMoment.change(after: start, next: try next(text)))
     }
 
     func testCardBefore() throws {
@@ -95,7 +132,9 @@ final class QuizTests: XCTestCase {
         let before = start - 86_400_000, round = try XCTUnwrap(next(json()).target)
         XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000)), .finished(results: "r0", next: round))
         XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000), seen: "r0"), .open(round))
-        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 4 * 86_400_000)), .open(round)) // no longer news
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 6 * 86_400_000)), .finished(results: "r0", next: round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 7 * 86_400_000)), .open(round)) // no longer news
+        XCTAssertEqual(try moment(start - minute, json(last: #""r0""#, lastAt: before)), .joining(round, registered: false, joined: 128))
         XCTAssertEqual(try moment(before, json(me: me(true), last: #""r0""#)), .registered(round, enrolled: false))
     }
 
@@ -112,7 +151,8 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(try moment(start + 6 * 24_000 + 5, text, joined: ["r1"], question: 6), .playing(round: "r1", question: 6, total: 25))
         XCTAssertEqual(try moment(start + 600_000, text, joined: ["r1"]), .playing(round: "r1", question: 25, total: 25))
         XCTAssertEqual(try moment(start + 660_000, text), .finished(results: "r1", next: after))
-        XCTAssertEqual(try moment(start + 200_000_000, text), .hidden)
+        XCTAssertEqual(try moment(start + 660_000, text, seen: "r1"), .open(try XCTUnwrap(after)))
+        XCTAssertEqual(try moment(start + 660_000, json(me: me(true, following: true))), .registered(try XCTUnwrap(after), enrolled: false))
         XCTAssertEqual(try moment(start + 1, json(state: "finished")), .finished(results: "r1", next: after))
         XCTAssertEqual(try moment(start - minute, json(state: "cancelled")), .cancelled(next: after, registered: false))
     }
@@ -223,6 +263,48 @@ final class QuizTests: XCTestCase {
         XCTAssertTrue({ var play = QuizPlay(); play.hear(question(0)); return play.isOverdue(now: 23_501) }())
     }
 
+    /// 10 or 20 seconds, answered early or not: the question stays, and the pause ends when the server says.
+    func testTheWholeTimeAndThePause() {
+        for seconds: Int64 in [10, 20] {
+            let end = 1000 + seconds * 1000
+            let ask = QuizQuestion(index: 0, total: 2, text: QuizText(en: "Made up?"), options: options, opensAt: 1000, closesAt: end)
+            var early = QuizPlay(), missed = QuizPlay()
+            early.hear(.question(ask))
+            missed.hear(.question(ask))
+            XCTAssertTrue(early.tap("a", now: 2000))
+            early.hear(.accepted(index: 0, choice: "a"))
+            XCTAssertEqual(early.phase, .question)
+            XCTAssertEqual(early.lines(now: 2100), ["Answer sent"])
+            XCTAssertEqual(early.lines(now: end + 100), ["Answer sent"])
+            XCTAssertEqual(QuizClock.seconds(until: ask.closesAt, now: 1000), Int(seconds))
+            XCTAssertEqual(missed.lines(now: end - 1), ["Tap once. You cannot change it after."])
+            XCTAssertEqual(missed.lines(now: end), ["Time is up"])
+            XCTAssertFalse(missed.tap("a", now: end))
+            early.hear(.closed(QuizClosed(index: 0, yourChoice: "a", until: end + 2000)))
+            missed.hear(.closed(QuizClosed(index: 0, yourChoice: nil, until: end + 2000)))
+            XCTAssertEqual(early.lines(now: end + 500), ["Answer sent", "Next question"])
+            XCTAssertEqual(missed.lines(now: end + 500), ["Time is up", "Next question"])
+        }
+        var last = QuizPlay()
+        last.hear(question(4))
+        last.hear(.closed(QuizClosed(index: 4, yourChoice: nil, until: 23_000)))
+        XCTAssertEqual(last.lines(now: 21_500), ["Time is up", "Working out the results…"])
+    }
+
+    /// Even if a server said more than it should, a right and a wrong answer look the same until the results.
+    func testNothingTellsRightFromWrong() throws {
+        func play(_ choice: String) throws -> QuizPlay {
+            var play = QuizPlay()
+            play.hear(question(0))
+            _ = play.tap("a", now: 5000)
+            for text in [#"{"type":"accepted","index":0,"choice":"a","correct":"\#(choice)","points":10}"#, #"{"type":"closed","index":0,"yourChoice":"a","until":23000,"correct":"\#(choice)","right":true}"#] {
+                play.hear(try XCTUnwrap(QuizMessage.read(text)).message)
+            }
+            return play
+        }
+        XCTAssertEqual(try play("a"), try play("b"))
+    }
+
     func testShuffleStays() {
         let first = QuizShuffle.order(options, device: "d", round: "r", index: 0)
         XCTAssertEqual(first, QuizShuffle.order(options.reversed(), device: "d", round: "r", index: 0))
@@ -256,6 +338,7 @@ final class QuizTests: XCTestCase {
         XCTAssertNil(QuizReminder.round("r0", in: read))
         XCTAssertNil(QuizReminder.round("r1", in: try next(json(on: false))))
         XCTAssertNil(QuizReminder.round("r1", in: try next(json(state: "cancelled"))))
+        XCTAssertNil(QuizReminder.round("r1", in: try next(json(round: false)))) // over, or removed
     }
 
     func testReminderRequest() throws {

@@ -83,8 +83,15 @@ final class QuizStore {
 
     /// The language to show a round in, of those allowed in it.
     func language(_ allowed: [String]?) -> SalahLanguage {
-        let learn = UserDefaults.standard.string(forKey: SalahLanguage.storageKey).flatMap(SalahLanguage.init)
-        return QuizLanguages.pick(wish ?? learn ?? .english, from: QuizLanguages.read(allowed))
+        QuizLanguages.pick(quiz: wish, learn: UserDefaults.standard.string(forKey: SalahLanguage.storageKey).flatMap(SalahLanguage.init),
+                           isPhoneUrdu: Locale.preferredLanguages.first?.hasPrefix("ur") ?? false, from: QuizLanguages.read(allowed))
+    }
+
+    /// Said once for a round that does not allow the language chosen earlier. The choice is kept for later rounds.
+    func languageNews(_ round: QuizTarget) -> String? {
+        guard let wish, !QuizLanguages.read(round.languages).contains(wish), UserDefaults.standard.string(forKey: "quiz.languageTold") != round.id else { return nil }
+        UserDefaults.standard.set(round.id, forKey: "quiz.languageTold")
+        return "This quiz is in \(QuizLanguages.name(language(round.languages)))."
     }
 
     func choose(_ language: SalahLanguage) {
@@ -155,6 +162,8 @@ final class QuizStore {
         if !live.isOn { clock.set(new.serverTime, sent: sent, received: received) }
         skew = now - Int64(Date().timeIntervalSince1970 * 1000)
         UserDefaults.standard.set(Int(skew), forKey: "quiz.skew")
+        // Results from before this device knew of the quiz are no news to it.
+        if next == nil, memory.seen == nil, let last = QuizMoment.last(now, new) { saw(results: last.id) }
         next = new
         keep(new, "quiz.next")
         if let me = new.me { remember(me) } else if token != nil { forgetToken() }
@@ -200,6 +209,8 @@ final class QuizStore {
             keepSecrets()
             apply(done.me)
             if let email { self.email = email; UserDefaults.standard.set(email, forKey: "quiz.email") }
+            // Reminders were chosen for an earlier round: the same ones for this.
+            if reminded != round.id, UserDefaults.standard.data(forKey: "quiz.reminders") != nil { await setReminders(choice, for: round) }
         } catch let error as QuizError {
             if error.code == "unauthorized" { forgetToken() }
             if ["closed", "full", "already_registered"].contains(error.code) { Task { await refresh() } }
