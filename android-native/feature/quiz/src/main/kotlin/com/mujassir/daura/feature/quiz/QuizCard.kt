@@ -13,7 +13,7 @@ fun QuizRound.phase(now: Long): QuizPhase = when {
 /** A round ends a little after its last question. */
 private const val SLACK = 60_000L
 
-/** What the card in Learn Salah says, and what its button does. */
+/** What the card on the Learn tab says, and what its button does. */
 internal sealed interface QuizCard {
     val title: String
     /** The last results, for a small link. */

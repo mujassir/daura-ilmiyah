@@ -24,6 +24,15 @@ import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
 import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.design.DauraTheme
+import com.mujassir.daura.core.design.LocalSidebar
+import com.mujassir.daura.core.design.Sidebar
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
+import org.junit.Assert.assertTrue
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +68,28 @@ class SalahScreensTest {
         val folder = System.getenv("DAURA_PAGES") ?: return
         repeat(4) { compose.waitForIdle(); Thread.sleep(150); shadowOf(Looper.getMainLooper()).idle() }
         File(folder, "salah-$name.png").outputStream().use { compose.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    @Test fun `the quiz card is after the last chapter only in a wide window with the sidebar`() {
+        settings[Settings.salahLanguage] = "en"
+        var sidebar by mutableStateOf<Sidebar?>(null)
+        var drawn = 0
+        show { CompositionLocalProvider(LocalSidebar provides sidebar) { SalahScreen({}, { opened += it }, model) { drawn++; Text("The quiz card") } } }
+        wait("Facing the Qiblah")
+        // On a phone the card is on the Learn tab, so not here: to the end of the list, and nothing.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(book.chapters.size)
+        compose.waitForIdle()
+        assertEquals(0, drawn)
+        assertTrue(compose.onAllNodesWithText("The quiz card").fetchSemanticsNodes().isEmpty())
+        // The window becomes wide, as when a tablet is turned or a foldable opened.
+        sidebar = Sidebar()
+        wait("The quiz card")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(book.chapters.size)
+        val card = compose.onNodeWithText("The quiz card").fetchSemanticsNode().boundsInRoot
+        assertTrue(card.bottom <= compose.onNodeWithText("From the summary", substring = true).fetchSemanticsNode().boundsInRoot.top)
+        sidebar = null
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("The quiz card").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun `the book and a chapter`() {

@@ -68,7 +68,7 @@ private fun ForGrownUps(back: () -> Unit, model: QuizModel = hiltViewModel(), co
 }
 
 internal class Parts @Inject constructor() : QuizParts {
-    @Composable override fun Card(modifier: Modifier, onOpen: (Any) -> Unit) = LearnSalahCard(modifier, onOpen)
+    @Composable override fun Card(modifier: Modifier, onOpen: (Any) -> Unit) = LearnCard(modifier, onOpen)
 }
 
 @Module

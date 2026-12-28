@@ -99,6 +99,7 @@ import com.mujassir.daura.core.design.DauraScreen
 import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.core.design.isWide
 import kotlinx.coroutines.launch
 
 // Learn Salah: the book's chapters, a chapter, and a lesson. The menu of each holds the options.
@@ -143,7 +144,7 @@ internal fun <T> LazyListScope.cards(all: List<T>, columns: Int, card: @Composab
 // The book
 
 @Composable
-fun SalahScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: SalahModel = hiltViewModel(), /** The live quiz, after the last chapter. */ quiz: @Composable () -> Unit = {}) {
+fun SalahScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: SalahModel = hiltViewModel(), /** The live quiz, after the last chapter in a wide window, which has no Learn page for it. */ quiz: @Composable () -> Unit = {}) {
     val book by model.book.collectAsStateWithLifecycle()
     val options by model.options.collectAsStateWithLifecycle()
     val read by model.read.collectAsStateWithLifecycle()
@@ -182,8 +183,8 @@ fun SalahScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: SalahModel = h
                 }
                 item("source") {
                     Column {
-                        // In one item, so that nothing is left between where there is no quiz.
-                        quiz()
+                        // In one item, so that nothing is left between where there is no quiz. Always in exactly one place: see LearnList.
+                        if (isWide) quiz()
                         Text("From the summary of “The Prophet’s Prayer” by Shaykh al-Albani, with pictures prepared by Mahmood ad-Dulaimi.", style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
                     }
                 }

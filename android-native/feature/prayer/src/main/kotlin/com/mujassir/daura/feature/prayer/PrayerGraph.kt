@@ -17,7 +17,7 @@ fun NavGraphBuilder.prayerGraph(nav: NavController) {
     composable<Routes.SalahAlert> { SalahAlertScreen(back) }
     composable<Routes.Tracker> { TrackerScreen(back) }
     composable<Routes.Qibla> { QiblaScreen(back) }
-    composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) }
+    composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) { rememberSlots().quiz().Card(Modifier.padding(top = 8.dp)) { nav.navigate(it) { launchSingleTop = true } } } }
     composable<Routes.Duas> { DuasScreen(back, it.toRoute<Routes.Duas>().query) }
     val open: (Any) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     composable<Routes.LearnDuas> { LearnDuasScreen(back, open) }

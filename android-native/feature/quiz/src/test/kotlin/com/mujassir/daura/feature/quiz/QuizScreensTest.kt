@@ -120,7 +120,7 @@ class QuizScreensTest {
         phone.answer = { json(DauraJson.encodeToString(next(round("joining")).copy(serverTime = START - 30_000))) }
         runBlocking { phone.quiz.refresh() }
         val model = phone.model()
-        show { LearnSalahCard(Modifier, { opened += it }, model) }
+        show { LearnCard(Modifier, { opened += it }, model) }
         wait("Starts in 0:30")
         phone.people.setFamily(FamilyRole.OwnDevice(UUID.randomUUID()), emptySet(), null)
         compose.waitUntil(20_000) { idle(); !has("Starts in") }
@@ -204,7 +204,7 @@ class QuizScreensTest {
     @Test fun `invited, one tap confirms the place`() {
         known(me(registered = false, invited = true))
         val model = phone.model()
-        show { LearnSalahCard(Modifier, { opened += it }, model) }
+        show { LearnCard(Modifier, { opened += it }, model) }
         wait("You’re invited to the prize round")
         see("Daura Live Quiz, ${times.dayAndTime(START)}", "Bilal", "bilal@example.com", "Not this time")
         save("card-invited")
@@ -223,7 +223,7 @@ class QuizScreensTest {
         known(me(registered = false, invited = true))
         val model = phone.model()
         val before = phone.requests.size
-        show { LearnSalahCard(Modifier, { opened += it }, model) }
+        show { LearnCard(Modifier, { opened += it }, model) }
         wait("You’re invited to the prize round")
         compose.onNodeWithText("Not this time").performClick()
         wait("5 questions on Learn Salah")
