@@ -416,12 +416,13 @@ struct QuizPage<Content: View, Foot: View>: View {
     @ViewBuilder var foot: Foot
     @Environment(\.dynamicTypeSize) private var textSize
     /// Very large buttons would cover half of the page, so there they are the end of it.
-    private var isFootFixed: Bool { !textSize.isAccessibilitySize }
+    private var isFootFixed: Bool { !textSize.isAccessibilitySize && Foot.self != EmptyView.self }
 
     var body: some View {
         ScrollViewReader { reader in page.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
             if let typing { withAnimation { reader.scrollTo(typing, anchor: .bottom) } }
-        } }
+        }
+        .onChange(of: typing) { if let typing { withAnimation { reader.scrollTo(typing, anchor: .bottom) } } } }
     }
 
     private var page: some View {
@@ -839,7 +840,7 @@ struct QuizRegisterView: View {
 
     var body: some View {
         @Bindable var draft = draft
-        QuizPage(title: "Enroll for Quiz") {
+        QuizPage(title: "Enroll for Quiz", typing: isOnEmail ? "email" : nil) {
             QuizSteps(number: 1)
             QuizHeading(title: "Your name and email")
             QuizNameCard(name: $draft.name, note: "Other players see it if you win. First name or nickname only.", error: draft.nameError) { isOnEmail = true }
@@ -857,6 +858,7 @@ struct QuizRegisterView: View {
                     .font(.footnote).foregroundStyle(Palette.muted)
             }
             .card()
+            .id("email")
             QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             // All of it here: at the foot the button would cover these lines, or the email over the keyboard.
             VStack(spacing: 6) {
