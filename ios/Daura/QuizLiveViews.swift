@@ -225,14 +225,11 @@ private struct QuizQuestionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 14) {
-                heading
-                QuizTimer(question: question, isOver: play.closed != nil, isUrdu: isUrdu, reduceMotion: reduceMotion)
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the question and its options need the room more
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
-            .environment(\.layoutDirection, isUrdu ? .rightToLeft : .leftToRight)
-            .readableBar(QuizLook.width)
+            QuizTimer(question: question, isOver: play.closed != nil, isUrdu: isUrdu, reduceMotion: reduceMotion, heading: heading)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the question and its options need the room more
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+                .environment(\.layoutDirection, isUrdu ? .rightToLeft : .leftToRight)
+                .readableBar(QuizLook.width)
             ScrollView {
                 VStack(spacing: 12) {
                     QuizWords(question.text, size: textSize.isAccessibilitySize ? .text : .title).foregroundStyle(Palette.ink).padding(.vertical, 8)
@@ -300,27 +297,37 @@ private struct QuizQuestionView: View {
     private func say(_ text: String) { AccessibilityNotification.Announcement(text).post() }
 }
 
-private struct QuizTimer: View {
+/// The heading, and below it the bar with the seconds at its end. In Urdu they stand in the centre of the heading's line, in ordinary digits.
+private struct QuizTimer<Heading: View>: View {
     var question: QuizQuestion
     var isOver: Bool
     var isUrdu: Bool
     var reduceMotion: Bool
+    var heading: Heading
+
+    private func seconds(_ left: Int) -> some View {
+        Text(verbatim: String(left)).font((isUrdu ? Font.title2 : .title3).weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink)
+    }
 
     var body: some View {
         QuizTicking(every: reduceMotion ? 0.5 : 0.05) { now in
             let whole = max(1, Double(question.closesAt - question.opensAt) / 1000)
             let left = isOver ? 0 : min(Int(whole), QuizClock.seconds(until: question.closesAt, now: now))
             let share = isOver ? 0 : reduceMotion ? min(1, Double(left) / whole) : QuizClock.share(from: question.opensAt, to: question.closesAt, now: now)
-            HStack(spacing: 14) {
-                Capsule().fill(Palette.line).frame(height: 10)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { Capsule().fill(left <= 5 ? QuizLook.red : Palette.gold).frame(width: share > 0 ? max(10, $0.size.width * share) : 0) }
-                    }
-                Text(left.quizDigits(isUrdu)).font((isUrdu ? Font.title : .title3).weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink).frame(minWidth: 34, alignment: .trailing)
+            VStack(spacing: isUrdu ? 10 : 14) {
+                // Heard with the bar, in Urdu too.
+                heading.overlay { if isUrdu { seconds(left).fixedSize().accessibilityHidden(true) } }
+                HStack(spacing: 14) {
+                    Capsule().fill(Palette.line).frame(height: 10)
+                        .overlay(alignment: .leading) {
+                            GeometryReader { Capsule().fill(left <= 5 ? QuizLook.red : Palette.gold).frame(width: share > 0 ? max(10, $0.size.width * share) : 0) }
+                        }
+                    if !isUrdu { seconds(left).frame(minWidth: 34, alignment: .trailing) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Time left")
+                .accessibilityValue(QuizClock.spoken(left))
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Time left")
-            .accessibilityValue(QuizClock.spoken(left))
         }
     }
 }
