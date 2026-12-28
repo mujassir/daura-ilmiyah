@@ -249,6 +249,24 @@ class LiveQuizTest {
         assertTrue(table.said[1].contains("\"name\":\"Omar\""))
     }
 
+    @Test fun `another quiz becomes the next one, and the live one goes on to its end`() {
+        enter()
+        ask()
+        wait { it.stage == Stage.Question }
+        val before = phone.answer
+        phone.answer = { request -> if (request.url.encodedPath == "/v1/next") json(DauraJson.encodeToString(next(round().copy(id = "r2", startsAt = START + DAY, joinOpensAt = START + DAY - MINUTE), last = "r1").copy(serverTime = now))) else before(request) }
+        runBlocking { phone.quiz.refresh() }
+        assertEquals("r2", phone.quiz.now.next!!.round!!.id)
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        table.say("""{"type":"accepted","index":0,"choice":"a"}""")
+        wait { it.question!!.isSent }
+        table.say("""{"type":"finished","roundId":"r1"}""")
+        assertEquals("r1", wait { it.stage == Stage.Finished }.round)
+        assertEquals("the key still opens its results", "k1", phone.quiz.now.keyOf("r1"))
+        assertEquals("r1", (QuizCard.of(phone.quiz.now.next, "r1", "", now) as QuizCard.Results).round)
+    }
+
     @Test fun `cancelled, and leaving`() {
         enter()
         table.say("""{"type":"cancelled"}""")
