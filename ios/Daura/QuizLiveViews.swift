@@ -48,7 +48,7 @@ struct QuizLiveView: View {
             case .question, .closed:
                 if let question = play.question { QuizQuestionView(question: question, play: play) { asksToLeave = true } }
             case .cancelled:
-                QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz was cancelled", text: "No points are counted. The next quiz will show in Learn Salah.")
+                QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "No points are counted. See Learn Salah for the next date.")
             case .refused(let code, let message): refused(code, message)
             case .finished: LoadingState(text: "Working out the results…").dauraScreen()
             }
