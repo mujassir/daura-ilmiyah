@@ -84,6 +84,12 @@ interface FamilyParts {
     @Composable fun Comments(attempt: UUID, child: UUID?, modifier: Modifier)
 }
 
+/** What the live quiz shows in other screens. */
+interface QuizParts {
+    /** The last thing on the Learn tab. Draws nothing, with no space around it, where there is no quiz. */
+    @Composable fun Card(modifier: Modifier, onOpen: (Any) -> Unit)
+}
+
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface Slots {
@@ -91,6 +97,7 @@ interface Slots {
     fun places(): Set<@JvmSuppressWildcards LearningPlace>
     fun lessons(): Set<@JvmSuppressWildcards LessonScreens>
     fun family(): FamilyParts
+    fun quiz(): QuizParts
 }
 
 @Module

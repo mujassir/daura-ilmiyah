@@ -1,0 +1,41 @@
+// Daura Live Quiz: the live round on Learn Salah, and the admin page that runs it.
+// What it needs on Cloudflare is in README.md, "What you need to provide".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daura-quiz",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Errors only: no line for each request, and the code logs nothing but failures.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+
+  "routes": [{ "pattern": "daura-quiz.mujassir.com", "custom_domain": true }],
+
+  "vars": {
+    // "local" and "test" open the /dev routes and keep emails instead of sending them. Never deploy with those.
+    "ENVIRONMENT": "production",
+    "PUBLIC_URL": "https://daura-quiz.mujassir.com",
+    // Who codes and invites come from. Empty: nobody can enroll or sign in. The domain must be set up for Email Sending.
+    "EMAIL_FROM": "support@mujassir.com",
+    "EMAIL_FROM_NAME": "Daura-e-Ilmiyah"
+  },
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "daura-quiz", "database_id": "d806e7ef-bbc1-434c-a804-8da27f904994", "migrations_dir": "migrations" }
+  ],
+
+  // One object for each round: its players, its clock and its answers. And one timer for the auto-approve list.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "APPROVALS", "class_name": "Approvals" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Approvals"] }],
+
+  // The admin page.
+  "assets": { "directory": "public" },
+
+  "send_email": [{ "name": "EMAIL" }],
+
+  // Every 5 minutes: plan the next rounds, wake one that is due, and delete what has been kept long enough.
+  "triggers": { "crons": ["*/5 * * * *"] }
+
+  // Secrets, set with `wrangler secret put`:
+  //   FIRST_ADMIN_EMAIL  the first person who may sign in to the admin page; used only while there are no users
+  //   FIRST_ADMIN_NAME   their full name
+}

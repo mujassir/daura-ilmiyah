@@ -1,0 +1,227 @@
+package com.mujassir.daura.feature.quiz
+
+import android.content.Context
+import android.util.Log
+import com.mujassir.daura.core.content.prayer.SalahLanguage
+import com.mujassir.daura.core.data.AppStart
+import com.mujassir.daura.core.data.db.AppScope
+import com.mujassir.daura.core.data.family.EncryptedVault
+import com.mujassir.daura.core.data.family.KeyVault
+import com.mujassir.daura.core.data.json.DauraJson
+import com.mujassir.daura.core.data.people.People
+import com.mujassir.daura.core.data.settings.AppSettings
+import com.mujassir.daura.core.data.settings.Settings
+import com.mujassir.daura.core.data.settings.setting
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+
+/** Keeps who the player is, encrypted and out of backups. */
+class QuizVault(vault: KeyVault) : KeyVault by vault {
+    @Inject constructor(@ApplicationContext context: Context) : this(EncryptedVault(context, "quiz-key", "daura-quiz"))
+}
+
+/** What this phone knows about its player and the next round. */
+@Serializable
+data class QuizState(
+    /** This phone in the quiz, and nowhere else. */
+    val device: String = "",
+    /** Of a player who has confirmed an email. */
+    val token: String? = null,
+    /** The name used last. */
+    val name: String = "",
+    /** The round joined last, and the key to come back to it and to see its results. */
+    val joined: String? = null, val key: String? = null,
+    /** The server's last answer. null: it was never reached. */
+    val next: QuizNext? = null,
+) {
+    fun keyOf(round: String) = key.takeIf { joined == round }
+}
+
+/** The next round and the player, kept across restarts. */
+@Singleton
+class Quiz @Inject constructor(
+    private val api: QuizApi, private val vault: QuizVault, private val settings: AppSettings, private val people: People, private val reminders: QuizReminders, val clock: QuizClock, @AppScope private val scope: CoroutineScope,
+) : AppStart {
+    private val _state = MutableStateFlow(QuizState())
+    val state: StateFlow<QuizState> = _state
+    val now get() = _state.value
+    /** The quiz is for grown-ups: not in a child's profile, nor on a child's own device. */
+    val isHidden: Flow<Boolean> = combine(people.ready, people.who) { ready, who -> !ready || who.isChildView }.distinctUntilChanged()
+    val seen: Flow<String> = settings.flow(SEEN)
+    val seenNow get() = settings[SEEN]
+
+    /** For the language of the questions. It is the quiz's own: Learn Salah's does not change with it. */
+    val wishNow get() = LanguageWish(
+        settings[LANGUAGE].takeIf { it.isNotEmpty() }?.let(SalahLanguage::of), SalahLanguage.of(settings[Settings.salahLanguage]).takeIf { settings.has(Settings.salahLanguage) }, Locale.getDefault().language == "ur",
+    )
+    val wish: Flow<LanguageWish> = combine(settings.flow(LANGUAGE), settings.flow(Settings.salahLanguage)) { _, _ -> wishNow }.distinctUntilChanged()
+    fun speak(language: SalahLanguage) { settings[LANGUAGE] = language.key }
+    /** Whoever goes on with the language that was selected at first has chosen it too. An earlier choice stays for later quizzes. */
+    fun agree(allowed: List<SalahLanguage>) { if (allowed.size > 1 && wishNow.chosen == null) speak(wishNow.of(allowed)) }
+    /** Once for each round: that the player's language is not in it. */
+    fun isToTell(round: String) = settings[TOLD] != round
+    fun told(round: String) { settings[TOLD] = round }
+
+    /** Invitations answered with "Not this time", on this phone only. */
+    val declinedNow get() = settings[DECLINED].split(',').filter { it.isNotEmpty() }.toSet()
+    val declined: Flow<Set<String>> = settings.flow(DECLINED).map { declinedNow }.distinctUntilChanged()
+    fun decline(round: String) { settings[DECLINED] = ((declinedNow - round).toList().takeLast(9) + round).joinToString(",") }
+    /** true once: Android is asked for notifications after an invitation is confirmed, and never again from there. */
+    fun asksToNotify() = (settings[ASKED].isEmpty()).also { settings[ASKED] = "1" }
+
+    private val loaded = CompletableDeferred<Unit>()
+    private val lock = Mutex()
+    private var following: Job? = null
+    private val registrations = MutableStateFlow(0)
+    /** Goes up with every registration and cancellation: an answer asked for before one knows nothing of it. */
+    private var changes = 0
+
+    override fun onAppStart() {
+        scope.launch { load() }
+        scope.launch {
+            // A phone that becomes a child's own has no part in the quiz any more.
+            people.who.map { it.isPaired }.distinctUntilChanged().collect { if (it) reminders.clear() }
+        }
+    }
+
+    override fun onForeground() {
+        following?.cancel()
+        following = scope.launch {
+            if (!people.awaitLoaded()) return@launch
+            isHidden.collect { hidden -> refreshing?.cancel(); refreshing = if (hidden) null else launch { follow() } }
+        }
+    }
+    private var refreshing: Job? = null
+
+    override fun onBackground() { following?.cancel() }
+
+    private suspend fun follow() {
+        var asks = true
+        while (true) {
+            val worked = !asks || runCatching { refresh() }.isSuccess
+            val before = registrations.value
+            // Not every phone in the same moment. After registering, the time to ask is another: a prize place may be on its way.
+            asks = withTimeoutOrNull(if (worked) QuizCard.wait(now.next, clock.now()) + Random.nextLong(1_500) else 30_000) { registrations.first { it != before } } == null
+        }
+    }
+
+    internal suspend fun load() = lock.withLock {
+        if (loaded.isCompleted) return@withLock
+        val kept = vault.read()?.let { runCatching { DauraJson.decodeFromString<QuizState>(it) }.getOrNull() }
+        _state.value = kept ?: QuizState(device = UUID.randomUUID().toString())
+        if (kept == null) save()
+        loaded.complete(Unit)
+    }
+
+    private fun keep(edit: (QuizState) -> QuizState) { val before = now; if (_state.updateAndGet(edit) != before) save() }
+    private fun save() { runCatching { vault.write(DauraJson.encodeToString(now)) }.onFailure { Log.w("Daura", "The quiz could not be kept", it) } }
+
+    /** Asks the server for the next round. Throws [QuizError]. */
+    suspend fun refresh() {
+        load()
+        val token = now.token
+        val before = lock.withLock { changes }
+        val next = api.next(token)
+        lock.withLock {
+            // Somebody new has no use for the results of a round before their time.
+            if (!settings.has(SEEN)) settings[SEEN] = next.lastResults.orEmpty()
+            keep { state ->
+                // Signed up or out while the question was on its way.
+                if (state.token != token || changes != before) state.copy(next = next.copy(me = state.next?.me))
+                // The server no longer knows the player. While the quiz is off it may say nothing about anybody.
+                else state.copy(next = next.withRounds(state.next?.me, clock.now()), token = token.takeIf { next.me != null || !next.on })
+            }
+        }
+        reminders.follow(now.next)
+    }
+
+    suspend fun sendCode(email: String) { load(); api.sendCode(email.trim(), now.device) }
+
+    /** The first time, with the code from the email. */
+    suspend fun register(round: String, name: String, email: String, code: String) =
+        registered(round, name, api.register(null, RegisterRequest(round, name.trim(), email.trim(), code, now.device, PLATFORM)))
+
+    /** Once more, for another round or with another name: the email is confirmed already. */
+    suspend fun registerAgain(round: String, name: String) = known { token -> registered(round, name, api.register(token, RegisterRequest(round, name.trim(), device = now.device, platform = PLATFORM))) }
+
+    private suspend fun registered(round: String, name: String, answer: RegisterAnswer) {
+        val isNew = now.next?.me?.of(round) == null
+        lock.withLock { changes++; keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.answered(round, true, answer.me)) } }
+        reminders.follow(now.next)
+        registrations.value++
+        // Not for a new name alone.
+        // Someone on the list hears once, of the prize place, and not of both.
+        if (isNew) now.next?.takeIf { it.approval(round) == null }?.let { next -> next.me?.of(round)?.let { reminders.registered(it, it.title.ifBlank { next.name }) } }
+    }
+
+    suspend fun cancel(round: String) = known { token ->
+        val answer = api.register(token, RegisterRequest(round, cancel = true))
+        lock.withLock { changes++; keep { it.copy(next = it.next?.answered(round, false, answer.me)) } }
+        reminders.clear(round)
+        reminders.follow(now.next)
+    }
+
+    /** Deletes the player on the server, and here. */
+    suspend fun delete() {
+        now.token?.let { token -> try { api.delete(token) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error } }
+        forget()
+        lock.withLock { keep { it.copy(name = "") } }
+        reminders.clear()
+    }
+
+    private suspend fun <T> known(work: suspend (String) -> T): T = try {
+        work(now.token ?: throw QuizError(401, "unauthorized", "Enroll with your email again."))
+    } catch (error: QuizError) {
+        if (error.isUnknownPlayer) forget()
+        throw error
+    }
+    internal suspend fun forget() = lock.withLock { keep { it.copy(token = null, next = it.next?.copy(me = null)) } }
+
+    suspend fun results(round: String): QuizResults {
+        load()
+        now.keyOf(round)?.let { key ->
+            // A key the server no longer knows opens nothing, but the player's token may.
+            try { return api.results(round, key) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error }
+            lostKey()
+        }
+        return api.results(round, now.token)
+    }
+    fun sawResults(round: String) { settings[SEEN] = round }
+
+    suspend fun report(round: String, name: String) = api.report(round, name, now.device)
+
+    // For the live round.
+    internal suspend fun named(name: String) { load(); lock.withLock { keep { it.copy(name = name.trim()) } } }
+    internal suspend fun joined(round: String, key: String) = lock.withLock { keep { it.copy(joined = round, key = key) } }
+    internal suspend fun lostKey() = lock.withLock { keep { it.copy(joined = null, key = null) } }
+
+    companion object {
+        internal const val PLATFORM = "android"
+        private val SEEN = setting("quiz.results.seen", "")
+        private val LANGUAGE = setting("quiz.language", "")
+        private val TOLD = setting("quiz.language.told", "")
+        private val DECLINED = setting("quiz.declined", "")
+        private val ASKED = setting("quiz.notifications.asked", "")
+    }
+}

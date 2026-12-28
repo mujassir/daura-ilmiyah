@@ -120,7 +120,7 @@ class ShellViewModel @Inject constructor(
         val place = place(link)
         if (place != null) _asked.value = place
         else if (host(link) == Links.SHARE_VERSE || host(link) == Links.SHARE_HADITH) viewModelScope.launch { shareDaily(link) }
-        else if (host(link) == "pair" || host(link) == "result" || ArabicPlace.isLink(link)) messages.openForParent(link)
+        else if (host(link) == "pair" || host(link) == "result" || host(link) == Links.QUIZ || ArabicPlace.isLink(link)) messages.openForParent(link)
     }
 
     /** The share icon of the verse and the hadith widget. Once somebody is chosen, over Today. */
@@ -152,7 +152,7 @@ class ShellViewModel @Inject constructor(
         else -> null
     }
 
-    /** A pairing link, a tapped result or an Arabic conversation is for the parent: at once in Myself, after the check in a child's profile. */
+    /** A pairing link, a tapped result, the quiz or an Arabic conversation is for the parent: at once in Myself, after the check in a child's profile. */
     private suspend fun forParent(link: String) {
         people.ready.first { it }
         val somebody = people.who.first { !it.isChoosing }
@@ -165,6 +165,8 @@ class ShellViewModel @Inject constructor(
         messages.handled()
         if (ArabicPlace.isLink(link)) return openArabic(ArabicPlace.of(link))
         when (host(link)) {
+            // Not on a child's own device.
+            Links.QUIZ -> if (!people.now.isChildView) _asked.value = Place(Tab.Learn, Routes.Quiz)
             "pair" -> if (somebody.role == FamilyRole.None && BuildConfig.FAMILY_API_URL.isNotEmpty()) _asked.value = Place(Tab.Settings, Routes.Pair(query(link, "code").orEmpty()))
             "result" -> {
                 val lesson = query(link, "lesson") ?: return

@@ -1,0 +1,157 @@
+# Daura Live Quiz: decisions
+
+What the user decided after the plan and mock-ups were made. This file and `API.md` win over the plan, the mock-ups, any
+brief and any earlier message. The coordinating session keeps it up to date. Read both files again after a context summary,
+and before saying that work is done.
+
+## During the quiz
+1. Every question shows a timer: a bar and the seconds left, from `opensAt` and `closesAt`.
+2. The question stays for the full answer time set by the admin, whenever the player answers. The screen stays the same after
+   an answer: the choice is marked "Your answer" in a neutral colour, with "Answer sent", and the timer runs on to 0.
+3. No answer in time is a missed question, 0 points.
+4. The next question always comes 2 seconds after the timer reaches 0 (10 seconds: at 12), for everyone together. This is not
+   a setting. The line in the pause is "Next question", with no number. "Time is up" shows if nothing was chosen. After the
+   last question it is "Working out the results…".
+5. No right answers, no right or wrong, and no points during the quiz: not on screen, by sound or vibration, on the card, or in
+   anything the server sends. There is no answer screen (`Answer.png` is dropped) and no `reveal`.
+
+## At the end
+6. Results show the winners, points and the player's report card, with right, wrong and missed.
+7. "See all answers" lists every question with the right answer, the player's choice (or Missed) and a link to the lesson.
+
+## Quiz language
+8. Admin setting "Allowed languages": English, Urdu, Roman Urdu. At least one; all three ticked at first. Locks before the start
+   like the other settings.
+9. Two or three allowed: registering and the name-only join both show "Quiz language" with only those, one already selected.
+   One allowed: it shows as plain text, such as "Quiz language: English", with nothing to select or change.
+10. Selected at first, from the allowed ones: the player's earlier quiz choice, then Learn Salah's language, then Urdu if the
+    phone is in Urdu, then English, then the first allowed. If an earlier choice is no longer allowed, the app says so once.
+11. It can be changed until the first question. It is kept on the phone and does not change Learn Salah's language.
+12. Questions, answers, digits and page direction follow it. Other wording is English.
+13. A question can be approved when complete in at least one language. A round draws only approved questions complete in every
+    allowed language. Any change to an approved question's text takes its approval away.
+
+## The card, results and reminders
+14. "See who won" shows for results under 7 days old that this phone has not opened, until joining opens for the next round or
+    the player registers for it, with a small "Register for the next one" link. Results already there the first time a phone
+    reaches the server count as seen. Afterwards "See the last results" is a small link on the card.
+15. A cancelled round says "This quiz is cancelled", with the next date and Register.
+16. Running, not joined, but registered for the next round: Details, not Register.
+17. The weekday always comes from `startsAt`; "Friday" is never fixed text.
+18. The card in the last minute takes a registered player straight to the waiting room. A reminder or `daura://quiz` opens the
+    quiz page with a Join button.
+    The waiting room has the line "The right answers and your points come at the end".
+19. Reminders belong to one round id: moved with it, removed with it, and set again for a new round only if registered for it.
+20. A parent's reminders still arrive while a child's profile is open, but opening one asks for the parent's check. A child's
+    own device never shows the quiz.
+21. The question screen has a small Leave button. The quiz goes on and the card shows Return.
+22. The shuffled order of the answers stays the same after the app is killed and reopened.
+
+## Admin page
+23. It follows the look of the user's `or-tracker-dashboard` app, not the green and cream of the mock-ups.
+24. There is no setting for the answer screen or for the pause.
+25. Results shows missed questions apart from wrong ones, on the page and in the download.
+
+## Any date, not weekly
+This changes the plan, and points 14 to 19 where they speak of a next round.
+
+27. A quiz can be on any date. An admin sets one date and time for each quiz; there is no weekday and no special date. The apps
+    and the admin page never say "every week", "next week" or a fixed "Friday".
+28. Quiz on, no quiz planned (`round` null): the card stays, with the title and "The next date will be announced here", and no
+    Register. "See who won" shows first, by the rules in 14, without its Register link; afterwards "See the last results" is the
+    small link.
+29. Running, not joined, with no next date: "Quiz is on", "Joining has closed", and no button. A cancelled round with no new date
+    says "This quiz is cancelled" and "The next date will be announced here".
+30. Someone registered before keeps their confirmed email, so registering for a newly planned quiz is one tap. Reminders for a
+    past, cancelled or removed quiz are taken away; none are set until the player registers again.
+
+## Admin roles
+31. Three roles: `system_admin`, `admin` and `editor`. An admin manages users, but cannot remove or change a system admin. An editor
+    manages everything except users.
+
+## Live service
+32. Live at https://daura-quiz.mujassir.com, with the quiz turned off. The apps are tested only on the local servers, never on the
+    live one.
+
+## Details settled by the coordinator
+33. An answer with no reply within 1.5 seconds is sent again, the same one, until the question closes. "Sending…" shows until the
+    server confirms it, then "Answer sent". On `late`: "Too late", and the question counts as missed.
+34. Cancelling a registration during the round changes nothing; it works again after the end.
+35. Winners' names are shown only to people who registered or played: "See who won" and "See the last results" need `me` or that
+    round's key. On any other phone the card goes straight to the next date, or to "The next date will be announced here".
+36. Several quizzes can be planned at once, each with its own title, date, limits and languages; they cannot overlap. The apps know
+    only `round`. When a quiz ends, the next planned one becomes `round` straight away, so point 14 decides the card: the results
+    first. Someone in the live quiz stays in it, up to and including its results, whatever `round` is by then.
+37. Someone can be registered for several quizzes. Reminders are kept for each quiz in `me.rounds` (the two soonest), moved when
+    its time changes, and removed when it is no longer there, cancelled, or the quiz is turned off. An earlier quiz planned later
+    changes nothing for the later one. This replaces "one round id" in 19 and "past, cancelled or removed" in 30.
+38. When the card is about a quiz the player is not registered for, and `me.rounds` has a later one, a small line says
+    "You are also registered for Friday 20 January", with that quiz's date.
+39. Nobody takes a place with 0 points: no place and no congratulations. With prize players but no winner, the results say
+    "Nobody won this time: no prize player had a right answer." With no prize players: "There were no prize players in this quiz."
+40. The next question is sent to the phone during the 2-second pause, hidden, and appears exactly when it opens, so a slow
+    connection costs nobody time. The first one is sent 2 seconds before the start. Never earlier: it is a prize quiz.
+41. Admins keep a list of emails that are approved automatically, for every quiz. Someone on it is never registered by themselves:
+    the card says "You're invited to the prize round", with "Confirm my place" (one tap, no code) and "Not this time" (hides it for
+    that quiz on this phone). They are approved 1 minute after confirming, or at once when joining is about to open.
+42. Someone an admin took out of a quiz's prize round stays out of it, also if they enroll again, until an admin approves them.
+43. Enrolling sends an email and a notification from the app (for people on the auto-approve list, point 46 wins). The one planned for `approvesAt` says "Daura Live Quiz: see if your
+    prize place is confirmed." A push when an admin approves by hand comes later; that person gets the email.
+    Details are in auto-approve-app-instructions.md in the shared notes folder.
+44. Before anyone enrolls, the app says clearly how to get into the prize round: confirm the email, then an admin approves.
+    The same words in both apps. "Approved", not "chosen"; "prize round", not "draw" (winners are decided by score, not by luck).
+    - "Play for the prize", three points: "Confirm your email with a code. If you win, we contact you there." / "An admin then approves
+      you for the prize round" / "Once approved, you can win 1st, 2nd or 3rd place". Below them, small: "Enrolling alone does not put
+      you in the prize round."
+      Email known: the first point is "Your email {email} is confirmed. If you win, we contact you there."
+      Invited: the second is "You're invited: you are approved about a minute after you confirm".
+    - Under the email field: "We send a code to check that it is yours, and contact you there if you win. Other players never see it."
+    - Enrolled page: "Email confirmed" / "If you win, we contact you at this address."; "Waiting for approval" / "You are not in the
+      prize round yet. An admin approves players before {day} {time}. We email you when you are approved."; then "Approved for the prize
+      round" / "You can win 1st, 2nd or 3rd place."; join line: "Not approved? You still play every question and get your report card."
+    - Card: "Waiting for approval", not "Waiting for the prize list".
+    - Waiting room, enrolled but not approved: "You are not in the prize round this time. You play every question."
+    - Results, enrolled but not approved: "You were enrolled but not approved for the prize round this time, so this score has no place."
+    - Email "enrolled": "You are not in the prize round yet: an admin approves players before the quiz, and we email you when you are
+      approved. If you win, we contact you at this address." Email "approved": "You are approved for the prize round of {title}. If you
+      win, we contact you at this address."
+45. What people read says "enroll", never "register", everywhere in the quiz: apps, emails, admin page and error messages. This
+    replaces the words in every point above. The button on the quiz card and the title of the form: "Enroll for Quiz". On the
+    choose page: "Enroll with email". Registering closes at -> Enrolling closes at; You're registered -> You're enrolled;
+    Registered as -> Enrolled as; Not registering? -> Not enrolling?; registration -> enrollment. Spelled with two l's.
+    Enrolled means: signed up with a confirmed email. Approved means: in the prize round. Never use "enrolled" for approved.
+    Names in the code, the database and the API stay, and there `enrolled` means APPROVED and `registered` means enrolled.
+    Only the quiz: signing in to Family and everything else in the app keeps its words.
+46. One message for people on the auto-approve list: a single email and a single notification, about being approved, after the minute.
+    Everyone else gets "enrolled" at once, and "approved" when an admin approves them (the email; the push comes later).
+    If a planned approval does not happen although the person is still enrolled, they get the "enrolled" email then, so nobody is left
+    without one. The "approved" email names the day and time. The app's pages still show the about-a-minute text during the minute.
+47. The emails have a layout, each with a plain-text copy, and no button or link.
+    - "Enrolled" and "approved": heading, greeting, a gray box with day and time, a colored status box (amber "Waiting for approval" /
+      green "Approved for the prize round", "You can win 1st, 2nd or 3rd place."), the line about contacting winners, how to join,
+      small print.
+    - The code email: heading "Confirm your email", the code large in a green-bordered box under "Your verification code", in one piece
+      of plain digits, and three steps (go back to the app; enter the code within 10 minutes; "You're enrolled. An admin then approves
+      players for the prize round."). The admin sign-in code looks the same, without the steps.
+    - The subjects stay as they are after point 45.
+48. On the question screen in Urdu, the counter is "سوال 1/4": the word in the Urdu font, on the right of the number; the number in ordinary
+    digits, always read left to right (never "4/1"). (At first it was "1/4" without the word; changed by the user on 29 December.)
+    English and Roman Urdu keep "Question 1 of 4". The screen reader still says "Question 1 of 4".
+49. No sign of the chapter while the quiz runs: not on the question screen, not in what the server sends then, not in the question's own text.
+    The chapter comes only afterwards, in "See all answers", where each question links to its lesson in Learn Salah.
+    The made-up test questions therefore carry a plain running number, not "chapter.number".
+50. "Share PDF" with the results, on iPhone, iPad and Android. Made on the phone; nothing new is sent to the server.
+    On top the player's name, as given when enrolling (for someone who just plays, the name the app has for them; without one, no name line).
+    Then the quiz and its date, place (if any), points, right, wrong, missed, average time; then every question with its answers, the right one
+    and the player's own marked in words as well as color, and the chapter's name (a link to the lesson only if the app already has such links).
+    In the player's quiz language, Urdu right to left with its own font. No email address, no other player's name.
+51. On the question screen in Urdu, the seconds left are in ordinary digits ("19", not Urdu digits) and stand in the centre of the top line,
+    over the bar, level with "سوال 4/10". With very large text on a narrow phone they may stay at the end of the bar. The answers keep their
+    Urdu marks. English and Roman Urdu stay as they are. The screen reader text stays.
+52. The quiz card stands on the Learn tab, as the last thing on the page, after "Prayer and Sunnah", and no longer on the Learn Salah page.
+    A wide window with the sidebar (iPad, Android tablet) has no Learn page: only there the card stays at the end of Learn Salah. So there is
+    always exactly one card, in one place, also when the window changes size. Everything the card says and does stays as it is, and so do
+    reminders and `daura://quiz`. Children do not see it.
+
+## Local test servers
+26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

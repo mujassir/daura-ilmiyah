@@ -71,8 +71,14 @@ struct LearnHubView: View {
                     }
                 }
             }
+
+            // Without a quiz to tell of there is no empty row.
+            if QuizCard.isShown {
+                Section { QuizCard().listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            }
         }
         .listStyle(.insetGrouped)
+        .followsQuiz()
         .dauraScreen()
         .navigationTitle("Learn")
         .navigationDestination(item: $opening) { ArabicLessonView(place: $0.place, part: $0.part) }

@@ -47,6 +47,7 @@ import com.mujassir.daura.core.data.people.Child
 import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.design.*
+import com.mujassir.daura.core.design.QuizParts
 import com.mujassir.daura.core.media.LessonCamera
 import com.mujassir.daura.core.media.Reports
 import com.mujassir.daura.core.media.VideoMaker
@@ -87,6 +88,8 @@ class TestApp : Application(), GeneratedComponentManager<Any> {
         override fun parentSettings() = emptySet<ParentSettingContent>()
         override fun places() = emptySet<LearningPlace>()
         override fun lessons() = emptySet<LessonScreens>()
+        /** The live quiz has no card here. */
+        override fun quiz() = object : QuizParts { @Composable override fun Card(modifier: Modifier, onOpen: (Any) -> Unit) {} }
         override fun family() = object : FamilyParts {
             @Composable override fun SwitchProfileButton() {}
             @Composable override fun ProfileSection(modifier: Modifier) {}

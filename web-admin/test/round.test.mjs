@@ -1,0 +1,361 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { id, start, wait } from "./harness.mjs";
+
+/** Only one test round runs on a server at a time, so each test has its own, and they run side by side. */
+const live = (name, work) => test(name, async () => {
+  const app = await start();
+  try { await work(app); } finally { await app.stop(); }
+});
+
+describe("live rounds", { concurrency: 4 }, () => {
+live("when a round ends and no other is planned, there is no round, and its results stay", async (app) => {
+  const round = await app.round({ in: 3, join: 2, questions: 1 }), next = async () => (await app.call("GET", "/v1/next")).body;
+  await wait(round.startsAt - 1800 - Date.now());
+  const phone = await app.connect(round.id, { name: "Omar" });
+  await phone.until("finished");
+  let now = await next();
+  assert.deepEqual([now.on, now.round, now.following, now.lastResults, now.lastResultsStartsAt], [true, null, null, round.id, round.startsAt]);
+  await app.round({ in: 3600 });
+  await app.call("POST", "/dev/none", { body: {} });
+  now = await next();
+  assert.deepEqual([now.on, now.round, now.lastResults], [true, null, round.id]);
+  await app.call("POST", "/dev/none", { body: { results: false } });
+  now = await next();
+  assert.deepEqual([now.on, now.round, now.lastResults, now.lastResultsStartsAt], [true, null, null, null]);
+});
+
+live("a whole round: enrolled players take the places, a better player who is not enrolled takes none", async (app) => {
+  const round = await app.round({ in: 4, join: 2 });
+  const maryam = await app.register(round.id, "Maryam", { enroll: true }), yusuf = await app.register(round.id, "Yusuf", { enroll: true, platform: "android" });
+  const bilal = await app.register(round.id, "Bilal");
+
+  const { right, wrong } = await app.key(round.id);
+  const early = await app.connect(round.id, { name: "Early" });
+  assert.equal((await early.until("error")).code, "not_open");
+
+  let next = (await app.call("GET", "/v1/next", { token: maryam.token })).body;
+  assert.equal(next.round.id, round.id);
+  assert.equal(next.round.state, "open");
+  assert.equal(next.round.joined, 0);
+  assert.deepEqual(next.me, { name: "Maryam", email: "maryam@example.com", registered: true, enrolled: true, followingRegistered: false, invited: false, approvesAt: null, rounds: [{ id: round.id, title: "Daura Live Quiz", startsAt: round.startsAt, joinOpensAt: round.startsAt - 2000, enrolled: true, approvesAt: null }] });
+  assert.equal(next.following, null);
+
+  await wait(next.round.joinOpensAt - Date.now() + 60);
+  assert.equal((await app.call("GET", "/v1/next")).body.round.state, "joining");
+  const join = (player) => app.connect(round.id, { token: player.token, device: player.device, platform: player.platform });
+  const phones = { maryam: await join(maryam), yusuf: await join(yusuf), bilal: await join(bilal), omar: await app.connect(round.id, { name: "Omar" }) };
+  const welcome = await phones.maryam.until("welcome");
+  assert.deepEqual(welcome.me, { name: "Maryam", registered: true, enrolled: true });
+  assert.equal(welcome.total, 2);
+  assert.deepEqual(welcome.languages, ["en", "ur", "roman"]);
+  assert.equal(welcome.startsAt, round.startsAt);
+  const omar = await phones.omar.until("welcome");
+  assert.deepEqual(omar.me, { name: "Omar", registered: false, enrolled: false });
+  await phones.maryam.until("count", (message) => message.joined === 4);
+  assert.equal((await app.call("GET", "/v1/next")).body.round.joined, 4);
+  assert.equal((await app.call("GET", `/v1/rounds/${round.id}/results`, { token: maryam.token })).body.error.code, "not_ready");
+
+  // Everyone gets the same question at the same time, and it does not give the answer away.
+  const first = await phones.maryam.until("question");
+  const same = await phones.omar.until("question");
+  assert.deepEqual(same.options, first.options);
+  assert.equal(same.closesAt, first.closesAt);
+  assert.equal(first.index, 0);
+  assert.ok(first.opensAt >= round.startsAt);
+  assert.deepEqual(Object.keys(first).sort(), ["at", "closesAt", "index", "opensAt", "options", "serverTime", "text", "total", "type", "yourChoice"]);
+  assert.ok(first.options.every((option) => /^\d{6}$/.test(option.id) && Object.keys(option).length === 2));
+  assert.equal((await app.call("GET", `/v1/rounds/${round.id}/results`, { token: maryam.token })).body.error.code, "not_ready");
+  const state = (await app.call("GET", "/v1/next")).body.round;
+  assert.equal(state.state, "running");
+
+  // Bilal is the fastest; Maryam and Yusuf are right too, Maryam sooner. Omar is wrong.
+  phones.bilal.send({ type: "answer", index: 0, choice: right(first) });
+  await wait(100);
+  phones.maryam.send({ type: "answer", index: 0, choice: right(first) });
+  await wait(200);
+  phones.yusuf.send({ type: "answer", index: 0, choice: right(first) });
+  phones.omar.send({ type: "answer", index: 0, choice: wrong(first) });
+  assert.equal((await phones.omar.until("accepted")).choice, wrong(first));
+  // The first answer is final.
+  phones.omar.send({ type: "answer", index: 0, choice: right(first) });
+  await wait(50);
+  assert.deepEqual(phones.omar.messages.filter((message) => message.type === "accepted").map((message) => message.choice), [wrong(first), wrong(first)]);
+  assert.ok(!phones.maryam.messages.some((message) => message.type === "closed"), "open for the whole time, although everyone has answered");
+
+  const closed = await phones.maryam.until("closed");
+  assert.ok(closed.serverTime >= first.closesAt);
+  assert.deepEqual([closed.yourChoice, closed.until], [right(first), first.closesAt + 2000]);
+  assert.equal((await phones.omar.until("closed")).yourChoice, wrong(first));
+
+  // Late for the first question, whatever is chosen.
+  phones.maryam.send({ type: "answer", index: 0, choice: wrong(first) });
+  phones.omar.close();
+  const second = await phones.bilal.until("question", (message) => message.index === 1);
+  assert.equal(second.opensAt, closed.until);
+  phones.bilal.send({ type: "answer", index: 1, choice: right(second) });
+  phones.maryam.send({ type: "answer", index: 1, choice: wrong(second) });
+  const end = await phones.maryam.until("finished", (message) => message.roundId === round.id);
+  assert.ok(end.at >= second.closesAt + 2000 && end.at < second.closesAt + 2500, "the end comes after the same 2 seconds");
+
+  const seen = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: maryam.token })).body;
+  assert.deepEqual(seen.winners, [{ place: 1, name: "Maryam", points: 10 }, { place: 2, name: "Yusuf", points: 10 }]);
+  assert.equal(seen.me.place, 1);
+  assert.equal(seen.me.right, 1);
+  assert.equal(seen.me.total, 2);
+  assert.ok(seen.me.averageMs >= 100 && seen.me.averageMs < 1000);
+  assert.deepEqual([seen.prizePlayers, seen.languages, seen.questions], [2, ["en", "ur", "roman"], 2]);
+  assert.equal(seen.review.length, 2);
+  for (const one of seen.review) assert.ok(typeof one.lesson === "string" && one.chapter >= 1 && one.chapter <= 11 && typeof one.correct === "string");
+  assert.equal(seen.review[0].yourChoice, right(first));
+  assert.equal(seen.review[0].correct, right(first));
+
+  const best = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: bilal.token })).body;
+  assert.equal(best.me.points, 20);
+  assert.equal(best.me.place, null);
+  assert.equal(best.winners.length, 2);
+  // Someone who just played uses the key from the round.
+  const guest = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: omar.key })).body;
+  assert.deepEqual([guest.me.name, guest.me.points, guest.me.averageMs, guest.me.place], ["Omar", 0, null, null]);
+  assert.equal((await app.call("GET", `/v1/rounds/${round.id}/results`, { token: "k_other" })).status, 401);
+  next = (await app.call("GET", "/v1/next")).body;
+  assert.deepEqual([next.lastResults, next.lastResultsStartsAt], [round.id, round.startsAt]);
+});
+
+live("the test questions are numbered from 1 to 33 in every language, and keep their chapter and lesson", async (app) => {
+  const old = JSON.stringify({ en: "Older words" });
+  await app.round({ in: 3600 });
+  await app.db.prepare("UPDATE questions SET text = ? WHERE id = 'placeholder-6-1'").bind(old).run();
+  await app.db.prepare("UPDATE questions SET text = ?, updated_at = updated_at + 1 WHERE id = 'placeholder-6-2'").bind(old).run();
+  await app.round({ in: 3600 });
+  const rows = (await app.db.prepare("SELECT id, chapter, lesson, text, options FROM questions WHERE id LIKE 'placeholder-%'").all()).results.map((row) => ({ ...row, text: JSON.parse(row.text), options: JSON.parse(row.options) }));
+  assert.equal(rows.length, 33);
+  assert.deepEqual(rows.find((row) => row.id === "placeholder-6-2").text, { en: "Older words" }, "one that somebody edited stays");
+  for (const { id, chapter, lesson, text, options } of rows) {
+    const [, of, n] = id.split("-").map(Number), number = String((of - 1) * 3 + n);
+    assert.equal(chapter, of);
+    assert.match(lesson, /^\d+\.\d+$/);
+    if (id !== "placeholder-6-2") for (const key of ["en", "ur", "roman"]) assert.deepEqual(text[key].match(/[\d.]+/g), [number], text[key]);
+    options.forEach((option, index) => { for (const key of ["en", "ur", "roman"]) assert.deepEqual(option[key].match(/[\d.]+/g).sort(), [number, String(index + 1)].sort(), option[key]); });
+  }
+});
+
+live("nothing tells the right answer, right or wrong, or points before the end", async (app) => {
+  const round = await app.round({ in: 3, join: 2 }), { right, wrong } = await app.key(round.id);
+  const player = await app.register(round.id, "Good", { enroll: true });
+  await wait(round.startsAt - 1900 - Date.now());
+  const good = await app.connect(round.id, { token: player.token, device: player.device }), bad = await app.connect(round.id, { name: "Bad" });
+  const { key } = await bad.until("welcome"), http = [], phones = [good, bad];
+  let now = bad;
+  const look = async () => {
+    for (const token of [player.token, key]) for (const path of ["/v1/next", `/v1/rounds/${round.id}/results`]) http.push((await app.call("GET", path, { token })).body);
+  };
+  await look();
+  for (const index of [0, 1]) {
+    const asked = await good.until("question", (message) => message.index === index);
+    good.send({ type: "answer", index, choice: right(asked) });
+    now.send({ type: "answer", index, choice: wrong(asked) });
+    await now.until("accepted", (message) => message.index === index);
+    await look();
+    await now.until("closed", (message) => message.index === index);
+    phones.push(now = await app.connect(round.id, { key })); // coming back tells no more either
+    await now.until("closed", (message) => message.index === index);
+    await look();
+  }
+  await good.until("finished");
+
+  const allowed = {
+    welcome: ["joined", "key", "languages", "me", "serverTime", "startsAt", "total", "type"], count: ["joined", "type"], accepted: ["choice", "index", "type"],
+    question: ["closesAt", "index", "opensAt", "options", "serverTime", "text", "total", "type", "yourChoice"], next: ["closesAt", "index", "opensAt", "options", "serverTime", "text", "total", "type"], closed: ["index", "serverTime", "type", "until", "yourChoice"], finished: ["roundId", "type"],
+  };
+  for (const { at, ...message } of phones.flatMap((phone) => phone.messages)) {
+    assert.deepEqual(Object.keys(message).sort(), allowed[message.type], message.type);
+    for (const option of message.options ?? []) assert.deepEqual(Object.keys(option).sort(), ["id", "text"]);
+    // Nor the chapter, also not in the words of the test questions, like "question 6.1".
+    if (message.type !== "finished") assert.doesNotMatch(JSON.stringify(message), /chapter|lesson|\d\.\d/i);
+  }
+  for (const body of http) {
+    if (body.error) assert.deepEqual([body.error.code, Object.keys(body)], ["not_ready", ["error"]]);
+    if (body.round) delete body.round.points; // what a right answer is worth, for the rules
+    assert.doesNotMatch(JSON.stringify(body), /"(correct|right|wrong|points|place|winners|review|chapter|lesson)"/);
+  }
+  assert.ok(http.filter((body) => body.error).length >= 10);
+
+  // The coming question goes ahead, but only in the pause, or 2 seconds before the start.
+  const ahead = good.messages.filter((message) => message.type === "next");
+  assert.deepEqual(ahead.map((message) => message.index), [0, 1]);
+  for (const message of ahead) {
+    const asked = good.messages.find((one) => one.type === "question" && one.index === message.index);
+    assert.deepEqual([message.text, message.options, message.opensAt, message.closesAt], [asked.text, asked.options, asked.opensAt, asked.closesAt]);
+    assert.ok(message.serverTime >= message.opensAt - 2000 && message.at < message.opensAt, "ahead, but no more than 2 seconds");
+  }
+  const types = good.messages.map((message) => `${message.type}${message.index ?? ""}`);
+  assert.ok(types.indexOf("closed0") < types.indexOf("next1") && types.indexOf("next1") < types.indexOf("question1"));
+  assert.ok(phones.slice(2).some((phone) => phone.messages.some((message) => message.type === "next")), "also after coming back in the pause");
+});
+
+live("one, two and three languages: phones get only those", async (app) => {
+  for (const languages of [["en"], ["ur", "en"], undefined]) {
+    const round = await app.round({ in: 1, join: 1, questions: 1, languages }), expected = languages ? [...languages].sort() : ["en", "ur", "roman"];
+    const phone = await app.connect(round.id, { name: "Ali" }), { key, languages: told } = await phone.until("welcome"), asked = await phone.until("question");
+    assert.deepEqual(told, expected);
+    for (const text of [asked.text, ...asked.options.map((option) => option.text)]) {
+      assert.deepEqual(Object.keys(text), expected);
+      assert.equal(new Set(Object.values(text)).size, expected.length, "each language has its own words");
+    }
+    await phone.until("finished");
+    const { review, languages: listed } = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: key })).body;
+    assert.deepEqual([listed, Object.keys(review[0].text), Object.keys(review[0].options[3].text)], [expected, expected, expected]);
+  }
+});
+
+live("an answer sent again, also after reconnecting, counts once with its first time", async (app) => {
+  const round = await app.round({ in: 4, join: 2, questions: 1, answer: 3 }), { right, wrong } = await app.key(round.id);
+  await wait(round.startsAt - 1800 - Date.now());
+  const device = id(), phone = await app.connect(round.id, { name: "Omar", device }), { key } = await phone.until("welcome"), asked = await phone.until("question");
+  await wait(asked.opensAt + 200 - Date.now());
+  phone.send({ type: "answer", index: 0, choice: right(asked) });
+  const first = await phone.until("accepted");
+  await wait(600);
+  phone.send({ type: "answer", index: 0, choice: right(asked) });
+  await wait(600);
+  phone.close();
+  const back = await app.connect(round.id, { key, device });
+  assert.equal((await back.until("question")).yourChoice, right(asked));
+  back.send({ type: "answer", index: 0, choice: wrong(asked) });
+  assert.equal((await back.until("accepted")).choice, right(asked));
+  assert.equal(phone.messages.filter((message) => message.type === "accepted").length, 2);
+  await back.until("finished");
+  const { me } = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: key })).body;
+  assert.deepEqual([me.points, me.right], [10, 1]);
+  // A timer here can ring a few milliseconds early.
+  assert.ok(me.averageMs >= 190 && me.averageMs <= first.at - asked.opensAt, `${me.averageMs} is the first time`);
+});
+
+live("a late answer is refused, one within the half second is taken", async (app) => {
+  const round = await app.round({ in: 1, join: 1, questions: 2 }), { right } = await app.key(round.id);
+  const phone = await app.connect(round.id, { name: "Hamza" });
+  const { key } = await phone.until("welcome");
+  const first = await phone.until("question");
+  await wait(first.closesAt + 700 - Date.now());
+  phone.send({ type: "answer", index: 0, choice: right(first) });
+  assert.equal((await phone.until("late")).index, 0);
+  const second = await phone.until("question", (message) => message.index === 1);
+  await wait(second.closesAt + 150 - Date.now());
+  phone.send({ type: "answer", index: 1, choice: right(second) });
+  await phone.until("accepted", (message) => message.index === 1);
+  assert.equal((await phone.until("closed", (message) => message.index === 1)).yourChoice, right(second));
+  await phone.until("finished");
+  const { me } = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: key })).body;
+  assert.deepEqual([me.points, me.right, me.averageMs], [10, 1, 1000], "the late one is missed, and the time stops at the end");
+});
+
+live("a player who lost connection comes back to the right place, others cannot join any more", async (app) => {
+  const round = await app.round({ in: 1, join: 1, questions: 2, answer: 1 }), { right } = await app.key(round.id);
+  const device = id(), phone = await app.connect(round.id, { name: "Zainab", device });
+  const { key } = await phone.until("welcome");
+  const first = await phone.until("question");
+  phone.send({ type: "answer", index: 0, choice: right(first) });
+  await phone.until("accepted");
+  phone.close();
+
+  const back = await app.connect(round.id, { key, device });
+  const again = await back.until("question");
+  assert.equal(again.index, 0);
+  assert.equal(again.yourChoice, right(first));
+  assert.equal((await back.until("welcome")).key, key);
+  assert.equal(back.messages.filter((message) => message.type === "closed").length, 0);
+  await back.until("closed");
+
+  // In the pause: the question, and then that it is closed.
+  const third = await app.connect(round.id, { key, device });
+  await third.until("closed");
+  assert.deepEqual(third.messages.map((message) => message.type).slice(0, 3), ["welcome", "question", "closed"]);
+  assert.equal(third.messages[2].yourChoice, right(first));
+
+  assert.equal((await (await app.connect(round.id, { name: "Late" })).until("error")).code, "closed");
+  assert.equal((await (await app.connect(round.id, { key: "k_wrong" })).until("error")).code, "unknown_player");
+  assert.equal((await (await app.connect(round.id, { token: "q_wrong" })).until("error")).code, "unknown_player");
+  third.send("ping");
+  await third.until("pong");
+  await third.until("finished");
+  assert.equal((await app.connect(round.id, { key, device }).then((late) => late.until("finished"))).roundId, round.id);
+});
+
+live("one entry for each phone and each email, and a full round", async (app) => {
+  const round = await app.round({ in: 5, join: 3, max: 3, questions: 1 });
+  const player = await app.register(round.id, "Aisha");
+  await wait(2100);
+  const device = id(), one = await app.connect(round.id, { name: "Ali", device });
+  await one.until("welcome");
+  const two = await app.connect(round.id, { name: "Ali", device });
+  assert.equal((await two.until("welcome")).joined, 1);
+  await (await app.connect(round.id, { name: "Noor" })).until("welcome");
+  // One place is left, and it is Aisha's.
+  assert.equal((await (await app.connect(round.id, { name: "Sara" })).until("error")).code, "full");
+  await (await app.connect(round.id, { token: player.token, device: player.device })).until("welcome");
+  const moved = await app.connect(round.id, { token: player.token, device: id() });
+  assert.equal((await moved.until("welcome")).joined, 3);
+  assert.equal((await (await app.connect(round.id, { name: "www.spam.com" })).until("error")).code, "bad_name");
+});
+
+live("a round nobody joined ends quietly, and a cancelled one tells the phones", async (app) => {
+  const quiet = await app.round({ in: 1, join: 1 });
+  await wait(1400);
+  const row = await app.db.prepare("SELECT state, players FROM rounds WHERE id = ?").bind(quiet.id).first();
+  assert.deepEqual(row, { state: "finished", players: 0 });
+  assert.notEqual((await app.call("GET", "/v1/next")).body.lastResults, quiet.id);
+
+  const round = await app.round({ in: 3, join: 3 });
+  const phone = await app.connect(round.id, { name: "Ali" });
+  await phone.until("welcome");
+  await app.round({ in: 60 }); // takes its place
+  await phone.until("cancelled");
+});
+
+live("two quizzes: when the first ends the next is shown at once, and whoever played the first still gets its results", async (app) => {
+  const kept = await app.round({ in: 3600 });
+  assert.equal((await app.call("POST", "/dev/round", { body: { in: 3, questions: 2, answer: 1, join: 2, then: 5 } })).status, 400, "not while the first runs");
+  assert.equal((await app.call("GET", "/v1/next")).body.round.id, kept.id, "and then nothing is changed");
+  const first = await app.round({ in: 3, then: 600 }), { then } = first;
+  assert.equal(then.startsAt - first.startsAt, 600_000);
+  const player = await app.register(first.id, "Ruqayyah"), now = async () => (await app.call("GET", "/v1/next", { token: player.token })).body;
+  assert.deepEqual([(await now()).round.id, (await now()).following], [first.id, null]);
+  await wait(Math.max(0, first.startsAt - 1900 - Date.now()));
+  const phone = await app.connect(first.id, { token: player.token, device: player.device });
+  await phone.until("question", ({ index }) => index === 1);
+  assert.equal((await now()).round.id, first.id, "until it has ended");
+  await phone.until("finished");
+  const after = await now();
+  assert.deepEqual([after.round.id, after.round.state, after.title, after.me.registered, after.lastResults], [then.id, "open", "Second quiz", false, first.id]);
+  assert.equal((await app.call("GET", `/v1/rounds/${first.id}/results`, { token: player.token })).status, 200);
+  assert.equal((await app.call("POST", "/v1/register", { token: player.token, body: { roundId: then.id, name: "Ruqayyah", device: player.device, platform: "ios" } })).body.me.registered, true);
+  await app.call("POST", "/dev/none", { body: {} });
+  assert.equal((await now()).round, null, "both are gone");
+});
+
+live("a quiz planned earlier than the one a player registered for: the later one stays in their list, through the end of the earlier one", async (app) => {
+  const late = await app.round({ in: 3600 }), player = await app.register(late.id, "Ruqayyah", { enroll: true });
+  const now = async (token = player.token) => (await app.call("GET", "/v1/next", { token })).body, ids = ({ me }) => me.rounds.map((one) => one.id);
+  const lateOne = { id: late.id, title: "Daura Live Quiz", startsAt: late.startsAt, joinOpensAt: late.startsAt - 2000, enrolled: true, approvesAt: null };
+  assert.deepEqual((await now()).me.rounds, [lateOne]);
+  assert.equal((await app.call("POST", "/dev/round", { body: { in: 3601, keep: true } })).status, 400, "not at the same time");
+
+  const early = await app.round({ in: 4, questions: 1, keep: true });
+  let seen = await now();
+  assert.deepEqual([seen.round.id, seen.following, seen.me.registered, seen.me.rounds], [early.id, null, false, [lateOne]], "shown is the earlier one, and the later one is still theirs");
+  const { me } = (await app.call("POST", "/v1/register", { token: player.token, body: { roundId: early.id, name: "Ruqayyah", device: player.device, platform: "ios" } })).body;
+  assert.deepEqual(me.rounds, [{ id: early.id, title: "Added quiz", startsAt: early.startsAt, joinOpensAt: early.startsAt - 2000, enrolled: false, approvesAt: null }, lateOne], "the earliest first, and the same after registering");
+  assert.deepEqual((await now()).me, me);
+  assert.equal((await app.call("GET", "/v1/next")).body.me, null, "nothing without a token");
+
+  await wait(Math.max(0, early.startsAt - 1900 - Date.now()));
+  const phone = await app.connect(early.id, { token: player.token, device: player.device });
+  await phone.until("question");
+  assert.deepEqual(ids(await now()), [early.id, late.id], "also while it runs");
+  await phone.until("finished");
+  seen = await now();
+  assert.deepEqual([seen.round.id, seen.me.registered, seen.me.enrolled, seen.me.rounds], [late.id, true, true, [lateOne]]);
+});
+
+});

@@ -35,6 +35,8 @@
 	<string>$(FAMILY_API_URL)</string>
 	<key>GoogleClientID</key>
 	<string>$(GOOGLE_CLIENT_ID)</string>
+	<key>QuizAPIURL</key>
+	<string>$(QUIZ_API_URL)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

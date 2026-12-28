@@ -1,0 +1,132 @@
+# Daura Live Quiz: API between the server and the apps
+
+Contract version 11. The server, the iOS app and the Android app are all built against this file.
+A change is agreed with the coordinating session first, and then made here, before any code uses it.
+
+- Times are integer milliseconds since 1970 UTC. The apps count down with `serverTime`, never the phone's clock.
+- Errors are `{"error":{"code","message"}}`. Apps ignore fields and message types they do not know.
+- Texts are `{"en","ur","roman"}` and hold only the languages allowed in that round.
+- `languages` is the languages an admin allows, at least one, always in the order `en`, `ur`, `roman`. With one, the app
+  shows it as plain text and offers no choice.
+- Every id (round, option, lesson) is a JSON string.
+- A round keeps its `id` when an admin changes its time or date, so reminders can be moved by it.
+- `device` is a UUID the app makes for the quiz. `platform` is `ios` or `android`.
+- `Bearer` means `Authorization: Bearer <player token>`.
+- Production address: `https://daura-quiz.mujassir.com`. Local: `http://localhost:8791` for iOS, and `http://localhost:8792`
+  for Android (from the emulator `http://10.0.2.2:8792`): two servers, so that their test rounds do not cancel each other.
+
+Notes on version 8:
+- `rules` holds every language an admin wrote, also ones the round does not allow, so that the prize rules never disappear.
+- `closed` arrives about half a second after `closesAt`, once late answers are in. `until` is always `closesAt` + 2 s.
+- `results` answers `not_ready` before the start too, not only while the round runs.
+
+## HTTP
+
+### `GET /v1/next` (Bearer optional)
+```
+{ serverTime, on, title,
+  rules: {en?,ur?,roman?} | null,
+  round: { id, startsAt, joinOpensAt, registerClosesAt,
+           state: "open"|"joining"|"running"|"finished"|"cancelled",
+           questions, answerSeconds, points, joined, languages } | null,
+  following: { id, startsAt, languages } | null,
+  lastResults: <round id> | null, lastResultsStartsAt | null,
+  me: { name, email, registered, enrolled, followingRegistered, invited, approvesAt|null,
+        rounds: [{ id, title, startsAt, joinOpensAt, enrolled, approvesAt|null }] } | null }
+```
+- `round` is the running round while one runs, otherwise the next one. `following` is the one after it.
+- `me.invited`: this player's confirmed email is on the auto-approve list, and no admin took them out of `round`. Sent only with
+  their own token. It registers nobody: the app shows "Confirm my place", which is the usual `POST /v1/register`.
+- `me.approvesAt` (ms): registered for `round` and enrolled by itself at this time, a minute after registering. Null when nothing is
+  waiting, also once `enrolled` is true. `me.rounds[].approvesAt` is the same for each quiz. It is a plan, not a promise: an admin
+  can take someone out meanwhile, so only `enrolled` says that they are in. When joining opens, nobody waits any longer.
+- Missing `invited` or `approvesAt` (an older server) means false and null.
+- `me.registered` and `me.enrolled` are about `round`. Careful: people read "enrolled" for `registered`, and
+  "approved" for `enrolled` (decision 45). The field names stay. `rules` are the prize rules, null until an admin writes them.
+- `round.joined` is how many have joined; 0 before joining opens.
+- `round` is null while no quiz is planned, also with `on: true`: an admin can plan several quizzes, on any
+  dates, and `round` is the earliest that has not ended. `following` is
+  only set while a cancelled round is still shown and a new one is planned.
+- `me.rounds` is every quiz the player is registered for that has not ended and is not cancelled, earliest first, `round`
+  included. The apps set, move and remove a registered player's reminders by this list. Reminders someone set without
+  registering ("Remind me to join") stay on the phone, follow that quiz by its `id` in `round` or `following`, and go when it is
+  cancelled or over.
+  With `on: false` it is empty.
+- `on: false` hides the card. A token that is no longer known gives `me: null`, not an error.
+
+### `POST /v1/code` `{email, device}` -> 204
+Errors: `invalid` 400, `too_many` 429, `email_failed` 502, `not_configured` 503.
+
+### `POST /v1/register`
+- First time: `{roundId, name, email, code, device, platform}` -> `{token, me}`
+- Later, or to change the name, with Bearer: `{roundId, name, device, platform}` -> `{token, me}`
+- Cancel, with Bearer: `{roundId, cancel: true}` -> `{me}`
+
+`roundId` may be `round.id`, `following.id` or, to cancel or change the name, any `id` in `me.rounds`. Errors: `wrong_code` 401, `unauthorized` 401, `bad_name` 400,
+`closed` 409, `full` 409, `already_registered` 409.
+
+### `DELETE /v1/player` (Bearer) -> 204
+
+### `GET /v1/rounds/{id}/results` (Bearer player token, or the `key` from `welcome`)
+```
+{ roundId, title, startsAt, questions, prizePlayers, languages,
+  winners: [{ place, name, points }],
+  me: { name, registered, enrolled, points, right, total, averageMs|null, place|null } | null,
+  review: [{ index, text:{en,ur,roman}, options:[{id, text:{en,ur,roman}}],
+             correct, yourChoice|null, chapter, lesson|null }] }
+```
+`prizePlayers` is how many enrolled players took part, for "5th place of 42". `averageMs` is over right answers. `place` is null unless enrolled with at least one point. `chapter` is 1 to 11; `lesson` is the lesson id in the
+app's Learn Salah book file. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
+
+### `POST /v1/report` `{roundId, name, device}` -> 204
+Reports a name others can see.
+
+## The live round: `GET /v1/rounds/{id}/play` (WebSocket, JSON text messages)
+
+The app speaks first:
+```
+{ type:"join", device, platform, token?, name?, key? }
+```
+`token` for a registered player, `name` for someone who just plays, `key` (from `welcome`) to come back.
+
+From the server:
+```
+{ type:"welcome", serverTime, startsAt, key, joined, total, languages, me:{name,registered,enrolled} }
+{ type:"count", joined }
+{ type:"question", serverTime, index, total, text:{..}, options:[{id,text:{..}}], opensAt, closesAt, yourChoice|null }
+{ type:"accepted", index, choice }
+{ type:"late", index }
+{ type:"closed", serverTime, index, yourChoice|null, until }
+{ type:"next", serverTime, index, total, text:{..}, options:[{id,text:{..}}], opensAt, closesAt }
+{ type:"finished", roundId }
+{ type:"cancelled" }
+{ type:"error", code, message }      then closes
+```
+- Nothing sent during the round says whether an answer was right, which one is right, or how many points anyone has.
+  Those come only from `results`, after `finished`. `until` is when the next question opens, or when the round finishes.
+- Every question stays open for the full `answerSeconds`, however early anyone answers. No answer by `closesAt` is a missed
+  question.
+- The next question always opens 2 seconds after `closesAt`, whenever anyone answered. With 10 seconds: at 12, every time.
+  After the last question, `finished` comes after the same 2 seconds. The pause is fixed, not a setting.
+- `next` is the coming question, sent ahead so that it is on the phone when it opens: right after `closed`, and for the first
+  question 2 seconds before `startsAt`, or after `welcome` for someone who joins later than that. Never earlier. The app keeps it
+  hidden, also from screen readers, and shows it at `opensAt` by server time.
+- `question` still comes at `opensAt` and always wins: same `index` replaces what `next` gave, times included, without
+  resetting the screen or an answer. An app without a `next` shows the question when `question` comes.
+- An answer to the coming question that arrives at or after its `opensAt` is accepted, also if the server has not sent `question`
+  yet. One that arrives before gets `late` and is not used up.
+- If the server was held up, `question` can come with later times than `next` gave, even after the app's own timer ran out or the
+  answer got `late`. The app then opens the question again with the new times, and any answer not yet `accepted` can be given again.
+- Apps follow `closed.until` and the next `question`, and never work the time out themselves.
+- `index` starts at 0. `question` never holds the right answer, and is sent again after a reconnect.
+- After a reconnect in the pause after a question, the server sends that `question`, its `closed`, and then `next`.
+- Error codes: `not_open`, `closed`, `full`, `bad_name`, `unknown_player`.
+
+From the app: `{ type:"answer", index, choice:<option id> }`. The first one is final. Every answer is
+answered with `accepted` or `late`. If neither comes within 1.5 seconds, or the connection was lost, the app sends the same
+answer again until `closed`; the server confirms the first one it kept. Until `accepted`, the app says "Sending…", never "Answer sent". Answers sent
+before `welcome` get no reply, so after a reconnect the app waits for `welcome`, then sends the answer again. The plain text `ping` is answered `pong`.
+Each phone shuffles the options itself and keeps that order for the question.
+
+## Names
+1 to 20 characters, no links, nothing like a phone number. The server decides; apps show `bad_name`'s message.
