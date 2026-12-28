@@ -233,6 +233,13 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizDate.day(1_799_269_200_000, zone: .gmt), "Wednesday 6 January")
     }
 
+    func testDetailsFromFamily() {
+        XCTAssertEqual(QuizName.first(of: "  Omar bin Yusuf "), "Omar")
+        XCTAssertEqual([QuizName.first(of: nil), QuizName.first(of: ""), QuizName.first(of: String(repeating: "a", count: 21))], ["", "", ""])
+        XCTAssertEqual(QuizName.email("omar@example.com"), "omar@example.com")
+        XCTAssertEqual([QuizName.email(nil), QuizName.email("abc@privaterelay.appleid.com")], ["", ""])
+    }
+
     // MARK: A round
 
     private let options = ["a", "b", "c", "d"].map { QuizOption(id: $0, text: QuizText(en: $0)) }

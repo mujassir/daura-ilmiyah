@@ -176,6 +176,14 @@ final class QuizDraft {
     var name = QuizStore.shared.name
     var email = QuizStore.shared.email
     var code = ""
+
+    /// Someone new to the quiz who is signed in to Family finds those details here, to change or to send. Nothing else of Family goes to the quiz.
+    init() {
+        guard !QuizStore.shared.hasToken, FamilySession.shared.isParent else { return }
+        if name.isEmpty { name = QuizName.first(of: FamilySession.shared.parentName) }
+        if email.isEmpty { email = QuizName.email(FamilySession.shared.info?.account?.email) }
+    }
+
     var nameError: String?
     /// The address the last code went to, and when. A code works for ten minutes.
     var sentTo: String?

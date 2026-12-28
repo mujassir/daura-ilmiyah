@@ -580,6 +580,18 @@ enum QuizName {
     static let longest = 20
     /// Only what saves a useless request: the server decides about the rest.
     static func isPossible(_ name: String) -> Bool { (1...longest).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count) }
+
+    /// What to fill in from the name on someone's account: the first name alone, as other players see it.
+    static func first(of name: String?) -> String {
+        let first = (name ?? "").split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
+        return isPossible(first) ? first : ""
+    }
+
+    /// The email on someone's account. Not the address Apple makes to hide it: the organiser would not know who it is.
+    static func email(_ email: String?) -> String {
+        guard let email, email.contains("@"), !email.lowercased().hasSuffix("@privaterelay.appleid.com") else { return "" }
+        return email
+    }
 }
 
 enum QuizLink {
