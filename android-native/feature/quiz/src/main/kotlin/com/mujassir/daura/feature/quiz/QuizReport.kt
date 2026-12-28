@@ -4,9 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Bitmap
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.mujassir.daura.core.content.prayer.SalahBook
@@ -63,8 +67,51 @@ internal class QuizReport(
 
     /** Words in the quiz language: Urdu in Nastaliq from the right, like on the pages of the quiz. */
     private fun words(text: QuizText, size: Float, width: Float, bold: Boolean = false) =
-        if (text.shownIn(language) == SalahLanguage.Urdu) PaperText(urdu(text[language].noted(), arabic), size * 1.12f, width, lines = 40, smallest = 1f, face = nastaliq, rightToLeft = true)
-        else PaperText(text[language].noted(), size, width, bold = bold, align = if (isFromRight) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL, lines = 40, smallest = 1f)
+        if (text.shownIn(language) == SalahLanguage.Urdu) Words(urdu(text[language].noted(), arabic), size * 1.12f, width)
+        else Words(PaperText(text[language].noted(), size, width, bold = bold, align = if (isFromRight) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL, lines = 40, smallest = 1f))
+
+    /**
+     * A question or an answer. The Nastaliq font keeps much empty room over and under each line, which made 25 questions fill 13 pages.
+     * Here Urdu is as high as its letters are, with a little room around them, so nothing of a letter is cut off.
+     */
+    private inner class Words private constructor(private val layout: Layout, private val top: Float, val height: Float) {
+        val lines get() = layout.lineCount
+        constructor(text: PaperText) : this(text.layout, 0f, text.height)
+        constructor(layout: Layout, ink: ClosedFloatingPointRange<Float>) : this(layout, ink.start, ink.endInclusive - ink.start)
+        constructor(text: CharSequence, size: Float, width: Float) : this(urduLayout(text, size, width), size)
+        private constructor(layout: Layout, size: Float) : this(layout, ink(layout, size))
+
+        fun draw(canvas: Canvas, x: Float, y: Float) {
+            val saved = canvas.save()
+            canvas.translate(x, y - top)
+            layout.draw(canvas)
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    private fun urduLayout(text: CharSequence, size: Float, width: Float): Layout = StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        textSize = size
+        color = PaperColors.ink.toArgb()
+        typeface = nastaliq
+    }, width.toInt().coerceAtLeast(1)).setIncludePad(false).setTextDirection(TextDirectionHeuristics.RTL).setLineSpacing(0f, LINES).build()
+
+    /**
+     * From the top of the highest letter to the bottom of the lowest, with [ROOM] around. The text is drawn once to see where its letters
+     * are, as the font's own figures for Nastaliq say much more than the letters take, and Arabic words in it are in another font.
+     */
+    private fun ink(layout: Layout, size: Float): ClosedFloatingPointRange<Float> {
+        val high = layout.height.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(layout.width.coerceAtLeast(1) * FINE, high * FINE, Bitmap.Config.ALPHA_8)
+        try {
+            Canvas(bitmap).apply { scale(FINE.toFloat(), FINE.toFloat()); layout.draw(this) }
+            val row = ByteArray(bitmap.width)
+            val pixels = java.nio.ByteBuffer.allocate(bitmap.rowBytes * bitmap.height).also(bitmap::copyPixelsToBuffer).array()
+            fun hasInk(y: Int): Boolean { System.arraycopy(pixels, y * bitmap.rowBytes, row, 0, row.size); return row.any { it.toInt() != 0 } }
+            val first = (0 until bitmap.height).firstOrNull(::hasInk) ?: return 0f..high.toFloat()
+            val last = (bitmap.height - 1 downTo first).first(::hasInk)
+            return max(0f, first.toFloat() / FINE - ROOM * size)..(last + 1).toFloat() / FINE + ROOM * size
+        } finally { bitmap.recycle() }
+    }
     /** The app's own words, which are English. They stand on the side the page is read from. */
     private fun label(text: String, size: Float, width: Float, color: Color = PaperColors.soft, bold: Boolean = false, fromRight: Boolean = false) =
         PaperText(text.noted(), size, width, color, bold, if (fromRight) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL, lines = 3, smallest = 1f)
@@ -115,17 +162,25 @@ internal class QuizReport(
         val how = me?.let { label(if (isRight) "Right" else if (one.yourChoice == null) "Missed" else "Wrong", 10f, width / 2, if (isRight) PaperColors.green else PaperColors.goldDeep, true, fromRight = true) }
         val asked = words(one.text, 13f, width, bold = true)
         // In the order it had on this phone.
-        val answers = one.options.shuffledFor(device, results.roundId, one.index).map { Answer(it, it.id == one.correct, it.id == one.yourChoice, width) }
+        val options = one.options.shuffledFor(device, results.roundId, one.index)
+        // Two beside each other where each fits in one line, which halves the pages. In Urdu the first is on the right.
+        val half = (width - BETWEEN) / 2
+        val rows = options.map { Answer(it, it.id == one.correct, it.id == one.yourChoice, half) }.takeIf { all -> all.all { it.isShort } }?.chunked(2)
+            ?: options.map { listOf(Answer(it, it.id == one.correct, it.id == one.yourChoice, width)) }
         val place = book?.placeName(one.chapter, one.lesson)?.let { label(it, 10f, width, fromRight = isFromRight) }
         val top = 10 + number.height + 6
-        val high = top + asked.height + 8 + answers.sumOf { it.height + 4.0 }.toFloat() + (place?.let { it.height + 6 } ?: 0f) + 8
-        return ReportBlock(high + 10) { canvas ->
+        val high = top + asked.height + 6 + rows.sumOf { row -> row.maxOf { it.height } + 3.0 }.toFloat() + (place?.let { it.height + 4 } ?: 0f) + 8
+        return ReportBlock(high + 8) { canvas ->
             canvas.frame(RectF(0f, 0f, inner, high), 12f, Color(0xFFDCDCDC), 1f)
             number.draw(canvas, 12f, 10f)
             how?.draw(canvas, 12 + width / 2, 10f)
             asked.draw(canvas, 12f, top)
-            var y = top + asked.height + 8
-            for (answer in answers) { answer.draw(canvas, 12f, y); y += answer.height + 4 }
+            var y = top + asked.height + 6
+            for (row in rows) {
+                val tall = row.maxOf { it.height }
+                row.forEachIndexed { index, answer -> answer.draw(canvas, 12f + if ((index == 1) != (isFromRight && row.size > 1)) half + BETWEEN else 0f, y, tall) }
+                y += tall + 3
+            }
             place?.draw(canvas, 12f, y + 2)
         }
     }
@@ -135,14 +190,16 @@ internal class QuizReport(
         private val text = words(option.text, 12f, width - MARK - 16)
         private val word = (if (isRight && isMine) "Your answer, right" else if (isRight) "Right answer" else if (isMine) "Your answer" else null)
             ?.let { label(it, 9f, width - MARK - 16, if (isRight) PaperColors.green else PaperColors.red, true, fromRight = isFromRight) }
-        val height = max(MARK, text.height + (word?.height ?: 0f)) + 10
+        val height = max(MARK, text.height + (word?.height ?: 0f)) + 8
+        val isShort get() = text.lines == 1
 
-        fun draw(canvas: Canvas, x: Float, y: Float) {
-            if (isRight) canvas.box(RectF(x, y, x + width, y + height), 6f, PaperColors.green.copy(alpha = 0.12f))
-            if (isRight || isMine) canvas.mark(if (isFromRight) x + width - 8 - MARK else x + 8, y + 5 + max(0f, (text.height - MARK) / 2), isRight)
+        /** [tall]: as high as the one beside it. */
+        fun draw(canvas: Canvas, x: Float, y: Float, tall: Float = height) {
+            if (isRight) canvas.box(RectF(x, y, x + width, y + tall), 6f, PaperColors.green.copy(alpha = 0.12f))
+            if (isRight || isMine) canvas.mark(if (isFromRight) x + width - 8 - MARK else x + 8, y + 4 + max(0f, (text.height - MARK) / 2), isRight)
             val left = if (isFromRight) x else x + 8 + MARK + 8
-            text.draw(canvas, left, y + 5)
-            word?.draw(canvas, left, y + 5 + text.height)
+            text.draw(canvas, left, y + 4)
+            word?.draw(canvas, left, y + 4 + text.height)
         }
     }
 
@@ -160,5 +217,15 @@ internal class QuizReport(
         if (pages > 1) PaperText("Page $page of $pages", 9f, 100f, PaperColors.soft, align = Layout.Alignment.ALIGN_OPPOSITE).draw(canvas, inner - 100, 12f)
     }
 
-    private companion object { const val MARK = 12f }
+    private companion object {
+        const val MARK = 12f
+        /** Between two answers beside each other. */
+        const val BETWEEN = 8f
+        /** How many points of the bitmap one point of the page is, where the letters are looked for. */
+        const val FINE = 2
+        /** Of the size of the letters, over and under Urdu. */
+        const val ROOM = 0.12f
+        /** Of the font's own line height, between the lines of one Urdu text. */
+        const val LINES = 0.8f
+    }
 }

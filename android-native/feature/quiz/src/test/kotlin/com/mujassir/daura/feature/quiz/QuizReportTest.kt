@@ -93,9 +93,19 @@ class QuizReportTest {
             val blocks = report.blocks()
             assertEquals(27, blocks.size)
             val pages = Reports.pages(blocks)
-            assertTrue("${pages.size} pages in $language", pages.size in 3..14)
+            println("PAGES $language ${pages.size}")
+            assertTrue("${pages.size} pages in $language", pages.size in 3..7)
             assertEquals(27, pages.sumOf { it.size })
             assertTrue(blocks.all { it.height < Reports.HEIGHT - 2 * Reports.MARGIN - 24 })
+        }
+    }
+
+    @Test fun `long answers stand under each other, each over the whole width`() {
+        val long = results(bilal).let { all -> all.copy(review = all.review.map { one -> one.copy(options = one.options.map { QuizOption(it.id, QuizText("${it.text.en}, and this answer goes on for so long that it cannot stand beside another one on the page", "${it.text.ur} اور یہ جواب اتنا لمبا ہے کہ صفحے پر کسی دوسرے جواب کے ساتھ نہیں آ سکتا، اس لیے پوری چوڑائی لیتا ہے")) }) }) }
+        for (language in listOf(SalahLanguage.English, SalahLanguage.Urdu)) {
+            val short = report(results(bilal), language).blocks()
+            val tall = report(long, language).saved("long-answers-${language.name.lowercase()}").blocks()
+            assertTrue("$language", tall[2].height > short[2].height * 1.5f)
         }
     }
 
