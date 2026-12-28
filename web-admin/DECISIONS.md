@@ -148,6 +148,10 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
 51. On the question screen in Urdu, the seconds left are in ordinary digits ("19", not Urdu digits) and stand in the centre of the top line,
     over the bar, level with "سوال 4/10". With very large text on a narrow phone they may stay at the end of the bar. The answers keep their
     Urdu marks. English and Roman Urdu stay as they are. The screen reader text stays.
+52. The quiz card stands on the Learn tab, as the last thing on the page, after "Prayer and Sunnah", and no longer on the Learn Salah page.
+    A wide window with the sidebar (iPad, Android tablet) has no Learn page: only there the card stays at the end of Learn Salah. So there is
+    always exactly one card, in one place, also when the window changes size. Everything the card says and does stays as it is, and so do
+    reminders and `daura://quiz`. Children do not see it.
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.
