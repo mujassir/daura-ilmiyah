@@ -157,7 +157,7 @@ struct PadRootView: View {
         case .qibla: QiblaView()
         case .duas: LearnDuaView()
         case .hadith: LearnDuaView(book: .hadith)
-        case .salah: SalahView()
+        case .salah: SalahView(showsQuiz: true)
         case .settings: SettingsView(showsDone: false)
         }
     }

@@ -104,7 +104,7 @@ struct QuizRemindersView: View {
         let length = store.next?.round.map { $0.endsAt - $0.startsAt } ?? 600_000
         made.endDate = QuizDate.date(round.startsAt + max(300_000, length))
         made.url = QuizLink.url
-        made.notes = "Joining opens at \(QuizDate.clock(round.joinOpensAt)). The organiser can change the time: Daura shows the latest one in Learn Salah.\n\(QuizLink.url.absoluteString)"
+        made.notes = "Joining opens at \(QuizDate.clock(round.joinOpensAt)). The organiser can change the time: Daura shows the latest one in Learn.\n\(QuizLink.url.absoluteString)"
         event = made
     }
 

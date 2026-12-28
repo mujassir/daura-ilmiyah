@@ -333,6 +333,9 @@ struct SalahView: View {
     /// The 2D Animation lessons are hidden for now; true brings them back.
     private static let showsAnimation = false
 
+    /// On iPad with the sidebar, which has no Learn page for the quiz card.
+    var showsQuiz = false
+
     @AppStorage(SalahOption.last) private var last = ""
     @AppStorage(SalahOption.read) private var read = SalahRead()
     @AppStorage(SalahOption.pronunciation) private var pronunciation = true
@@ -364,7 +367,7 @@ struct SalahView: View {
                         Button { open(chapter) } label: { row(chapter) }.buttonStyle(.plain)
                     }
                 }
-                QuizCard()
+                if showsQuiz, QuizCard.isShown { QuizCard() }
                 Text("From the summary of “The Prophet’s Prayer” by Shaykh al-Albani, with pictures prepared by Mahmood ad-Dulaimi.")
                     .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
             }
@@ -373,6 +376,7 @@ struct SalahView: View {
             .frame(maxWidth: sizeClass == .regular ? 1180 : nil)
             .frame(maxWidth: .infinity)
         }
+        .background { if showsQuiz { Color.clear.followsQuiz() } }
         .dauraScreen(readable: false)
         .navigationTitle("Learn Salah")
         .toolbar {

@@ -160,7 +160,7 @@ final class QuizStore {
         guard isAllowed, !live.isOn else { return false }
         let ticks = QuizClock.ticks()
         // After a failure not at once again.
-        if let tried, ticks - tried < 10_000, fetched.map({ $0 < tried }) ?? true { return false }
+        if let tried, ticks - tried < (isWaitedFor ? 10_000 : 60_000), fetched.map({ $0 < tried }) ?? true { return false }
         guard let fetched, let offset = clock.offset else { return true }
         // Reminders that iOS refused are tried once more soon, and after that each time the server is asked.
         if refused.values.contains(1), ticks - fetched > 10_000 { return true }
@@ -172,6 +172,15 @@ final class QuizStore {
         case .playing, .missed: return age > 60_000
         case .finished(let results, _): return age > (next?.round?.id == results ? 15_000 : 600_000)
         default: return age > 600_000
+        }
+    }
+
+    /// The Learn tab alone, with no quiz near, can wait longer for a server or a connection that is away.
+    private var isWaitedFor: Bool {
+        guard !isShown else { return true }
+        switch moment {
+        case .joining, .playing, .missed, .finished: return true
+        default: return false
         }
     }
 
