@@ -394,7 +394,7 @@ struct QuizNameCard: View {
 
 extension View {
     func quizField() -> some View {
-        self.font(.body).padding(.horizontal, 14).frame(minHeight: 50)
+        self.padding(.horizontal, 14).frame(minHeight: 50)
             .background(Palette.canvas.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.adaptive(light: .systemGray2, dark: .systemGray2)) }
     }
@@ -582,13 +582,17 @@ struct QuizRegisterView: View {
                     .font(.footnote).foregroundStyle(Palette.muted)
             }
             .card()
+            // Not at the foot, where they would leave no room over the keyboard.
+            VStack(spacing: 6) {
+                Text("Your name, email and answers are sent to Daura. You can delete your registration at any time.")
+                    .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                Button("Just play, without email") { path = path.filter { if case .choose = $0 { true } else { false } } }
+                    .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }
+            .frame(maxWidth: .infinity)
         } foot: {
-            Text("Your name, email and answers are sent to Daura. You can delete your registration at any time.")
-                .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             QuizButton(draft.hasCode ? "Continue" : "Send me a code", isBusy: isBusy) { Task { await send() } }
                 .disabled(!QuizName.isPossible(draft.name) || !draft.trimmedEmail.contains("@"))
-            Button("Just play, without email") { path = path.filter { if case .choose = $0 { true } else { false } } }
-                .font(.subheadline.weight(.semibold)).frame(minHeight: 36)
         }
     }
 
@@ -624,12 +628,13 @@ struct QuizCodeView: View {
         QuizPage(title: "Register") {
             QuizSteps(number: 2)
             QuizHeading(title: "Enter your code")
-            Text("We sent a 6-digit code to **\(draft.sentTo ?? draft.trimmedEmail)**. It works for 10 minutes.").foregroundStyle(Palette.muted).tint(Palette.ink)
+            (Text("We sent a 6-digit code to ") + Text(verbatim: draft.sentTo ?? draft.trimmedEmail).bold().foregroundStyle(Palette.ink) + Text(". It works for 10 minutes."))
+                .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Code").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityHidden(true)
                 TextField("000000", text: $draft.code)
-                    .quizField()
                     .font(.system(size: size, weight: .bold).monospacedDigit()).tracking(6).multilineTextAlignment(.center)
+                    .quizField()
                     .keyboardType(.numberPad).textContentType(.oneTimeCode)
                     .focused($isTyping)
                     .accessibilityLabel("6-digit code")
