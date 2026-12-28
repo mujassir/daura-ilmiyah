@@ -175,6 +175,15 @@ class QuizScreensTest {
     @Composable private fun Live(state: LiveState, language: SalahLanguage = SalahLanguage.English) =
         LivePage(state, round("joining"), "Daura Live Quiz", allowed(state.languages), LanguageWish(language), phone.clock, { opened += "back" }, { opened += "next" }, { opened += "again" }, { opened += it }) { index, option -> chosen += index to option }
 
+    @Test fun `the waiting room of a prize player`() {
+        var state by mutableStateOf(state(Stage.Waiting))
+        show { Live(state) }
+        miss("prize round")
+        state = state.copy(enrolled = true)
+        see("You’re in, Bilal", "You’re in the prize round")
+        save("waiting-prize")
+    }
+
     @Test fun `the waiting room`() {
         show { Live(state(Stage.Waiting)) }
         see("Daura Live Quiz starts in", "0:30", "You’re in, Bilal", "128 players have joined", "20 seconds for each of the 5 questions", "The right answers and your points come at the end", "Roman Urdu")

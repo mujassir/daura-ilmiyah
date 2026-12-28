@@ -169,6 +169,7 @@ private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, lang
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (state.name.isBlank()) "You’re in" else "You’re in, ${state.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                             Text(joined(state.joined), style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.88f))
+                            if (state.enrolled) Text("You’re in the prize round", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Gold, textAlign = TextAlign.Center)
                             if (!state.isConnected) Lost(Color.White)
                             if (round != null) Column(Modifier.padding(top = 18.dp).fillMaxWidth().background(Color.White.copy(alpha = 0.1f), MaterialTheme.shapes.large).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                                 Rule(Icons.Rounded.Schedule, "${round.answerSeconds} seconds for each of the ${count(round.questions, "question")}")
