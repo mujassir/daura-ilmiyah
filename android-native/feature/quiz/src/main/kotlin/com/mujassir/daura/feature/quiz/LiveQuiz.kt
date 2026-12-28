@@ -30,7 +30,7 @@ data class LiveState(
     val stage: Stage = Stage.Idle,
     /** The server is answering. Otherwise the phone is trying to come back. */
     val isConnected: Boolean = false,
-    val startsAt: Long = 0, val joined: Int = 0, val total: Int = 0, /** Empty until the server says which. */ val languages: List<String> = emptyList(), val name: String = "", val enrolled: Boolean = false,
+    val startsAt: Long = 0, val joined: Int = 0, val total: Int = 0, /** Empty until the server says which. */ val languages: List<String> = emptyList(), val name: String = "", val enrolled: Boolean = false, /** With a confirmed email. Only [enrolled] says that an admin approved them for the prize. */ val registered: Boolean = false,
     val question: LiveQuestion? = null,
     /** Why the server did not let this phone in, in its own words. */
     val problem: Problem? = null,
@@ -203,7 +203,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                     it.copy(
                         // A question already on the screen stays until the server sends the one that is on now.
                         stage = if (it.stage == LiveState.Stage.Entering) LiveState.Stage.Waiting else it.stage, isConnected = true, startsAt = message.startsAt, joined = message.joined,
-                        total = message.total, languages = message.languages, name = message.me?.name ?: it.name, enrolled = message.me?.enrolled ?: it.enrolled,
+                        total = message.total, languages = message.languages, name = message.me?.name ?: it.name, enrolled = message.me?.enrolled ?: it.enrolled, registered = message.me?.registered ?: it.registered,
                     )
                 }
             }

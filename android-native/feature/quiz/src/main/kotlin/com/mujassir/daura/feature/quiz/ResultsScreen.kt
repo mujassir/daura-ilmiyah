@@ -95,7 +95,7 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
 @Composable
 internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit) = Page(padding, end = {
     if (results.review.isNotEmpty()) MainButton("See all answers", onClick = onReview)
-    if (next != null) SecondButton(if (next.registered) "You’re registered for ${times.day(next.startsAt)}" else "Register for ${times.day(next.startsAt)}", onClick = onNext)
+    if (next != null) SecondButton(if (next.registered) "You’re enrolled for ${times.day(next.startsAt)}" else "Enroll for ${times.day(next.startsAt)}", onClick = onNext)
     if (results.won.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
     OrganiserNote(hasRules, onRules)
 }) {
@@ -109,8 +109,8 @@ internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken:
     results.me?.let { ReportCard(it, results) }
     results.me?.takeIf { !it.enrolled }?.let { me ->
         Note(
-            if (me.registered) "You were registered but not chosen for the prize this time, so this score has no place."
-            else "You joined just to play, so this score has no place." + if (hasToken) "" else " Register with your email to be considered for the prize next time.",
+            if (me.registered) "You were enrolled but not approved for the prize round this time, so this score has no place."
+            else "You joined just to play, so this score has no place." + if (hasToken) "" else " Enroll with your email to be considered for the prize next time.",
         )
     }
     if (results.me == null) Note("You did not play in this quiz.")

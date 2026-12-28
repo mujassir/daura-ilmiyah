@@ -72,12 +72,12 @@ class QuizRemindersTest {
     @Test fun `registered, and the prize place a minute later`() {
         val due = START - DAY + MINUTE
         reminders.registered(mine(), "Daura Live Quiz")
-        assertEquals("You’re registered", shown!!.title)
+        assertEquals("You’re enrolled", shown!!.title)
         assertEquals("Daura Live Quiz: $day.", text)
         assertEquals("daura://quiz", shadowOf(shown!!.contentIntent).savedIntent.dataString)
         follow(next(me = me(invited = true, approvesAt = due)))
         assertEquals(listOf((due + 5_000 - START) / MINUTE), planned.take(1))
-        assertEquals("You’re registered", shown!!.title)
+        assertEquals("You’re enrolled", shown!!.title)
         // The app is closed: it cannot know, so it promises nothing.
         go(due + 5_000)
         assertEquals("Daura Live Quiz", shown!!.title)
@@ -146,7 +146,7 @@ class QuizRemindersTest {
         assertNull(shown)
         shadowOf(phone.context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         reminders.mayShow()
-        assertEquals("You’re registered", shown!!.title)
+        assertEquals("You’re enrolled", shown!!.title)
     }
 
     @Test fun `only those that were chosen, with a sound or without`() {

@@ -113,7 +113,7 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
     /** Says that the player is registered, or in the prize round at once. It never asks: without the permission it waits for [mayShow]. */
     fun registered(round: MyRound, title: String) {
         untold = round.copy(title = title).takeIf { !allowed }
-        if (untold == null) tell(round.id, if (round.enrolled) IN else "You’re registered", title, round.startsAt)
+        if (untold == null) tell(round.id, if (round.enrolled) IN else "You’re enrolled", title, round.startsAt)
     }
     /** Android was asked, by whichever screen. */
     fun mayShow() { untold?.let { registered(it, it.title) } }

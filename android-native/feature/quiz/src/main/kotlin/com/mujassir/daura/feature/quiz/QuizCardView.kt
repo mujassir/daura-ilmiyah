@@ -83,7 +83,7 @@ internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier:
     when (card) {
         is QuizCard.Register -> Invitation(card, times, modifier, last, note) { onOpen(Routes.Quiz) }
         is QuizCard.Invited -> Invited(card, times, modifier, last, inviting) { onOpen(RegisterForQuiz(card.round.id)) }
-        is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re registered", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else if (card.approving) "Your prize place is confirmed in about a minute" else "Waiting for the prize list", "Details", modifier, link = last) { onOpen(Routes.Quiz) }
+        is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re enrolled", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else if (card.approving) "Your prize place is confirmed in about a minute" else "Waiting for approval", "Details", modifier, link = last) { onOpen(Routes.Quiz) }
         is QuizCard.Join -> Small(
             "Starts in ${QuizTimes.countdown(card.round.startsAt - now)}", if (card.registered) joined(card.round.joined) else "Just play, without the prize", "Join", modifier, isNow = true, note = note,
             // Registered, there is nothing to ask.
@@ -92,17 +92,19 @@ internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier:
         is QuizCard.Between -> Small(
             if (card.why == QuizCard.Between.Why.Running) "Quiz is on" else "This quiz is cancelled",
             card.next?.let { nextOne(it.startsAt) } ?: if (card.why == QuizCard.Between.Why.Running) "Joining has closed" else ANNOUNCED,
-            if (card.next == null) null else if (card.registered) "Details" else "Register", modifier, link = last, note = note,
+            if (card.next == null) null else if (card.registered) "Details" else ENROLL, modifier, link = last, note = note,
         ) { onOpen(Routes.Quiz) }
         is QuizCard.Unplanned -> Small(card.title, ANNOUNCED, null, modifier, link = last) {}
-        is QuizCard.Results -> Small("See who won", card.next?.let(nextOne), "Results", modifier, link = if (card.next == null) null else "Register for the next one" to { onOpen(Routes.Quiz) }) { onOpen(QuizResult(card.round)) }
+        is QuizCard.Results -> Small("See who won", card.next?.let(nextOne), "Results", modifier, link = if (card.next == null) null else "Enroll for the next one" to { onOpen(Routes.Quiz) }) { onOpen(QuizResult(card.round)) }
     }
 }
 
 /** Every quiz has its own date, and nobody knows the next one before it is planned. */
+/** The button of the card, and the title of the form. */
+internal const val ENROLL = "Enroll for Quiz"
 internal const val ANNOUNCED = "The next date will be announced here"
 
-internal fun alsoRegistered(round: MyRound, times: QuizTimes) = "You are also registered for ${times.day(round.startsAt)}."
+internal fun alsoRegistered(round: MyRound, times: QuizTimes) = "You are also enrolled for ${times.day(round.startsAt)}."
 
 @Composable
 private fun AlsoLine(note: String?, align: TextAlign? = null) { if (note != null) Text(note, Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = align) }
@@ -120,9 +122,9 @@ private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modi
         }
     }
     Text("${count(round.questions, "question")} on Learn Salah. Everyone plays at the same time.", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
-    MainButton(if (card.canRegister) "Register" else "Details", colors = ButtonDefaults.buttonColors(Color.White, OnGold), onClick = onOpen)
+    MainButton(if (card.canRegister) ENROLL else "Details", colors = ButtonDefaults.buttonColors(Color.White, OnGold), onClick = onOpen)
     Text(
-        "Not registering? Join on ${times.soon(round.joinOpensAt)} at ${times.time(round.joinOpensAt)} and just play.", Modifier.fillMaxWidth().padding(top = 14.dp),
+        "Not enrolling? Join on ${times.soon(round.joinOpensAt)} at ${times.time(round.joinOpensAt)} and just play.", Modifier.fillMaxWidth().padding(top = 14.dp),
         style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center,
     )
     AlsoLine(note, TextAlign.Center)

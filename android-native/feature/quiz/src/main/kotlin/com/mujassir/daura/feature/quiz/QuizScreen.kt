@@ -150,7 +150,7 @@ private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, onRe
     Text(
         listOfNotNull(
             when { isReturn -> "Questions missed meanwhile score 0."; phase == QuizPhase.Running -> "Joining has closed. Nobody can join after the start."; phase == QuizPhase.Cancelled -> "The organiser cancelled it."; else -> "Thank you to everyone who played." },
-            if (hasNext && !isReturn) "You can register for the next one." else null,
+            if (hasNext && !isReturn) "You can enroll for the next one." else null,
         ).joinToString(" "),
         Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge,
     )
@@ -169,12 +169,14 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
     val canRegister = now < target.registerClosesAt
     if (canRegister) DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
         Way("Play for the prize", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep) {
-            if (me == null) Point("Register with your email and a code") else Point("Your email ${me.email} is confirmed already")
-            if (me?.invited == true) Point("You’re invited to the prize round") else Point("The organiser chooses the prize players from those registered")
-            Point("Chosen players can win 1st, 2nd or 3rd place")
+            Point(if (me == null) "Confirm your email with a code. If you win, we contact you there." else "Your email ${me.email} is confirmed. If you win, we contact you there.")
+            Point(if (me?.invited == true) "You’re invited: you are approved about a minute after you confirm" else "An admin then approves you for the prize round")
+            Point("Once approved, you can win 1st, 2nd or 3rd place")
         }
-        if (me == null) MainButton("Register with email", Modifier.padding(top = 16.dp)) { onOpen(RegisterForQuiz(target.id)) }
-        else MainButton(if (model.busy == "again") "Registering…" else "Register as ${me.name}", Modifier.padding(top = 16.dp), model.busy != "again") { model.run("again") { model.quiz.registerAgain(target.id, me.name) } }
+        // Above the button, so that nobody enrolls without having seen it.
+        Note("Enrolling alone does not put you in the prize round.", Modifier.padding(top = 12.dp))
+        if (me == null) MainButton("Enroll with email", Modifier.padding(top = 12.dp)) { onOpen(RegisterForQuiz(target.id)) }
+        else MainButton(if (model.busy == "again") "Enrolling…" else "Enroll as ${me.name}", Modifier.padding(top = 12.dp), model.busy != "again") { model.run("again") { model.quiz.registerAgain(target.id, me.name) } }
     }
     DauraCard(padding = 18.dp) {
         Way("Just play", Icons.Rounded.Group, Daura.colors.green) {
@@ -185,8 +187,8 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
         SecondButton(if (reminded.any { it.id == target.id }) "Change my reminders" else "Remind me to join", Modifier.padding(top = 16.dp)) { onOpen(QuizReminding(target.id)) }
     }
     Note(
-        if (canRegister) "Registering closes at ${times.time(target.registerClosesAt)} on ${times.soon(target.registerClosesAt)}. After that you can still join and just play."
-        else "Registering is closed. Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)} and just play.",
+        if (canRegister) "Enrolling closes at ${times.time(target.registerClosesAt)} on ${times.soon(target.registerClosesAt)}. After that you can still join and just play."
+        else "Enrolling is closed. Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)} and just play.",
         Modifier.fillMaxWidth(), TextAlign.Center,
     )
 }
@@ -210,23 +212,23 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
     val now by rememberQuizNow(model.quiz.clock)
     val isApproving = !target.chosen && target.approvesAt?.let { now < it + QuizCard.PATIENCE } == true
     HeroCard {
-        Text(if (target.chosen) "You’re in the prize round" else "You’re registered", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(if (target.chosen) "You’re in the prize round" else "You’re enrolled", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text("Starts ${times.until(target.startsAt)}, $day at $start", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         if (isApproving) Text("Your prize place is confirmed in about a minute.", Modifier.fillMaxWidth().padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     DauraCard {
         CardTitle("What happens next", Modifier.padding(bottom = 12.dp))
         val join = "Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)}"
-        Step(StepState.Done, "Email confirmed", "The organiser can now see you.")
+        Step(StepState.Done, "Email confirmed", "If you win, we contact you at this address.")
         if (target.chosen) {
-            Step(StepState.Done, "Chosen for the prize round", "You can take 1st, 2nd or 3rd place.")
+            Step(StepState.Done, "Approved for the prize round", "You can win 1st, 2nd or 3rd place.")
             Step(StepState.Next, join, "Be on time. Nobody can join after $start.", isLast = true)
         } else if (isApproving) {
             Step(StepState.Next, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
             Step(StepState.Later, join, "Be on time. Nobody can join after $start.", isLast = true)
         } else {
-            Step(StepState.Next, "Waiting for the prize list", "The organiser chooses the prize players before $day $start. We will email you if you are chosen.")
-            Step(StepState.Later, join, "Not chosen? You still play every question and get your report card.", isLast = true)
+            Step(StepState.Next, "Waiting for approval", "You are not in the prize round yet. An admin approves players before $day $start. We email you when you are approved.")
+            Step(StepState.Later, join, "Not approved? You still play every question and get your report card.", isLast = true)
         }
     }
     next.me?.let { me ->
@@ -234,7 +236,7 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
         DauraCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Registered as", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
+                    Text("Enrolled as", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
                     Text(me.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
                     Text(me.email, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink)
                 }
@@ -293,15 +295,15 @@ private fun Leaving(model: QuizModel, target: Target?, next: QuizNext) {
     val times = rememberTimes(model.quiz.clock)
     // Closed when another quiz becomes the next one: the answer would be about that.
     var asks by rememberSaveable(target?.id) { mutableStateOf(false) }
-    TextButton({ asks = true }, enabled = model.busy != "leave") { Text(if (target == null) "Delete my registration" else "Cancel or delete my registration", color = Daura.colors.red, textAlign = TextAlign.Center) }
+    TextButton({ asks = true }, enabled = model.busy != "leave") { Text(if (target == null) "Delete my enrollment" else "Cancel or delete my enrollment", color = Daura.colors.red, textAlign = TextAlign.Center) }
     if (asks) AlertDialog(
-        { asks = false }, title = { Text(if (target == null) "Delete your registration?" else "Cancel or delete?") },
-        text = { Text(if (target == null) "Your name, email and answers are removed from Daura. This cannot be undone." else "Cancel for ${times.day(target.startsAt)} only, and ${next.me?.email ?: "your email"} stays confirmed for the next quiz.\n\nOr delete your registration: your name, email and answers are removed from Daura. This cannot be undone.") },
+        { asks = false }, title = { Text(if (target == null) "Delete your enrollment?" else "Cancel or delete?") },
+        text = { Text(if (target == null) "Your name, email and answers are removed from Daura. This cannot be undone." else "Cancel for ${times.day(target.startsAt)} only, and ${next.me?.email ?: "your email"} stays confirmed for the next quiz.\n\nOr delete your enrollment: your name, email and answers are removed from Daura. This cannot be undone.") },
         // Below each other, as each needs a full sentence.
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 if (target != null) TextButton({ asks = false; model.run("leave") { model.quiz.cancel(target.id) } }) { Text("Cancel for this quiz", textAlign = TextAlign.End) }
-                TextButton({ asks = false; model.run("leave") { model.quiz.delete() } }, colors = ButtonDefaults.textButtonColors(contentColor = Daura.colors.red)) { Text("Delete my registration", textAlign = TextAlign.End) }
+                TextButton({ asks = false; model.run("leave") { model.quiz.delete() } }, colors = ButtonDefaults.textButtonColors(contentColor = Daura.colors.red)) { Text("Delete my enrollment", textAlign = TextAlign.End) }
                 TextButton({ asks = false }) { Text("Keep it") }
             }
         },
@@ -355,7 +357,7 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
             CardTitle("You’re playing as ${if (isRegistered) next.me?.name else state.name}", Modifier.padding(bottom = 10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Point("All ${count(round.questions, "question")} and your own report card")
-                if (next.me?.of(round.id)?.enrolled == true) Point("You can take 1st, 2nd or 3rd place") else Point("You cannot win a place this time", isGiven = false)
+                if (next.me?.of(round.id)?.enrolled == true) Point("You can win 1st, 2nd or 3rd place") else Point("You cannot win a place this time", isGiven = false)
             }
         } else {
             DauraCard {
@@ -368,7 +370,7 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Point("All ${count(round.questions, "question")} and your own report card")
                     Point("You cannot win a place this time", isGiven = false)
-                    Note("To be considered for the prize next time, register with your email after the quiz.")
+                    Note("To be considered for the prize next time, enroll with your email after the quiz.")
                 }
             }
         }

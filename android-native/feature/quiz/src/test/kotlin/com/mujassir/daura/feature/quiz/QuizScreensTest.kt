@@ -93,8 +93,8 @@ class QuizScreensTest {
 
     @Test fun `the invitation`() {
         card(QuizCard.of(next(), null, "", START - 2 * DAY)!!, START - 2 * DAY)
-        see("Daura Live Quiz", "5 questions on Learn Salah", "Not registering?")
-        compose.onNodeWithText("Register").performClick()
+        see("Daura Live Quiz", "5 questions on Learn Salah", "Not enrolling?")
+        compose.onNodeWithText("Enroll for Quiz").performClick()
         assertEquals(listOf<Any>(Routes.Quiz), opened)
         save("card")
     }
@@ -110,7 +110,7 @@ class QuizScreensTest {
         val next = next(me = me(registered = false, more = listOf(mine("r5", START + 5 * DAY), mine("r7", START + 7 * DAY))))
         assertNull(next(me = me(more = listOf(mine("r5", START + 5 * DAY)))).alsoRegistered)
         show { QuizCardView(QuizCard.of(next, null, "", START - DAY)!!, START - DAY, times, also = next.alsoRegistered) { opened += it } }
-        see("Register", "You are also registered for ${times.day(START + 5 * DAY)}.")
+        see("Enroll for Quiz", "You are also enrolled for ${times.day(START + 5 * DAY)}.")
         save("card-also")
     }
 
@@ -135,6 +135,7 @@ class QuizScreensTest {
         compose.onNodeWithText("Try Again").performClick()
         wait("How do you want to play?")
         see("Play for the prize", "Just play", "You cannot win a place", "Google does not run it")
+        see("Confirm your email with a code. If you win, we contact you there.", "An admin then approves you for the prize round", "Once approved, you can win 1st, 2nd or 3rd place", "Enrolling alone does not put you in the prize round.", "Enroll with email")
         miss("Prize rules") // none are written yet
         save("choose")
         compose.onNodeWithText("Remind me to join").performScrollTo().performClick()
@@ -210,7 +211,7 @@ class QuizScreensTest {
         val due = phone.clock.now() + MINUTE
         phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(invited = true, approvesAt = due))}}""") }
         compose.onNodeWithText("Confirm my place").performClick()
-        wait("You’re registered")
+        wait("You’re enrolled")
         see("Your prize place is confirmed in about a minute")
         assertEquals("""{"roundId":"r1","name":"Bilal","device":"${phone.quiz.now.device}","platform":"android"}""", phone.requests.last().body!!.utf8())
         save("card-approving")
@@ -228,13 +229,65 @@ class QuizScreensTest {
         assertEquals(before, phone.requests.size)
     }
 
+    @Test fun `enrolled, and waiting for an admin`() {
+        known(me())
+        val model = phone.model()
+        show { QuizScreen({}, { opened += it }, model) }
+        wait("You’re enrolled")
+        see("Email confirmed", "If you win, we contact you at this address.", "Waiting for approval", "You are not in the prize round yet. An admin approves players before", "We email you when you are approved.", "Not approved? You still play every question and get your report card.", "Enrolled as")
+        miss("about a minute")
+        save("registered")
+        phone.answer = { json(DauraJson.encodeToString(next(me = me(enrolled = true)))) }
+        runBlocking { phone.quiz.refresh() }
+        wait("Approved for the prize round")
+        see("You’re in the prize round", "You can win 1st, 2nd or 3rd place.")
+        save("registered-approved")
+    }
+
+    @Test fun `invited, the page says when the place comes`() {
+        known(me(registered = false, invited = true))
+        val model = phone.model()
+        show { QuizScreen({}, { opened += it }, model) }
+        wait("How do you want to play?")
+        see("Your email bilal@example.com is confirmed. If you win, we contact you there.", "You’re invited: you are approved about a minute after you confirm", "Enroll as Bilal")
+        save("choose-invited")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-320dpi")
+    fun `on a small phone with large text the words and buttons fit`() {
+        var page by mutableStateOf(0)
+        phone.answer = { json(DauraJson.encodeToString(next())) }
+        val model = phone.model()
+        show(fontScale = 2f) { if (page == 0) QuizCardView(QuizCard.of(next(), null, "", START - 2 * DAY)!!, START - 2 * DAY, times) {} else QuizScreen({}, {}, model) }
+        compose.onNodeWithText("Enroll for Quiz").assertIsDisplayed()
+        save("card-small-large")
+        page = 1
+        wait("How do you want to play?")
+        // The line is above the button: nobody gets to the button without passing it.
+        val note = compose.onNodeWithText("Enrolling alone does not put you in the prize round.").performScrollTo().fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithText("Enroll with email").performScrollTo().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Enrolling alone does not put you in the prize round.").performScrollTo()
+        save("choose-small-large")
+        assertTrue(compose.onNodeWithText("Enrolling alone does not put you in the prize round.").fetchSemanticsNode().boundsInRoot.bottom <= compose.onNodeWithText("Enroll with email").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(note.height > 0 && button.height > 0)
+    }
+
+    @Test fun `nothing people read in the quiz says register, chosen or prize list`() {
+        val texts = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            file.readLines().filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") || it.trim().startsWith("/**") }.flatMap { line -> Regex("\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(line).map { it.groupValues[1].replace(Regex("\\$\\{[^}]*\\}"), "") } }
+        }.toList()
+        assertTrue(texts.size > 300)
+        // Names from the code inside a text are not read by anyone. The address of the server keeps its name.
+        assertEquals(emptyList<String>(), texts.filter { Regex("regist|chosen|prize list|enrol(?!l)", RegexOption.IGNORE_CASE).containsMatchIn(it) && it != "v1/register" })
+    }
+
     @Test fun `registered, with the prize place on its way and then there`() {
         known(me(invited = true, approvesAt = phone.clock.now() + MINUTE))
         val model = phone.model()
         show { QuizScreen({}, { opened += it }, model) }
-        wait("You’re registered")
+        wait("You’re enrolled")
         see("Your prize place is confirmed in about a minute.", "Confirmed in about a minute. This page shows it by itself.")
-        miss("Waiting for the prize list")
+        miss("Waiting for approval")
         save("registered-approving")
         phone.answer = { json(DauraJson.encodeToString(next(me = me(enrolled = true, invited = true)))) }
         runBlocking { phone.quiz.refresh() }
@@ -251,7 +304,7 @@ class QuizScreensTest {
         see("bilal@example.com")
         miss("Send me a code")
         phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(invited = true))}}""") }
-        compose.onNode(hasText("Register") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("Enroll") and hasClickAction()).performScrollTo().performClick()
         compose.waitUntil(20_000) { idle(); isDone }
         assertEquals("Bearer t1", phone.requests.last().headers["Authorization"])
     }
@@ -274,6 +327,12 @@ class QuizScreensTest {
         state = state.copy(enrolled = true)
         see("You’re in, Bilal", "You’re in the prize round")
         save("waiting-prize")
+    }
+
+    @Test fun `the waiting room of someone enrolled and not approved`() {
+        show { Live(state(Stage.Waiting).copy(registered = true)) }
+        see("You are not in the prize round this time. You play every question.")
+        miss("You’re in the prize round")
     }
 
     @Test fun `the waiting room`() {
@@ -397,8 +456,8 @@ class QuizScreensTest {
         val model = phone.model()
         show { QuizScreen({}, { opened += it }, model) }
         wait("The next date will be announced here")
-        see("See the last results", "Delete my registration")
-        miss("Register with", "Friday", "week")
+        see("See the last results", "Delete my enrollment")
+        miss("Enroll with", "Friday", "week")
         save("unplanned")
     }
 
@@ -406,17 +465,17 @@ class QuizScreensTest {
         var card by mutableStateOf<QuizCard>(QuizCard.Unplanned("Daura Live Quiz", "r0"))
         show { QuizCardView(card, START, times) { opened += it } }
         see("Daura Live Quiz", "The next date will be announced here")
-        miss("Register")
+        miss("Enroll")
         compose.onNodeWithText("See the last results").performClick()
         assertEquals(listOf<Any>(QuizResult("r0")), opened)
         card = QuizCard.Results("Daura Live Quiz", "r0", null)
         see("See who won")
-        miss("Register for the next one")
+        miss("Enroll for the next one")
         card = QuizCard.Results("Daura Live Quiz", "r0", START + DAY)
-        see("Register for the next one")
+        see("Enroll for the next one")
         card = QuizCard.Between("Daura Live Quiz", QuizCard.Between.Why.Running, null, false)
         see("Quiz is on", "Joining has closed")
-        miss("Register", "Details")
+        miss("Enroll", "Details")
         card = QuizCard.Between("Daura Live Quiz", QuizCard.Between.Why.Cancelled, null, false)
         see("This quiz is cancelled", "The next date will be announced here")
         card = QuizCard.Return("Daura Live Quiz", round("running"))
@@ -503,7 +562,7 @@ class QuizScreensTest {
         see("Maryam", "Yusuf", "Aisha", "5th place", "3 of 5", "wrong", "missed", "Report a winner’s name", "Prize rules")
         save("results")
         me = QuizResults.Mine("Bilal", registered = true, points = 30, right = 3, total = 5)
-        see("30 points", "registered but not chosen")
+        see("30 points", "enrolled but not approved")
         miss("place of", "5th place")
         me = QuizResults.Mine("Omar", points = 30, right = 3, total = 5)
         see("You joined just to play")

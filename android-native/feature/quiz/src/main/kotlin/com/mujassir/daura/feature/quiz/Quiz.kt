@@ -191,7 +191,7 @@ class Quiz @Inject constructor(
     }
 
     private suspend fun <T> known(work: suspend (String) -> T): T = try {
-        work(now.token ?: throw QuizError(401, "unauthorized", "Register with your email again."))
+        work(now.token ?: throw QuizError(401, "unauthorized", "Enroll with your email again."))
     } catch (error: QuizError) {
         if (error.isUnknownPlayer) forget()
         throw error

@@ -69,7 +69,7 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
     val change = { isSent = false; code = ""; isNew = false; model.problem = null }
     BackHandler(isSent) { change() }
 
-    DauraScreen("Register", if (isSent) change else onBack) { padding ->
+    DauraScreen(ENROLL, if (isSent) change else onBack) { padding ->
         val idle = model.busy == null
         if (!isSent) {
             val canSend = idle && name.isNotBlank() && Regex("\\S+@\\S+\\.\\S+").matches(email.trim())
@@ -77,13 +77,13 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
             val isSame = known != null && email.trim().equals(known.email, ignoreCase = true)
             val send = {
                 if (!canSend) Unit
-                else if (isSame) model.run("register", { if (allowed != null) model.quiz.agree(allowed); onDone() }) { model.quiz.registerAgain(round, name) }
+                else if (isSame) model.run("enroll", { if (allowed != null) model.quiz.agree(allowed); onDone() }) { model.quiz.registerAgain(round, name) }
                 else model.run("code", { if (allowed != null) model.quiz.agree(allowed); isSent = true }) { model.quiz.sendCode(email) }
             }
             Page(padding, end = {
                 Problem(model.problem?.message)
-                Note("Your name, email and answers are sent to Daura. You can delete your registration at any time.", align = TextAlign.Center)
-                MainButton(if (isSame) (if (idle) "Register" else "Registering…") else if (idle) "Send me a code" else "Sending…", enabled = canSend, onClick = send)
+                Note("Your name, email and answers are sent to Daura. You can delete your enrollment at any time.", align = TextAlign.Center)
+                MainButton(if (isSame) (if (idle) "Enroll" else "Enrolling…") else if (idle) "Send me a code" else "Sending…", enabled = canSend, onClick = send)
                 TextButton(onJustPlay, enabled = idle) { Text("Just play, without email") }
             }) {
                 Steps(1)
@@ -99,15 +99,15 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
                         email, { email = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress; contentDescription = "Your email" }, idle, singleLine = true, shape = MaterialTheme.shapes.medium,
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
                     )
-                    Note("The organiser uses it to know who you are and to choose the prize players. Other players never see it.", Modifier.padding(top = 8.dp))
+                    Note("We send a code to check that it is yours, and contact you there if you win. Other players never see it.", Modifier.padding(top = 8.dp))
                 }
                 if (allowed != null) LanguageCard(allowed, wish, model.quiz::speak)
             }
         } else {
-            val confirm = { if (idle && code.length == 6) model.run("register", onDone) { model.quiz.register(round, name, email, code) } }
+            val confirm = { if (idle && code.length == 6) model.run("enroll", onDone) { model.quiz.register(round, name, email, code) } }
             Page(padding, end = {
                 Problem(model.problem?.message)
-                MainButton(if (model.busy == "register") "Confirming…" else "Confirm", enabled = idle && code.length == 6, onClick = confirm)
+                MainButton(if (model.busy == "enroll") "Confirming…" else "Confirm", enabled = idle && code.length == 6, onClick = confirm)
             }) {
                 Steps(2)
                 BigTitle("Enter your code")

@@ -68,7 +68,7 @@ class QuizTest {
         phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""") }
         quiz.register("r1", "Bilal", "bilal@example.com", "123456")
         // Not on the list: told at once.
-        assertEquals(listOf("You’re registered"), told())
+        assertEquals(listOf("You’re enrolled"), told())
         quiz.cancel("r1")
         assertEquals(emptyList<String>(), told())
         says(next(me = me(registered = false, invited = true)))
