@@ -174,13 +174,13 @@ private struct QuizWaitingView: View {
             let left = QuizClock.seconds(until: start, now: now)
             let lead = round.map { $0.startsAt - $0.joinOpensAt } ?? 60_000
             ZStack {
-                GeometricPattern().stroke(.white.opacity(0.10), lineWidth: 2).frame(width: 340, height: 340)
                 Circle().stroke(.white.opacity(0.18), lineWidth: 10)
                 Circle().trim(from: 0, to: QuizClock.share(from: start - lead, to: start, now: now))
                     .stroke(Palette.goldOnGreen, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
                 Text(left > 0 ? QuizClock.text(left) : "Now").font(.system(size: digits, weight: .bold).monospacedDigit()).minimumScaleFactor(0.4).lineLimit(1).padding(24)
             }
             .frame(width: 210, height: 210)
+            .background { GeometricPattern().stroke(.white.opacity(0.10), lineWidth: 2).frame(width: 340, height: 340) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Starts in \(QuizClock.spoken(left))")
         }
@@ -345,7 +345,7 @@ private struct QuizOptionRow: View {
                 sign.accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: 72) // room for "Your answer", so that nothing moves
             .background(isMine ? Palette.green.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(border, lineWidth: isMine ? 2.5 : 1.5) }
