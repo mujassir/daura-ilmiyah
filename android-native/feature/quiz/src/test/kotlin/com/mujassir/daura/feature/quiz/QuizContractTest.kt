@@ -14,11 +14,14 @@ class QuizContractTest {
     @Test fun `the next round, with what this version does not know`() {
         val next = DauraJson.decodeFromString<QuizNext>(
             """{"serverTime":5,"on":true,"title":"Daura Live Quiz","rules":null,"newer":{"a":1},
-            "round":{"id":"r1","startsAt":100,"joinOpensAt":40,"registerClosesAt":40,"state":"open","questions":25,"answerSeconds":20,"revealSeconds":4,"points":10,"joined":0,"extra":true},
-            "following":{"id":"r2","startsAt":700},"lastResults":"r0","me":{"name":"Bilal","email":"bilal@example.com","registered":true,"enrolled":false,"followingRegistered":false}}""",
+            "round":{"id":"r1","startsAt":100,"joinOpensAt":40,"registerClosesAt":40,"state":"open","questions":25,"answerSeconds":20,"points":10,"languages":["en","ur","roman"],"joined":0,"extra":true},
+            "following":{"id":"r2","startsAt":700,"languages":["en"]},"lastResults":"r0","lastResultsStartsAt":3,"me":{"name":"Bilal","email":"bilal@example.com","registered":true,"enrolled":false,"followingRegistered":false}}""",
         )
-        assertEquals(25 * 24_000L, next.round!!.length)
+        assertEquals(25 * 22_000L, next.round!!.length)
         assertNull(next.rules)
+        assertEquals(listOf("en", "ur", "roman"), next.round.languages)
+        assertEquals(listOf("en"), next.following!!.languages)
+        assertEquals(3L, next.lastResultsStartsAt)
         assertTrue(next.me!!.registered)
     }
 
@@ -29,15 +32,14 @@ class QuizContractTest {
     }
 
     @Test fun `what is said in a live round`() {
-        val question = LiveMessage.of("""{"type":"question","serverTime":1,"index":6,"total":25,"text":{"en":"Q","ur":"س","roman":"S"},"options":[{"id":"a","text":{"en":"One","ur":"ایک","roman":"Aik"}}],"opensAt":1,"closesAt":20001,"yourChoice":null,"points":60}""")
+        val question = LiveMessage.of("""{"type":"question","serverTime":1,"index":6,"total":25,"text":{"en":"Q","ur":"س","roman":"S"},"options":[{"id":"a","text":{"en":"One","ur":"ایک","roman":"Aik"}}],"opensAt":1,"closesAt":20001,"yourChoice":null}""")
         assertEquals(6, (question as LiveMessage.Question).index)
         assertNull(question.yourChoice)
         assertEquals(LiveMessage.Accepted(6, "a"), LiveMessage.of("""{"type":"accepted","index":6,"choice":"a"}"""))
         assertEquals(LiveMessage.Late(6), LiveMessage.of("""{"type":"late","index":6}"""))
-        val reveal = LiveMessage.of("""{"type":"reveal","serverTime":1,"index":6,"correct":"b","yourChoice":"a","right":false,"points":60,"until":5}""") as LiveMessage.Reveal
-        assertEquals("b", reveal.correct)
-        assertNull(reveal.lesson)
-        assertEquals("24.2", (LiveMessage.of("""{"type":"reveal","serverTime":1,"index":6,"correct":"b","yourChoice":null,"right":false,"points":60,"until":5,"chapter":4,"lesson":"24.2"}""") as LiveMessage.Reveal).lesson)
+        assertEquals(LiveMessage.Closed(1, 6, "a", 5), LiveMessage.of("""{"type":"closed","serverTime":1,"index":6,"yourChoice":"a","until":5}"""))
+        assertNull((LiveMessage.of("""{"type":"closed","serverTime":1,"index":6,"yourChoice":null,"until":5}""") as LiveMessage.Closed).yourChoice)
+        assertEquals(listOf("ur"), (LiveMessage.of("""{"type":"welcome","serverTime":1,"startsAt":2,"key":"k","joined":1,"total":25,"languages":["ur"],"me":{"name":"B","registered":true,"enrolled":false}}""") as LiveMessage.Welcome).languages)
         assertEquals(LiveMessage.Cancelled, LiveMessage.of("""{"type":"cancelled"}"""))
         assertEquals(LiveMessage.Finished("r1"), LiveMessage.of("""{"type":"finished","roundId":"r1"}"""))
         assertEquals("full", (LiveMessage.of("""{"type":"error","code":"full","message":"The quiz is full."}""") as LiveMessage.Error).code)
@@ -64,8 +66,19 @@ class QuizContractTest {
         assertTrue("$first", first.values.all { it in 850..1_150 })
     }
 
-    @Test fun `English stands in for a missing translation`() {
-        assertEquals("Q", QuizText("Q", " ", "")[SalahLanguage.Urdu])
-        assertEquals("S", QuizText("Q", "س", "S")[SalahLanguage.Roman])
+    @Test fun `texts hold only the languages of their quiz`() {
+        val both = DauraJson.decodeFromString<QuizText>("""{"en":"Q","roman":"S"}""")
+        assertEquals("S", both[SalahLanguage.Roman])
+        assertEquals("Q", both[SalahLanguage.Urdu])
+        val urdu = DauraJson.decodeFromString<QuizText>("""{"ur":"س"}""")
+        assertEquals("س", urdu[SalahLanguage.English])
+        assertEquals("written as Urdu then", SalahLanguage.Urdu, urdu.shownIn(SalahLanguage.English))
+    }
+
+    @Test fun `missed is apart from wrong`() {
+        val results = DauraJson.decodeFromString<QuizResults>(
+            """{"roundId":"r1","languages":["en"],"me":{"right":1,"total":3},"review":[{"index":0,"text":{"en":"Q"},"options":[],"correct":"a","yourChoice":"a"},{"index":1,"text":{"en":"Q"},"options":[],"correct":"a","yourChoice":"b"},{"index":2,"text":{"en":"Q"},"options":[],"correct":"a","yourChoice":null}]}""",
+        )
+        assertEquals(1, results.missed)
     }
 }

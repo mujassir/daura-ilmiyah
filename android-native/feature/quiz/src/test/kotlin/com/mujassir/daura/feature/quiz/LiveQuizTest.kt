@@ -40,10 +40,11 @@ class LiveQuizTest {
 
     private fun wait(what: (LiveState) -> Boolean) = runBlocking { withTimeout(8_000) { live.state.first(what) } }
     private fun until(what: () -> Boolean) { val end = System.nanoTime() + 8_000_000_000; while (!what()) { check(System.nanoTime() < end) { "It took too long: ${table.said}" }; Thread.sleep(10) } }
-    private fun welcome() = table.say("""{"type":"welcome","serverTime":$now,"startsAt":$START,"key":"k1","joined":128,"total":5,"points":0,"me":{"name":"Omar","registered":false,"enrolled":false}}""")
-    private fun ask(index: Int = 0, mine: String? = null, closes: Long = now + 20_000, opens: Long = now, points: Int = 0) = table.say(
-        """{"type":"question","serverTime":$now,"index":$index,"total":5,"text":{"en":"Q$index","ur":"","roman":""},"options":[{"id":"a","text":{"en":"A","ur":"","roman":""}},{"id":"b","text":{"en":"B","ur":"","roman":""}}],"opensAt":$opens,"closesAt":$closes,"yourChoice":${mine?.let { "\"$it\"" }},"points":$points}""",
+    private fun welcome() = table.say("""{"type":"welcome","serverTime":$now,"startsAt":$START,"key":"k1","joined":128,"total":5,"languages":["en","ur"],"me":{"name":"Omar","registered":false,"enrolled":false}}""")
+    private fun ask(index: Int = 0, mine: String? = null, closes: Long = now + 20_000, opens: Long = now) = table.say(
+        """{"type":"question","serverTime":$now,"index":$index,"total":5,"text":{"en":"Q$index","ur":"","roman":""},"options":[{"id":"a","text":{"en":"A","ur":"","roman":""}},{"id":"b","text":{"en":"B","ur":"","roman":""}}],"opensAt":$opens,"closesAt":$closes,"yourChoice":${mine?.let { "\"$it\"" }}}""",
     )
+    private fun shut(mine: String?, index: Int = 0, more: String = "") = table.say("""{"type":"closed","serverTime":$now,"index":$index,"yourChoice":${mine?.let { "\"$it\"" }},"until":${now + 2_000}$more}""")
     private fun enter() {
         live.enter("r1")
         until { table.said.isNotEmpty() }
@@ -60,7 +61,8 @@ class LiveQuizTest {
 
         ask()
         val question = wait { it.stage == Stage.Question }.question!!
-        assertNull("nothing is known of the answer yet", question.answer)
+        assertNull(question.choice)
+        assertEquals(listOf("en", "ur"), live.state.value.languages)
         live.choose(0, "a")
         live.choose(0, "b") // the first is final
         until { table.said.size == 2 }
@@ -69,8 +71,8 @@ class LiveQuizTest {
         table.say("""{"type":"accepted","index":0,"choice":"a"}""")
         wait { it.question!!.isSent }
 
-        table.say("""{"type":"reveal","serverTime":$now,"index":0,"correct":"a","yourChoice":"a","right":true,"points":10,"until":${now + 4_000}}""")
-        wait { it.stage == Stage.Reveal }.let { assertEquals(10, it.points); assertTrue(it.question!!.answer!!.isRight) }
+        shut("a")
+        wait { it.question!!.isClosed }.let { assertEquals(Stage.Question, it.stage); assertEquals("a", it.question!!.choice) }
         table.say("""{"type":"finished","roundId":"r1"}""")
         wait { it.stage == Stage.Finished }
         assertEquals(2, table.said.size)
@@ -109,8 +111,52 @@ class LiveQuizTest {
         live.choose(0, "a")
         table.say("""{"type":"late","index":0}""")
         wait { it.question!!.isLate }
-        table.say("""{"type":"reveal","serverTime":$now,"index":0,"correct":"a","yourChoice":null,"right":false,"points":0,"until":${now + 4_000}}""")
-        wait { it.stage == Stage.Reveal }.question!!.let { assertNull(it.choice); assertTrue(it.isLate) }
+        shut(null)
+        wait { it.question!!.isClosed }.question!!.let { assertNull(it.choice); assertTrue(it.isLate) }
+    }
+
+    /** Even a server that said too much would not be heard. */
+    @Test fun `right and wrong leave no trace in a round`() {
+        enter()
+        val ends = listOf(""","right":true,"correct":"a","points":10""", ""","right":false,"correct":"b","points":0""").mapIndexed { index, more ->
+            ask(index)
+            wait { it.question?.index == index }
+            live.choose(index, "a")
+            shut("a", index, more)
+            wait { it.question!!.isClosed }.let { it.copy(question = it.question!!.copy(index = 0, text = QuizText(), options = emptyList(), opensAt = 0, closesAt = 0)) }
+        }
+        assertEquals(ends[0], ends[1])
+    }
+
+    @Test fun `in the pause of two seconds the question stays, and only the server ends it`() {
+        enter()
+        val closes = now + 300
+        ask(closes = closes)
+        wait { it.question?.index == 0 }
+        Thread.sleep(400)
+        shut(null)
+        assertTrue(wait { it.question!!.isClosed }.question!!.let { it.choice == null && !it.isLate })
+        Thread.sleep(maxOf(0, closes + 2_100 - now))
+        assertEquals("later than two seconds, it still waits", 0, live.state.value.question!!.index)
+        ask(1)
+        assertFalse(wait { it.question?.index == 1 }.question!!.isClosed)
+    }
+
+    @Test fun `back in the pause, nothing is sent any more`() {
+        enter()
+        ask(closes = now + 200)
+        wait { it.stage == Stage.Question }
+        Thread.sleep(250)
+        shut(null)
+        wait { it.question!!.isClosed }
+        table.open.last().close(1001, null)
+        until { table.open.size == 2 && table.said.size == 2 }
+        welcome()
+        ask(closes = now - 100, opens = now - 300)
+        shut(null)
+        Thread.sleep(200)
+        assertTrue(live.state.value.question!!.isClosed)
+        assertEquals(2, table.said.size)
     }
 
     @Test fun `after the closing time no tap counts`() {

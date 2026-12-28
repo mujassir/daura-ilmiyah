@@ -29,6 +29,8 @@ class QuizTimes(private val locale: Locale, private val is24: Boolean, private v
     fun time(time: Long): String = clock.format(at(time))
     /** Such as "Friday". */
     fun weekday(time: Long): String = weekday.format(at(time))
+    /** The weekday within the next days, and the whole date for a quiz that is further away. */
+    fun soon(time: Long) = if (ChronoUnit.DAYS.between(at(now()).toLocalDate(), at(time).toLocalDate()) in 0..6) weekday(time) else day(time)
     /** Such as "Friday, 8 January". */
     fun day(time: Long): String = long.format(at(time))
     /** Such as "Friday, 8 January, 9:00 PM". */

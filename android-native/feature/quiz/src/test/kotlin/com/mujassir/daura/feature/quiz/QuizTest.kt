@@ -89,7 +89,7 @@ class QuizTest {
     }
 
     @Test fun `results from before this phone's first quiz are no news`() = runBlocking {
-        says(next(last = "r0"))
+        says(next(last = "r0", lastAt = START - 2 * DAY))
         quiz.refresh()
         assertEquals("r0", quiz.seenNow)
         assertTrue(QuizCard.of(quiz.now.next, null, quiz.seenNow, START - DAY) is QuizCard.Register)

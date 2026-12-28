@@ -113,14 +113,14 @@ internal fun OrganiserNote(hasRules: Boolean, onRules: () -> Unit) = Column(hori
     if (hasRules) TextButton(onRules) { Text("Prize rules") }
 }
 
-/** Words of the quiz in the language of Learn Salah. */
+/** Words of the quiz in the player's language, or in one that they have. */
 @Composable
-internal fun QuizWords(text: QuizText, language: SalahLanguage, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) = when {
-    language == SalahLanguage.Urdu && text.isIn(language) -> Nastaliq(text[language], modifier, style, color)
+internal fun QuizWords(text: QuizText, language: SalahLanguage, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) = when (text.shownIn(language)) {
+    SalahLanguage.Urdu -> Nastaliq(text[language], modifier, style, color)
     else -> Text(
         text[language], modifier, color, textAlign = TextAlign.Left,
         // Urdu in Latin letters, so that TalkBack does not read it as English.
-        style = style.copy(localeList = LocaleList(if (language == SalahLanguage.Roman && text.isIn(language)) "ur-Latn" else "en"), textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+        style = style.copy(localeList = LocaleList(if (text.shownIn(language) == SalahLanguage.Roman) "ur-Latn" else "en"), textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
     )
 }
 

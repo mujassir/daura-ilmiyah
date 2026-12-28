@@ -9,33 +9,36 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 
-// What the quiz server and the app say to each other (`quiz/API.md` in the server's repository). Times are the server's, in
+// What the quiz server and the app say to each other (`web-admin/API.md`, version 8). Times are the server's, in
 // milliseconds since 1970. Fields and messages this version does not know are ignored.
 
 @Serializable
 data class QuizText(val en: String = "", val ur: String = "", val roman: String = "") {
-    /** English where a translation is missing. */
-    operator fun get(language: SalahLanguage) = when (language) { SalahLanguage.English -> en; SalahLanguage.Urdu -> ur; SalahLanguage.Roman -> roman }.ifBlank { en }
-    fun isIn(language: SalahLanguage) = language == SalahLanguage.English || when (language) { SalahLanguage.Urdu -> ur; else -> roman }.isNotBlank()
+    private fun own(language: SalahLanguage) = when (language) { SalahLanguage.English -> en; SalahLanguage.Urdu -> ur; SalahLanguage.Roman -> roman }
+    /** The language it can be shown in: the one asked for, or English, or whichever it has. */
+    fun shownIn(language: SalahLanguage) = listOf(language, SalahLanguage.English, SalahLanguage.Urdu, SalahLanguage.Roman).firstOrNull { own(it).isNotBlank() } ?: language
+    operator fun get(language: SalahLanguage) = own(shownIn(language))
 }
 
 /** The answer of `GET /v1/next`. */
 @Serializable
 data class QuizNext(
     val serverTime: Long, val on: Boolean = false, val title: String = "", val rules: QuizText? = null, val round: QuizRound? = null, val following: QuizFollowing? = null,
-    val lastResults: String? = null, val me: QuizMe? = null,
+    val lastResults: String? = null, val lastResultsStartsAt: Long? = null, val me: QuizMe? = null,
 )
 
 @Serializable
 data class QuizRound(
-    val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val state: String = "open", val questions: Int = 0, val answerSeconds: Int = 0, val revealSeconds: Int = 0,
-    val points: Int = 0, val joined: Int = 0,
+    val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val state: String = "open", val questions: Int = 0, val answerSeconds: Int = 0,
+    val points: Int = 0, val joined: Int = 0, val languages: List<String> = emptyList(),
 ) {
-    /** How long the questions take, from the start. */
-    val length: Long get() = questions * (answerSeconds + revealSeconds) * 1000L
+    /** About how long a question takes with the pause after it. Only for the card and the calendar: a live round goes by what the server says. */
+    val step: Long get() = answerSeconds * 1000L + 2_000
+    /** About how long the questions take, from the start. */
+    val length: Long get() = questions * step
 }
 
-@Serializable data class QuizFollowing(val id: String, val startsAt: Long)
+@Serializable data class QuizFollowing(val id: String, val startsAt: Long, val languages: List<String> = emptyList())
 @Serializable data class QuizMe(val name: String, val email: String = "", val registered: Boolean = false, val enrolled: Boolean = false, val followingRegistered: Boolean = false)
 
 @Serializable internal data class CodeRequest(val email: String, val device: String)
@@ -51,8 +54,11 @@ data class QuizRound(
 data class QuizResults(
     val roundId: String, val title: String = "", val startsAt: Long = 0, val questions: Int = 0, val winners: List<Winner> = emptyList(), val me: Mine? = null, val review: List<Reviewed> = emptyList(),
     /** How many played for the prize, where the server says so. */
-    val prizePlayers: Int? = null,
+    val prizePlayers: Int? = null, val languages: List<String> = emptyList(),
 ) {
+    /** The questions this phone gave no answer to in time. */
+    val missed: Int get() = review.count { it.yourChoice == null }
+
     @Serializable data class Winner(val place: Int, val name: String, val points: Int)
     @Serializable data class Mine(val name: String = "", val registered: Boolean = false, val enrolled: Boolean = false, val points: Int = 0, val right: Int = 0, val total: Int = 0, val averageMs: Long? = null, val place: Int? = null)
     @Serializable data class Reviewed(val index: Int, val text: QuizText, val options: List<QuizOption>, val correct: String, val yourChoice: String? = null, val chapter: Int = 0, val lesson: String? = null)
@@ -62,18 +68,16 @@ data class QuizResults(
 
 /** What the server says during a round. */
 internal sealed interface LiveMessage {
-    @Serializable data class Welcome(val serverTime: Long, val startsAt: Long, val key: String, val joined: Int = 0, val total: Int = 0, val points: Int = 0, val me: Player? = null) : LiveMessage
+    @Serializable data class Welcome(val serverTime: Long, val startsAt: Long, val key: String, val joined: Int = 0, val total: Int = 0, val languages: List<String> = emptyList(), val me: Player? = null) : LiveMessage
     @Serializable data class Player(val name: String = "", val registered: Boolean = false, val enrolled: Boolean = false)
     @Serializable data class Count(val joined: Int) : LiveMessage
     @Serializable data class Question(
-        val serverTime: Long, val index: Int, val total: Int, val text: QuizText, val options: List<QuizOption>, val opensAt: Long, val closesAt: Long, val yourChoice: String? = null, val points: Int = 0,
+        val serverTime: Long, val index: Int, val total: Int, val text: QuizText, val options: List<QuizOption>, val opensAt: Long, val closesAt: Long, val yourChoice: String? = null,
     ) : LiveMessage
     @Serializable data class Accepted(val index: Int, val choice: String) : LiveMessage
     @Serializable data class Late(val index: Int) : LiveMessage
-    /** [chapter] and [lesson]: where it is in the book, where the server says so. */
-    @Serializable data class Reveal(
-        val serverTime: Long, val index: Int, val correct: String, val yourChoice: String? = null, val right: Boolean = false, val points: Int = 0, val until: Long, val chapter: Int? = null, val lesson: String? = null,
-    ) : LiveMessage
+    /** Nobody can answer any more. Nothing in a round tells what was right. [until]: when the next question comes. */
+    @Serializable data class Closed(val serverTime: Long, val index: Int, val yourChoice: String? = null, val until: Long = 0) : LiveMessage
     @Serializable data class Finished(val roundId: String? = null) : LiveMessage
     data object Cancelled : LiveMessage
     @Serializable data class Error(val code: String, val message: String = "") : LiveMessage
@@ -88,7 +92,7 @@ internal sealed interface LiveMessage {
                 "question" -> DauraJson.decodeFromJsonElement<Question>(json)
                 "accepted" -> DauraJson.decodeFromJsonElement<Accepted>(json)
                 "late" -> DauraJson.decodeFromJsonElement<Late>(json)
-                "reveal" -> DauraJson.decodeFromJsonElement<Reveal>(json)
+                "closed" -> DauraJson.decodeFromJsonElement<Closed>(json)
                 "finished" -> DauraJson.decodeFromJsonElement<Finished>(json)
                 "cancelled" -> Cancelled
                 "error" -> DauraJson.decodeFromJsonElement<Error>(json)

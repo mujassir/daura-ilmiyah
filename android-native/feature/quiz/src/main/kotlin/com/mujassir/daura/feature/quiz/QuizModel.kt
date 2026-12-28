@@ -7,28 +7,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mujassir.daura.core.content.prayer.PrayerBooks
 import com.mujassir.daura.core.content.prayer.SalahBook
-import com.mujassir.daura.core.content.prayer.SalahLanguage
-import com.mujassir.daura.core.data.settings.AppSettings
-import com.mujassir.daura.core.data.settings.Settings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** What the screens of the quiz share. Each visit to a screen has its own, so [busy] and [problem] are that screen's. */
 @HiltViewModel
-class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: LiveQuiz, internal val reminders: QuizReminders, private val settings: AppSettings, private val books: PrayerBooks) : ViewModel() {
+class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: LiveQuiz, internal val reminders: QuizReminders, private val books: PrayerBooks) : ViewModel() {
     val state: StateFlow<QuizState> = quiz.state
     val seen: StateFlow<String> = quiz.seen.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.seenNow)
     /** null until it is known. */
     val isHidden: StateFlow<Boolean?> = quiz.isHidden.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    /** The language chosen in Learn Salah. */
-    val language: StateFlow<SalahLanguage> = settings.flow(Settings.salahLanguage).map(SalahLanguage::of).stateIn(viewModelScope, SharingStarted.Eagerly, SalahLanguage.of(settings[Settings.salahLanguage]))
+    val wish: StateFlow<LanguageWish> = quiz.wish.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.wishNow)
     private val _book = MutableStateFlow(books.salahNow)
     val book: StateFlow<SalahBook?> = _book
     fun openBook() { if (_book.value == null) viewModelScope.launch { _book.value = books.salah() } }
@@ -80,10 +75,9 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
 
 /** Belongs to one visit to the live round: leaving the screen leaves the round, and turning the phone does not. */
 @HiltViewModel
-class LiveModel @Inject constructor(internal val quiz: Quiz, internal val live: LiveQuiz, settings: AppSettings, private val books: PrayerBooks) : ViewModel() {
+class LiveModel @Inject constructor(internal val quiz: Quiz, internal val live: LiveQuiz) : ViewModel() {
     val state: StateFlow<LiveState> = live.state
-    val language: StateFlow<SalahLanguage> = settings.flow(Settings.salahLanguage).map(SalahLanguage::of).stateIn(viewModelScope, SharingStarted.Eagerly, SalahLanguage.of(settings[Settings.salahLanguage]))
-    val book: StateFlow<SalahBook?> = MutableStateFlow(books.salahNow).also { book -> if (book.value == null) viewModelScope.launch { book.value = books.salah() } }
+    val wish: StateFlow<LanguageWish> = quiz.wish.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.wishNow)
     val isHidden: StateFlow<Boolean?> = quiz.isHidden.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     override fun onCleared() = live.leave()

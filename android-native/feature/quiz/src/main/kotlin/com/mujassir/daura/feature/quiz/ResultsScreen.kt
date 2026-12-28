@@ -77,11 +77,11 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
     var reports by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(round) { model.loadResults(round) }
     DauraScreen("Results", onBack, snackbar = bar) { padding ->
-        val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("The results are coming…", Modifier.padding(padding))
+        val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("Working out the results…", Modifier.padding(padding))
             else MessageState("The results could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
         val times = rememberTimes(model.quiz.clock)
         // The round after this one, whichever of the two the server has it as.
-        val next = state.next?.takeIf { it.on }?.let { next -> next.round?.takeIf { it.id != round }?.let { next.target(it.id) } ?: next.following?.let { next.target(it.id) } }
+        val next = state.next?.takeIf { it.on }?.let { next -> next.round?.takeIf { it.id != round && it.state != "cancelled" }?.let { next.target(it.id) } ?: next.following?.let { next.target(it.id) } }
         ResultsPage(padding, shown, state.token != null, next, times, state.next?.rules != null, { onOpen(QuizReview(round)) }, { onOpen(Routes.Quiz) }, { onOpen(QuizRules) }) { reports = true }
         if (reports) ReportDialog(shown, model.busy == "report", { reports = false }) { name ->
             model.run("report", { reports = false; scope.launch { bar.showSnackbar("Thank you. We will look at this name.") } }) { model.quiz.report(round, name) }
@@ -93,7 +93,7 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
 
 @Composable
 internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit) = Page(padding, end = {
-    if (results.review.isNotEmpty()) MainButton("Review all ${count(results.review.size, "question")}", onClick = onReview)
+    if (results.review.isNotEmpty()) MainButton("See all answers", onClick = onReview)
     if (next != null) SecondButton(if (next.registered) "You’re registered for ${times.day(next.startsAt)}" else "Register for ${times.day(next.startsAt)}", onClick = onNext)
     if (results.winners.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
     OrganiserNote(hasRules, onRules)
@@ -102,7 +102,7 @@ internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken:
         Text("No winners this time", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text("Nobody played for the prize in this quiz.", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     } else Winners(results.winners.sortedBy { it.place })
-    results.me?.let { ReportCard(it, results.prizePlayers) }
+    results.me?.let { ReportCard(it, results) }
     results.me?.takeIf { !it.enrolled }?.let { me ->
         Note(
             if (me.registered) "You were registered but not chosen for the prize this time, so this score has no place."
@@ -145,7 +145,8 @@ private fun Winners(winners: List<QuizResults.Winner>) {
 }
 
 @Composable
-private fun ReportCard(me: QuizResults.Mine, players: Int?) = DauraCard {
+private fun ReportCard(me: QuizResults.Mine, results: QuizResults) = DauraCard {
+    val players = results.prizePlayers
     Text("Your report card", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
     val place = me.place
     Text(if (place != null) "${ordinal(place)} place" else count(me.points, "point"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Daura.colors.green)
@@ -154,6 +155,7 @@ private fun ReportCard(me: QuizResults.Mine, players: Int?) = DauraCard {
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Arrangement.spacedBy(12.dp)) {
         if (place != null) Fact("${me.points}", if (me.points == 1) "point" else "points")
         Fact("${me.right} of ${me.total}", "right")
+        if (results.review.isNotEmpty()) { Fact("${(me.total - me.right - results.missed).coerceAtLeast(0)}", "wrong"); Fact("${results.missed}", "missed") }
         me.averageMs?.let { Fact("%.1f s".format(Locale.ROOT, it / 1000.0), "average time") }
     }
 }
@@ -190,12 +192,12 @@ internal fun ReviewScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Un
     val results by model.results.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
     val book by model.book.collectAsStateWithLifecycle()
-    val language by model.language.collectAsStateWithLifecycle()
+    val wish by model.wish.collectAsStateWithLifecycle()
     LaunchedEffect(round) { model.openBook(); model.loadResults(round) }
-    DauraScreen("Review", onBack) { padding ->
+    DauraScreen("All answers", onBack) { padding ->
         val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding))
             else MessageState("The questions could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
-        ReviewPage(padding, shown, state.device, book, language, onOpen)
+        ReviewPage(padding, shown, state.device, book, wish.of(allowed(shown.languages)), onOpen)
     }
 }
 
@@ -207,7 +209,7 @@ internal fun ReviewPage(padding: PaddingValues, results: QuizResults, device: St
                 val isRight = one.yourChoice == one.correct
                 FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }, Arrangement.SpaceBetween) {
                     Text("Question ${one.index + 1}", style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
-                    if (results.me != null) Text(if (isRight) "Right" else if (one.yourChoice == null) "No answer" else "Not right", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = if (isRight) Daura.colors.green else Daura.colors.goldDeep)
+                    if (results.me != null) Text(if (isRight) "Right" else if (one.yourChoice == null) "Missed" else "Wrong", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = if (isRight) Daura.colors.green else Daura.colors.goldDeep)
                 }
                 InDirection(language) {
                     Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
@@ -249,7 +251,9 @@ private fun Answered(option: QuizOption, isRight: Boolean, isMine: Boolean, lang
 @Composable
 internal fun RulesScreen(onBack: () -> Unit, model: QuizModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
-    val language by model.language.collectAsStateWithLifecycle()
+    val wish by model.wish.collectAsStateWithLifecycle()
+    // They can be in languages that this quiz is not in.
+    val language = wish.chosen ?: wish.of(allowed(state.next?.round?.languages.orEmpty()))
     DauraScreen("Prize rules", onBack) { padding ->
         Page(padding) {
             state.next?.rules?.let { DauraCard { QuizWords(it, language, MaterialTheme.typography.bodyLarge, Modifier.fillMaxWidth(), Daura.colors.ink) } }

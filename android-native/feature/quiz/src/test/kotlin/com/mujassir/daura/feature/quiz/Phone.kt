@@ -32,10 +32,12 @@ internal const val DAY = 24 * HOUR
 /** Friday 8 January 2027, 21:00 UTC. */
 internal const val START = 1_799_442_000_000L
 
-internal fun round(state: String = "open", id: String = "r1", startsAt: Long = START) = QuizRound(id, startsAt, startsAt - MINUTE, startsAt - MINUTE, state, 5, 20, 4, 10, 128)
+internal fun round(state: String = "open", id: String = "r1", startsAt: Long = START) = QuizRound(id, startsAt, startsAt - MINUTE, startsAt - MINUTE, state, 5, 20, 10, 128, listOf("en", "ur", "roman"))
 internal fun me(registered: Boolean = true, enrolled: Boolean = false, following: Boolean = false) = QuizMe("Bilal", "bilal@example.com", registered, enrolled, following)
-internal fun next(round: QuizRound? = round(), me: QuizMe? = null, last: String? = null, on: Boolean = true) =
-    QuizNext(START - DAY, on, "Daura Live Quiz", null, round, QuizFollowing("r2", START + 7 * DAY), last, me)
+internal fun next(round: QuizRound? = round(), me: QuizMe? = null, last: String? = null, on: Boolean = true, following: QuizFollowing? = null, lastAt: Long = START - 2 * DAY) =
+    QuizNext(START - DAY, on, "Daura Live Quiz", null, round, following, last, lastAt.takeIf { last != null }, me)
+/** Planned after a cancelled one. */
+internal val other = QuizFollowing("r2", START + 9 * DAY, listOf("en"))
 
 internal class Memory(var kept: String? = null) : KeyVault {
     override fun read() = kept
@@ -77,7 +79,7 @@ internal class Phone(val memory: Memory = Memory(), settings: AppSettings? = nul
         people.start(FamilyRole.None, emptySet(), null)
     }
 
-    fun model() = QuizModel(quiz, live, reminders, settings, books)
+    fun model() = QuizModel(quiz, live, reminders, books)
     fun close() { live.leave(); server.close() }
 }
 

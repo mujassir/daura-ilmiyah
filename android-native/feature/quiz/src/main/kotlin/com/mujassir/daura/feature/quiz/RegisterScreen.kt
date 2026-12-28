@@ -61,6 +61,8 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
     var code by rememberSaveable { mutableStateOf("") }
     var isSent by rememberSaveable { mutableStateOf(false) }
     var isNew by rememberSaveable { mutableStateOf(false) }
+    val wish by model.wish.collectAsStateWithLifecycle()
+    val allowed = state.next?.target(round)?.languages
     val change = { isSent = false; code = ""; isNew = false; model.problem = null }
     BackHandler(isSent) { change() }
 
@@ -68,7 +70,7 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
         val idle = model.busy == null
         if (!isSent) {
             val canSend = idle && name.isNotBlank() && Regex("\\S+@\\S+\\.\\S+").matches(email.trim())
-            val send = { if (canSend) model.run("code", { isSent = true }) { model.quiz.sendCode(email) } }
+            val send = { if (canSend) model.run("code", { if (allowed != null) model.quiz.agree(allowed); isSent = true }) { model.quiz.sendCode(email) } }
             Page(padding, end = {
                 Problem(model.problem?.message)
                 Note("Your name, email and answers are sent to Daura. You can delete your registration at any time.", align = TextAlign.Center)
@@ -90,6 +92,7 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
                     )
                     Note("The organiser uses it to know who you are and to choose the prize players. Other players never see it.", Modifier.padding(top = 8.dp))
                 }
+                if (allowed != null) LanguageCard(allowed, wish, model.quiz::speak)
             }
         } else {
             val confirm = { if (idle && code.length == 6) model.run("register", onDone) { model.quiz.register(round, name, email, code) } }

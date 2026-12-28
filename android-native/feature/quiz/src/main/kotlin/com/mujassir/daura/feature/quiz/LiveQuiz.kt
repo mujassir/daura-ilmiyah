@@ -27,17 +27,17 @@ data class LiveState(
     val stage: Stage = Stage.Idle,
     /** The server is answering. Otherwise the phone is trying to come back. */
     val isConnected: Boolean = false,
-    val startsAt: Long = 0, val joined: Int = 0, val total: Int = 0, val points: Int = 0, val name: String = "", val enrolled: Boolean = false,
+    val startsAt: Long = 0, val joined: Int = 0, val total: Int = 0, /** Empty until the server says which. */ val languages: List<String> = emptyList(), val name: String = "", val enrolled: Boolean = false,
     val question: LiveQuestion? = null,
     /** Why the server did not let this phone in, in its own words. */
     val problem: Problem? = null,
 ) {
-    enum class Stage { Idle, /** Not let in yet. */ Entering, Waiting, Question, Reveal, Finished, Cancelled, Refused }
+    enum class Stage { Idle, /** Not let in yet. */ Entering, Waiting, Question, Finished, Cancelled, Refused }
     data class Problem(val code: String, val text: String)
-    val isOn get() = stage == Stage.Entering || stage == Stage.Waiting || stage == Stage.Question || stage == Stage.Reveal
+    val isOn get() = stage == Stage.Entering || stage == Stage.Waiting || stage == Stage.Question
 }
 
-/** A question, what was answered, and once it is closed the right answer. */
+/** A question and what was answered. Whether that was right is not known before the results. */
 data class LiveQuestion(
     val index: Int, val total: Int, val text: QuizText, /** In this phone's own order. */ val options: List<QuizOption>, val opensAt: Long, val closesAt: Long,
     /** The first tap, which is final. */
@@ -46,10 +46,9 @@ data class LiveQuestion(
     val isSent: Boolean = false,
     /** The server did not take it any more. */
     val isLate: Boolean = false,
-    val answer: Answer? = null,
-) {
-    data class Answer(val correct: String, val isRight: Boolean, val until: Long, val chapter: Int?, val lesson: String?)
-}
+    /** The server takes no more answers. */
+    val isClosed: Boolean = false,
+)
 
 /**
  * The live round: joins, comes back after a lost connection, and keeps what the server said. It belongs to the app and not
@@ -89,7 +88,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
         var isFirst = false
         _state.update { now ->
             val question = now.question
-            isFirst = now.stage == LiveState.Stage.Question && question?.index == index && question.choice == null && clock.now() < question.closesAt && question.options.any { it.id == option }
+            isFirst = now.stage == LiveState.Stage.Question && question?.index == index && question.choice == null && !question.isClosed && clock.now() < question.closesAt && question.options.any { it.id == option }
             if (isFirst) now.copy(question = question!!.copy(choice = option)) else now
         }
         // Without a connection it goes out when the phone is back, if there is still time.
@@ -175,7 +174,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                     it.copy(
                         // A question already on the screen stays until the server sends the one that is on now.
                         stage = if (it.stage == LiveState.Stage.Entering) LiveState.Stage.Waiting else it.stage, isConnected = true, startsAt = message.startsAt, joined = message.joined,
-                        total = message.total, points = message.points, name = message.me?.name ?: it.name, enrolled = message.me?.enrolled ?: it.enrolled,
+                        total = message.total, languages = message.languages, name = message.me?.name ?: it.name, enrolled = message.me?.enrolled ?: it.enrolled,
                     )
                 }
             }
@@ -188,16 +187,10 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             }
             is LiveMessage.Accepted -> change(message.index) { it.copy(choice = message.choice, isSent = true, isLate = false) }
             is LiveMessage.Late -> change(message.index) { it.copy(isLate = true) }
-            is LiveMessage.Reveal -> {
+            is LiveMessage.Closed -> {
                 clock.heard(message.serverTime)
-                _state.update { now ->
-                    val question = now.question?.takeIf { it.index == message.index } ?: return@update now.copy(points = message.points)
-                    // The server's word on what was answered is the one that counts.
-                    now.copy(stage = LiveState.Stage.Reveal, points = message.points, question = question.copy(
-                        choice = message.yourChoice, isSent = message.yourChoice != null, isLate = question.isLate || message.yourChoice == null && question.choice != null,
-                        answer = LiveQuestion.Answer(message.correct, message.right, message.until, message.chapter, message.lesson),
-                    ))
-                }
+                // The server's word on what was answered is the one that counts.
+                change(message.index) { it.copy(choice = message.yourChoice, isSent = message.yourChoice != null, isLate = message.yourChoice == null && (it.isLate || it.choice != null), isClosed = true) }
             }
             is LiveMessage.Finished -> { finish(); return End.Over }
             LiveMessage.Cancelled -> { _state.update { it.copy(stage = LiveState.Stage.Cancelled) }; return End.Over }
@@ -209,13 +202,13 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     private fun ask(round: String, message: LiveMessage.Question) {
         val before = _state.value.question?.takeIf { it.index == message.index }
         // Tapped while the connection was away, and the server does not have it yet.
-        val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.answer == null }
+        val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.isClosed != true }
         _state.update {
             it.copy(
-                stage = LiveState.Stage.Question, points = message.points, total = message.total,
+                stage = LiveState.Stage.Question, total = message.total,
                 question = LiveQuestion(
                     message.index, message.total, message.text, message.options.shuffledFor(quiz.now.device, round, message.index), message.opensAt, message.closesAt,
-                    choice = message.yourChoice ?: waiting, isSent = message.yourChoice != null, isLate = before?.isLate == true && message.yourChoice == null,
+                    choice = message.yourChoice ?: waiting, isSent = message.yourChoice != null, isLate = before?.isLate == true && message.yourChoice == null, isClosed = before?.isClosed == true,
                 ),
             )
         }

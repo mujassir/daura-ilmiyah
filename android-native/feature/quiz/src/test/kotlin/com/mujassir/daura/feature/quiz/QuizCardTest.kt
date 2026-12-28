@@ -21,7 +21,7 @@ class QuizCardTest {
     @Test fun `no card`() {
         assertNull(card(null, START))
         assertNull(card(next(on = false), START - DAY))
-        assertNull(card(next(round = null), START - DAY))
+        assertNull(card(next(round = null, on = false), START - DAY))
     }
 
     @Test fun `before the round`() {
@@ -38,28 +38,42 @@ class QuizCardTest {
         assertEquals(QuizCard.Join(title, round(), false), card(next(), START - MINUTE))
         assertEquals(QuizCard.Join(title, round(), true), card(next(me = me()), START - 1))
         assertEquals(QuizCard.Return(title, round()), card(next(), START, joined = "r1"))
-        assertEquals(QuizCard.Between(title, Why.Running, QuizFollowing("r2", START + 7 * DAY), false), card(next(), START))
+        assertEquals(QuizCard.Between(title, Why.Running, null, false), card(next(), START))
     }
 
     @Test fun `running, and registered for the next one`() =
-        assertEquals(true, (card(next(round("running"), me(following = true)), START + MINUTE) as QuizCard.Between).registered)
+        assertEquals(true, (card(next(round("running"), me(following = true), following = other), START + MINUTE) as QuizCard.Between).registered)
 
-    @Test fun `after the round`() {
+    @Test fun `after the round, before the server is asked again`() {
         val later = START + HOUR
-        assertEquals(QuizCard.Results(title, "r1", START + 7 * DAY), card(next(round("finished")), later))
-        // Not heard of since, the round is over all the same.
-        assertEquals(QuizCard.Results(title, "r1", START + 7 * DAY), card(next(), later))
-        assertEquals(Why.Finished, (card(next(round("finished")), later, seen = "r1") as QuizCard.Between).why)
+        assertEquals(QuizCard.Results(title, "r1", null), card(next(round("finished")), later))
+        assertEquals(QuizCard.Results(title, "r1", null), card(next(), later))
+        assertEquals(QuizCard.Unplanned(title, "r1"), card(next(round("finished")), later, seen = "r1"))
+    }
+
+    @Test fun `no quiz is planned`() {
+        assertEquals(QuizCard.Unplanned(title), card(next(round = null), START - DAY))
+        val news = next(round = null, last = "r0")
+        assertEquals(QuizCard.Results(title, "r0", null), card(news, START - DAY))
+        assertEquals(QuizCard.Unplanned(title, "r0"), card(news, START - DAY, seen = "r0"))
+        // Results are news for seven days.
+        assertTrue(card(news, START + 5 * DAY - 1) is QuizCard.Results)
+        assertEquals(QuizCard.Unplanned(title, "r0"), card(news, START + 5 * DAY))
     }
 
     @Test fun `the last results come first until they are opened`() {
         val now = START - DAY
-        assertEquals(QuizCard.Results(title, "r0", START), card(next(last = "r0", me = me()), now))
-        assertTrue(card(next(last = "r0", me = me()), now, seen = "r0") is QuizCard.Registered)
+        assertEquals(QuizCard.Results(title, "r0", START), card(next(last = "r0"), now))
+        assertEquals(QuizCard.Register(title, round(), true, "r0"), card(next(last = "r0"), now, seen = "r0"))
+        assertEquals("they give way to a registration", QuizCard.Registered(title, round(), false, "r0"), card(next(last = "r0", me = me()), now))
+        assertEquals(QuizCard.Register(title, round(), true, "r0"), card(next(last = "r0", lastAt = now - 7 * DAY), now))
         assertTrue(card(next(last = "r0"), START - 1) is QuizCard.Join)
     }
 
-    @Test fun `cancelled`() = assertEquals(Why.Cancelled, (card(next(round("cancelled"), me()), START - HOUR) as QuizCard.Between).why)
+    @Test fun `cancelled, with a new date and without`() {
+        assertEquals(QuizCard.Between(title, Why.Cancelled, null, false), card(next(round("cancelled"), me()), START - HOUR))
+        assertEquals(other, (card(next(round("cancelled"), following = other), START - HOUR) as QuizCard.Between).next)
+    }
 
     @Test fun `it asks again when something changes`() {
         assertEquals(MINUTE, QuizCard.wait(next(), START - 2 * MINUTE))
@@ -69,8 +83,8 @@ class QuizCardTest {
     }
 
     @Test fun `the round after this one keeps its distances`() {
-        val target = next(me = me(following = true)).target("r2")!!
-        assertEquals(START + 7 * DAY - MINUTE, target.joinOpensAt)
+        val target = next(me = me(following = true), following = other).target("r2")!!
+        assertEquals(START + 9 * DAY - MINUTE, target.joinOpensAt)
         assertTrue(target.registered)
         assertNull(next().target("r9"))
     }
@@ -82,13 +96,15 @@ class QuizCardTest {
         assertEquals("in 1 day", times(START - DAY - HOUR).until(START))
         assertEquals("in 23 hours", times(START - DAY + MINUTE).until(START))
         assertEquals("in 10 minutes", times(START - 10 * MINUTE - 900).until(START))
+        assertEquals("Friday", times(START - 2 * DAY).soon(START - 6 * HOUR))
+        assertEquals("further away than its weekday tells", times(START - 9 * DAY).day(START), times(START - 9 * DAY).soon(START))
         // The player's own zone.
         assertEquals("Saturday", times(0).weekday(START))
     }
 
     @Test fun `the question on now, for a phone that is not connected`() {
         assertEquals(1, round().questionAt(START))
-        assertEquals(2, round().questionAt(START + 24_000))
+        assertEquals(2, round().questionAt(START + 22_000))
         assertEquals(5, round().questionAt(START + HOUR))
     }
 }

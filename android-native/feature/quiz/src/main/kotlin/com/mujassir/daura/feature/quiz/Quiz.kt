@@ -2,6 +2,7 @@ package com.mujassir.daura.feature.quiz
 
 import android.content.Context
 import android.util.Log
+import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.data.AppStart
 import com.mujassir.daura.core.data.db.AppScope
 import com.mujassir.daura.core.data.family.EncryptedVault
@@ -9,8 +10,10 @@ import com.mujassir.daura.core.data.family.KeyVault
 import com.mujassir.daura.core.data.json.DauraJson
 import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.settings.AppSettings
+import com.mujassir.daura.core.data.settings.Settings
 import com.mujassir.daura.core.data.settings.setting
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -65,6 +68,18 @@ class Quiz @Inject constructor(
     val isHidden: Flow<Boolean> = combine(people.ready, people.who) { ready, who -> !ready || who.isChildView }.distinctUntilChanged()
     val seen: Flow<String> = settings.flow(SEEN)
     val seenNow get() = settings[SEEN]
+
+    /** For the language of the questions. It is the quiz's own: Learn Salah's does not change with it. */
+    val wishNow get() = LanguageWish(
+        settings[LANGUAGE].takeIf { it.isNotEmpty() }?.let(SalahLanguage::of), SalahLanguage.of(settings[Settings.salahLanguage]).takeIf { settings.has(Settings.salahLanguage) }, Locale.getDefault().language == "ur",
+    )
+    val wish: Flow<LanguageWish> = combine(settings.flow(LANGUAGE), settings.flow(Settings.salahLanguage)) { _, _ -> wishNow }.distinctUntilChanged()
+    fun speak(language: SalahLanguage) { settings[LANGUAGE] = language.key }
+    /** Whoever goes on with the language that was selected at first has chosen it too. An earlier choice stays for later quizzes. */
+    fun agree(allowed: List<SalahLanguage>) { if (allowed.size > 1 && wishNow.chosen == null) speak(wishNow.of(allowed)) }
+    /** Once for each round: that the player's language is not in it. */
+    fun isToTell(round: String) = settings[TOLD] != round
+    fun told(round: String) { settings[TOLD] = round }
 
     private val loaded = CompletableDeferred<Unit>()
     private val lock = Mutex()
@@ -178,5 +193,7 @@ class Quiz @Inject constructor(
     companion object {
         internal const val PLATFORM = "android"
         private val SEEN = setting("quiz.results.seen", "")
+        private val LANGUAGE = setting("quiz.language", "")
+        private val TOLD = setting("quiz.language.told", "")
     }
 }

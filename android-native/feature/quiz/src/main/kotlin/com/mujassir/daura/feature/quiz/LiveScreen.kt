@@ -22,21 +22,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -73,13 +73,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mujassir.daura.core.content.prayer.SalahBook
 import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.design.ConfirmDialog
 import com.mujassir.daura.core.design.Daura
@@ -94,8 +92,7 @@ import com.mujassir.daura.core.design.rememberHaptics
 @Composable
 internal fun LiveScreen(round: String, onBack: () -> Unit, onNext: () -> Unit, model: LiveModel = hiltViewModel(), onFinished: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
-    val language by model.language.collectAsStateWithLifecycle()
-    val book by model.book.collectAsStateWithLifecycle()
+    val wish by model.wish.collectAsStateWithLifecycle()
     val kept by model.quiz.state.collectAsStateWithLifecycle()
     // Also after Android stopped the app: the key of the round brings it back.
     LaunchedEffect(round) { model.live.enter(round) }
@@ -104,28 +101,29 @@ internal fun LiveScreen(round: String, onBack: () -> Unit, onNext: () -> Unit, m
     val view = LocalView.current
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     val about = kept.next?.round?.takeIf { it.id == round }
-    LivePage(state, about, kept.next?.name ?: QuizCard.TITLE, language, book, model.quiz.clock, onBack, onNext, { model.live.leave(); model.live.enter(round) }) { index, option -> model.live.choose(index, option) }
+    val languages = allowed(state.languages.ifEmpty { about?.languages.orEmpty() })
+    LivePage(state, about, kept.next?.name ?: QuizCard.TITLE, languages, wish, model.quiz.clock, onBack, onNext, { model.live.leave(); model.live.enter(round) }, model.quiz::speak) { index, option -> model.live.choose(index, option) }
 }
 
 @Composable
 internal fun LivePage(
-    state: LiveState, round: QuizRound?, title: String, language: SalahLanguage, book: SalahBook?, clock: QuizClock, onBack: () -> Unit, onNext: () -> Unit, onRetry: () -> Unit, onChoose: (Int, String) -> Unit,
+    state: LiveState, round: QuizRound?, title: String, languages: List<SalahLanguage>, wish: LanguageWish, clock: QuizClock, onBack: () -> Unit, onNext: () -> Unit, onRetry: () -> Unit, onSpeak: (SalahLanguage) -> Unit, onChoose: (Int, String) -> Unit,
 ) {
     var asks by rememberSaveable { mutableStateOf(false) }
-    val isPlaying = state.stage == LiveState.Stage.Question || state.stage == LiveState.Stage.Reveal
+    val isPlaying = state.stage == LiveState.Stage.Question
     BackHandler(isPlaying) { asks = true }
     when (state.stage) {
         LiveState.Stage.Idle, LiveState.Stage.Entering -> Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             LoadingState("Joining the quiz…", Modifier.weight(1f))
             OutlinedButton(onBack) { Text("Leave") }
         }
-        LiveState.Stage.Waiting -> WaitingRoom(state, round, title, clock, onBack)
-        LiveState.Stage.Question, LiveState.Stage.Reveal -> state.question?.let { QuestionPage(state, it, round, language, book, clock, onChoose) }
-        LiveState.Stage.Finished -> LoadingState("The results are coming…")
-        LiveState.Stage.Cancelled -> Stopped("This quiz is cancelled", "The organiser cancelled it. You can register for the next one.", "See the next quiz", onNext, onBack)
+        LiveState.Stage.Waiting -> WaitingRoom(state, round, title, languages, wish.of(languages), clock, onSpeak, onBack)
+        LiveState.Stage.Question -> state.question?.let { QuestionPage(state, it, wish.of(languages), clock, { asks = true }, onChoose) }
+        LiveState.Stage.Finished -> LoadingState(WORKING_OUT)
+        LiveState.Stage.Cancelled -> Stopped("This quiz is cancelled", "The organiser cancelled it.", "About the quiz", onNext, onBack)
         LiveState.Stage.Refused -> when (state.problem?.code) {
-            "closed" -> Stopped("The quiz has started", "Nobody can join after the start. You can register for the next one.", "See the next quiz", onNext, onBack)
-            "full" -> Stopped("The quiz is full", "No more players can join this time. You can register for the next one.", "See the next quiz", onNext, onBack)
+            "closed" -> Stopped("The quiz has started", "Nobody can join after the start.", "About the quiz", onNext, onBack)
+            "full" -> Stopped("The quiz is full", "No more players can join this time.", "About the quiz", onNext, onBack)
             "not_open" -> Stopped("Joining is not open yet", state.problem.text, "Try Again", onRetry, onBack)
             // Another name can be given there.
             else -> Stopped("You could not join", state.problem?.text.orEmpty(), "Go back", onBack, null)
@@ -143,7 +141,7 @@ private fun Stopped(title: String, text: String, action: String, onAction: () ->
 // The waiting room
 
 @Composable
-private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, clock: QuizClock, onLeave: () -> Unit) {
+private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, languages: List<SalahLanguage>, language: SalahLanguage, clock: QuizClock, onSpeak: (SalahLanguage) -> Unit, onLeave: () -> Unit) {
     val now = rememberQuizNow(clock)
     WhiteStatusBar()
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -176,6 +174,10 @@ private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, cloc
                                 Rule(Icons.Rounded.Schedule, "${round.answerSeconds} seconds for each of the ${count(round.questions, "question")}")
                                 Rule(Icons.Rounded.Check, "Your first tap is final")
                                 Rule(Icons.Rounded.EmojiEvents, "${count(round.points, "point")} for each right answer. Speed only separates equal scores.")
+                                Rule(Icons.Rounded.Star, "The right answers and your points come at the end")
+                            }
+                            Box(Modifier.padding(top = 8.dp).fillMaxWidth().background(Color.White.copy(alpha = 0.1f), MaterialTheme.shapes.large).padding(18.dp)) {
+                                LanguageChoice(languages, language, Color.White, Color.White.copy(alpha = 0.88f), Gold, onSpeak)
                             }
                         }
                     }
@@ -225,10 +227,15 @@ private fun Lost(color: Color) = InDirection(SalahLanguage.English) {
 
 private fun urdu(number: Int) = number.toString().map { '۰' + (it - '0') }.joinToString("")
 
+private const val WORKING_OUT = "Working out the results…"
+
+/** The same page from the moment a question opens until the next one, whatever was tapped and whether or not it was right. */
 @Composable
-private fun QuestionPage(state: LiveState, question: LiveQuestion, round: QuizRound?, language: SalahLanguage, book: SalahBook?, clock: QuizClock, onChoose: (Int, String) -> Unit) = InDirection(language) {
+private fun QuestionPage(state: LiveState, question: LiveQuestion, language: SalahLanguage, clock: QuizClock, onLeave: () -> Unit, onChoose: (Int, String) -> Unit) = InDirection(language) {
     val now = rememberQuizNow(clock)
     val isUrdu = language == SalahLanguage.Urdu
+    // The server says so a little later than the time is up.
+    val isOver by remember(question) { derivedStateOf { question.isClosed || now.value >= question.closesAt } }
     BoxWithConstraints(Modifier.fillMaxSize().background(Daura.colors.canvas).safeDrawingPadding().semantics { paneTitle = "Question ${question.index + 1} of ${question.total}" }, Alignment.TopCenter) {
         // A phone on its side: the question beside its answers, so that both are seen at once.
         val isLow = maxHeight < 480.dp && maxWidth > maxHeight
@@ -237,27 +244,26 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, round: QuizRo
             if (isLow) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
                 Number(question, isUrdu)
                 Box(Modifier.weight(1f)) { Timer(question, now, clock, isUrdu) }
-                Points(state, isUrdu)
-            } else Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
-                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Number(question, isUrdu); Points(state, isUrdu) }
+                TextButton(onLeave) { Text("Leave") }
+            } else Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) { Number(question, isUrdu); TextButton(onLeave) { Text("Leave") } }
                 Timer(question, now, clock, isUrdu)
                 // Its room is always kept: answers that move under the finger would be tapped by mistake.
-                if (state.isConnected) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { Lost(Daura.colors.red) } else Lost(Daura.colors.red)
+                if (state.isConnected) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { Lost(Daura.colors.ink) } else Lost(Daura.colors.ink)
             }
             val asked: @Composable (Modifier) -> Unit = { modifier -> QuizWords(question.text, language, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier.fillMaxWidth().semantics { heading() }, Daura.colors.ink) }
             val answers: @Composable ColumnScope.() -> Unit = {
-                val isOpen by remember(question) { derivedStateOf { question.answer == null && question.choice == null && now.value < question.closesAt } }
-                question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, isOpen, isLow) { onChoose(question.index, option.id) } }
+                question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, question.choice == null && !isOver, isLow) { onChoose(question.index, option.id) } }
             }
             if (isLow) Row(Modifier.weight(1f).padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.red); asked(Modifier); Below(question, language, state, round, book, now) }
+                Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.ink); asked(Modifier); Below(question, state, isOver) }
                 Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), content = answers)
             } else {
                 val scroll = remember(question.index) { androidx.compose.foundation.ScrollState(0) }
                 Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
                     asked(Modifier.padding(top = if (height < 600.dp) 0.dp else 4.dp, bottom = if (height < 600.dp) 6.dp else 14.dp))
                     answers()
-                    Below(question, language, state, round, book, now)
+                    Below(question, state, isOver)
                 }
             }
         }
@@ -265,35 +271,28 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, round: QuizRo
 }
 
 @Composable
-private fun Number(question: LiveQuestion, isUrdu: Boolean) =
-    HeadText("Question ${question.index + 1} of ${question.total}", "سوال ${urdu(question.index + 1)} از ${urdu(question.total)}", isUrdu, Daura.colors.ink)
-
-@Composable
-private fun Points(state: LiveState, isUrdu: Boolean) = HeadText(count(state.points, "point"), "${urdu(state.points)} پوائنٹس", isUrdu, Daura.colors.goldDeep)
-
-@Composable
-private fun HeadText(text: String, inUrdu: String, isUrdu: Boolean, color: Color) =
+private fun Number(question: LiveQuestion, isUrdu: Boolean) {
+    val text = "Question ${question.index + 1} of ${question.total}"
     // TalkBack may have no Urdu voice for the digits.
-    if (isUrdu) Nastaliq(inUrdu, Modifier.clearAndSetSemantics { contentDescription = text }, MaterialTheme.typography.titleMedium, color)
-    else Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
+    if (isUrdu) Nastaliq("سوال ${urdu(question.index + 1)} از ${urdu(question.total)}", Modifier.clearAndSetSemantics { contentDescription = text }, MaterialTheme.typography.titleMedium, Daura.colors.ink)
+    else Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
+}
 
-/** The bar and the seconds that are left, by the server's time. */
+/** The bar and the seconds that are left, by the server's time. It runs on after an answer, and its colours never change. */
 @Composable
 private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, isUrdu: Boolean) {
-    val isOver = question.answer != null
     val length = (question.closesAt - question.opensAt).coerceAtLeast(1)
-    fun share(at: Long) = if (isOver) 0f else ((question.closesAt - at).toFloat() / length).coerceIn(0f, 1f)
+    fun share(at: Long) = if (question.isClosed) 0f else ((question.closesAt - at).toFloat() / length).coerceIn(0f, 1f)
     val still = rememberStill()
     val share = remember(question.index) { mutableFloatStateOf(share(clock.now())) }
-    LaunchedEffect(question.index, isOver, still) {
+    LaunchedEffect(question.index, question.closesAt, question.isClosed, still) {
         share.floatValue = share(clock.now())
         // With the animations off it goes down by whole seconds, below.
         while (!still && share.floatValue > 0f) withFrameMillis { share.floatValue = share(clock.now()) }
     }
-    val seconds = if (isOver) 0 else ((question.closesAt - now.value).coerceAtLeast(0) + 999).div(1000).toInt().coerceAtMost((length / 1000).toInt())
-    val isShort = seconds in 1..5
+    val seconds = if (question.isClosed) 0 else ((question.closesAt - now.value).coerceAtLeast(0) + 999).div(1000).toInt().coerceAtMost(((length + 999) / 1000).toInt())
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        val full = if (isShort) Daura.colors.red else Daura.colors.gold
+        val full = Daura.colors.gold
         val rest = Daura.colors.line
         val fromRight = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
         Box(Modifier.weight(1f).height(10.dp).drawBehind {
@@ -303,84 +302,55 @@ private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, is
             if (wide > 0) drawRoundRect(full, Offset(if (fromRight) size.width - wide else 0f, 0f), Size(wide, size.height), round)
         })
         val said = Modifier.widthIn(min = 32.dp).clearAndSetSemantics { contentDescription = "${count(seconds, "second")} left" }
-        if (isUrdu) Nastaliq(urdu(seconds), said, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), if (isShort) Daura.colors.red else Daura.colors.ink, TextAlign.Center)
-        else Text("$seconds", said, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (isShort) Daura.colors.red else Daura.colors.ink, textAlign = TextAlign.Center)
+        if (isUrdu) Nastaliq(urdu(seconds), said, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), Daura.colors.ink, TextAlign.Center)
+        else Text("$seconds", said, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = Daura.colors.ink, textAlign = TextAlign.Center)
     }
     // Twice for a question, and only while there is something to do. The seconds themselves are read when touched.
     Spoken(if (question.choice != null) null else when (seconds) { in 8..10 -> "10 seconds left"; in 3..5 -> "5 seconds left"; else -> null })
 }
 
-/** One answer to choose from. What it is once the question is closed shows in a colour, an icon and a word. */
+/** One answer to choose from. The chosen one is marked in no colour that speaks of right or wrong, and without a sign. */
 @Composable
 private fun Option(question: LiveQuestion, option: QuizOption, letter: String, language: SalahLanguage, isOpen: Boolean, isLow: Boolean, onChoose: () -> Unit) {
     val haptics = rememberHaptics()
     val isMine = question.choice == option.id
-    val answer = question.answer
-    val isRight = answer?.correct == option.id
-    val isWrong = answer != null && isMine && !isRight
     val shape = RoundedCornerShape(20.dp)
-    val back = when { isRight -> Color(0xFF1F6438); else -> Daura.colors.card }
-    val ink = if (isRight) Color.White else Daura.colors.ink
-    val border: Pair<Dp, Color> = when { isWrong -> 2.dp to Daura.colors.red; isRight -> 2.dp to back; isMine -> 2.dp to Daura.colors.green; else -> 1.5.dp to Daura.colors.line }
-    val word = when { isRight && isMine -> "Your answer, right"; isRight -> "Right answer"; isWrong -> "Your answer, wrong"; isMine -> "Your answer"; else -> null }
     Row(
-        Modifier.fillMaxWidth().alpha(if (isMine || isRight || isOpen || question.choice == null && answer == null) 1f else 0.6f).clip(shape).background(back).border(border.first, border.second, shape)
+        Modifier.fillMaxWidth().alpha(if (isMine || question.choice == null) 1f else 0.6f).clip(shape).background(Daura.colors.card).background(if (isMine) Daura.colors.ink.copy(alpha = 0.08f) else Color.Transparent)
+            .border(if (isMine) 2.dp else 1.5.dp, if (isMine) Daura.colors.ink else Daura.colors.line, shape)
             .clickable(isOpen, role = Role.Button) { haptics.tick(); onChoose() }
-            .semantics(mergeDescendants = true) { selected = isMine; if (word != null) stateDescription = word }.heightIn(min = if (isLow) 52.dp else 64.dp).padding(horizontal = 16.dp, vertical = if (isLow) 4.dp else 10.dp),
+            .semantics(mergeDescendants = true) { selected = isMine; if (isMine) stateDescription = MINE }.heightIn(min = if (isLow) 52.dp else 64.dp).padding(horizontal = 16.dp, vertical = if (isLow) 4.dp else 10.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        Box(Modifier.background(if (isRight) Color.White.copy(alpha = 0.2f) else Daura.colors.gold.copy(alpha = 0.16f), MaterialTheme.shapes.small).sizeIn(minWidth = 34.dp, minHeight = 34.dp), Alignment.Center) {
-            val tint = if (isRight) Color.White else Daura.colors.goldDeep
-            if (language == SalahLanguage.Urdu) Nastaliq(letter, color = tint, style = MaterialTheme.typography.titleSmall, align = TextAlign.Center) else Text(letter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tint)
+        Box(Modifier.background(Daura.colors.gold.copy(alpha = 0.16f), MaterialTheme.shapes.small).sizeIn(minWidth = 34.dp, minHeight = 34.dp), Alignment.Center) {
+            if (language == SalahLanguage.Urdu) Nastaliq(letter, color = Daura.colors.goldDeep, style = MaterialTheme.typography.titleSmall, align = TextAlign.Center)
+            else Text(letter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Daura.colors.goldDeep)
         }
         Column(Modifier.weight(1f)) {
-            QuizWords(option.text, language, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), Modifier.fillMaxWidth(), ink)
-            if (word != null && answer != null) Text(word, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = if (isWrong) Daura.colors.red else ink)
-        }
-        when {
-            isRight -> Icon(Icons.Rounded.Check, null, tint = Color.White)
-            isWrong -> Icon(Icons.Rounded.Close, null, tint = Daura.colors.red)
-            isMine && question.isSent -> Icon(Icons.Rounded.CheckCircle, null, tint = Daura.colors.green)
+            QuizWords(option.text, language, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), Modifier.fillMaxWidth(), Daura.colors.ink)
+            if (isMine) Text(MINE, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = Daura.colors.ink)
         }
     }
 }
+private const val MINE = "Your answer"
 
-/** Under the answers: what became of the tap, and then how it was. English, like every word that is not a question's own. */
+/** Under the answers: what became of the tap, and what comes next. English, like every word that is not a question's own. */
 @Composable
-private fun ColumnScope.Below(question: LiveQuestion, language: SalahLanguage, state: LiveState, round: QuizRound?, book: SalahBook?, now: State<Long>) = InDirection(SalahLanguage.English) {
-    val answer = question.answer
-    if (answer == null) {
-        val isClosed by remember(question) { derivedStateOf { now.value >= question.closesAt } }
-        val text = when {
-            question.isLate -> "That was too late, so it is not counted."
-            question.isSent -> "Your answer is sent. You cannot change it."
-            question.choice != null && !state.isConnected -> "Your answer is sent as soon as the connection is back."
-            question.choice != null -> "Sending your answer…"
-            isClosed -> "Time is up."
-            else -> "Tap once. You cannot change it after."
-        }
+private fun Below(question: LiveQuestion, state: LiveState, isOver: Boolean) = InDirection(SalahLanguage.English) {
+    val tap = when {
+        question.isLate -> "That was too late, so it is not counted."
+        question.isSent -> "Answer sent"
+        question.choice != null && state.isConnected -> "Sending your answer…"
+        question.choice != null && isOver -> "The connection was lost before your answer was confirmed."
+        question.choice != null -> "Your answer is sent as soon as the connection is back."
+        isOver -> "Time is up"
+        else -> "Tap once. You cannot change it after."
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Text(
-            text, Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { if (question.choice != null) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium,
-            color = if (question.isLate) Daura.colors.red else Daura.colors.muted, textAlign = TextAlign.Center,
+            tap, Modifier.semantics { if (question.choice != null || isOver) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge, fontWeight = if (question.choice != null || isOver) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (question.choice != null || isOver) Daura.colors.ink else Daura.colors.muted, textAlign = TextAlign.Center,
         )
-    } else {
-        val tint = if (answer.isRight) Daura.colors.green else Daura.colors.goldDeep
-        Column(Modifier.fillMaxWidth().background(tint.copy(alpha = 0.12f), MaterialTheme.shapes.large).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }.padding(16.dp), Arrangement.spacedBy(6.dp)) {
-            Row {
-                Text(
-                    when { answer.isRight -> "Right"; question.isLate -> "Too late"; question.choice == null -> "No answer"; else -> "Not right" }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = tint,
-                )
-                Text(if (answer.isRight && round != null) "+${count(round.points, "point")}" else if (answer.isRight) "" else "0 points", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = tint)
-            }
-            // Seen on the option itself; said here, as it may be far from it.
-            if (!answer.isRight) question.options.firstOrNull { it.id == answer.correct }?.let { right -> Box(Modifier.semantics { contentDescription = "The right answer is: ${right.text[language]}" }) }
-            book?.placeName(answer.chapter, answer.lesson)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink) }
-        }
-        val left = ((answer.until - now.value).coerceAtLeast(0) + 999) / 1000
-        val isLast = question.index + 1 >= question.total
-        Text(
-            if (isLast) "The results are next." else if (left == 0L) "Next question" else "Next question in ${count(left.toInt(), "second")}", Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted, textAlign = TextAlign.Center,
-        )
+        if (isOver) Text(if (question.index + 1 >= question.total) WORKING_OUT else "Next question", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted, textAlign = TextAlign.Center)
     }
 }

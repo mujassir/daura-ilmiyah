@@ -16,32 +16,41 @@ private const val SLACK = 60_000L
 /** What the card in Learn Salah says, and what its button does. */
 internal sealed interface QuizCard {
     val title: String
+    /** The last results, for a small link. */
+    val last: String?
     /** Before, not registered. */
-    data class Register(override val title: String, val round: QuizRound, val canRegister: Boolean) : QuizCard
+    data class Register(override val title: String, val round: QuizRound, val canRegister: Boolean, override val last: String? = null) : QuizCard
     /** Before, registered. [chosen]: for the prize. */
-    data class Registered(override val title: String, val round: QuizRound, val chosen: Boolean) : QuizCard
-    data class Join(override val title: String, val round: QuizRound, val registered: Boolean) : QuizCard
-    data class Return(override val title: String, val round: QuizRound) : QuizCard
-    /** This phone has no part in the round. */
-    data class Between(override val title: String, val why: Why, val next: QuizFollowing?, val registered: Boolean) : QuizCard { enum class Why { Running, Finished, Cancelled } }
-    data class Results(override val title: String, val round: String, val next: Long?) : QuizCard
+    data class Registered(override val title: String, val round: QuizRound, val chosen: Boolean, override val last: String? = null) : QuizCard
+    data class Join(override val title: String, val round: QuizRound, val registered: Boolean) : QuizCard { override val last get() = null }
+    data class Return(override val title: String, val round: QuizRound) : QuizCard { override val last get() = null }
+    /** This phone has no part in the round. [next]: usually not known yet. */
+    data class Between(override val title: String, val why: Why, val next: QuizFollowing?, val registered: Boolean, override val last: String? = null) : QuizCard { enum class Why { Running, Cancelled } }
+    /** No quiz is planned, or none that this phone knows of. */
+    data class Unplanned(override val title: String, override val last: String? = null) : QuizCard
+    /** News of the round [round]. [next]: when the next one is, while one can register for it. */
+    data class Results(override val title: String, val round: String, val next: Long?) : QuizCard { override val last get() = null }
 
     companion object {
         /** [joined]: the round this phone has a key for. [seen]: the results opened last. null: no card. */
         fun of(next: QuizNext?, joined: String?, seen: String, now: Long): QuizCard? {
-            val round = next?.takeIf { it.on }?.round ?: return null
-            val me = next.me
+            if (next?.on != true) return null
             val title = next.title.ifBlank { TITLE }
-            fun between(why: Between.Why) = Between(title, why, next.following, me?.followingRegistered == true)
+            val me = next.me
+            val last = next.lastResults
+            val hasNews = next.hasNews(seen, now)
+            val round = next.round ?: return if (last != null && hasNews) Results(title, last, null) else Unplanned(title, last)
+            fun between(why: Between.Why) = Between(title, why, next.following, me?.followingRegistered == true, last)
             return when (round.phase(now)) {
                 QuizPhase.Cancelled -> between(Between.Why.Cancelled)
-                QuizPhase.Finished -> if (seen == round.id) between(Between.Why.Finished) else Results(title, round.id, next.following?.startsAt)
+                // The server has not been asked since the end.
+                QuizPhase.Finished -> if (seen == round.id) Unplanned(title, round.id) else Results(title, round.id, null)
                 QuizPhase.Running -> if (joined == round.id) Return(title, round) else between(Between.Why.Running)
                 QuizPhase.Joining -> Join(title, round, me?.registered == true)
                 QuizPhase.Open -> when {
-                    next.lastResults != null && next.lastResults != seen -> Results(title, next.lastResults, round.startsAt)
-                    me?.registered == true -> Registered(title, round, me.enrolled)
-                    else -> Register(title, round, now < round.registerClosesAt)
+                    me?.registered == true -> Registered(title, round, me.enrolled, last)
+                    last != null && hasNews -> Results(title, last, round.startsAt.takeIf { now < round.registerClosesAt })
+                    else -> Register(title, round, now < round.registerClosesAt, last)
                 }
             }
         }
@@ -60,3 +69,6 @@ internal sealed interface QuizCard {
         const val TITLE = "Daura Live Quiz"
     }
 }
+
+/** Results are news for a week, until this phone has opened them. */
+internal fun QuizNext.hasNews(seen: String, now: Long) = lastResults != null && lastResults != seen && lastResultsStartsAt != null && now - lastResultsStartsAt < 7 * 24 * 3_600_000L

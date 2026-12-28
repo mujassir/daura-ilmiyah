@@ -104,7 +104,7 @@ class QuizRemindersTest {
     }
 
     @Test fun `they go with the round, or when the quiz is turned off`() {
-        for (gone in listOf(next(on = false), next(round("cancelled")), next(round = null), next(round(id = "r9")))) {
+        for (gone in listOf(next(on = false), next(round("cancelled"), me()), next(round = null, me = me()), next(round(id = "r9"), me(registered = false)), next(round("finished"), me()))) {
             set()
             follow(gone)
             assertNull(reminders.round.value)

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.DauraCard
 import com.mujassir.daura.core.design.DauraScreen
@@ -64,17 +65,17 @@ import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
 
 /** A round to register for or to be reminded of: the next one, or the one after it, of which the server says less. */
-internal data class Target(val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val questions: Int, val registered: Boolean, val chosen: Boolean) {
+internal data class Target(val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val questions: Int, val registered: Boolean, val chosen: Boolean, val languages: List<SalahLanguage>) {
     fun reminded(title: String) = RemindedRound(id, title, startsAt, joinOpensAt)
 }
 
 internal val QuizNext.name get() = title.ifBlank { QuizCard.TITLE }
 internal fun QuizNext.target(id: String): Target? {
     val round = round ?: return null
-    if (round.id == id) return Target(round.id, round.startsAt, round.joinOpensAt, round.registerClosesAt, round.questions, me?.registered == true, me?.enrolled == true)
+    if (round.id == id) return Target(round.id, round.startsAt, round.joinOpensAt, round.registerClosesAt, round.questions, me?.registered == true, me?.enrolled == true, allowed(round.languages))
     val next = following?.takeIf { it.id == id } ?: return null
     val later = next.startsAt - round.startsAt
-    return Target(next.id, next.startsAt, round.joinOpensAt + later, round.registerClosesAt + later, round.questions, me?.followingRegistered == true, false)
+    return Target(next.id, next.startsAt, round.joinOpensAt + later, round.registerClosesAt + later, round.questions, me?.followingRegistered == true, false, allowed(next.languages))
 }
 
 /** The quiz as it is now: how to play before it, where a registered player stands, and joining in the last minute. */
@@ -90,19 +91,26 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
     DauraScreen(next?.name ?: QuizCard.TITLE, onBack) { padding ->
         when {
             next == null -> if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding)) else MessageState("The quiz could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.run("refresh") { model.quiz.refresh() } }
-            round == null -> MessageState("No quiz at the moment", "When there is one, it shows at the end of Learn Salah.", Modifier.padding(padding), Icons.Rounded.EmojiEvents)
+            round == null -> Page(padding, end = {
+                LastResults(next, seen, now.value, onOpen)
+                if (next.me != null) Leaving(model, null, next)
+            }) {
+                MessageState(if (next.on) next.name else "No quiz at the moment", if (next.on) ANNOUNCED else "When there is one, it shows at the end of Learn Salah.", Modifier.heightIn(max = 320.dp), Icons.Rounded.EmojiEvents)
+                Problem(model.problem?.message?.takeIf { model.problem?.isOffline != true })
+            }
             phase == QuizPhase.Joining -> JoinPage(padding, model, next, round, now, onOpen)
             else -> {
                 val isOpen = phase == QuizPhase.Open
                 val target = next.target(if (isOpen) round.id else next.following?.id.orEmpty())
-                val results = next.lastResults?.takeIf { isOpen } ?: round.id.takeIf { phase == QuizPhase.Finished }
                 Page(padding, end = {
-                    if (results != null) TextButton({ onOpen(QuizResult(results)) }) { Text(if (results == seen) "Last results" else "See who won") }
-                    if (target?.registered == true) Leaving(model, target, next)
+                    if (phase == QuizPhase.Finished && next.lastResults != round.id) TextButton({ onOpen(QuizResult(round.id)) }) { Text("See who won") } else LastResults(next, seen, now.value, onOpen)
+                    // Also without a registration for this one: the email stays confirmed on the server until it is deleted.
+                    if (next.me != null) Leaving(model, target?.takeIf { it.registered }, next)
                     OrganiserNote(next.rules != null) { onOpen(QuizRules) }
                 }) {
-                    if (!isOpen) Notice(phase, state.joined == round.id) { onOpen(PlayQuiz(round.id)) }
-                    if (target == null) { if (!isOpen) Note("The time of the next quiz is not known yet.") }
+                    if (!isOpen) Notice(phase, state.joined == round.id, target != null) { onOpen(PlayQuiz(round.id)) }
+                    if (target != null) LanguageNews(model, target.id, target.languages)
+                    if (target == null) { if (!isOpen) Note("$ANNOUNCED.") }
                     else if (target.registered) Registered(model, next, target, onOpen)
                     else Choose(model, next, target, now.value, onOpen)
                     Problem(model.problem?.message?.takeIf { model.problem?.isOffline != true || model.busy == null })
@@ -113,14 +121,33 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
 }
 
 @Composable
-private fun Notice(phase: QuizPhase?, hasJoined: Boolean, onReturn: () -> Unit) = HeroCard {
+private fun LastResults(next: QuizNext, seen: String, now: Long, onOpen: (Any) -> Unit) {
+    val last = next.lastResults ?: return
+    TextButton({ onOpen(QuizResult(last)) }) { Text(if (next.hasNews(seen, now)) "See who won" else "See the last results") }
+}
+
+/** Once: this round is not in the language the player had before. */
+@Composable
+private fun LanguageNews(model: QuizModel, round: String, allowed: List<SalahLanguage>) {
+    val wish by model.wish.collectAsStateWithLifecycle()
+    val isNew = rememberSaveable(round) { model.quiz.isToTell(round) }
+    if (!isNew || !wish.misses(allowed)) return
+    LaunchedEffect(round) { model.quiz.told(round) }
+    DauraCard { Text("This quiz is in ${wish.of(allowed).title}.", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink) }
+}
+
+@Composable
+private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, onReturn: () -> Unit) = HeroCard {
     val isReturn = phase == QuizPhase.Running && hasJoined
     Text(
         when (phase) { QuizPhase.Running -> "Quiz is on"; QuizPhase.Cancelled -> "This quiz is cancelled"; else -> "The quiz is over" }, Modifier.semantics { heading() },
         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
     )
     Text(
-        when { isReturn -> "Questions missed meanwhile score 0."; phase == QuizPhase.Running -> "Nobody can join after it has started. You can register for the next one."; else -> "You can register for the next one." },
+        listOfNotNull(
+            when { isReturn -> "Questions missed meanwhile score 0."; phase == QuizPhase.Running -> "Joining has closed. Nobody can join after the start."; phase == QuizPhase.Cancelled -> "The organiser cancelled it."; else -> "Thank you to everyone who played." },
+            if (hasNext && !isReturn) "You can register for the next one." else null,
+        ).joinToString(" "),
         Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge,
     )
     if (isReturn) MainButton("Return", Modifier.padding(top = 14.dp), colors = ButtonDefaults.buttonColors(Gold, OnGold), onClick = onReturn)
@@ -154,8 +181,8 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
         SecondButton(if (reminded?.id == target.id) "Change my reminders" else "Remind me to join", Modifier.padding(top = 16.dp)) { onOpen(QuizReminding(target.id)) }
     }
     Note(
-        if (canRegister) "Registering closes at ${times.time(target.registerClosesAt)} on ${times.weekday(target.registerClosesAt)}. After that you can still join and just play."
-        else "Registering is closed. Join on ${times.weekday(target.joinOpensAt)} at ${times.time(target.joinOpensAt)} and just play.",
+        if (canRegister) "Registering closes at ${times.time(target.registerClosesAt)} on ${times.soon(target.registerClosesAt)}. After that you can still join and just play."
+        else "Registering is closed. Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)} and just play.",
         Modifier.fillMaxWidth(), TextAlign.Center,
     )
 }
@@ -174,7 +201,7 @@ private fun Way(title: String, icon: ImageVector, tint: Color, points: @Composab
 @Composable
 private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Target, onOpen: (Any) -> Unit) {
     val times = rememberTimes(model.quiz.clock)
-    val day = times.weekday(target.startsAt)
+    val day = times.soon(target.startsAt)
     val start = times.time(target.startsAt)
     HeroCard {
         Text(if (target.chosen) "You’re in the prize round" else "You’re registered", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -182,7 +209,7 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
     }
     DauraCard {
         CardTitle("What happens next", Modifier.padding(bottom = 12.dp))
-        val join = "Join on ${times.weekday(target.joinOpensAt)} at ${times.time(target.joinOpensAt)}"
+        val join = "Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)}"
         Step(StepState.Done, "Email confirmed", "The organiser can now see you.")
         if (target.chosen) {
             Step(StepState.Done, "Chosen for the prize round", "You can take 1st, 2nd or 3rd place.")
@@ -206,6 +233,8 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
         }
         if (isNaming) NameDialog(me.name, model.busy == "name", model.problem?.message, { isNaming = false }) { name -> model.run("name", { isNaming = false }) { model.quiz.registerAgain(target.id, name) } }
     }
+    val wish by model.wish.collectAsStateWithLifecycle()
+    LanguageCard(target.languages, wish, model.quiz::speak)
     RemindersCard(model, target) { onOpen(QuizReminding(target.id)) }
 }
 
@@ -250,17 +279,17 @@ private fun RemindersCard(model: QuizModel, target: Target, onChange: () -> Unit
 }
 
 @Composable
-private fun Leaving(model: QuizModel, target: Target, next: QuizNext) {
-    val day = rememberTimes(model.quiz.clock).day(target.startsAt)
+private fun Leaving(model: QuizModel, target: Target?, next: QuizNext) {
+    val times = rememberTimes(model.quiz.clock)
     var asks by rememberSaveable { mutableStateOf(false) }
-    TextButton({ asks = true }, enabled = model.busy != "leave") { Text("Cancel or delete my registration", color = Daura.colors.red, textAlign = TextAlign.Center) }
+    TextButton({ asks = true }, enabled = model.busy != "leave") { Text(if (target == null) "Delete my registration" else "Cancel or delete my registration", color = Daura.colors.red, textAlign = TextAlign.Center) }
     if (asks) AlertDialog(
-        { asks = false }, title = { Text("Cancel or delete?") },
-        text = { Text("Cancel for $day only, and ${next.me?.email ?: "your email"} stays confirmed for the next quiz.\n\nOr delete your registration: your name, email and answers are removed from Daura. This cannot be undone.") },
+        { asks = false }, title = { Text(if (target == null) "Delete your registration?" else "Cancel or delete?") },
+        text = { Text(if (target == null) "Your name, email and answers are removed from Daura. This cannot be undone." else "Cancel for ${times.day(target.startsAt)} only, and ${next.me?.email ?: "your email"} stays confirmed for the next quiz.\n\nOr delete your registration: your name, email and answers are removed from Daura. This cannot be undone.") },
         // Below each other, as each needs a full sentence.
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                TextButton({ asks = false; model.run("leave") { model.quiz.cancel(target.id) } }) { Text("Cancel for this quiz", textAlign = TextAlign.End) }
+                if (target != null) TextButton({ asks = false; model.run("leave") { model.quiz.cancel(target.id) } }) { Text("Cancel for this quiz", textAlign = TextAlign.End) }
                 TextButton({ asks = false; model.run("leave") { model.quiz.delete() } }, colors = ButtonDefaults.textButtonColors(contentColor = Daura.colors.red)) { Text("Delete my registration", textAlign = TextAlign.End) }
                 TextButton({ asks = false }) { Text("Keep it") }
             }
@@ -294,7 +323,10 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
     val isRegistered = next.me?.registered == true
     val isIn = state.joined == round.id
     var name by rememberSaveable { mutableStateOf(state.name) }
+    val wish by model.wish.collectAsStateWithLifecycle()
+    val languages = allowed(round.languages)
     val join = {
+        model.quiz.agree(languages)
         if (isRegistered || isIn) onOpen(PlayQuiz(round.id))
         else if (name.isNotBlank()) model.run("name", { onOpen(PlayQuiz(round.id)) }) { model.quiz.named(name) }
     }
@@ -306,6 +338,7 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
             Text("Starts in", Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(QuizTimes.countdown(round.startsAt - now.value), Modifier.fillMaxWidth(), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
+        LanguageNews(model, round.id, languages)
         if (isRegistered || isIn) DauraCard {
             CardTitle("You’re playing as ${if (isRegistered) next.me?.name else state.name}", Modifier.padding(bottom = 10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -327,5 +360,6 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
                 }
             }
         }
+        LanguageCard(languages, wish, model.quiz::speak)
     }
 }
