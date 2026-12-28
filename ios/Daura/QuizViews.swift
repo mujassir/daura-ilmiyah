@@ -53,7 +53,7 @@ struct QuizCard: View {
         case .open(let round):
             HeroCard {
                 HStack(spacing: 14) {
-                    Image(systemName: "trophy.fill").font(.title3).foregroundStyle(Palette.greenDeep)
+                    Image(systemName: "trophy.fill").font(.system(size: 21)).foregroundStyle(Palette.greenDeep)
                         .frame(width: 52, height: 52).background(Palette.goldOnGreen, in: Circle()).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(store.title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
