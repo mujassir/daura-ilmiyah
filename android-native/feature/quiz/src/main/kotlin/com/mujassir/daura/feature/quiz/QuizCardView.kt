@@ -47,28 +47,29 @@ internal fun LearnSalahCard(modifier: Modifier, onOpen: (Any) -> Unit, model: Qu
     val now = rememberQuizNow(model.quiz.clock)
     val card by remember(state, seen) { derivedStateOf { QuizCard.of(state.next, state.joined, seen, now.value) } }
     if (hidden != false) return
-    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, onOpen) }
+    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, state.next?.alsoRegistered, onOpen) }
 }
 
 /** The round's question now, by its own times: this phone may not be connected. */
 internal fun QuizRound.questionAt(now: Long) = if (length == 0L) 1 else ((now - startsAt) / step).toInt().coerceIn(0, questions - 1) + 1
 
 @Composable
-internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, onOpen: (Any) -> Unit) {
+internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, /** Another quiz the player is registered for. */ also: MyRound? = null, onOpen: (Any) -> Unit) {
     val nextOne = { at: Long -> "Next one: ${times.day(at)}" }
+    val note = also?.let { alsoRegistered(it, times) }
     val last = card.last?.let { round -> "See the last results" to { onOpen(QuizResult(round)) } }
     when (card) {
-        is QuizCard.Register -> Invitation(card, times, modifier, last) { onOpen(Routes.Quiz) }
+        is QuizCard.Register -> Invitation(card, times, modifier, last, note) { onOpen(Routes.Quiz) }
         is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re registered", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else "Waiting for the prize list", "Details", modifier, link = last) { onOpen(Routes.Quiz) }
         is QuizCard.Join -> Small(
-            "Starts in ${QuizTimes.countdown(card.round.startsAt - now)}", if (card.registered) joined(card.round.joined) else "Just play, without the prize", "Join", modifier, isNow = true,
+            "Starts in ${QuizTimes.countdown(card.round.startsAt - now)}", if (card.registered) joined(card.round.joined) else "Just play, without the prize", "Join", modifier, isNow = true, note = note,
             // Registered, there is nothing to ask.
         ) { onOpen(if (card.registered) PlayQuiz(card.round.id) else Routes.Quiz) }
-        is QuizCard.Return -> Small("Quiz is on", "Question ${question?.plus(1) ?: card.round.questionAt(now)} of ${card.round.questions}", "Return", modifier, isNow = true) { onOpen(PlayQuiz(card.round.id)) }
+        is QuizCard.Return -> Small("Quiz is on", "Question ${question?.plus(1) ?: card.round.questionAt(now)} of ${card.round.questions}", "Return", modifier, isNow = true, note = note) { onOpen(PlayQuiz(card.round.id)) }
         is QuizCard.Between -> Small(
             if (card.why == QuizCard.Between.Why.Running) "Quiz is on" else "This quiz is cancelled",
             card.next?.let { nextOne(it.startsAt) } ?: if (card.why == QuizCard.Between.Why.Running) "Joining has closed" else ANNOUNCED,
-            if (card.next == null) null else if (card.registered) "Details" else "Register", modifier, link = last,
+            if (card.next == null) null else if (card.registered) "Details" else "Register", modifier, link = last, note = note,
         ) { onOpen(Routes.Quiz) }
         is QuizCard.Unplanned -> Small(card.title, ANNOUNCED, null, modifier, link = last) {}
         is QuizCard.Results -> Small("See who won", card.next?.let(nextOne), "Results", modifier, link = if (card.next == null) null else "Register for the next one" to { onOpen(Routes.Quiz) }) { onOpen(QuizResult(card.round)) }
@@ -78,10 +79,15 @@ internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier:
 /** Every quiz has its own date, and nobody knows the next one before it is planned. */
 internal const val ANNOUNCED = "The next date will be announced here"
 
+internal fun alsoRegistered(round: MyRound, times: QuizTimes) = "You are also registered for ${times.day(round.startsAt)}."
+
+@Composable
+private fun AlsoLine(note: String?, align: TextAlign? = null) { if (note != null) Text(note, Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = align) }
+
 internal fun joined(number: Int) = if (number == 1) "1 player has joined" else "$number players have joined"
 
 @Composable
-private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modifier, link: Pair<String, () -> Unit>?, onOpen: () -> Unit) = HeroCard(modifier) {
+private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modifier, link: Pair<String, () -> Unit>?, note: String?, onOpen: () -> Unit) = HeroCard(modifier) {
     val round = card.round
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).background(Gold, CircleShape), Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(28.dp), tint = OnGold) }
@@ -96,6 +102,7 @@ private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modi
         "Not registering? Join on ${times.soon(round.joinOpensAt)} at ${times.time(round.joinOpensAt)} and just play.", Modifier.fillMaxWidth().padding(top = 14.dp),
         style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center,
     )
+    AlsoLine(note, TextAlign.Center)
     Link(link, Modifier.align(Alignment.CenterHorizontally))
 }
 
@@ -106,7 +113,7 @@ private fun Link(link: Pair<String, () -> Unit>?, modifier: Modifier = Modifier)
 
 /** [isNow]: the button is gold, as it does not wait. */
 @Composable
-private fun Small(title: String, text: String?, action: String?, modifier: Modifier, isNow: Boolean = false, link: Pair<String, () -> Unit>? = null, onOpen: () -> Unit) = HeroCard(modifier) {
+private fun Small(title: String, text: String?, action: String?, modifier: Modifier, isNow: Boolean = false, link: Pair<String, () -> Unit>? = null, note: String? = null, onOpen: () -> Unit) = HeroCard(modifier) {
     // The button goes below the words where they do not fit beside it.
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.padding(end = 12.dp).semantics(mergeDescendants = true) {}) {
@@ -117,5 +124,6 @@ private fun Small(title: String, text: String?, action: String?, modifier: Modif
             Text(action, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }
+    AlsoLine(note)
     Link(link, Modifier.padding(top = 4.dp))
 }

@@ -37,18 +37,19 @@ internal sealed interface QuizCard {
             if (next?.on != true) return null
             val title = next.title.ifBlank { TITLE }
             val me = next.me
+            val mine = next.round?.let { me?.of(it.id) }
             val last = next.lastResults?.takeIf { next.maySee(it, joined) }
             val hasNews = next.hasNews(seen, now)
             val round = next.round ?: return if (last != null && hasNews) Results(title, last, null) else Unplanned(title, last)
-            fun between(why: Between.Why) = Between(title, why, next.following, me?.followingRegistered == true, last)
+            fun between(why: Between.Why) = Between(title, why, next.following, next.following?.let { me?.of(it.id) } != null, last)
             return when (round.phase(now)) {
                 QuizPhase.Cancelled -> between(Between.Why.Cancelled)
                 // The server has not been asked since the end.
                 QuizPhase.Finished -> if (!next.maySee(round.id, joined)) Unplanned(title) else if (seen == round.id) Unplanned(title, round.id) else Results(title, round.id, null)
                 QuizPhase.Running -> if (joined == round.id) Return(title, round) else between(Between.Why.Running)
-                QuizPhase.Joining -> Join(title, round, me?.registered == true)
+                QuizPhase.Joining -> Join(title, round, mine != null)
                 QuizPhase.Open -> when {
-                    me?.registered == true -> Registered(title, round, me.enrolled, last)
+                    mine != null -> Registered(title, round, mine.enrolled, last)
                     last != null && hasNews -> Results(title, last, round.startsAt.takeIf { now < round.registerClosesAt })
                     else -> Register(title, round, now < round.registerClosesAt, last)
                 }

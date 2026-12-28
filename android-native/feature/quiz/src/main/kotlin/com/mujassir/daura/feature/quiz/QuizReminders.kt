@@ -48,9 +48,15 @@ data class ReminderChoices(val hour: Boolean = false, val ten: Boolean = true, v
     val any get() = hour || ten || joining
 }
 
-/** The round that the reminders are for, as the server last had it. */
+/** A round to be reminded of, as the server last had it. */
 @Serializable
-data class RemindedRound(val id: String, val title: String, val startsAt: Long, val joinOpensAt: Long) {
+data class RemindedRound(
+    val id: String, val title: String, val startsAt: Long, val joinOpensAt: Long,
+    /** Somebody who only plays asked for it. The server does not know, so it is not in the player's own rounds. */
+    val isAsked: Boolean = false,
+    /** The reminders up to this time were shown, or are too old to be. */
+    val shown: Long = 0,
+) {
     /** The moments chosen, in order, by the server's time. */
     fun moments(choices: ReminderChoices): List<Long> = listOfNotNull(
         (startsAt - HOUR).takeIf { choices.hour }, (startsAt - 10 * MINUTE).takeIf { choices.ten }, joinOpensAt.takeIf { choices.joining },
@@ -63,7 +69,7 @@ data class RemindedRound(val id: String, val title: String, val startsAt: Long, 
 }
 
 /**
- * The reminders of one round. As with the Salah alert only the next one is ever planned, exactly where Android allows that,
+ * The reminders of the player's next rounds. As with the Salah alert only the next one is ever planned, exactly where Android allows that,
  * and when it goes off the one after it is. They are counted by the server's time ([QuizClock]).
  */
 @Singleton
@@ -72,9 +78,9 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val lock = Mutex()
 
-    private val _round = MutableStateFlow(settings[ROUND].takeIf { it.isNotEmpty() }?.let { runCatching { DauraJson.decodeFromString<RemindedRound>(it) }.getOrNull() })
-    /** null: there are none. */
-    val round: StateFlow<RemindedRound?> = _round
+    private val _rounds = MutableStateFlow(runCatching { DauraJson.decodeFromString<List<RemindedRound>>(settings[ROUNDS]) }.getOrDefault(emptyList()))
+    /** The soonest first. */
+    val rounds: StateFlow<List<RemindedRound>> = _rounds
     private val _choices = MutableStateFlow(runCatching { DauraJson.decodeFromString<ReminderChoices>(settings[CHOICES]) }.getOrDefault(ReminderChoices()))
     val choices: StateFlow<ReminderChoices> = _choices
 
@@ -83,81 +89,82 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
         notifications.areNotificationsEnabled() && notifications.getNotificationChannel(channel(choices.value))?.importance != NotificationManager.IMPORTANCE_NONE
     val exact: Boolean get() = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
 
-    /** The player chose. Without any moment there are no reminders for the round. */
+    /** The player chose, for every quiz. Without any moment there are no reminders. */
     suspend fun set(round: RemindedRound, choices: ReminderChoices) {
         lock.withLock {
             _choices.value = choices
             settings[CHOICES] = DauraJson.encodeToString(choices)
-            keep(round.takeIf { choices.any })
+            keep(if (choices.any) _rounds.value.filter { it.id != round.id } + round else emptyList())
         }
         renew()
     }
 
     /**
-     * After every answer of the server: they move with their round, go when it is over, cancelled or the quiz is off, and
-     * start for a new round by themselves if the player is registered for it.
+     * After every answer of the server: the rounds the player is registered for, and no others, whichever is next. They move
+     * with their round and go when it does. Of a round that somebody asked for without registering, only `round` tells.
      */
     suspend fun follow(next: QuizNext?) {
         next ?: return
         val now = clock.now()
-        val round = next.round?.takeIf { next.on && it.phase(now) <= QuizPhase.Joining }?.let { RemindedRound(it.id, next.title.ifBlank { QuizCard.TITLE }, it.startsAt, it.joinOpensAt) }
-        val following = next.following?.takeIf { next.on }?.let { RemindedRound(it.id, next.title.ifBlank { QuizCard.TITLE }, it.startsAt, it.startsAt - (next.round?.let { round -> round.startsAt - round.joinOpensAt } ?: RemindedRound.MINUTE)) }
+        fun name(title: String) = title.ifBlank { QuizCard.TITLE }
+        val mine = next.me?.rounds.orEmpty().filter { it.startsAt > now }.map { RemindedRound(it.id, name(it.title), it.startsAt, it.joinOpensAt) }
         lock.withLock {
-            val old = _round.value
-            keep(
+            val asked = _rounds.value.filter { old -> old.isAsked && mine.none { it.id == old.id } }.mapNotNull { old ->
+                val target = next.target(old.id)
                 when {
-                    old != null && old.id == round?.id -> round
-                    old != null && old.id == following?.id -> following
-                    // The last choice was none at all.
-                    !choices.value.any -> null
-                    round != null && next.me?.registered == true -> round
-                    following != null && next.me?.followingRegistered == true -> following
-                    else -> null
-                },
-            )
+                    target != null -> old.copy(title = next.name, startsAt = target.startsAt, joinOpensAt = target.joinOpensAt).takeIf { target.id != next.round?.id || next.round.phase(now) <= QuizPhase.Joining }
+                    // An earlier quiz came before it. Otherwise it would be the next one now, if it were still planned.
+                    else -> old.takeIf { next.round != null && next.round.startsAt < it.startsAt }
+                }
+            }
+            keep(if (next.on && _choices.value.any) mine + asked else emptyList())
         }
         renew()
     }
 
-    /** [id]: only if they are for that round. */
+    /** [id]: only those for that round. */
     suspend fun clear(id: String? = null) {
-        lock.withLock { if (id == null || _round.value?.id == id) keep(null) }
+        lock.withLock { keep(if (id == null) emptyList() else _rounds.value.filter { it.id != id }) }
         renew()
     }
 
-    private fun keep(round: RemindedRound?) {
-        val old = _round.value
-        if (round == old) return
-        _round.value = round
-        if (round == null) { settings.remove(ROUND); settings.remove(SHOWN) } else {
-            settings[ROUND] = DauraJson.encodeToString(round)
+    private fun keep(rounds: List<RemindedRound>) {
+        val before = _rounds.value.associateBy { it.id }
+        val after = rounds.sortedBy { it.startsAt }.take(MOST).map { round ->
+            val old = before[round.id]
             // Nothing is made up for that was over when they were set, or when the round moved.
-            if (round.id != old?.id || round.startsAt != old.startsAt || round.joinOpensAt != old.joinOpensAt) settings[SHOWN] = clock.now()
+            round.copy(shown = if (old != null && old.startsAt == round.startsAt && old.joinOpensAt == round.joinOpensAt) old.shown else clock.now())
         }
         // What shows is about another time now.
-        if (old != null) notifications.cancel(NOTIFICATION)
+        for (old in before.values) if (after.none { it.id == old.id && it.startsAt == old.startsAt && it.joinOpensAt == old.joinOpensAt && it.title == old.title }) notifications.cancel(old.id, NOTIFICATION)
+        store(after)
+    }
+    private fun store(rounds: List<RemindedRound>) {
+        if (rounds == _rounds.value) return
+        _rounds.value = rounds
+        if (rounds.isEmpty()) settings.remove(ROUNDS) else settings[ROUNDS] = DauraJson.encodeToString(rounds)
     }
 
-    /** Shows the reminder that is due, if there is one, and plans the next. */
+    /** Shows the reminders that are due, if there are any, and plans the next. */
     suspend fun renew() = lock.withLock {
         val now = clock.now()
-        val round = _round.value
-        val moments = round?.moments(choices.value).orEmpty()
         // Where Android is not exact, a little early is better than too late to join.
         val early = if (exact) 0 else EARLY
-        val due = moments.lastOrNull { it - early <= now && it > settings[SHOWN] }
-        if (round != null && due != null) {
-            settings[SHOWN] = maxOf(now, due)
-            // Too late to join, it would only disappoint: the phone was off.
-            if (now < round.startsAt) show(round, now)
-        }
-        val next = moments.firstOrNull { it > maxOf(now, due ?: 0) }
+        store(
+            _rounds.value.map { round ->
+                val due = round.moments(choices.value).lastOrNull { it - early <= now && it > round.shown } ?: return@map round
+                // Too late to join, it would only disappoint: the phone was off.
+                if (now < round.startsAt) show(round, now)
+                round.copy(shown = maxOf(now, due))
+            },
+        )
+        val next = _rounds.value.mapNotNull { round -> round.moments(choices.value).firstOrNull { it > maxOf(now, round.shown) } }.minOrNull()
         if (next == null) alarms.cancel(intent()) else plan(next)
-        if (round == null) runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK) } else watch()
+        if (_rounds.value.isEmpty()) runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK) } else watch()
     }
 
-    /** The player is in: nothing is left to say. */
-    fun joined() = notifications.cancel(NOTIFICATION)
+    /** The player is in: nothing is left to say of that round. */
+    fun joined(round: String) = notifications.cancel(round, NOTIFICATION)
 
     @SuppressLint("MissingPermission") // The right to exact alarms can go between the question and the call.
     private fun plan(at: Long) {
@@ -195,7 +202,7 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
         val text = if (isOpen) "Join now. Nobody can join after it starts at ${times.time(round.startsAt)}."
             else "It starts at ${times.time(round.startsAt)}. Joining opens at ${times.time(round.joinOpensAt)}."
         notifications.notify(
-            NOTIFICATION,
+            round.id, NOTIFICATION,
             NotificationCompat.Builder(context, channel(choices.value)).setSmallIcon(R.drawable.ic_quiz_reminder).setColor(GREEN).setCategory(NotificationCompat.CATEGORY_REMINDER)
                 // The time that is left, not the time that was chosen: Android may have kept it for some minutes.
                 .setContentTitle(if (isOpen) "${round.title}: joining is open" else "${round.title} starts ${times.within(round.startsAt - now)}")
@@ -219,10 +226,10 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
         internal const val EARLY = 2 * RemindedRound.MINUTE
         private const val GREEN = 0xFF1F6438.toInt()
         private const val WORK = "quiz-reminders"
-        private val ROUND = setting("quiz.reminders.round", "")
+        /** More than the next two quizzes would only take up alarms. */
+        private const val MOST = 2
+        private val ROUNDS = setting("quiz.reminders.rounds", "[]")
         private val CHOICES = setting("quiz.reminders.choices", "{}")
-        /** Those up to this time were shown, or are too old to be. */
-        private val SHOWN = setting("quiz.reminders.shown", 0L)
     }
 }
 

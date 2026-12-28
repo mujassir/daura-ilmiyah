@@ -106,6 +106,7 @@ internal fun RemindersScreen(round: String, isStep: Boolean, onDone: () -> Unit,
         if (target != null) scope.launch {
             val choices = ReminderChoices(hour, ten, joining, sound)
             reminders.set(target.reminded(state.next!!.name), choices)
+            reminders.follow(state.next)
             // They are kept also when Android does not let them show yet.
             if (!choices.any) leave() else if (!reminders.allowed) isBlocked = true else if (!reminders.exact) isLate = true else leave()
         }
@@ -132,7 +133,7 @@ internal fun RemindersScreen(round: String, isStep: Boolean, onDone: () -> Unit,
                 Choice("With sound", "Off sends a silent notification", sound, hour || ten || joining) { sound = it }
             }
             // As a step it asks for the permission first.
-            MayRemindNote(if (!isStep && reminders.round.collectAsStateWithLifecycle().value?.id == round) rememberMayRemind(reminders) else MayRemind.Yes)
+            MayRemindNote(if (!isStep && reminders.rounds.collectAsStateWithLifecycle().value.any { it.id == round }) rememberMayRemind(reminders) else MayRemind.Yes)
         }
     }
 

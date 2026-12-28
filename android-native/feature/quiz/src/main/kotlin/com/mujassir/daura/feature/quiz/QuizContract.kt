@@ -9,7 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 
-// What the quiz server and the app say to each other (`web-admin/API.md`, version 8). Times are the server's, in
+// What the quiz server and the app say to each other (`web-admin/API.md`, version 9). Times are the server's, in
 // milliseconds since 1970. Fields and messages this version does not know are ignored.
 
 @Serializable
@@ -26,6 +26,11 @@ data class QuizNext(
     val serverTime: Long, val on: Boolean = false, val title: String = "", val rules: QuizText? = null, val round: QuizRound? = null, val following: QuizFollowing? = null,
     val lastResults: String? = null, val lastResultsStartsAt: Long? = null, val me: QuizMe? = null,
 )
+/** The next quiz the player is registered for after the one that is shown, if the player is not registered for that. */
+internal val QuizNext.alsoRegistered: MyRound? get() {
+    val round = round ?: return null
+    return me?.takeIf { it.of(round.id) == null }?.rounds?.filter { it.startsAt > round.startsAt && it.id != following?.id }?.minByOrNull { it.startsAt }
+}
 
 @Serializable
 data class QuizRound(
@@ -39,7 +44,9 @@ data class QuizRound(
 }
 
 @Serializable data class QuizFollowing(val id: String, val startsAt: Long, val languages: List<String> = emptyList())
-@Serializable data class QuizMe(val name: String, val email: String = "", val registered: Boolean = false, val enrolled: Boolean = false, val followingRegistered: Boolean = false)
+/** [rounds]: every quiz the player is registered for that is still to end. Nothing else says so, as another quiz can become the next one at any time. */
+@Serializable data class QuizMe(val name: String, val email: String = "", val rounds: List<MyRound> = emptyList()) { fun of(round: String) = rounds.firstOrNull { it.id == round } }
+@Serializable data class MyRound(val id: String, val title: String = "", val startsAt: Long, val joinOpensAt: Long, val enrolled: Boolean = false)
 
 @Serializable internal data class CodeRequest(val email: String, val device: String)
 /** Without email and code from somebody who has registered before; only [roundId] and [cancel] to take it back. */

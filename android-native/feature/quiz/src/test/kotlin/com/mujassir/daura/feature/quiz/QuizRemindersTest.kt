@@ -45,6 +45,7 @@ class QuizRemindersTest {
     private val planned get() = alarms.scheduledAlarms.map { assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, it.type); (it.triggerAtMs - phone.clock.elapsedAt(START)) / MINUTE }
     private val shown: Notification? get() = manager.activeNotifications.singleOrNull()?.notification
     private val Notification.title get() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+    private val kept get() = reminders.rounds.value.singleOrNull()?.id
     private fun set(choices: ReminderChoices = all) = runBlocking { reminders.set(round, choices) }
     private fun follow(next: QuizNext) = runBlocking { reminders.follow(next) }
 
@@ -72,7 +73,7 @@ class QuizRemindersTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(QuizReminders.SILENT).importance)
         assertEquals(emptyList<Long>(), planned)
         set(ReminderChoices(false, false, false))
-        assertNull(reminders.round.value)
+        assertNull(kept)
         assertNull(shown)
     }
 
@@ -97,29 +98,71 @@ class QuizRemindersTest {
     @Test fun `they move with the round`() {
         set()
         go(START - HOUR)
-        follow(next(round(startsAt = START + HOUR)))
+        follow(next(round(startsAt = START + HOUR), me(registered = false, more = listOf(mine(startsAt = START + HOUR)))))
         assertNull(shown)
-        assertEquals(START + HOUR, reminders.round.value!!.startsAt)
+        assertEquals(START + HOUR, reminders.rounds.value.single().startsAt)
         assertEquals(listOf(0L), planned) // an hour before its new time
     }
 
     @Test fun `they go with the round, or when the quiz is turned off`() {
-        for (gone in listOf(next(on = false), next(round("cancelled"), me()), next(round = null, me = me()), next(round(id = "r9"), me(registered = false)), next(round("finished"), me()))) {
+        for (gone in listOf(next(on = false), next(round("cancelled"), me(registered = false)), next(round = null, me = me(registered = false)), next(round(id = "r9"), me(registered = false)), next(round("finished"), me(registered = false)))) {
             set()
             follow(gone)
-            assertNull(reminders.round.value)
+            assertNull(kept)
             assertEquals(emptyList<Long>(), planned)
         }
     }
 
     @Test fun `for the next round by themselves only when registered`() {
         set()
-        follow(next(round(id = "r9", startsAt = START + 7 * DAY), me()))
-        assertEquals("r9", reminders.round.value!!.id)
+        val later = round(id = "r9", startsAt = START + 7 * DAY)
+        follow(next(later, me(registered = false)))
+        assertEquals(emptyList<RemindedRound>(), reminders.rounds.value)
+        follow(next(later, me(registered = false, more = listOf(mine("r9", later.startsAt)))))
+        assertEquals("r9", kept)
         // The last choice was none.
-        runBlocking { reminders.set(reminders.round.value!!, ReminderChoices(false, false, false)) }
+        runBlocking { reminders.set(reminders.rounds.value.single(), ReminderChoices(false, false, false)) }
         follow(next(me = me()))
-        assertNull(reminders.round.value)
+        assertNull(kept)
+    }
+
+    @Test fun `for the two soonest quizzes, each with its own`() {
+        set()
+        val five = mine("r5", START + 30 * MINUTE, title = "Second")
+        follow(next(me = me(more = listOf(mine("r7", START + 9 * DAY), five))))
+        assertEquals(listOf("r1", "r5"), reminders.rounds.value.map { it.id })
+        assertEquals(listOf(-60L), planned)
+        go(START - HOUR)
+        assertEquals(listOf(-30L), planned) // an hour before the second
+        go(START - 30 * MINUTE)
+        assertEquals(setOf("Daura Live Quiz starts in 1 hour", "Second starts in 1 hour"), manager.activeNotifications.map { it.notification.title }.toSet())
+        assertEquals(listOf(-10L), planned)
+        // The first one moved, and the second did not notice.
+        follow(next(round(startsAt = START + 10 * MINUTE), me(registered = false, more = listOf(mine("r1", START + 10 * MINUTE), five))))
+        assertEquals("Second starts in 1 hour", shown!!.title)
+        assertEquals(listOf(0L), planned)
+        // It was cancelled, and is not there any more.
+        follow(next(round(id = "r5", startsAt = five.startsAt), me(registered = false, more = listOf(five))))
+        assertEquals("r5", kept)
+        assertEquals(listOf(20L), planned)
+    }
+
+    @Test fun `an earlier quiz planned later changes nothing for the later one`() {
+        set()
+        follow(next(round(id = "r0", startsAt = START - 5 * HOUR), me()))
+        assertEquals("r1", kept)
+        assertEquals(listOf(-60L), planned)
+        // The same for somebody who only asked to be reminded.
+        runBlocking { reminders.clear(); reminders.set(round.copy(isAsked = true), all) }
+        follow(next(round(id = "r0", startsAt = START - 5 * HOUR)))
+        assertEquals("r1", kept)
+        follow(next(round(startsAt = START + HOUR)))
+        assertEquals(START + HOUR, reminders.rounds.value.single().startsAt)
+        for (gone in listOf(next(round = null), next(round(id = "r9", startsAt = START + 7 * DAY)), next(round("cancelled")), next(on = false))) {
+            runBlocking { reminders.set(round.copy(isAsked = true), all) }
+            follow(gone)
+            assertNull(kept)
+        }
     }
 
     @Test fun `after a restart, a new time and a new start of the app`() {

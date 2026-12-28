@@ -170,7 +170,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     private fun hello(round: String): JoinRequest {
         val me = quiz.now
         val key = me.keyOf(round)
-        val isRegistered = me.token != null && me.next?.let { it.round?.id == round && it.me?.registered == true } == true
+        val isRegistered = me.token != null && me.next?.me?.of(round) != null
         return JoinRequest(
             "join", me.device, Quiz.PLATFORM, token = me.token.takeIf { key == null && isRegistered }, name = me.name.takeIf { key == null && !isRegistered }, key = key,
         )
@@ -182,7 +182,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             is LiveMessage.Welcome -> {
                 clock.heard(message.serverTime)
                 quiz.joined(round, message.key)
-                reminders.joined()
+                reminders.joined(round)
                 _state.update {
                     it.copy(
                         // A question already on the screen stays until the server sends the one that is on now.

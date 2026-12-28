@@ -35,16 +35,16 @@ class QuizTest {
         phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""") }
         quiz.register("r1", " Bilal ", " bilal@example.com ", "123456")
         assertEquals("t1", quiz.now.token)
-        assertTrue(quiz.now.next!!.me!!.registered)
+        assertTrue(quiz.now.next!!.me!!.of("r1") != null)
         // Registered players are reminded, until they choose otherwise.
-        assertEquals("r1", phone.reminders.round.value!!.id)
+        assertEquals("r1", phone.reminders.rounds.value.single().id)
 
         phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(registered = false))}}""") }
         quiz.cancel("r1")
         assertEquals("Bearer t1", phone.requests.last().headers["Authorization"])
         assertEquals("""{"roundId":"r1","cancel":true}""", phone.requests.last().body!!.utf8())
-        assertFalse(quiz.now.next!!.me!!.registered)
-        assertNull(phone.reminders.round.value)
+        assertFalse(quiz.now.next!!.me!!.of("r1") != null)
+        assertTrue(phone.reminders.rounds.value.isEmpty())
 
         phone.answer = { json("", 204) }
         quiz.delete()
@@ -119,6 +119,70 @@ class QuizTest {
         phone.answer = { if (it.headers["Authorization"] == "Bearer t1") json("""{"roundId":"r1"}""") else json("""{"error":{"code":"unauthorized","message":"No."}}""", 401) }
         assertEquals("r1", quiz.results("r1").roundId)
         assertNull(quiz.now.key)
+    }
+
+    private val later = round(id = "r2", startsAt = START + 7 * DAY)
+    private fun answers(next: QuizNext, me: QuizMe) { phone.answer = { json(if (it.url.encodedPath == "/v1/next") DauraJson.encodeToString(next) else """{"token":"t1","me":${DauraJson.encodeToString(me)}}""") } }
+
+    @Test fun `a registration stays with its quiz when another becomes the next one`() = runBlocking {
+        answers(next(), me())
+        quiz.refresh()
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        assertEquals("r1", phone.reminders.rounds.value.single().id)
+        // The quiz ended.
+        says(next(later, me(registered = false), last = "r1"))
+        quiz.refresh()
+        assertFalse(quiz.now.next!!.target("r2")!!.registered)
+        assertTrue(phone.reminders.rounds.value.isEmpty())
+        assertEquals("the email stays confirmed", "t1", quiz.now.token)
+        me(registered = false, more = listOf(mine("r2", later.startsAt))).let { answers(next(later, it), it) }
+        quiz.registerAgain("r2", "Bilal")
+        assertEquals("r2", phone.reminders.rounds.value.single().id)
+    }
+
+    @Test fun `registered for a quiz while an earlier one has become the next one`() = runBlocking {
+        says(next())
+        quiz.refresh()
+        val earlier = round(id = "r0", startsAt = START - DAY / 2)
+        answers(next(earlier, me()), me())
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        assertTrue(quiz.now.next!!.target("r1")!!.registered)
+        quiz.refresh()
+        assertFalse(quiz.now.next!!.target("r0")!!.registered)
+        assertEquals(START, quiz.now.next!!.alsoRegistered!!.startsAt)
+        assertEquals("the later one keeps its reminders", "r1", phone.reminders.rounds.value.single().id)
+    }
+
+    @Test fun `cancelled for one, and still registered for another`() = runBlocking {
+        val both = me(more = listOf(mine("r5", START + 5 * DAY, enrolled = true)))
+        answers(next(me = both), both)
+        quiz.refresh()
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        assertEquals(listOf("r1", "r5"), phone.reminders.rounds.value.map { it.id })
+        val left = me(registered = false, more = both.rounds.drop(1))
+        phone.answer = { json("""{"me":${DauraJson.encodeToString(left)}}""") }
+        quiz.cancel("r1")
+        assertFalse(quiz.now.next!!.target("r1")!!.registered)
+        assertFalse("not chosen for this one either", quiz.now.next!!.target("r1")!!.chosen)
+        assertEquals(listOf("r5"), phone.reminders.rounds.value.map { it.id })
+    }
+
+    @Test fun `an answer from before the registration does not carry it over to another quiz`() = runBlocking {
+        says(next())
+        quiz.refresh()
+        for ((answered, isKept) in listOf(next(later) to false, next() to true)) {
+            quiz.forget()
+            says(next())
+            quiz.refresh()
+            var isFirst = true
+            phone.answer = { request ->
+                if (request.url.encodedPath != "/v1/next") json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""")
+                else { if (isFirst) { isFirst = false; runBlocking { quiz.register("r1", "Bilal", "bilal@example.com", "123456") } }; json(DauraJson.encodeToString(answered)) }
+            }
+            quiz.refresh()
+            assertEquals(isKept, quiz.now.next!!.target(answered.round!!.id)!!.registered)
+            assertEquals("r1", phone.reminders.rounds.value.single().id)
+        }
     }
 
     @Test fun `hidden from a child`() = runBlocking {

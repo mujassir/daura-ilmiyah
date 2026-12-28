@@ -33,7 +33,10 @@ internal const val DAY = 24 * HOUR
 internal const val START = 1_799_442_000_000L
 
 internal fun round(state: String = "open", id: String = "r1", startsAt: Long = START) = QuizRound(id, startsAt, startsAt - MINUTE, startsAt - MINUTE, state, 5, 20, 10, 128, listOf("en", "ur", "roman"))
-internal fun me(registered: Boolean = true, enrolled: Boolean = false, following: Boolean = false) = QuizMe("Bilal", "bilal@example.com", registered, enrolled, following)
+/** Registered for r1, for the one after a cancelled one ([following]), and for [more]. */
+internal fun me(registered: Boolean = true, enrolled: Boolean = false, following: Boolean = false, more: List<MyRound> = emptyList()) =
+    QuizMe("Bilal", "bilal@example.com", listOfNotNull(mine(enrolled = enrolled).takeIf { registered }, mine("r2", other.startsAt).takeIf { following }) + more)
+internal fun mine(id: String = "r1", startsAt: Long = START, enrolled: Boolean = false, title: String = "Daura Live Quiz") = MyRound(id, title, startsAt, startsAt - MINUTE, enrolled)
 internal fun next(round: QuizRound? = round(), me: QuizMe? = null, last: String? = null, on: Boolean = true, following: QuizFollowing? = null, lastAt: Long = START - 2 * DAY) =
     QuizNext(START - DAY, on, "Daura Live Quiz", null, round, following, last, lastAt.takeIf { last != null }, me)
 /** Planned after a cancelled one. */

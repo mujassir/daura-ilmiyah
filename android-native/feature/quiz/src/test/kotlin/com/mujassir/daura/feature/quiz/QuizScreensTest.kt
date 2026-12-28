@@ -45,6 +45,7 @@ import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -101,6 +102,14 @@ class QuizScreensTest {
         see("0:30")
         compose.onNodeWithText("Join").performClick()
         assertEquals(listOf<Any>(PlayQuiz("r1")), opened)
+    }
+
+    @Test fun `registered for a later quiz than the one on the card`() {
+        val next = next(me = me(registered = false, more = listOf(mine("r5", START + 5 * DAY), mine("r7", START + 7 * DAY))))
+        assertNull(next(me = me(more = listOf(mine("r5", START + 5 * DAY)))).alsoRegistered)
+        show { QuizCardView(QuizCard.of(next, null, "", START - DAY)!!, START - DAY, times, also = next.alsoRegistered) { opened += it } }
+        see("Register", "You are also registered for ${times.day(START + 5 * DAY)}.")
+        save("card-also")
     }
 
     @Test fun `there is no card for a child`() {

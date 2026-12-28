@@ -15,14 +15,15 @@ class QuizContractTest {
         val next = DauraJson.decodeFromString<QuizNext>(
             """{"serverTime":5,"on":true,"title":"Daura Live Quiz","rules":null,"newer":{"a":1},
             "round":{"id":"r1","startsAt":100,"joinOpensAt":40,"registerClosesAt":40,"state":"open","questions":25,"answerSeconds":20,"points":10,"languages":["en","ur","roman"],"joined":0,"extra":true},
-            "following":{"id":"r2","startsAt":700,"languages":["en"]},"lastResults":"r0","lastResultsStartsAt":3,"me":{"name":"Bilal","email":"bilal@example.com","registered":true,"enrolled":false,"followingRegistered":false}}""",
+            "following":{"id":"r2","startsAt":700,"languages":["en"]},"lastResults":"r0","lastResultsStartsAt":3,"me":{"name":"Bilal","email":"bilal@example.com","registered":true,"enrolled":false,"followingRegistered":false,"rounds":[{"id":"r1","title":"One","startsAt":100,"joinOpensAt":40,"enrolled":true}]}}""",
         )
         assertEquals(25 * 22_000L, next.round!!.length)
         assertNull(next.rules)
         assertEquals(listOf("en", "ur", "roman"), next.round.languages)
         assertEquals(listOf("en"), next.following!!.languages)
         assertEquals(3L, next.lastResultsStartsAt)
-        assertTrue(next.me!!.registered)
+        assertEquals(MyRound("r1", "One", 100, 40, true), next.me!!.of("r1"))
+        assertNull(next.me.of("r2"))
     }
 
     @Test fun `without a quiz`() {

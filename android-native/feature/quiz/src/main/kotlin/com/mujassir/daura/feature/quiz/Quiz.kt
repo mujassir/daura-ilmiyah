@@ -84,6 +84,8 @@ class Quiz @Inject constructor(
     private val loaded = CompletableDeferred<Unit>()
     private val lock = Mutex()
     private var following: Job? = null
+    /** Goes up with every registration and cancellation: an answer asked for before one knows nothing of it. */
+    private var changes = 0
 
     override fun onAppStart() {
         scope.launch { load() }
@@ -127,13 +129,14 @@ class Quiz @Inject constructor(
     suspend fun refresh() {
         load()
         val token = now.token
+        val before = lock.withLock { changes }
         val next = api.next(token)
         lock.withLock {
             // Somebody new has no use for the results of a round before their time.
             if (!settings.has(SEEN)) settings[SEEN] = next.lastResults.orEmpty()
             keep { state ->
                 // Signed up or out while the question was on its way.
-                if (state.token != token) state.copy(next = next.copy(me = state.next?.me))
+                if (state.token != token || changes != before) state.copy(next = next.copy(me = state.next?.me))
                 // The server no longer knows the player. While the quiz is off it may say nothing about anybody.
                 else state.copy(next = next, token = token.takeIf { next.me != null || !next.on })
             }
@@ -151,14 +154,15 @@ class Quiz @Inject constructor(
     suspend fun registerAgain(round: String, name: String) = known { token -> registered(name, api.register(token, RegisterRequest(round, name.trim(), device = now.device, platform = PLATFORM))) }
 
     private suspend fun registered(name: String, answer: RegisterAnswer) {
-        lock.withLock { keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.copy(me = answer.me ?: it.next.me)) } }
+        lock.withLock { changes++; keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.copy(me = answer.me ?: it.next.me)) } }
         reminders.follow(now.next)
     }
 
     suspend fun cancel(round: String) = known { token ->
         val answer = api.register(token, RegisterRequest(round, cancel = true))
-        lock.withLock { keep { it.copy(next = it.next?.copy(me = answer.me ?: it.next.me)) } }
+        lock.withLock { changes++; keep { it.copy(next = it.next?.copy(me = answer.me ?: it.next.me)) } }
         reminders.clear(round)
+        reminders.follow(now.next)
     }
 
     /** Deletes the player on the server, and here. */
