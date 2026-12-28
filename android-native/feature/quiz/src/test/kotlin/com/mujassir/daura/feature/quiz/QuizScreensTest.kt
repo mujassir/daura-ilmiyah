@@ -238,8 +238,8 @@ class QuizScreensTest {
         miss("about a minute")
         save("registered")
         phone.answer = { json(DauraJson.encodeToString(next(me = me(enrolled = true)))) }
-        runBlocking { phone.quiz.refresh() }
-        wait("Approved for the prize round")
+        // The page asks by itself when it opens: that answer may come after this one.
+        compose.waitUntil(20_000) { runBlocking { phone.quiz.refresh() }; idle(); has("Approved for the prize round") }
         see("You’re in the prize round", "You can win 1st, 2nd or 3rd place.")
         save("registered-approved")
     }
@@ -499,6 +499,8 @@ class QuizScreensTest {
     @Test fun `in Urdu from the right, dark and large`() {
         show(dark = true, fontScale = 1.4f) { Live(state(Stage.Question, question()), SalahLanguage.Urdu) }
         see("ایک فرضی سوال؟", "پانچ")
+        miss("از")
+        save("question-urdu")
         assertEquals(1, said("Question 2 of 5"))
         val number = compose.onNodeWithContentDescription("Question 2 of 5").fetchSemanticsNode().boundsInRoot
         val leave = compose.onNodeWithText("Leave").fetchSemanticsNode().boundsInRoot

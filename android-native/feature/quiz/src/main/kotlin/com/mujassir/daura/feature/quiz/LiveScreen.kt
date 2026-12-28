@@ -275,8 +275,8 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sal
 @Composable
 private fun Number(question: LiveQuestion, isUrdu: Boolean) {
     val text = "Question ${question.index + 1} of ${question.total}"
-    // TalkBack may have no Urdu voice for the digits.
-    if (isUrdu) Nastaliq("سوال ${urdu(question.index + 1)} از ${urdu(question.total)}", Modifier.clearAndSetSemantics { contentDescription = text }, MaterialTheme.typography.titleMedium, Daura.colors.ink)
+    // In Urdu only the numbers, which everyone reads the same way: from the left, also on a page that goes from the right.
+    if (isUrdu) Text("\u2066${question.index + 1}/${question.total}\u2069", Modifier.clearAndSetSemantics { contentDescription = text }, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
     else Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
 }
 
