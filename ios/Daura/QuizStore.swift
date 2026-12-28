@@ -18,6 +18,13 @@ final class QuizStore {
     /// What the quiz opens with, when it was not the card's own button.
     @ObservationIgnored var askedResults: String?
     @ObservationIgnored var askedRegister: QuizTarget?
+    /// With `askedRegister`: at the name and email.
+    @ObservationIgnored var asksDetails = false
+    /// Quizzes whose invitation was put away on this device.
+    private(set) var declined = UserDefaults.standard.stringArray(forKey: "quiz.declined") ?? []
+    /// Registered before this app could tell so.
+    @ObservationIgnored private var untold: QuizTarget?
+    @ObservationIgnored private var approval: (time: Int64, task: Task<Void, Never>)?
     /// The last name and confirmed email used, to fill in.
     private(set) var name = UserDefaults.standard.string(forKey: "quiz.name") ?? ""
     private(set) var email = UserDefaults.standard.string(forKey: "quiz.email") ?? ""
@@ -79,6 +86,20 @@ final class QuizStore {
         if live.isOn, let question = live.play.question { memory.question = question.index + 1 }
         return QuizMoment.at(now, next: next, memory: memory)
     }
+
+    /// The invitation on the card, until it is put away.
+    var invitation: QuizTarget? {
+        guard isAllowed, let round = next?.invitation(now), !declined.contains(round.id) else { return nil }
+        return round
+    }
+
+    func decline(_ round: QuizTarget) {
+        declined = declined.suffix(9) + [round.id]
+        UserDefaults.standard.set(declined, forKey: "quiz.declined")
+    }
+
+    /// Registered, and the prize place comes within a minute or so.
+    func isApproving(_ round: String) -> Bool { next?.approval(of: round).map { now < $0 + QuizNews.patience } ?? false }
 
     /// The language chosen in the quiz; until then, that of Learn Salah.
     private(set) var wish = UserDefaults.standard.string(forKey: "quiz.language").flatMap(SalahLanguage.init)
@@ -168,8 +189,11 @@ final class QuizStore {
         UserDefaults.standard.set(Int(skew), forKey: "quiz.skew")
         // Results from before this device knew of the quiz are no news to it.
         if next == nil, memory.seen == nil, let last = QuizMoment.last(now, new) { saw(results: last.id) }
+        let old = next
         next = new
         keep(new, "quiz.next")
+        await tellEnrolled(since: old)
+        followApproval()
         let current = QuizReminder.updated(reminded, by: new)
         if current != reminded { keepReminded(current) }
         if let me = new.me { remember(me) } else if token != nil { forgetToken() }
@@ -210,6 +234,7 @@ final class QuizStore {
 
     /// With `code` for a new email; without, for the one confirmed on this device before.
     func register(_ round: QuizTarget, name: String, email: String? = nil, code: String? = nil) async throws {
+        let wasRegistered = next?.isRegistered(for: round.id) ?? false
         do {
             // A code makes a player of its own; an old token must not speak for another email.
             let api = code == nil ? api : QuizAPI()
@@ -218,6 +243,12 @@ final class QuizStore {
             keepSecrets()
             apply(done.me)
             if let email { self.email = email; UserDefaults.standard.set(email, forKey: "quiz.email") }
+            followApproval()
+            if !wasRegistered || code != nil {
+                untold = round
+                await tellRegistered()
+                await planReminders()
+            }
             // Reminders were chosen for an earlier round: the same ones for this.
             if reminded[round.id] == nil, UserDefaults.standard.data(forKey: "quiz.reminders") != nil { await setReminders(choice, for: round) }
         } catch let error as QuizError {
@@ -312,7 +343,58 @@ final class QuizStore {
         keepReminded(kept)
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         await checkNotifications()
+        await tellRegistered()
         await planReminders()
+    }
+
+    /// iOS asks once and never again, whatever the answer.
+    func allowNotifications() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        await checkNotifications()
+        await tellRegistered()
+        await planReminders()
+    }
+
+    /// Says that the player is registered, once iOS allows it: someone new is asked only after registering.
+    private func tellRegistered() async {
+        guard let round = untold, next?.isRegistered(for: round.id) == true else { return untold = nil }
+        guard await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized, untold == round else { return }
+        untold = nil
+        let title = title(of: round.id), isIn = next?.isEnrolled(in: round.id) ?? false
+        await tell(isIn ? .enrolled(round.id, title: title, startsAt: round.startsAt) : .registered(round.id, title: title, startsAt: round.startsAt))
+    }
+
+    /// The prize place that was on its way is there: this takes the place of what was planned to tell of it.
+    private func tellEnrolled(since old: QuizNext?) async {
+        guard let old, let next else { return }
+        let quizzes = (next.me?.rounds ?? []).map { ($0.id, $0.startsAt) } + (next.round.map { [($0.id, $0.startsAt)] } ?? [])
+        for id in Set(quizzes.map(\.0)) where old.approval(of: id) != nil && next.isEnrolled(in: id) {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [QuizNews.approvalID(id)])
+            guard let start = quizzes.first(where: { $0.0 == id })?.1, start > now else { continue }
+            await tell(.enrolled(id, title: title(of: id), startsAt: start))
+        }
+    }
+
+    private func tell(_ news: QuizNews) async { try? await UNUserNotificationCenter.current().add(news.request(skew: skew)) }
+
+    /// Asks the server just after the prize place is due, and once more if it is not there yet.
+    private func followApproval() {
+        let time = next?.round.flatMap { next?.approval(of: $0.id) }.flatMap { now < $0 + 12_000 ? $0 : nil }
+        guard time != approval?.time else { return }
+        // Its own second question goes on, though the time is no longer told.
+        if time == nil, let approval, now < approval.time + 13_000, next?.me?.registered == true, next?.me?.enrolled == false { return }
+        approval?.task.cancel()
+        approval = time.map { time in
+            (time, Task { [weak self] in
+                for wait: Int64 in [2000, 12_000] {
+                    guard let self else { return }
+                    try? await Task.sleep(for: .milliseconds(max(0, time + wait - self.now)))
+                    guard !Task.isCancelled, let next = self.next, next.me?.registered == true, next.me?.enrolled == false else { return }
+                    // It must not end with the question it asks.
+                    await Task { await self.refresh() }.value
+                }
+            })
+        }
     }
 
     func checkNotifications() async {
@@ -342,23 +424,35 @@ final class QuizStore {
         guard next != nil || reminded.isEmpty else { return }
         let plan = next.map { QuizReminder.plan(reminded, in: $0, now: now) } ?? []
         let untold = next.map { QuizReminder.untold(reminded, in: $0) } ?? []
-        let center = UNUserNotificationCenter.current(), ids = Set(plan.map(\.id))
+        let news = next.map { QuizNews.plan($0, now: now) } ?? []
+        let center = UNUserNotificationCenter.current(), ids = Set(plan.map(\.id) + news.map(\.id))
         let old = await center.pendingNotificationRequests().map(\.identifier).filter { id in
             id.hasPrefix(QuizReminder.prefix) && !ids.contains(id) && !untold.contains { id.hasSuffix($0) }
         }
         if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
         for reminder in plan { try? await center.add(reminder.request(skew: skew)) }
+        for one in news { await tell(one) }
     }
 }
 
 extension QuizReminder {
     /// `skew`: how far the server's clock is ahead of this device's, which iOS goes by.
-    func request(skew: Int64 = 0) -> UNNotificationRequest {
+    func request(skew: Int64 = 0) -> UNNotificationRequest { .quiz(id, title: title, body: body, sound: sound, at: time, skew: skew) }
+}
+
+extension QuizNews {
+    func request(skew: Int64 = 0) -> UNNotificationRequest { .quiz(id, title: title, body: body, sound: true, at: time, skew: skew) }
+}
+
+private extension UNNotificationRequest {
+    /// Without a time it comes at once.
+    static func quiz(_ id: String, title: String, body: String, sound: Bool, at time: Int64?, skew: Int64) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = sound ? .default : nil
         content.userInfo = ["kind": "quiz"]
+        guard let time else { return UNNotificationRequest(identifier: id, content: content, trigger: nil) }
         // In UTC, so that it stays the same moment for someone who travels.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt

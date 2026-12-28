@@ -106,6 +106,8 @@ struct QuizNext: Codable, Equatable {
             var startsAt: Int64
             var joinOpensAt: Int64
             var enrolled: Bool?
+            /// See `Me.approvesAt`.
+            var approvesAt: Int64?
         }
 
         var name: String
@@ -115,6 +117,33 @@ struct QuizNext: Codable, Equatable {
         var followingRegistered: Bool?
         /// All of them that are still to come, the soonest first.
         var rounds: [Entry]?
+        /// An admin has put this player's email on the list of those who get a prize place without waiting.
+        var invited: Bool?
+        /// Registered for `round`, and to get the prize place at this time.
+        var approvesAt: Int64?
+    }
+
+    /// The quiz the player is invited to: one tap registers them.
+    func invitation(_ now: Int64) -> QuizTarget? {
+        guard on, let me, me.invited == true, !me.registered, let round, round.state == .open, now < round.registerClosesAt else { return nil }
+        return target
+    }
+
+    /// When the player gets the prize place in a quiz they are registered for, if it comes by itself and is not there yet.
+    func approval(of id: String) -> Int64? {
+        guard on, let me else { return nil }
+        if let entry = me.rounds?.first(where: { $0.id == id }) { return entry.enrolled == true ? nil : entry.approvesAt ?? (id == round?.id && !me.enrolled ? me.approvesAt : nil) }
+        return id == round?.id && me.registered && !me.enrolled ? me.approvesAt : nil
+    }
+
+    /// Whether the player is registered for it, and has the prize place.
+    func isRegistered(for id: String) -> Bool {
+        guard on, let me else { return false }
+        return id == round?.id && me.registered || me.rounds?.contains { $0.id == id } ?? false
+    }
+    func isEnrolled(in id: String) -> Bool {
+        guard on, let me else { return false }
+        return id == round?.id && me.enrolled || me.rounds?.contains { $0.id == id && $0.enrolled == true } ?? false
     }
 
     /// A later quiz the player is registered for, while the card is about one they are not registered for.
@@ -575,6 +604,44 @@ struct QuizReminder: Equatable, Identifiable {
 }
 
 // MARK: - Names
+
+/// What is told besides the reminders, if the person allows notifications.
+struct QuizNews: Equatable {
+    static let prefix = QuizReminder.prefix + "news-"
+    /// After the time, for the server to have done it.
+    static let wait: Int64 = 5000
+    /// So long the prize place is on its way. After that it is told as for everyone.
+    static let patience: Int64 = 15_000
+
+    var id: String
+    var title: String
+    var body: String
+    /// nil: now.
+    var time: Int64?
+
+    static func registered(_ round: String, title: String, startsAt: Int64) -> QuizNews {
+        QuizNews(id: prefix + "registered-" + round, title: "You’re registered", body: "\(title): \(QuizDate.full(startsAt)).")
+    }
+    static func enrolled(_ round: String, title: String, startsAt: Int64) -> QuizNews {
+        QuizNews(id: prefix + "enrolled-" + round, title: "You’re in the prize round", body: "\(title): \(QuizDate.full(startsAt)).")
+    }
+    /// Planned ahead, when nobody can know yet whether an admin changes it: so it does not promise the place.
+    static func approval(_ round: String, title: String, at time: Int64) -> QuizNews {
+        QuizNews(id: approvalID(round), title: title, body: "See if your prize place is confirmed.", time: time + wait)
+    }
+    static func approvalID(_ round: String) -> String { prefix + "approval-" + round }
+
+    /// Those to have waiting, as the server has the quizzes now: one for each prize place on its way.
+    static func plan(_ next: QuizNext, now: Int64) -> [QuizNews] {
+        let own = (next.me?.rounds ?? []).map { ($0.id, $0.title ?? next.title) }
+        var quizzes = own
+        if let round = next.round, !own.contains(where: { $0.0 == round.id }) { quizzes.append((round.id, next.title)) }
+        return quizzes.compactMap { id, title in
+            if id == next.round?.id, next.round?.state == .cancelled || next.round?.state == .finished { return nil }
+            return next.approval(of: id).flatMap { $0 + wait > now ? approval(id, title: title, at: $0) : nil }
+        }
+    }
+}
 
 enum QuizName {
     static let longest = 20

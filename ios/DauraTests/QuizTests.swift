@@ -233,6 +233,45 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizDate.day(1_799_269_200_000, zone: .gmt), "Wednesday 6 January")
     }
 
+    // MARK: Invited, and the prize place after a minute
+
+    private func invited(_ registered: Bool = false, enrolled: Bool = false, approvesAt: Int64? = nil, rounds: String = "null") -> String {
+        #"{"name":"Omar","email":"omar@example.com","registered":\#(registered),"enrolled":\#(enrolled),"followingRegistered":false,"invited":true,"approvesAt":\#(approvesAt.map(String.init) ?? "null"),"rounds":\#(rounds)}"#
+    }
+
+    func testInvitation() throws {
+        let before = start - 86_400_000
+        XCTAssertEqual(try next(json(me: invited())).invitation(before)?.id, "r1")
+        XCTAssertNil(try next(json(me: invited())).invitation(start - minute)) // registering has closed
+        XCTAssertNil(try next(json(me: invited(true))).invitation(before))
+        XCTAssertNil(try next(json(me: me(false))).invitation(before)) // a server without the field
+        XCTAssertNil(try next(json()).invitation(before))
+        XCTAssertNil(try next(json(on: false, me: invited())).invitation(before))
+        for state in ["joining", "running", "cancelled", "finished"] { XCTAssertNil(try next(json(state: state, me: invited())).invitation(before)) }
+    }
+
+    func testPrizePlaceAfterAMinute() throws {
+        let now = start - 86_400_000, due = now + minute
+        let waiting = try next(json(me: invited(true, approvesAt: due)))
+        XCTAssertEqual(waiting.approval(of: "r1"), due)
+        XCTAssertFalse(waiting.isEnrolled(in: "r1"))
+        XCTAssertEqual(QuizNews.plan(waiting, now: now).map(\.time), [due + 5000])
+        XCTAssertEqual(QuizNews.plan(waiting, now: now).map(\.body), ["See if your prize place is confirmed."]) // no promise
+        XCTAssertEqual(QuizNews.plan(waiting, now: due + 5000), [])
+        // There, cancelled by the player, cancelled for all, turned off, forgotten, or not on the list: nothing waits.
+        for text in [json(me: invited(true, enrolled: true)), json(me: invited(true, enrolled: true, approvesAt: due)), json(me: invited()), json(state: "cancelled", me: invited(true, approvesAt: due)),
+                     json(on: false, me: invited(true, approvesAt: due)), json(), json(me: me(true))] {
+            XCTAssertEqual(QuizNews.plan(try next(text), now: now), [])
+        }
+        // A later quiz, registered for beside this one.
+        let later = #"[{"id":"a","title":"Quiz a","startsAt":\#(start + 86_400_000),"joinOpensAt":\#(start + 86_340_000),"enrolled":false,"approvesAt":\#(due)}]"#
+        let two = try next(json(me: invited(rounds: later)))
+        XCTAssertEqual(QuizNews.plan(two, now: now).map(\.id), [QuizNews.approvalID("a")])
+        XCTAssertEqual(QuizNews.plan(two, now: now).map(\.title), ["Quiz a"])
+        XCTAssertTrue(two.isRegistered(for: "a"))
+        XCTAssertFalse(two.isRegistered(for: "r1"))
+    }
+
     func testDetailsFromFamily() {
         XCTAssertEqual(QuizName.first(of: "  Omar bin Yusuf "), "Omar")
         XCTAssertEqual([QuizName.first(of: nil), QuizName.first(of: ""), QuizName.first(of: String(repeating: "a", count: 21))], ["", "", ""])

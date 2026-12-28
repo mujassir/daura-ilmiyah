@@ -29,7 +29,11 @@ struct QuizCard: View {
     var body: some View {
         // Always one view, so that it asks the server also while there is nothing to show.
         VStack(spacing: 0) {
-            if store.isAllowed { QuizTicking { now in card(store.moment, now) } }
+            if store.isAllowed {
+                QuizTicking { now in
+                    if let round = invitation { QuizInvitation(round: round, last: last) } else { card(store.moment, now) }
+                }
+            }
         }
         .task(id: phase) { if phase != .background, store.isAllowed { await store.follow() } }
     }
@@ -67,7 +71,8 @@ struct QuizCard: View {
             .fixedSize(horizontal: false, vertical: true)
         case .registered(let round, let enrolled):
             small(enrolled ? "You’re in the prize round" : "You’re registered",
-                  enrolled ? "Starts in \(QuizDate.wait(until: round.startsAt, now: now))" : "Waiting for the prize list", "Details",
+                  enrolled ? "Starts in \(QuizDate.wait(until: round.startsAt, now: now))"
+                      : store.isApproving(round.id) ? "Your prize place is confirmed in about a minute" : "Waiting for the prize list", "Details",
                   last: last) { store.open() }
         case .joining(let round, let registered, let joined):
             let left = QuizClock.seconds(until: round.startsAt, now: now)
@@ -91,6 +96,14 @@ struct QuizCard: View {
         case .cancelled(let next, let registered):
             small("This quiz is cancelled", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? Self.noDate,
                   next == nil ? nil : registered ? "Details" : "Register") { store.open() }
+        }
+    }
+
+    /// Also in place of who won the last quiz, which stays a link.
+    private var invitation: QuizTarget? {
+        switch store.moment {
+        case .open, .finished: store.invitation
+        default: nil
         }
     }
 
@@ -152,6 +165,80 @@ struct QuizCard: View {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.goldOnGreen).underline().frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// For someone an admin has put on the list: one tap registers them, and never without it.
+private struct QuizInvitation: View {
+    var round: QuizTarget
+    var last: String?
+    @State private var store = QuizStore.shared
+    @State private var isBusy = false
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var error: String?
+
+    var body: some View {
+        let isLarge = textSize.isAccessibilitySize
+        let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
+        return HeroCard {
+            line {
+                Image(systemName: "envelope.open.fill").font(.title3).foregroundStyle(Palette.greenDeep)
+                    .frame(width: 52, height: 52).background(Palette.goldOnGreen, in: Circle()).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("You’re invited to the prize round").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    Text("\(store.title), \(QuizDate.full(round.startsAt))").font(.subheadline)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            line {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.name).font(.headline)
+                    Text(store.email).font(.footnote).opacity(0.88)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button { store.open(register: round, details: true) } label: {
+                    Text("Change").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.goldOnGreen).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Change name or email")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.top, 8)
+            Button { Task { await confirm() } } label: {
+                ZStack {
+                    Text("Confirm my place").font(.headline).foregroundStyle(Palette.greenDeep).opacity(isBusy ? 0 : 1)
+                    if isBusy { ProgressView().tint(Palette.greenDeep) }
+                }
+                .padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 46).background(.white, in: Capsule()).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).disabled(isBusy).padding(.top, 6)
+            if let error { Text(error).font(.footnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
+            Button { withAnimation { store.decline(round) } } label: {
+                Text("Not this time").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(isBusy)
+            if let last {
+                Button { store.open(results: last) } label: {
+                    Text("See the last results").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.goldOnGreen).underline().frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func confirm() async {
+        (isBusy, error) = (true, nil)
+        defer { isBusy = false }
+        do {
+            try await store.register(round, name: store.name)
+            await store.allowNotifications()
+        } catch {
+            // The email has to be confirmed again.
+            if (error as? QuizError)?.code == "unauthorized" { store.open(register: round, details: true) } else { self.error = error.localizedDescription }
+        }
     }
 }
 
@@ -236,8 +323,8 @@ struct QuizScreen: View {
         }
         .onAppear {
             if let asked = store.askedResults { results = asked }
-            if let round = store.askedRegister { path = [.choose(round)] }
-            (store.askedResults, store.askedRegister) = (nil, nil)
+            if let round = store.askedRegister { path = store.asksDetails ? [.register(round)] : [.choose(round)] }
+            (store.askedResults, store.askedRegister, store.asksDetails) = (nil, nil, false)
             look()
         }
         .onChange(of: store.turns) {
@@ -306,9 +393,9 @@ struct QuizScreen: View {
 }
 
 extension QuizStore {
-    func open(results: String? = nil, register: QuizTarget? = nil) {
+    func open(results: String? = nil, register: QuizTarget? = nil, details: Bool = false) {
         guard isAllowed else { return }
-        (askedResults, askedRegister) = (results, register)
+        (askedResults, askedRegister, asksDetails) = (results, register, details)
         isShown = true
     }
 
@@ -926,6 +1013,7 @@ struct QuizRegisteredView: View {
                             : "Starts in \(QuizDate.wait(until: round.startsAt, now: now)), \(far ? "\(QuizDate.day(round.startsAt)) at \(QuizDate.clock(round.startsAt))" : QuizDate.short(round.startsAt))")
                             .monospacedDigit()
                             .accessibilityLabel(isJoining ? "Starts in \(QuizClock.spoken(left))" : "Starts \(QuizDate.full(round.startsAt))")
+                        if isApproving { Text("Your prize place is confirmed in about a minute.").font(.subheadline.weight(.semibold)).padding(.top, 4) }
                     }
                 }
                 .multilineTextAlignment(.center)
@@ -969,6 +1057,8 @@ struct QuizRegisteredView: View {
         }
     }
 
+    private var isApproving: Bool { !isEnrolled && store.isApproving(round.id) }
+
     private enum Mark { case done, now, later }
 
     private var next: some View {
@@ -979,6 +1069,9 @@ struct QuizRegisteredView: View {
             if isEnrolled {
                 line(.done, "Chosen for the prize round", "You can take 1st, 2nd or 3rd place.")
                 line(.now, "Join on \(QuizDate.short(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
+            } else if isApproving {
+                line(.now, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
+                line(.later, "Join on \(QuizDate.short(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
             } else {
                 line(.now, "Waiting for the prize list", "The organiser chooses the prize players before \(QuizDate.weekday(round.startsAt)) \(start). We will email you if you are chosen.")
                 line(.later, "Join on \(QuizDate.short(round.joinOpensAt))", "Not chosen? You still play every question and get your report card.", isLast: true)
