@@ -46,16 +46,19 @@ class QuizCardTest {
 
     @Test fun `after the round, before the server is asked again`() {
         val later = START + HOUR
-        assertEquals(QuizCard.Results(title, "r1", null), card(next(round("finished")), later))
-        assertEquals(QuizCard.Results(title, "r1", null), card(next(), later))
-        assertEquals(QuizCard.Unplanned(title, "r1"), card(next(round("finished")), later, seen = "r1"))
+        assertEquals(QuizCard.Results(title, "r1", null), card(next(round("finished")), later, joined = "r1"))
+        assertEquals(QuizCard.Results(title, "r1", null), card(next(me = me()), later))
+        assertEquals("neither registered nor played", QuizCard.Unplanned(title), card(next(), later))
+        assertEquals(QuizCard.Unplanned(title, "r1"), card(next(round("finished")), later, joined = "r1", seen = "r1"))
     }
 
     @Test fun `no quiz is planned`() {
         assertEquals(QuizCard.Unplanned(title), card(next(round = null), START - DAY))
-        val news = next(round = null, last = "r0")
+        val news = next(round = null, me = me(registered = false), last = "r0")
         assertEquals(QuizCard.Results(title, "r0", null), card(news, START - DAY))
         assertEquals(QuizCard.Unplanned(title, "r0"), card(news, START - DAY, seen = "r0"))
+        assertEquals("the winners are not for everyone", QuizCard.Unplanned(title), card(next(round = null, last = "r0"), START - DAY))
+        assertEquals("with the key of that round", QuizCard.Results(title, "r0", null), card(next(round = null, last = "r0"), START - DAY, joined = "r0"))
         // Results are news for seven days.
         assertTrue(card(news, START + 5 * DAY - 1) is QuizCard.Results)
         assertEquals(QuizCard.Unplanned(title, "r0"), card(news, START + 5 * DAY))
@@ -63,10 +66,12 @@ class QuizCardTest {
 
     @Test fun `the last results come first until they are opened`() {
         val now = START - DAY
-        assertEquals(QuizCard.Results(title, "r0", START), card(next(last = "r0"), now))
-        assertEquals(QuizCard.Register(title, round(), true, "r0"), card(next(last = "r0"), now, seen = "r0"))
+        val known = me(registered = false)
+        assertEquals(QuizCard.Register(title, round(), true), card(next(last = "r0"), now))
+        assertEquals(QuizCard.Results(title, "r0", START), card(next(last = "r0", me = known), now))
+        assertEquals(QuizCard.Register(title, round(), true, "r0"), card(next(last = "r0", me = known), now, seen = "r0"))
         assertEquals("they give way to a registration", QuizCard.Registered(title, round(), false, "r0"), card(next(last = "r0", me = me()), now))
-        assertEquals(QuizCard.Register(title, round(), true, "r0"), card(next(last = "r0", lastAt = now - 7 * DAY), now))
+        assertEquals(QuizCard.Register(title, round(), true, "r0"), card(next(last = "r0", me = known, lastAt = now - 7 * DAY), now))
         assertTrue(card(next(last = "r0"), START - 1) is QuizCard.Join)
     }
 

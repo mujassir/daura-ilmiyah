@@ -256,14 +256,14 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sal
                 question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, question.choice == null && !isOver, isLow) { onChoose(question.index, option.id) } }
             }
             if (isLow) Row(Modifier.weight(1f).padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.ink); asked(Modifier); Below(question, state, isOver) }
+                Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.ink); asked(Modifier); Below(question, isOver) }
                 Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), content = answers)
             } else {
                 val scroll = remember(question.index) { androidx.compose.foundation.ScrollState(0) }
                 Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
                     asked(Modifier.padding(top = if (height < 600.dp) 0.dp else 4.dp, bottom = if (height < 600.dp) 6.dp else 14.dp))
                     answers()
-                    Below(question, state, isOver)
+                    Below(question, isOver)
                 }
             }
         }
@@ -336,13 +336,11 @@ private const val MINE = "Your answer"
 
 /** Under the answers: what became of the tap, and what comes next. English, like every word that is not a question's own. */
 @Composable
-private fun Below(question: LiveQuestion, state: LiveState, isOver: Boolean) = InDirection(SalahLanguage.English) {
+private fun Below(question: LiveQuestion, isOver: Boolean) = InDirection(SalahLanguage.English) {
     val tap = when {
-        question.isLate -> "That was too late, so it is not counted."
+        question.isLate -> "Too late"
         question.isSent -> "Answer sent"
-        question.choice != null && state.isConnected -> "Sending your answer…"
-        question.choice != null && isOver -> "The connection was lost before your answer was confirmed."
-        question.choice != null -> "Your answer is sent as soon as the connection is back."
+        question.choice != null -> "Sending…"
         isOver -> "Time is up"
         else -> "Tap once. You cannot change it after."
     }

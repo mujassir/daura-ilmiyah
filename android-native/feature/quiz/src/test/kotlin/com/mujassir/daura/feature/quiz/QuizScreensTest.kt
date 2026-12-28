@@ -188,7 +188,7 @@ class QuizScreensTest {
         val before = top()
 
         state = state(Stage.Question, question(choice = "o2"))
-        see("Sending your answer…")
+        see("Sending…")
         for (option in options) compose.onNodeWithText(option.text.en).assertIsNotEnabled()
         state = state(Stage.Question, question(choice = "o2", isSent = true))
         see("Answer sent")
@@ -214,7 +214,7 @@ class QuizScreensTest {
         see("Time is up", "Next question")
         for (option in options) compose.onNodeWithText(option.text.en).assertIsNotEnabled()
         state = state(Stage.Question, question(isLate = true, isClosed = true, gone = 20_600))
-        see("That was too late")
+        see("Too late")
         miss(*telling.toTypedArray())
         save("missed")
     }
@@ -324,7 +324,7 @@ class QuizScreensTest {
         see("Connection lost. Coming back…")
         assertEquals(before, top())
         state = state(Stage.Question, question(choice = "o1"), connected = false)
-        see("as soon as the connection is back")
+        see("Sending…")
     }
 
     @Test fun `in Urdu from the right, dark and large`() {

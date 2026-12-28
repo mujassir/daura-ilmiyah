@@ -4,6 +4,7 @@ import com.mujassir.daura.core.data.AppStart
 import com.mujassir.daura.core.data.db.AppScope
 import com.mujassir.daura.core.data.json.DauraJson
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,8 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     val state: StateFlow<LiveState> = _state
     private var work: Job? = null
     @Volatile private var socket: WebSocket? = null
+    /** An answer waits to go out. */
+    private val tapped = Channel<Unit>(Channel.CONFLATED)
     /** Asks the server for a sign of life at once. */
     private val poke = Channel<Unit>(Channel.CONFLATED)
 
@@ -91,10 +94,13 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             isFirst = now.stage == LiveState.Stage.Question && question?.index == index && question.choice == null && !question.isClosed && clock.now() < question.closesAt && question.options.any { it.id == option }
             if (isFirst) now.copy(question = question!!.copy(choice = option)) else now
         }
-        // Without a connection it goes out when the phone is back, if there is still time.
-        if (isFirst) send(index, option)
+        if (isFirst) tapped.trySend(Unit)
     }
-    private fun send(index: Int, option: String) { socket?.send(DauraJson.encodeToString(AnswerRequest("answer", index, option))) }
+    /** The answer the server has not confirmed yet. It keeps the first one it got, so saying it again does no harm. */
+    private fun answer(to: WebSocket) {
+        val question = _state.value.question?.takeIf { !it.isSent && !it.isLate && !it.isClosed } ?: return
+        to.send(DauraJson.encodeToString(AnswerRequest("answer", question.index, question.choice ?: return)))
+    }
 
     private enum class End { Over, Lost, Again }
     private sealed interface Event {
@@ -134,6 +140,11 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             // Every few seconds, and as soon as the app is looked at again.
             while (true) { withTimeoutOrNull(PULSE) { poke.receive() }; own.send("ping") }
         }
+        val isKnown = AtomicBoolean()
+        val answers = scope.launch {
+            // At once, and again as long as no reply comes. Before `welcome` the server does not know whose answer it is.
+            while (true) { withTimeoutOrNull(REPLY) { tapped.receive() }; if (isKnown.get()) answer(own) }
+        }
         try {
             while (true) {
                 val event = withTimeoutOrNull(SILENCE) { events.receive() } ?: return End.Lost
@@ -144,11 +155,13 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                         val message = LiveMessage.of(event.text) ?: continue
                         onSpoke()
                         hear(round, message)?.let { return it }
+                        if (message is LiveMessage.Welcome) { isKnown.set(true); tapped.trySend(Unit) }
                     }
                 }
             }
         } finally {
             pulse.cancel()
+            answers.cancel()
             own.cancel()
             if (socket === own) socket = null
         }
@@ -212,7 +225,6 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                 ),
             )
         }
-        if (waiting != null) send(message.index, waiting)
     }
 
     private fun change(index: Int, edit: (LiveQuestion) -> LiveQuestion) = _state.update { now -> now.question?.takeIf { it.index == index }?.let { now.copy(question = edit(it)) } ?: now }
@@ -238,6 +250,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
 
     private companion object {
         const val PULSE = 5_000L
+        const val REPLY = 1_500L
         const val SILENCE = 12_000L
     }
 }

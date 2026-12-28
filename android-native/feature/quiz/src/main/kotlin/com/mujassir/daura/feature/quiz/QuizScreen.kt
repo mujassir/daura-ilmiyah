@@ -92,7 +92,7 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
         when {
             next == null -> if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding)) else MessageState("The quiz could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.run("refresh") { model.quiz.refresh() } }
             round == null -> Page(padding, end = {
-                LastResults(next, seen, now.value, onOpen)
+                LastResults(next, state.joined, seen, now.value, onOpen)
                 if (next.me != null) Leaving(model, null, next)
             }) {
                 MessageState(if (next.on) next.name else "No quiz at the moment", if (next.on) ANNOUNCED else "When there is one, it shows at the end of Learn Salah.", Modifier.heightIn(max = 320.dp), Icons.Rounded.EmojiEvents)
@@ -103,7 +103,7 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
                 val isOpen = phase == QuizPhase.Open
                 val target = next.target(if (isOpen) round.id else next.following?.id.orEmpty())
                 Page(padding, end = {
-                    if (phase == QuizPhase.Finished && next.lastResults != round.id) TextButton({ onOpen(QuizResult(round.id)) }) { Text("See who won") } else LastResults(next, seen, now.value, onOpen)
+                    if (phase == QuizPhase.Finished && next.lastResults != round.id && next.maySee(round.id, state.joined)) TextButton({ onOpen(QuizResult(round.id)) }) { Text("See who won") } else LastResults(next, state.joined, seen, now.value, onOpen)
                     // Also without a registration for this one: the email stays confirmed on the server until it is deleted.
                     if (next.me != null) Leaving(model, target?.takeIf { it.registered }, next)
                     OrganiserNote(next.rules != null) { onOpen(QuizRules) }
@@ -121,8 +121,8 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
 }
 
 @Composable
-private fun LastResults(next: QuizNext, seen: String, now: Long, onOpen: (Any) -> Unit) {
-    val last = next.lastResults ?: return
+private fun LastResults(next: QuizNext, joined: String?, seen: String, now: Long, onOpen: (Any) -> Unit) {
+    val last = next.lastResults?.takeIf { next.maySee(it, joined) } ?: return
     TextButton({ onOpen(QuizResult(last)) }) { Text(if (next.hasNews(seen, now)) "See who won" else "See the last results") }
 }
 

@@ -94,6 +94,52 @@ class LiveQuizTest {
         assertEquals("b", live.state.value.question!!.choice)
     }
 
+    @Test fun `without a reply the same answer goes out again, until there is one`() {
+        enter()
+        ask()
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        until { table.said.size == 3 }
+        assertEquals(listOf("""{"type":"answer","index":0,"choice":"a"}"""), table.said.drop(1).distinct())
+        assertFalse("not said before it is confirmed", live.state.value.question!!.isSent)
+        // The server kept an earlier one.
+        table.say("""{"type":"accepted","index":0,"choice":"b"}""")
+        assertEquals("b", wait { it.question!!.isSent }.question!!.choice)
+        val said = table.said.size
+        Thread.sleep(1_800)
+        assertEquals(said, table.said.size)
+    }
+
+    @Test fun `lost right after the tap, it goes out again after the welcome and no sooner`() {
+        enter()
+        ask()
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        table.open.last().close(1001, null)
+        until { table.open.size == 2 && table.said.size == 3 }
+        Thread.sleep(1_800)
+        assertEquals("the server does not know yet whose it is", 3, table.said.size)
+        welcome()
+        until { table.said.size == 4 }
+        assertEquals("""{"type":"answer","index":0,"choice":"a"}""", table.said[3])
+    }
+
+    @Test fun `closed without it, and confirmed after all`() {
+        enter()
+        ask()
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        shut(null)
+        wait { it.question!!.isClosed }.question!!.let { assertTrue(it.isLate); assertNull(it.choice) }
+        table.say("""{"type":"accepted","index":0,"choice":"a"}""")
+        wait { it.question!!.isSent }.question!!.let { assertEquals("a", it.choice); assertFalse(it.isLate); assertTrue(it.isClosed) }
+        val said = table.said.size
+        Thread.sleep(1_800)
+        assertEquals("closed, nothing goes out any more", said, table.said.size)
+    }
+
     @Test fun `the server knows better what was answered`() {
         enter()
         ask(mine = "b")

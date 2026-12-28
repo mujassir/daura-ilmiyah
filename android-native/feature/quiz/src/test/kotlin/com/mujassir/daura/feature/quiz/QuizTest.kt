@@ -89,13 +89,15 @@ class QuizTest {
     }
 
     @Test fun `results from before this phone's first quiz are no news`() = runBlocking {
+        quiz.load()
+        quiz.joined("r1", "k1")
         says(next(last = "r0", lastAt = START - 2 * DAY))
         quiz.refresh()
         assertEquals("r0", quiz.seenNow)
-        assertTrue(QuizCard.of(quiz.now.next, null, quiz.seenNow, START - DAY) is QuizCard.Register)
+        assertTrue(QuizCard.of(quiz.now.next, "r1", quiz.seenNow, START - DAY) is QuizCard.Register)
         says(next(last = "r1"))
         quiz.refresh()
-        assertTrue(QuizCard.of(quiz.now.next, null, quiz.seenNow, START - DAY) is QuizCard.Results)
+        assertTrue(QuizCard.of(quiz.now.next, "r1", quiz.seenNow, START - DAY) is QuizCard.Results)
     }
 
     @Test fun `results with the round's key before the player's token`() = runBlocking {

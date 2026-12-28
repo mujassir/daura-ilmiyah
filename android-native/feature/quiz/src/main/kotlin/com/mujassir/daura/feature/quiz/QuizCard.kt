@@ -37,14 +37,14 @@ internal sealed interface QuizCard {
             if (next?.on != true) return null
             val title = next.title.ifBlank { TITLE }
             val me = next.me
-            val last = next.lastResults
+            val last = next.lastResults?.takeIf { next.maySee(it, joined) }
             val hasNews = next.hasNews(seen, now)
             val round = next.round ?: return if (last != null && hasNews) Results(title, last, null) else Unplanned(title, last)
             fun between(why: Between.Why) = Between(title, why, next.following, me?.followingRegistered == true, last)
             return when (round.phase(now)) {
                 QuizPhase.Cancelled -> between(Between.Why.Cancelled)
                 // The server has not been asked since the end.
-                QuizPhase.Finished -> if (seen == round.id) Unplanned(title, round.id) else Results(title, round.id, null)
+                QuizPhase.Finished -> if (!next.maySee(round.id, joined)) Unplanned(title) else if (seen == round.id) Unplanned(title, round.id) else Results(title, round.id, null)
                 QuizPhase.Running -> if (joined == round.id) Return(title, round) else between(Between.Why.Running)
                 QuizPhase.Joining -> Join(title, round, me?.registered == true)
                 QuizPhase.Open -> when {
@@ -69,6 +69,9 @@ internal sealed interface QuizCard {
         const val TITLE = "Daura Live Quiz"
     }
 }
+
+/** The winners' names are for those who registered, or who played in that round. */
+internal fun QuizNext.maySee(results: String, joined: String?) = me != null || joined == results
 
 /** Results are news for a week, until this phone has opened them. */
 internal fun QuizNext.hasNews(seen: String, now: Long) = lastResults != null && lastResults != seen && lastResultsStartsAt != null && now - lastResultsStartsAt < 7 * 24 * 3_600_000L
