@@ -22,9 +22,10 @@ final class QuizStore {
     private(set) var name = UserDefaults.standard.string(forKey: "quiz.name") ?? ""
     private(set) var email = UserDefaults.standard.string(forKey: "quiz.email") ?? ""
 
+    /// The last one made, for the next quiz.
     private(set) var choice: QuizReminderChoice
-    /// The round the reminders are set for.
-    private(set) var reminded: String?
+    /// The quizzes to be reminded of, by id.
+    private(set) var reminded: [String: QuizReminderChoice]
     /// iOS does not allow this app's notifications.
     private(set) var areNotificationsOff = false
     /// Rounds put into the calendar from here.
@@ -50,7 +51,7 @@ final class QuizStore {
         func saved<T: Decodable>(_ key: String) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         next = saved("quiz.next")
         choice = saved("quiz.reminders") ?? QuizReminderChoice()
-        reminded = defaults.string(forKey: "quiz.reminded")
+        reminded = saved("quiz.reminded") ?? [:]
         calendar = defaults.string(forKey: "quiz.calendar")
         memory.seen = defaults.string(forKey: "quiz.seen")
         memory.joined = Set(secrets.rounds.map(\.id))
@@ -122,11 +123,11 @@ final class QuizStore {
 
     /// The app came to the front.
     func cameBack() {
-        guard !Family.isPairedDevice else { return stopReminders() }
+        guard !Family.isPairedDevice else { Task { await stopReminders() }; return }
         (fetched, tried) = (nil, nil)
         live.cameBack()
         // Without the card on the screen it is asked only if there are reminders that may have to move.
-        if reminded != nil { Task { await refresh() } }
+        if !reminded.isEmpty { Task { await refresh() } }
     }
 
     private var isDue: Bool {
@@ -210,7 +211,7 @@ final class QuizStore {
             apply(done.me)
             if let email { self.email = email; UserDefaults.standard.set(email, forKey: "quiz.email") }
             // Reminders were chosen for an earlier round: the same ones for this.
-            if reminded != round.id, UserDefaults.standard.data(forKey: "quiz.reminders") != nil { await setReminders(choice, for: round) }
+            if reminded[round.id] == nil, UserDefaults.standard.data(forKey: "quiz.reminders") != nil { await setReminders(choice, for: round) }
         } catch let error as QuizError {
             if error.code == "unauthorized" { forgetToken() }
             if ["closed", "full", "already_registered"].contains(error.code) { Task { await refresh() } }
@@ -220,7 +221,7 @@ final class QuizStore {
 
     func cancel(_ round: QuizTarget) async throws {
         apply(try await api.cancel(round: round.id).me)
-        if reminded == round.id { stopReminders() }
+        await stopReminders(for: round.id)
     }
 
     func deletePlayer() async throws {
@@ -230,7 +231,7 @@ final class QuizStore {
         next?.me = nil
         (name, email) = ("", "")
         for key in ["quiz.name", "quiz.email"] { UserDefaults.standard.removeObject(forKey: key) }
-        stopReminders()
+        await stopReminders()
     }
 
     private func apply(_ me: QuizNext.Me?) {
@@ -286,15 +287,17 @@ final class QuizStore {
 
     /// Those still to come for this round, if they are set.
     func reminders(for round: QuizTarget) -> [QuizReminder] {
-        reminded == round.id ? QuizReminder.plan(choice, for: round, title: title, now: now) : []
+        reminded[round.id].map { QuizReminder.plan($0, for: round, title: title, now: now) } ?? []
     }
 
     func setReminders(_ new: QuizReminderChoice, for round: QuizTarget) async {
         choice = new
         keep(new, "quiz.reminders")
-        guard new.hour || new.tenMinutes || new.joining else { return stopReminders() }
-        reminded = round.id
-        UserDefaults.standard.set(round.id, forKey: "quiz.reminded")
+        guard new.hour || new.tenMinutes || new.joining else { return await stopReminders(for: round.id) }
+        // Those of quizzes long over are not kept for ever.
+        var kept = reminded.count > 9 ? reminded.filter { id, _ in next?.me?.rounds?.contains { $0.id == id } ?? false } : reminded
+        kept[round.id] = new
+        keepReminded(kept)
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         await checkNotifications()
         await planReminders()
@@ -310,29 +313,30 @@ final class QuizStore {
         UserDefaults.standard.set(round.id, forKey: "quiz.calendar")
     }
 
-    private func stopReminders() {
-        reminded = nil
-        UserDefaults.standard.removeObject(forKey: "quiz.reminded")
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: QuizReminder.Kind.allCases.map { QuizReminder.prefix + $0.rawValue })
+    /// For one quiz, or for all.
+    private func stopReminders(for round: String? = nil) async {
+        keepReminded(round.map { id in reminded.filter { $0.key != id } } ?? [:])
+        await planReminders()
     }
 
-    /// Sets them again for the round as the server has it now, or takes them away with it.
+    private func keepReminded(_ rounds: [String: QuizReminderChoice]) {
+        reminded = rounds
+        keep(rounds, "quiz.reminded")
+    }
+
+    /// Makes what waits in iOS the same as what is chosen here for the quizzes as the server has them now.
     private func planReminders() async {
-        guard let reminded, let next else { return }
-        guard let round = QuizReminder.round(reminded, in: next) else { return stopReminders() }
-        let plan = QuizReminder.plan(choice, for: round, title: next.title, now: now)
-        let center = UNUserNotificationCenter.current()
-        let left = Set(plan.map(\.id))
-        center.removePendingNotificationRequests(withIdentifiers: QuizReminder.Kind.allCases.map { QuizReminder.prefix + $0.rawValue }.filter { !left.contains($0) })
-        for reminder in plan {
-            try? await center.add(reminder.request(sound: choice.sound, skew: skew))
-        }
+        let plan = next.map { QuizReminder.plan(reminded, in: $0, now: now) } ?? []
+        let center = UNUserNotificationCenter.current(), ids = Set(plan.map(\.id))
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(QuizReminder.prefix) && !ids.contains($0) }
+        if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
+        for reminder in plan { try? await center.add(reminder.request(skew: skew)) }
     }
 }
 
 extension QuizReminder {
     /// `skew`: how far the server's clock is ahead of this device's, which iOS goes by.
-    func request(sound: Bool, skew: Int64 = 0) -> UNNotificationRequest {
+    func request(skew: Int64 = 0) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body

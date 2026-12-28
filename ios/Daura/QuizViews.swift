@@ -61,6 +61,7 @@ struct QuizCard: View {
                 pill(isClosed ? "How to play" : "Register", wide: true) { store.open() }.padding(.vertical, 6)
                 Text("Not registering? Join on \(QuizDate.short(round.joinOpensAt)) and just play.")
                     .font(.footnote).opacity(0.85).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                also
                 if let last { link("See the last results") { store.open(results: last) } }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -95,6 +96,13 @@ struct QuizCard: View {
 
     static let noDate = "The next date will be announced here"
 
+    @ViewBuilder private var also: some View {
+        if let other = store.next?.alsoRegistered {
+            Label("You are also registered for \(QuizDate.day(other.startsAt))", systemImage: "checkmark.circle").font(.footnote.weight(.medium)).opacity(0.9)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        }
+    }
+
     private var last: String? { store.next.flatMap { QuizMoment.results(store.now, $0, store.memory)?.id } }
 
     private func isRegistered(_ round: QuizTarget) -> Bool {
@@ -114,6 +122,7 @@ struct QuizCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let action { pill(action, isNow: isNow, tap: tap) }
             }
+            also
             if let last { link("See the last results") { store.open(results: last) } }
             if let register { link("Register for the next one") { store.open(register: register) } }
         }

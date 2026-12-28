@@ -99,11 +99,30 @@ struct QuizNext: Codable, Equatable {
     }
 
     struct Me: Codable, Equatable {
+        /// A quiz this player is registered for.
+        struct Entry: Codable, Equatable {
+            var id: String
+            var title: String?
+            var startsAt: Int64
+            var joinOpensAt: Int64
+            var enrolled: Bool?
+        }
+
         var name: String
         var email: String?
         var registered: Bool
         var enrolled: Bool
         var followingRegistered: Bool?
+        /// All of them that are still to come, the soonest first.
+        var rounds: [Entry]?
+    }
+
+    /// A later quiz the player is registered for, while the card is about one they are not registered for.
+    var alsoRegistered: Me.Entry? {
+        guard on, let round, let me, let rounds = me.rounds else { return nil }
+        // With a cancelled one, the card tells of the following one itself.
+        if round.state == .cancelled { return rounds.first { $0.id != round.id && $0.id != following?.id } }
+        return me.registered ? nil : rounds.first { $0.id != round.id && $0.startsAt > round.startsAt }
     }
 
     var serverTime: Int64
@@ -452,15 +471,20 @@ struct QuizReminder: Equatable, Identifiable {
         }
     }
 
-    /// iOS keeps the 64 soonest notifications of an app. `SalahAlertPlan.most` leaves these free, one for each kind.
-    static let most = Kind.allCases.count
+    /// Reminders are kept for so many quizzes, the soonest ones.
+    static let quizzes = 2
+    /// iOS keeps the 64 soonest notifications of an app. `SalahAlertPlan.most` leaves these free, one for each kind and quiz.
+    static let most = Kind.allCases.count * quizzes
     static let prefix = "quiz-"
 
+    /// The id of the quiz.
+    var round: String
+    var sound = true
     var kind: Kind
     var time: Int64
     var title: String
     var body: String
-    var id: String { Self.prefix + kind.rawValue }
+    var id: String { "\(Self.prefix)\(kind.rawValue)-\(round)" }
 
     /// The reminders still to come for a round, soonest first.
     static func plan(_ choice: QuizReminderChoice, for round: QuizTarget, title: String, now: Int64) -> [QuizReminder] {
@@ -479,16 +503,23 @@ struct QuizReminder: Equatable, Identifiable {
             case .tenMinutes: "Starts in 10 minutes, at \(start). Nobody can join after that."
             case .joining: "Joining is open. The quiz starts at \(start)."
             }
-            return QuizReminder(kind: kind, time: time, title: title, body: body)
+            return QuizReminder(round: round.id, sound: choice.sound, kind: kind, time: time, title: title, body: body)
         }
         .sorted { $0.time < $1.time }
     }
 
-    /// The round the reminders are for, as the server has it now: moved, or nil when it is gone, cancelled or turned off.
-    static func round(_ id: String, in next: QuizNext) -> QuizTarget? {
-        guard next.on else { return nil }
-        if let round = next.round, round.id == id { return round.state == .cancelled || round.state == .finished ? nil : next.target }
-        return next.followingTarget.flatMap { $0.id == id ? $0 : nil }
+    /// Every reminder to have waiting now, for the quizzes chosen on this device, as the server has them: moved with a quiz, and gone when it is over,
+    /// cancelled, removed or turned off.
+    static func plan(_ chosen: [String: QuizReminderChoice], in next: QuizNext, now: Int64) -> [QuizReminder] {
+        guard next.on else { return [] }
+        var quizzes = (next.me?.rounds ?? []).map { (target: QuizTarget(id: $0.id, startsAt: $0.startsAt, joinOpensAt: $0.joinOpensAt, registerClosesAt: $0.joinOpensAt), title: $0.title ?? next.title) }
+        // Someone who only plays is in no list: their reminder goes by the quiz on the card.
+        var shown = [next.followingTarget]
+        if let round = next.round, round.state != .cancelled, round.state != .finished { shown.append(next.target) }
+        for target in shown.compactMap({ $0 }) where !quizzes.contains(where: { $0.target.id == target.id }) { quizzes.append((target, next.title)) }
+        return quizzes.filter { chosen[$0.target.id] != nil && $0.target.startsAt > now }
+            .sorted { $0.target.startsAt < $1.target.startsAt }.prefix(Self.quizzes)
+            .flatMap { plan(chosen[$0.target.id]!, for: $0.target, title: $0.title, now: now) }
     }
 }
 

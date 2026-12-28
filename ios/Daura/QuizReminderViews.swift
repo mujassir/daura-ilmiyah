@@ -83,6 +83,7 @@ struct QuizRemindersView: View {
         } foot: {
             QuizButton("Save reminders", isBusy: isBusy) { Task { await save() } }
         }
+        .onAppear { if let set = store.reminded[round.id] { choice = set } }
         .task { await store.checkNotifications() }
         .sheet(item: $event, onDismiss: finish) { event in
             QuizCalendarView(event: event) { if $0 { store.addedToCalendar(round) }; self.event = nil }.ignoresSafeArea()

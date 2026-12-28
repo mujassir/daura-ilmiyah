@@ -321,7 +321,7 @@ final class QuizTests: XCTestCase {
     /// Several quizzes are planned: the next one takes the place of the one that ended.
     func testAnotherQuizTakesThePlace() throws {
         let second = json(me: me(false), last: #""r0""#, lastAt: start - 86_400_000)
-        XCTAssertNil(QuizReminder.round("r0", in: try next(second)))
+        XCTAssertEqual(QuizReminder.plan(["r0": QuizReminderChoice()], in: try next(second), now: 0), [])
         let round = try XCTUnwrap(next(second).target)
         XCTAssertEqual(try moment(start - 3_600_000, second), .finished(results: "r0", next: round))
         XCTAssertEqual(try moment(start - 3_600_000, second, seen: "r0"), .open(round)) // registered for r0 only
@@ -367,25 +367,70 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizReminder.plan(QuizReminderChoice(), for: early, title: "Q", now: 0).map(\.kind), [.joining])
     }
 
-    func testRemindersFollowTheRound() throws {
-        let read = try next(json())
-        XCTAssertEqual(QuizReminder.round("r1", in: read)?.startsAt, start)
-        XCTAssertEqual(QuizReminder.round("r2", in: read)?.startsAt, start + 604_800_000)
-        XCTAssertNil(QuizReminder.round("r0", in: read))
-        XCTAssertNil(QuizReminder.round("r1", in: try next(json(on: false))))
-        XCTAssertNil(QuizReminder.round("r1", in: try next(json(state: "cancelled"))))
-        XCTAssertNil(QuizReminder.round("r1", in: try next(json(round: false)))) // over, or removed
+    /// The quizzes the player is registered for, as the server lists them.
+    private func entries(_ list: (id: String, start: Int64)...) -> String {
+        let all = list.map { #"{"id":"\#($0.id)","title":"Quiz \#($0.id)","startsAt":\#($0.start),"joinOpensAt":\#($0.start - minute),"enrolled":false}"# }.joined(separator: ",")
+        return #"{"name":"Bilal","email":"bilal@example.com","registered":\#(list.contains { $0.id == "r1" }),"enrolled":false,"followingRegistered":false,"rounds":[\#(all)]}"#
+    }
+
+    func testRemindersFollowTheQuizzes() throws {
+        let day: Int64 = 86_400_000, chosen = ["r1": QuizReminderChoice(), "a": QuizReminderChoice(), "b": QuizReminderChoice(), "c": QuizReminderChoice()]
+        func plan(_ text: String, _ chosen: [String: QuizReminderChoice]) throws -> [QuizReminder] { QuizReminder.plan(chosen, in: try next(text), now: start - day) }
+        func ids(_ plan: [QuizReminder]) -> [String] { plan.map { "\($0.round) \($0.time)" } }
+
+        // An earlier quiz (r1) planned later changes nothing for the later one.
+        let earlier = json(me: entries(("a", start + 10 * day)))
+        XCTAssertEqual(ids(try plan(earlier, ["a": QuizReminderChoice()])), ["a \(start + 10 * day - 10 * minute)", "a \(start + 10 * day - minute)"])
+        XCTAssertEqual(try plan(earlier, ["a": QuizReminderChoice()]).map(\.title), ["Quiz a", "Quiz a"])
+        // Moved.
+        XCTAssertEqual(ids(try plan(json(me: entries(("a", start + 11 * day))), ["a": QuizReminderChoice()])).first, "a \(start + 11 * day - 10 * minute)")
+        // The two soonest, whatever the order.
+        let three = json(me: entries(("r1", start), ("a", start + day), ("b", start + 2 * day)))
+        XCTAssertEqual(Set(try plan(three, chosen).map(\.round)), ["r1", "a"])
+        XCTAssertEqual(Set(try plan(three, chosen).map(\.id)).count, 4)
+        // Each has its own choice.
+        var hour = QuizReminderChoice()
+        (hour.hour, hour.tenMinutes, hour.joining, hour.sound) = (true, false, false, false)
+        let own = try plan(three, ["r1": hour, "a": QuizReminderChoice()])
+        XCTAssertEqual(own.map(\.kind), [.hour, .tenMinutes, .joining])
+        XCTAssertEqual(own.map(\.sound), [false, true, true])
+        // Over or removed, not chosen on this device, turned off.
+        XCTAssertEqual(try plan(json(me: entries(), round: false), chosen), [])
+        XCTAssertEqual(try plan(json(me: entries(("d", start))), chosen).map(\.round), ["r1", "r1"])
+        XCTAssertEqual(try plan(three, [:]), [])
+        XCTAssertEqual(try plan(json(on: false, me: entries(("a", start + day))), chosen), [])
+    }
+
+    /// Someone who only plays is in no list, and can still be reminded of the quiz on the card.
+    func testReminderToJustPlay() throws {
+        let one = ["r1": QuizReminderChoice()]
+        XCTAssertEqual(QuizReminder.plan(one, in: try next(json()), now: 0).map(\.round), ["r1", "r1"])
+        XCTAssertEqual(QuizReminder.plan(one, in: try next(json(state: "cancelled")), now: 0), [])
+        XCTAssertEqual(QuizReminder.plan(one, in: try next(json(round: false)), now: 0), [])
+    }
+
+    func testAlsoRegistered() throws {
+        let later = start + 5 * 86_400_000
+        XCTAssertEqual(try next(json(me: entries(("a", later)))).alsoRegistered?.startsAt, later)
+        XCTAssertNil(try next(json(me: entries(("r1", start), ("a", later)))).alsoRegistered) // registered for the one on the card
+        XCTAssertNil(try next(json(me: entries())).alsoRegistered)
+        XCTAssertNil(try next(json(me: me(false))).alsoRegistered)
+        XCTAssertNil(try next(json()).alsoRegistered)
+        XCTAssertEqual(try next(json(state: "cancelled", me: entries(("a", later)))).alsoRegistered?.id, "a")
+        XCTAssertNil(try next(json(state: "cancelled", me: entries(("r2", later)))).alsoRegistered) // the card tells of it
     }
 
     func testReminderRequest() throws {
-        let reminder = QuizReminder(kind: .joining, time: 4_000_000_000_000, title: "Q", body: "B")
-        let request = reminder.request(sound: false)
+        let reminder = QuizReminder(round: "r1", sound: false, kind: .joining, time: 4_000_000_000_000, title: "Q", body: "B")
+        let request = reminder.request()
         XCTAssertNil(request.content.sound)
-        XCTAssertNotNil(reminder.request(sound: true).content.sound)
+        var loud = reminder
+        loud.sound = true
+        XCTAssertNotNil(loud.request().content.sound)
         let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
         XCTAssertEqual(trigger.nextTriggerDate(), Date(timeIntervalSince1970: 4_000_000_000))
         // This device's clock is five minutes behind the server's.
-        let shifted = try XCTUnwrap(reminder.request(sound: true, skew: 300_000).trigger as? UNCalendarNotificationTrigger)
+        let shifted = try XCTUnwrap(reminder.request(skew: 300_000).trigger as? UNCalendarNotificationTrigger)
         XCTAssertEqual(shifted.nextTriggerDate(), Date(timeIntervalSince1970: 4_000_000_000 - 300))
     }
 

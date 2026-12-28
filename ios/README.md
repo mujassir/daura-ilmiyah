@@ -167,7 +167,7 @@ build takes another one as a launch argument: `-quiz.api http://localhost:8791`.
   what this device knows. The token and the keys are in the Keychain.
 - **Everything opens in one cover** (`QuizScreen`), from the card, a reminder or `daura://quiz`, and starts with what the moment calls for.
 - **The right answers and the points** are not on the device before the results. The order of the options is worked out from the device, the round and the question, so it stays the same.
-- **Reminders** are for one round, move with it and go with it. iOS keeps 64 waiting notifications: `SalahAlertPlan.most` leaves room for these.
+- **Reminders** are chosen for each quiz, kept for the two soonest, and follow the server's `me.rounds`: moved with a quiz and gone with it. iOS keeps 64 waiting notifications: `SalahAlertPlan.most` leaves room for these.
 - **The quiz language** is the quiz's own choice, of those allowed in the round; until one is made, Learn Salah's (`QuizLanguages.pick`).
 - **A quiz can be on any date**, and often none is planned. Never write a fixed weekday or "every week".
 - **Not for children**: `QuizStore.isAllowed`.
