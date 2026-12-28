@@ -101,7 +101,7 @@ internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken:
 }) {
     if (results.winners.isEmpty()) HeroCard {
         Text("No winners this time", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("Nobody played for the prize in this quiz.", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Text(if ((results.prizePlayers ?: 0) > 0) "Nobody in the prize round scored a point." else "Nobody played for the prize in this quiz.", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     } else Winners(results.winners.sortedBy { it.place })
     results.me?.let { ReportCard(it, results) }
     results.me?.takeIf { !it.enrolled }?.let { me ->

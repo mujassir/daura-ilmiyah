@@ -404,6 +404,15 @@ class QuizScreensTest {
         assertEquals(listOf<Any>("review"), opened)
     }
 
+    @Test fun `no winners, and why`() {
+        var players by mutableStateOf(0)
+        show { ResultsPage(PaddingValues(), results(null).copy(winners = emptyList(), prizePlayers = players), false, null, times, true, {}, {}, {}, {}) }
+        see("No winners this time", "Nobody played for the prize")
+        miss("Report a winner")
+        players = 1
+        see("Nobody in the prize round scored a point.")
+    }
+
     @Test fun `results that are refused lead back to the plain card`() {
         phone.answer = { json(DauraJson.encodeToString(next(round = null, last = "r0"))) }
         runBlocking { phone.quiz.refresh(); phone.quiz.joined("r0", "old") }
