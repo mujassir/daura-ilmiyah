@@ -19,7 +19,7 @@ enum QuizError: LocalizedError, Equatable {
 
 struct QuizAPI: Sendable {
     /// From the app's Info.plist (`QuizAPIURL`). A debug build can use another one, given as a launch argument:
-    /// `-quiz.api http://localhost:8787`.
+    /// `-quiz.api http://localhost:8791`.
     static let base: URL? = {
         #if DEBUG
         if let local = UserDefaults.standard.string(forKey: "quiz.api"), let url = URL(string: local) { return url }

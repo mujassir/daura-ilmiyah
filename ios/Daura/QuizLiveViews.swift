@@ -1,30 +1,31 @@
 import SwiftUI
 
-// The round itself: the waiting room, a question, and its answer. The screen stays on, and every time shown is the server's.
+// The round itself: the waiting room, the questions, and the short pause after each. Nothing here says which answer was right:
+// the server tells that only with the results. The screen stays on, and every time shown is the server's.
 
-/// A question's or rule's words in the language chosen in Learn Salah.
+/// A question's or rule's words in the language of the screen, from the side it is read from.
 struct QuizWords: View {
     enum Size { case small, text, title }
     var text: QuizText
     var size: Size
-    @AppStorage(SalahLanguage.storageKey) private var language = SalahLanguage.english
+    @Environment(\.quizLanguage) private var language
 
     init(_ text: QuizText, size: Size = .text) { (self.text, self.size) = (text, size) }
 
     var body: some View {
-        let isUrdu = text.isUrdu(language)
+        let (words, isUrdu) = text.shown(language)
         Group {
             if isUrdu {
-                UrduText(text.ur, size: size == .title ? .title : size == .text ? .text : .small)
+                UrduText(words, size: size == .title ? .title : size == .text ? .text : .small)
             } else {
-                Text(text[language]).font(size == .title ? .title2.weight(.bold) : size == .text ? .body.weight(.medium) : .subheadline)
+                Text(words).font(size == .title ? .title2.weight(.bold) : size == .text ? .body.weight(.medium) : .subheadline)
             }
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.layoutDirection, isUrdu ? .rightToLeft : .leftToRight)
-        .accessibilityLabel(text[language])
+        .accessibilityLabel(words)
     }
 }
 
@@ -44,7 +45,7 @@ struct QuizLiveView: View {
         Group {
             switch play.phase {
             case .joining, .waiting: QuizWaitingView(play: play)
-            case .question, .reveal:
+            case .question, .closed:
                 if let question = play.question { QuizQuestionView(question: question, play: play) { asksToLeave = true } }
             case .cancelled:
                 QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz was cancelled", text: "No points are counted. The next quiz will show in Learn Salah.")
@@ -55,6 +56,7 @@ struct QuizLiveView: View {
         .overlay(alignment: .top) {
             if store.live.isLost { QuizLostBar(isComingBack: play.welcome != nil) }
         }
+        .environment(\.quizLanguage, store.language(play.welcome?.languages ?? store.next?.round?.languages))
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .alert("Leave the quiz?", isPresented: $asksToLeave) {
@@ -141,10 +143,12 @@ private struct QuizWaitingView: View {
                     if let round { rule("clock", "\(Int(round.answerSeconds)) seconds for each of the \(total) questions") }
                     rule("checkmark", "Your first tap is final")
                     if let round { rule("trophy", "\(round.points) points for each right answer. Speed only separates equal scores.") }
+                    rule("list.clipboard", "The right answers and your points come at the end")
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                QuizLanguageChoice(languages: play.welcome?.languages ?? round?.languages, isOnGreen: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: 520)
@@ -204,25 +208,25 @@ private struct QuizWaitingView: View {
     }
 }
 
-// MARK: - A question and its answer
+// MARK: - A question
 
 private struct QuizQuestionView: View {
     var question: QuizQuestion
     var play: QuizPlay
     var leave: () -> Void
     @State private var store = QuizStore.shared
-    @AppStorage(SalahLanguage.storageKey) private var language = SalahLanguage.english
+    @Environment(\.quizLanguage) private var language
     @AccessibilityFocusState private var isOnQuestion: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isUrdu: Bool { question.text.isUrdu(language) }
+    private var isUrdu: Bool { question.text.shown(language).isUrdu }
     private var options: [QuizOption] { QuizShuffle.order(question.options, device: store.device, round: store.live.round ?? "", index: question.index) }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 14) {
                 heading
-                QuizTimer(question: question, isOver: play.reveal != nil, isUrdu: isUrdu, reduceMotion: reduceMotion)
+                QuizTimer(question: question, isOver: play.closed != nil, isUrdu: isUrdu, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
             .environment(\.layoutDirection, isUrdu ? .rightToLeft : .leftToRight)
@@ -235,7 +239,6 @@ private struct QuizQuestionView: View {
                     ForEach(Array(options.enumerated()), id: \.element.id) { place, option in
                         QuizOptionRow(option: option, mark: mark(place), isUrdu: isUrdu, state: state(option)) { store.live.tap(option.id) }
                     }
-                    if let reveal = play.reveal { QuizRevealCard(play: play, reveal: reveal) }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 12)
                 .environment(\.layoutDirection, isUrdu ? .rightToLeft : .leftToRight)
@@ -252,23 +255,19 @@ private struct QuizQuestionView: View {
         }
         .background(Palette.canvas.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: play.choice) { _, new in new != nil }
-        .sensoryFeedback(trigger: play.phase) { _, new in new == .reveal && play.choice != nil ? (play.isRight ? .success : .error) : nil }
         .task(id: question.index) {
             isOnQuestion = true
             await speakTime()
         }
         .onChange(of: play.answer) { _, now in
-            if now == .sent, play.reveal == nil { say("Answer sent") } else if now == .late, play.reveal == nil { say("Too late. This answer does not count.") }
+            if now == .sent, play.closed == nil { say("Answer sent") } else if now == .late { say("Too late. This answer does not count.") }
         }
-        .onChange(of: play.reveal) { _, now in if let now { say(spoken(now)) } }
+        .onChange(of: play.closed) { _, now in if now != nil, play.choice == nil { say("Time is up. No answer.") } }
     }
 
     private var heading: some View {
-        let number = (question.index + 1).quizDigits(isUrdu), total = question.total.quizDigits(isUrdu), points = play.points.quizDigits(isUrdu)
-        return ViewThatFits(in: .horizontal) {
-            HStack { count(number, total); Spacer(); score(points) }
-            VStack(alignment: .leading, spacing: 4) { count(number, total); score(points) }.frame(maxWidth: .infinity, alignment: .leading)
-        }
+        let number = (question.index + 1).quizDigits(isUrdu), total = question.total.quizDigits(isUrdu)
+        return count(number, total).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private func count(_ number: String, _ total: String) -> some View {
@@ -276,17 +275,11 @@ private struct QuizQuestionView: View {
             .foregroundStyle(Palette.ink).fixedSize().accessibilityLabel("Question \(question.index + 1) of \(question.total)")
     }
 
-    @ViewBuilder private func score(_ points: String) -> some View {
-        Group { if isUrdu { UrduText("\(points) پوائنٹس", size: .small) } else { Text("\(points) points").font(.subheadline.weight(.semibold)) } }
-            .foregroundStyle(Palette.goldDeep).fixedSize().accessibilityLabel("\(play.points) points")
-    }
-
     private func mark(_ place: Int) -> String { isUrdu ? (place + 1).quizDigits(true) : String(UnicodeScalar(UInt8(65 + place % 26))) }
 
     private func state(_ option: QuizOption) -> QuizOptionRow.State {
         let isMine = play.choice == option.id
-        if let reveal = play.reveal { return option.id == reveal.correct ? .right(isMine: isMine) : isMine ? .wrong : .idle }
-        guard isMine else { return play.choice == nil ? .open : .idle }
+        guard isMine else { return play.choice == nil && play.closed == nil ? .open : .idle }
         return play.answer == .sent ? .sent : play.answer == .late ? .late : .sending
     }
 
@@ -299,12 +292,6 @@ private struct QuizQuestionView: View {
             if Task.isCancelled || store.live.play.choice != nil { return }
             say("\(mark) seconds left")
         }
-    }
-
-    private func spoken(_ reveal: QuizReveal) -> String {
-        let place = options.firstIndex { $0.id == reveal.correct }
-        let answer = place.map { "\(mark($0)), \(options[$0].text[language])" } ?? ""
-        return play.isRight ? "Right. \(play.gained) points." : "\(play.choice == nil ? "No answer." : play.answer == .late ? "Too late." : "Not right.") The right answer is \(answer)"
     }
 
     private func say(_ text: String) { AccessibilityNotification.Announcement(text).post() }
@@ -336,37 +323,38 @@ private struct QuizTimer: View {
 }
 
 private struct QuizOptionRow: View {
-    enum State: Equatable { case open, idle, sending, sent, late, right(isMine: Bool), wrong }
+    enum State { case open, idle, sending, sent, late }
     var option: QuizOption
     var mark: String
     var isUrdu: Bool
     var state: State
     var tap: () -> Void
 
-    private var isRight: Bool { if case .right = state { true } else { false } }
-    private var isMine: Bool { [.sending, .sent, .late, .wrong, .right(isMine: true)].contains(state) }
+    @Environment(\.quizLanguage) private var language
+    private var isMine: Bool { [.sending, .sent, .late].contains(state) }
 
     var body: some View {
         Button(action: tap) {
             HStack(spacing: 14) {
-                Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(isRight ? .white : Palette.goldDeep)
-                    .frame(minWidth: 34, minHeight: 34).background(isRight ? .white.opacity(0.2) : Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(isMine ? .white : Palette.goldDeep)
+                    .frame(minWidth: 34, minHeight: 34).background(isMine ? QuizLook.green : Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    QuizWords(option.text).foregroundStyle(isRight ? .white : Palette.ink)
-                    if let note { Text(note).font(.caption.weight(.semibold)).foregroundStyle(isRight ? .white : state == .wrong || state == .late ? QuizLook.red : Palette.green) }
+                    QuizWords(option.text).foregroundStyle(Palette.ink)
+                    if let note { Text(note).font(.caption.weight(.semibold)).foregroundStyle(state == .late ? QuizLook.red : Palette.green) }
                 }
                 sign.accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(isRight ? QuizLook.green : Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(border, lineWidth: isMine && !isRight ? 2.5 : 1.5) }
+            .background(isMine ? Palette.green.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(border, lineWidth: isMine ? 2.5 : 1.5) }
             .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .allowsHitTesting(state == .open)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(mark). \(option.text[QuizLanguage.current])")
+        .accessibilityLabel("\(mark). \(option.text[language])")
         .accessibilityValue(spoken)
         .accessibilityAddTraits(isMine ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { if state == .open { tap() } }
@@ -375,25 +363,22 @@ private struct QuizOptionRow: View {
     private var border: Color {
         switch state {
         case .sending, .sent: Palette.green
-        case .wrong, .late: QuizLook.red
-        default: isRight ? .clear : Palette.line
+        case .late: QuizLook.red
+        default: Palette.line
         }
     }
 
     /// Words beside the colour and the sign.
     private var note: String? {
         switch state {
-        case .sending, .sent, .wrong, .right(isMine: true): "Your answer"
+        case .sending, .sent: "Your answer"
         case .late: "Too late"
-        case .right(isMine: false): "Right answer"
         default: nil
         }
     }
 
     private var spoken: String {
         switch state {
-        case .right(let isMine): isMine ? "Right, your answer" : "Right answer"
-        case .wrong: "Your answer, not right"
         case .sending: "Your answer, being sent"
         case .sent: "Your answer, sent"
         case .late: "Too late"
@@ -405,41 +390,10 @@ private struct QuizOptionRow: View {
         switch state {
         case .sending: ProgressView()
         case .sent: Image(systemName: "paperplane.fill").foregroundStyle(Palette.green)
-        case .right: Image(systemName: "checkmark").font(.title3.weight(.bold)).foregroundStyle(.white)
-        case .wrong: Image(systemName: "xmark").font(.title3.weight(.bold)).foregroundStyle(QuizLook.red)
         case .late: Image(systemName: "clock.badge.xmark").foregroundStyle(QuizLook.red)
         default: EmptyView()
         }
     }
-}
-
-enum QuizLanguage {
-    static var current: SalahLanguage { UserDefaults.standard.string(forKey: SalahLanguage.storageKey).flatMap(SalahLanguage.init) ?? .english }
-}
-
-private struct QuizRevealCard: View {
-    var play: QuizPlay
-    var reveal: QuizReveal
-    @AppStorage(SalahLanguage.storageKey) private var language = SalahLanguage.english
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                Text("+\(play.gained) points").font(.headline)
-            }
-            .foregroundStyle(play.isRight ? Palette.green : Palette.ink)
-            if let name = QuizLesson(chapter: reveal.chapter, lesson: reveal.lesson)?.name(language) { Text(name).font(.subheadline).foregroundStyle(Palette.ink) }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(play.isRight ? Palette.green.opacity(0.12) : Palette.gold.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var title: String { play.isRight ? "Right" : play.choice == nil ? "No answer" : play.answer == .late ? "Too late" : "Not right" }
 }
 
 /// The line under the options.
@@ -450,9 +404,9 @@ private struct QuizStatus: View {
     var body: some View {
         QuizTicking(every: 0.25) { now in
             Group {
-                if let reveal = play.reveal {
-                    let left = QuizClock.seconds(until: reveal.until, now: now)
-                    Text("\(question.index + 1 == question.total ? "Results" : "Next question") in \(left) second\(left == 1 ? "" : "s")")
+                if let closed = play.closed {
+                    let left = QuizClock.seconds(until: closed.until, now: now)
+                    Text("\(play.answer == .sent ? "Your answer is in." : play.answer == .late ? "Too late. This answer does not count." : "No answer.") \(question.index + 1 == question.total ? "Results" : "Next question") in \(left) second\(left == 1 ? "" : "s")")
                 } else {
                     switch play.answer {
                     case .none: Text(now >= question.closesAt ? "Time is up" : "Tap once. You cannot change it after.")

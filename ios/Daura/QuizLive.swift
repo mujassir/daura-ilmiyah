@@ -9,7 +9,8 @@ struct QuizPlay: Equatable {
         /// In, and no question yet.
         case waiting
         case question
-        case reveal
+        /// Between two questions.
+        case closed
         case finished
         case cancelled
         case refused(code: String, message: String)
@@ -21,10 +22,7 @@ struct QuizPlay: Equatable {
     var welcome: QuizWelcome?
     var joined = 0
     var question: QuizQuestion?
-    var reveal: QuizReveal?
-    var points = 0
-    /// What the last answer added.
-    var gained = 0
+    var closed: QuizClosed?
     /// The first tap. It is never changed by a second one.
     var choice: String?
     var answer = Answer.none
@@ -36,33 +34,27 @@ struct QuizPlay: Equatable {
         }
     }
 
-    var isRight: Bool { reveal.map { $0.correct == $0.yourChoice } ?? false }
-
     mutating func hear(_ message: QuizMessage) {
         switch message {
         case .welcome(let welcome):
             self.welcome = welcome
             joined = welcome.joined ?? joined
-            points = welcome.points ?? points
             if phase == .joining { phase = .waiting }
         case .count(let count): joined = count
         case .question(let new):
             if new.index != question?.index { (choice, answer) = (nil, .none) }
             if let given = new.yourChoice { (choice, answer) = (given, .sent) } else if choice != nil, answer == .sent { answer = .sending }
-            (question, reveal, phase) = (new, nil, .question)
-            points = new.points ?? points
+            (question, closed, phase) = (new, nil, .question)
         case .accepted(let index, let given):
             guard index == question?.index else { return }
             (choice, answer) = (given, .sent)
         case .late(let index):
             guard index == question?.index, answer != .sent else { return }
             answer = .late
-        case .reveal(let new):
+        case .closed(let new):
             guard new.index == question?.index else { return }
             if new.yourChoice != nil { (choice, answer) = (new.yourChoice, .sent) } else if choice != nil { answer = .late }
-            gained = max(0, (new.points ?? points) - points)
-            points = new.points ?? points
-            (reveal, phase) = (new, .reveal)
+            (closed, phase) = (new, .closed)
         case .finished: phase = .finished
         case .cancelled: phase = .cancelled
         case .error(let code, let message): phase = .refused(code: code, message: message)
@@ -82,7 +74,7 @@ struct QuizPlay: Equatable {
         switch phase {
         case .waiting: welcome.map { now > $0.startsAt + 3000 } ?? false
         case .question: question.map { now > $0.closesAt + 2500 } ?? false
-        case .reveal: reveal.map { now > $0.until + 3000 } ?? false
+        case .closed: closed.map { now > $0.until + 3000 } ?? false
         default: false
         }
     }

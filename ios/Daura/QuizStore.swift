@@ -78,6 +78,20 @@ final class QuizStore {
         return QuizMoment.at(now, next: next, memory: memory)
     }
 
+    /// The language chosen in the quiz; until then, that of Learn Salah.
+    private(set) var wish = UserDefaults.standard.string(forKey: "quiz.language").flatMap(SalahLanguage.init)
+
+    /// The language to show a round in, of those allowed in it.
+    func language(_ allowed: [String]?) -> SalahLanguage {
+        let learn = UserDefaults.standard.string(forKey: SalahLanguage.storageKey).flatMap(SalahLanguage.init)
+        return QuizLanguages.pick(wish ?? learn ?? .english, from: QuizLanguages.read(allowed))
+    }
+
+    func choose(_ language: SalahLanguage) {
+        wish = language
+        UserDefaults.standard.set(language.rawValue, forKey: "quiz.language")
+    }
+
     var title: String { next?.title ?? "Daura Live Quiz" }
     var hasToken: Bool { secrets.token != nil }
     private var api: QuizAPI { QuizAPI(token: secrets.token) }

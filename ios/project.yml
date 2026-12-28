@@ -14,7 +14,7 @@ settings:
     # Ask AI (issue #78): where the search service is (see search/README.md). Empty: search by words on the device only.
     ASK_API_URL: "https://daura-search.mujassir.com"
     # Daura Live Quiz: where its service is. Empty: no quiz. For a local one, a debug build takes the launch argument
-    # `-quiz.api http://localhost:8787`.
+    # `-quiz.api http://localhost:8791`.
     QUIZ_API_URL: "https://daura-quiz.mujassir.com"
     # The iOS client id for Sign in with Google (…apps.googleusercontent.com). Empty: no Google button.
     GOOGLE_CLIENT_ID: "650749499638-crstdtdf55cr7v0a9onv5p9qpptn40ra.apps.googleusercontent.com"

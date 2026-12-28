@@ -21,17 +21,40 @@ struct QuizText: Codable, Hashable {
         roman = try values.decodeIfPresent(String.self, forKey: .roman) ?? ""
     }
 
-    subscript(language: SalahLanguage) -> String {
-        let wanted = switch language {
-        case .english: en
-        case .urdu: ur
-        case .roman: roman
+    /// In this language, or in the first one the text has: a round holds only the languages allowed in it.
+    func shown(_ language: SalahLanguage) -> (text: String, isUrdu: Bool) {
+        for one in [language, .english, .urdu, .roman] {
+            let text = switch one {
+            case .english: en
+            case .urdu: ur
+            case .roman: roman
+            }
+            if !text.isEmpty { return (text, one == .urdu) }
         }
-        return wanted.isEmpty ? en : wanted
+        return ("", false)
     }
 
-    /// Whether this text is there in Urdu, and so runs from the right.
-    func isUrdu(_ language: SalahLanguage) -> Bool { language == .urdu && !ur.isEmpty }
+    subscript(language: SalahLanguage) -> String { shown(language).text }
+}
+
+/// The languages an admin allows in a round, as the server writes them.
+enum QuizLanguages {
+    static func read(_ codes: [String]?) -> [SalahLanguage] {
+        let known = (codes ?? []).compactMap { code -> SalahLanguage? in
+            switch code {
+            case "en": .english
+            case "ur": .urdu
+            case "roman": .roman
+            default: nil
+            }
+        }
+        return known.isEmpty ? [.english, .urdu, .roman] : known
+    }
+
+    /// The language wished for, or the first one allowed.
+    static func pick(_ wish: SalahLanguage, from allowed: [SalahLanguage]) -> SalahLanguage { allowed.contains(wish) ? wish : allowed.first ?? .english }
+
+    static func name(_ language: SalahLanguage) -> String { language == .urdu ? "Urdu" : language.name }
 }
 
 struct QuizOption: Codable, Hashable, Identifiable {
@@ -53,12 +76,16 @@ struct QuizNext: Codable, Equatable {
         var state: State
         var questions: Int
         var answerSeconds: Double
-        var revealSeconds: Double
         var points: Int
         var joined: Int?
+        var languages: [String]?
 
-        /// When the last answer has been shown, if nothing delays the round.
-        var endsAt: Int64 { startsAt + Int64(Double(questions) * (answerSeconds + revealSeconds) * 1000) }
+        /// The pause after each question is fixed. Only the card and the calendar reckon with it: a round goes by what the server says.
+        static let pause: Int64 = 2000
+        /// How long a question and its pause take.
+        var each: Int64 { Int64(answerSeconds * 1000) + Self.pause }
+        /// When the round is over, if nothing delays it.
+        var endsAt: Int64 { startsAt + Int64(questions) * each }
         /// The next round is told with its start only: joining opens as long before it as before this one.
         func opening(of start: Int64) -> Int64 { start - (startsAt - joinOpensAt) }
     }
@@ -66,6 +93,7 @@ struct QuizNext: Codable, Equatable {
     struct Following: Codable, Equatable {
         var id: String
         var startsAt: Int64
+        var languages: [String]?
     }
 
     struct Me: Codable, Equatable {
@@ -83,6 +111,8 @@ struct QuizNext: Codable, Equatable {
     var round: Round?
     var following: Following?
     var lastResults: String?
+    /// When the round of the last results was.
+    var lastResultsStartsAt: Int64?
     var me: Me?
 }
 
@@ -120,6 +150,9 @@ struct QuizResults: Codable, Equatable {
     var title: String
     var startsAt: Int64
     var questions: Int
+    /// How many enrolled players took part.
+    var prizePlayers: Int?
+    var languages: [String]?
     var winners: [Winner]
     var me: Me?
     var review: [Review]
@@ -135,18 +168,14 @@ struct QuizQuestion: Decodable, Equatable {
     var opensAt: Int64
     var closesAt: Int64
     var yourChoice: String?
-    var points: Int?
 }
 
-struct QuizReveal: Decodable, Equatable {
+/// The time of a question is over. Which answer was right comes only with the results.
+struct QuizClosed: Decodable, Equatable {
     var index: Int
-    var correct: String
     var yourChoice: String?
-    var points: Int?
+    /// When the next question opens, or the round finishes.
     var until: Int64
-    /// Not in the first version of the contract; shown when they come.
-    var chapter: Int?
-    var lesson: String?
 }
 
 struct QuizWelcome: Decodable, Equatable {
@@ -155,7 +184,7 @@ struct QuizWelcome: Decodable, Equatable {
     var key: String
     var joined: Int?
     var total: Int
-    var points: Int?
+    var languages: [String]?
     var me: Me
 }
 
@@ -165,7 +194,7 @@ enum QuizMessage: Equatable {
     case question(QuizQuestion)
     case accepted(index: Int, choice: String)
     case late(index: Int)
-    case reveal(QuizReveal)
+    case closed(QuizClosed)
     case finished
     case cancelled
     case error(code: String, message: String)
@@ -191,7 +220,7 @@ enum QuizMessage: Equatable {
         case "question": body(QuizQuestion.self).map(QuizMessage.question)
         case "accepted": if let index = head.index, let choice = head.choice { .accepted(index: index, choice: choice) } else { nil }
         case "late": head.index.map(QuizMessage.late)
-        case "reveal": body(QuizReveal.self).map(QuizMessage.reveal)
+        case "closed": body(QuizClosed.self).map(QuizMessage.closed)
         case "finished": .finished
         case "cancelled": .cancelled
         case "error": .error(code: head.code ?? "", message: head.message ?? "")
@@ -300,17 +329,18 @@ struct QuizTarget: Hashable {
     var startsAt: Int64
     var joinOpensAt: Int64
     var registerClosesAt: Int64
+    var languages: [String]?
 }
 
 extension QuizNext {
     var target: QuizTarget? {
-        round.map { QuizTarget(id: $0.id, startsAt: $0.startsAt, joinOpensAt: $0.joinOpensAt, registerClosesAt: $0.registerClosesAt) }
+        round.map { QuizTarget(id: $0.id, startsAt: $0.startsAt, joinOpensAt: $0.joinOpensAt, registerClosesAt: $0.registerClosesAt, languages: $0.languages) }
     }
 
     var followingTarget: QuizTarget? {
         guard let round, let following else { return nil }
         return QuizTarget(id: following.id, startsAt: following.startsAt, joinOpensAt: round.opening(of: following.startsAt),
-                          registerClosesAt: following.startsAt - (round.startsAt - round.registerClosesAt))
+                          registerClosesAt: following.startsAt - (round.startsAt - round.registerClosesAt), languages: following.languages)
     }
 }
 
@@ -343,6 +373,8 @@ enum QuizMoment: Equatable {
 
     /// How long after its end a round that the server could not be asked about is still spoken of.
     private static let stale: Int64 = 24 * 3600 * 1000
+    /// How long after a round its winners are news. Later the results are a link on the card.
+    private static let news: Int64 = 3 * 24 * 3600 * 1000
     /// A round may end a little later than planned.
     private static let slack: Int64 = 60_000
 
@@ -357,13 +389,12 @@ enum QuizMoment: Equatable {
         }
         if now >= round.startsAt || round.state == .running {
             guard memory.joined.contains(round.id) else { return .missed(next: after, registered: afterRegistered) }
-            let each = max(1, Int64((round.answerSeconds + round.revealSeconds) * 1000))
-            let number = memory.question ?? Int((now - round.startsAt) / each) + 1
+            let number = memory.question ?? Int((now - round.startsAt) / max(1, round.each)) + 1
             return .playing(round: round.id, question: min(max(1, number), round.questions), total: round.questions)
         }
         if now >= round.joinOpensAt { return .joining(target, registered: me?.registered ?? false, joined: round.joined ?? 0) }
         if let me, me.registered { return .registered(target, enrolled: me.enrolled) }
-        if let last = next.lastResults, last != memory.seen { return .finished(results: last, next: target) }
+        if let last = next.lastResults, last != memory.seen, next.lastResultsStartsAt.map({ now - $0 < news }) ?? false { return .finished(results: last, next: target) }
         return .open(target)
     }
 

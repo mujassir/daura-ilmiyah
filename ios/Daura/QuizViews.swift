@@ -289,6 +289,7 @@ struct QuizPage<Content: View, Foot: View>: View {
         .readableWidth(QuizLook.width)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) { foot }
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .readableBar(QuizLook.width)
@@ -438,6 +439,36 @@ struct QuizMessageView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The language of the questions on this screen.
+    @Entry var quizLanguage = SalahLanguage.english
+}
+
+/// The language of the questions: a choice, or plain words where only one is allowed.
+struct QuizLanguageChoice: View {
+    var languages: [String]?
+    var isOnGreen = false
+    @State private var store = QuizStore.shared
+
+    var body: some View {
+        let allowed = QuizLanguages.read(languages)
+        if allowed.count == 1 {
+            Label("The questions are in \(QuizLanguages.name(allowed[0])).", systemImage: "globe").font(.subheadline)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Language of the questions").font(.subheadline.weight(.semibold))
+                Picker("Language of the questions", selection: Binding(get: { store.language(languages) }, set: { store.choose($0) })) {
+                    ForEach(allowed) { Text($0.name).tag($0).accessibilityLabel(QuizLanguages.name($0)) }
+                }
+                .pickerStyle(.segmented)
+                .environment(\.colorScheme, isOnGreen ? .dark : colours)
+            }
+        }
+    }
+
+    @Environment(\.colorScheme) private var colours
+}
+
 /// The rules, when there are some, and who runs the contest.
 struct QuizRulesLink: View {
     var body: some View {
@@ -461,12 +492,12 @@ struct QuizRulesLink: View {
 
 struct QuizRulesView: View {
     @State private var store = QuizStore.shared
-    @AppStorage(SalahLanguage.storageKey) private var language = SalahLanguage.english
 
     var body: some View {
         QuizPage(title: "Prize rules") {
             if let rules = store.next?.rules {
                 QuizWords(rules, size: .small).foregroundStyle(Palette.ink).textSelection(.enabled).card()
+                    .environment(\.quizLanguage, store.language(nil))
             }
             Text(QuizLook.organiser).font(.subheadline).foregroundStyle(Palette.ink).card()
         } foot: { EmptyView() }
@@ -492,6 +523,8 @@ struct QuizChooseView: View {
                 if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
                 prize(isClosed)
                 justPlay(now)
+                Label("Questions in \(QuizLanguages.read(round.languages).map(QuizLanguages.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))).", systemImage: "globe")
+                    .font(.subheadline).foregroundStyle(Palette.ink).padding(.horizontal, 4)
                 QuizRulesLink()
             } foot: {
                 Text(isClosed ? "Registering has closed. You can still join on \(QuizDate.short(round.joinOpensAt)) and just play."
@@ -753,6 +786,7 @@ struct QuizRegisteredView: View {
                 .frame(maxWidth: .infinity)
             }
             next
+            QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Registered as").font(.footnote).foregroundStyle(Palette.muted)
                 HStack(alignment: .firstTextBaseline) {
@@ -765,11 +799,8 @@ struct QuizRegisteredView: View {
             .card()
             QuizReminderLine(round: round, path: $path).card()
             QuizRulesLink()
-            QuizErrorText(text: error)
-        } foot: {
-            if isJoining { QuizButton("Join") { store.join(round.id) } }
             Button("Cancel or delete my registration") { asks = true }
-                .font(.subheadline).foregroundStyle(QuizLook.red).frame(minHeight: 44).disabled(isBusy)
+                .font(.subheadline).foregroundStyle(QuizLook.red).frame(maxWidth: .infinity, minHeight: 44).disabled(isBusy)
                 .confirmationDialog("Cancel or delete your registration?", isPresented: $asks, titleVisibility: .visible) {
                     Button("Cancel for \(QuizDate.day(round.startsAt))", role: .destructive) { work { try await store.cancel(round) } }
                     Button("Delete my registration", role: .destructive) { work { try await store.deletePlayer() } }
@@ -777,6 +808,9 @@ struct QuizRegisteredView: View {
                 } message: {
                     Text("Cancelling takes you out of this quiz and removes its reminders. You can still join and just play. Deleting also removes your name, email and answers from Daura for good.")
                 }
+            QuizErrorText(text: error)
+        } foot: {
+            if isJoining { QuizButton("Join") { store.join(round.id) } }
         }
     }
 
@@ -848,6 +882,7 @@ struct QuizJoinView: View {
                 }
             }
             QuizNameCard(name: $name, note: "First name or nickname only.")
+            QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             VStack(alignment: .leading, spacing: 12) {
                 Text("You’re joining just to play").font(.headline).foregroundStyle(Palette.ink)
                 QuizPoint(text: "All \(store.next?.round?.questions ?? 0) questions and your own report card")

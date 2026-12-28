@@ -7,14 +7,14 @@ final class QuizTests: XCTestCase {
     private let start: Int64 = 1_800_000_000_000
     private let minute: Int64 = 60_000
 
-    private func json(state: String = "open", on: Bool = true, me: String = "null", last: String = "null", round: Bool = true) -> String {
+    private func json(state: String = "open", on: Bool = true, me: String = "null", last: String = "null", lastAt: Int64? = nil, round: Bool = true) -> String {
         let one = """
         {"id":"r1","startsAt":\(start),"joinOpensAt":\(start - minute),"registerClosesAt":\(start - minute),"state":"\(state)",
-         "questions":25,"answerSeconds":20,"revealSeconds":4,"points":10,"joined":128,"later":"ignored"}
+         "questions":25,"answerSeconds":22,"points":10,"joined":128,"languages":["en","ur"],"later":"ignored"}
         """
         return """
         {"serverTime":\(start - 86_400_000),"on":\(on),"title":"Daura Live Quiz","rules":null,"round":\(round ? one : "null"),
-         "following":{"id":"r2","startsAt":\(start + 604_800_000)},"lastResults":\(last),"me":\(me),"new":{"field":1}}
+         "following":{"id":"r2","startsAt":\(start + 604_800_000)},"lastResults":\(last),"lastResultsStartsAt":\(lastAt.map(String.init) ?? "null"),"me":\(me),"new":{"field":1}}
         """
     }
 
@@ -35,7 +35,7 @@ final class QuizTests: XCTestCase {
     }
 
     func testMessagesAreRead() throws {
-        let welcome = QuizMessage.read(#"{"type":"welcome","serverTime":5,"startsAt":9,"key":"k","joined":3,"total":25,"points":0,"me":{"name":"Omar","registered":false,"enrolled":false}}"#)
+        let welcome = QuizMessage.read(#"{"type":"welcome","serverTime":5,"startsAt":9,"key":"k","joined":3,"total":25,"languages":["ur"],"me":{"name":"Omar","registered":false,"enrolled":false}}"#)
         XCTAssertEqual(welcome?.serverTime, 5)
         guard case .welcome(let body) = welcome?.message else { return XCTFail() }
         XCTAssertEqual(body.key, "k")
@@ -44,16 +44,12 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizMessage.read(#"{"type":"error","code":"full","message":"No room"}"#)?.message, .error(code: "full", message: "No room"))
         XCTAssertNil(QuizMessage.read("pong"))
         XCTAssertNil(QuizMessage.read(#"{"type":"confetti"}"#))
-        // `right` is not relied on, whatever it is.
-        for right in ["true", "3"] {
-            guard case .reveal(let reveal) = QuizMessage.read(#"{"type":"reveal","serverTime":1,"index":0,"correct":"a","yourChoice":null,"right":\#(right),"points":0,"until":4}"#)?.message else { return XCTFail() }
-            XCTAssertNil(reveal.yourChoice)
-        }
+        XCTAssertEqual(QuizMessage.read(#"{"type":"closed","serverTime":1,"index":0,"yourChoice":null,"until":4}"#)?.message, .closed(QuizClosed(index: 0, yourChoice: nil, until: 4)))
     }
 
     func testResultsAreRead() throws {
         let text = """
-        {"roundId":"r1","title":"Daura Live Quiz","startsAt":1,"questions":1,"winners":[{"place":1,"name":"A","points":10},{"place":1,"name":"B","points":10}],
+        {"roundId":"r1","title":"Daura Live Quiz","startsAt":1,"questions":1,"prizePlayers":2,"languages":["en"],"winners":[{"place":1,"name":"A","points":10},{"place":1,"name":"B","points":10}],
          "me":{"name":"Omar","registered":false,"enrolled":false,"points":0,"right":0,"total":1,"averageMs":null,"place":null},
          "review":[{"index":0,"text":{"en":"Q","ur":"","roman":""},"options":[{"id":"a","text":{"en":"One","ur":"","roman":""}}],"correct":"a","yourChoice":null,"chapter":4,"lesson":null}]}
         """
@@ -66,7 +62,12 @@ final class QuizTests: XCTestCase {
         let text = QuizText(en: "Hands", ur: "", roman: "Haath")
         XCTAssertEqual(text[.urdu], "Hands")
         XCTAssertEqual(text[.roman], "Haath")
-        XCTAssertFalse(text.isUrdu(.urdu))
+        XCTAssertFalse(text.shown(.urdu).isUrdu)
+        XCTAssertTrue(QuizText(en: "", ur: "ہاتھ").shown(.english).isUrdu) // a round in Urdu only
+        XCTAssertEqual(QuizLanguages.read(["en", "ur", "fr"]), [.english, .urdu])
+        XCTAssertEqual(QuizLanguages.read(nil).count, 3)
+        XCTAssertEqual(QuizLanguages.pick(.roman, from: [.urdu]), .urdu)
+        XCTAssertEqual(QuizLanguages.pick(.urdu, from: [.english, .urdu]), .urdu)
         XCTAssertEqual(207.quizDigits(true), "۲۰۷")
     }
 
@@ -92,8 +93,9 @@ final class QuizTests: XCTestCase {
 
     func testCardWithEarlierResults() throws {
         let before = start - 86_400_000, round = try XCTUnwrap(next(json()).target)
-        XCTAssertEqual(try moment(before, json(last: #""r0""#)), .finished(results: "r0", next: round))
-        XCTAssertEqual(try moment(before, json(last: #""r0""#), seen: "r0"), .open(round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000)), .finished(results: "r0", next: round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000), seen: "r0"), .open(round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 4 * 86_400_000)), .open(round)) // no longer news
         XCTAssertEqual(try moment(before, json(me: me(true), last: #""r0""#)), .registered(round, enrolled: false))
     }
 
@@ -161,8 +163,8 @@ final class QuizTests: XCTestCase {
     // MARK: A round
 
     private let options = ["a", "b", "c", "d"].map { QuizOption(id: $0, text: QuizText(en: $0)) }
-    private func question(_ index: Int, yours: String? = nil, points: Int = 0) -> QuizMessage {
-        .question(QuizQuestion(index: index, total: 5, text: QuizText(en: "Made up?"), options: options, opensAt: 1000, closesAt: 21_000, yourChoice: yours, points: points))
+    private func question(_ index: Int, yours: String? = nil) -> QuizMessage {
+        .question(QuizQuestion(index: index, total: 5, text: QuizText(en: "Made up?"), options: options, opensAt: 1000, closesAt: 21_000, yourChoice: yours))
     }
 
     func testFirstTapIsFinal() {
@@ -175,13 +177,12 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(play.answer, .sending)
         play.hear(.accepted(index: 0, choice: "a"))
         XCTAssertEqual(play.answer, .sent)
-        play.hear(.reveal(QuizReveal(index: 0, correct: "a", yourChoice: "a", points: 10, until: 25_000)))
-        XCTAssertTrue(play.isRight)
-        XCTAssertEqual(play.gained, 10)
+        play.hear(.closed(QuizClosed(index: 0, yourChoice: "a", until: 23_000)))
+        XCTAssertEqual(play.phase, .closed)
         XCTAssertFalse(play.tap("b", now: 6000))
-        play.hear(question(1, points: 10))
+        play.hear(question(1))
         XCTAssertNil(play.choice)
-        XCTAssertNil(play.reveal)
+        XCTAssertNil(play.closed)
         XCTAssertFalse(play.tap("a", now: 21_000)) // closed
     }
 
@@ -197,12 +198,13 @@ final class QuizTests: XCTestCase {
         play.hear(question(3, yours: "d"))
         XCTAssertEqual(play.choice, "d")
         XCTAssertEqual(play.answer, .sent)
-        // Back during the answer: the question, then its reveal.
+        // Back in the pause: the question, then that it is closed.
         var fresh = QuizPlay()
         fresh.hear(question(4))
-        fresh.hear(.reveal(QuizReveal(index: 4, correct: "a", yourChoice: nil, points: 30, until: 25_000)))
-        XCTAssertEqual(fresh.phase, .reveal)
-        XCTAssertFalse(fresh.isRight)
+        fresh.hear(.closed(QuizClosed(index: 4, yourChoice: nil, until: 23_000)))
+        XCTAssertEqual(fresh.phase, .closed)
+        XCTAssertEqual(fresh.answer, .none)
+        XCTAssertFalse(fresh.tap("a", now: 5000))
     }
 
     func testLateAndRefused() {
@@ -211,8 +213,8 @@ final class QuizTests: XCTestCase {
         _ = play.tap("a", now: 20_999)
         play.hear(.late(index: 0))
         XCTAssertEqual(play.answer, .late)
-        play.hear(.reveal(QuizReveal(index: 0, correct: "a", yourChoice: nil, points: 0, until: 25_000)))
-        XCTAssertFalse(play.isRight) // right, but not counted
+        play.hear(.closed(QuizClosed(index: 0, yourChoice: nil, until: 23_000)))
+        XCTAssertEqual(play.answer, .late)
         play.hear(.cancelled)
         XCTAssertTrue(play.isOver)
         var refused = QuizPlay()
