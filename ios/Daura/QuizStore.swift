@@ -357,19 +357,20 @@ final class QuizStore {
 
     /// Says that the player is registered, once iOS allows it: someone new is asked only after registering.
     private func tellRegistered() async {
-        guard let round = untold, next?.isRegistered(for: round.id) == true else { return untold = nil }
+        guard let round = untold, let next, next.isRegistered(for: round.id) else { return untold = nil }
         guard await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized, untold == round else { return }
         untold = nil
-        let title = title(of: round.id), isIn = next?.isEnrolled(in: round.id) ?? false
-        await tell(isIn ? .enrolled(round.id, title: title, startsAt: round.startsAt) : .registered(round.id, title: title, startsAt: round.startsAt))
+        if let news = QuizNews.enrolling(round, title: title(of: round.id), in: next) { await tell(news) }
     }
 
     /// The prize place that was on its way is there: this takes the place of what was planned to tell of it.
     private func tellEnrolled(since old: QuizNext?) async {
         guard let old, let next else { return }
         let quizzes = (next.me?.rounds ?? []).map { ($0.id, $0.startsAt) } + (next.round.map { [($0.id, $0.startsAt)] } ?? [])
-        for id in Set(quizzes.map(\.0)) where old.approval(of: id) != nil && next.isEnrolled(in: id) {
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [QuizNews.approvalID(id)])
+        for id in Set(quizzes.map(\.0)) where next.isEnrolled(in: id) {
+            // Later, the planned one has come already, and one is enough.
+            guard let due = old.approval(of: id), now < due + QuizNews.wait else { continue }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [QuizNews.approvalID(id)])
             guard let start = quizzes.first(where: { $0.0 == id })?.1, start > now else { continue }
             await tell(.enrolled(id, title: title(of: id), startsAt: start))
         }

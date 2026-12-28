@@ -625,6 +625,11 @@ struct QuizNews: Equatable {
     static func enrolled(_ round: String, title: String, startsAt: Int64) -> QuizNews {
         QuizNews(id: prefix + "enrolled-" + round, title: "You’re in the prize round", body: "\(title): \(QuizDate.full(startsAt)).")
     }
+    /// What is told right after enrolling. Someone whose prize place is on its way is told once only, when it is due.
+    static func enrolling(_ round: QuizTarget, title: String, in next: QuizNext) -> QuizNews? {
+        if next.isEnrolled(in: round.id) { return enrolled(round.id, title: title, startsAt: round.startsAt) }
+        return next.approval(of: round.id) == nil ? registered(round.id, title: title, startsAt: round.startsAt) : nil
+    }
     /// Planned ahead, when nobody can know yet whether an admin changes it: so it does not promise the place.
     static func approval(_ round: String, title: String, at time: Int64) -> QuizNews {
         QuizNews(id: approvalID(round), title: title, body: "See if your prize place is confirmed.", time: time + wait)

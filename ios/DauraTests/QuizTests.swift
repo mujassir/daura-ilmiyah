@@ -258,6 +258,11 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizNews.plan(waiting, now: now).map(\.time), [due + 5000])
         XCTAssertEqual(QuizNews.plan(waiting, now: now).map(\.body), ["See if your prize place is confirmed."]) // no promise
         XCTAssertEqual(QuizNews.plan(waiting, now: due + 5000), [])
+        // One notification only: the planned one, or at once when the place is there already.
+        let round = try XCTUnwrap(waiting.target)
+        XCTAssertNil(QuizNews.enrolling(round, title: "Q", in: waiting))
+        XCTAssertEqual(QuizNews.enrolling(round, title: "Q", in: try next(json(me: invited(true, enrolled: true))))?.title, "You’re in the prize round")
+        XCTAssertEqual(QuizNews.enrolling(round, title: "Q", in: try next(json(me: me(true))))?.title, "You’re enrolled")
         // There, cancelled by the player, cancelled for all, turned off, forgotten, or not on the list: nothing waits.
         for text in [json(me: invited(true, enrolled: true)), json(me: invited(true, enrolled: true, approvesAt: due)), json(me: invited()), json(state: "cancelled", me: invited(true, approvesAt: due)),
                      json(on: false, me: invited(true, approvesAt: due)), json(), json(me: me(true))] {
