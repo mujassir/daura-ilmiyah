@@ -138,7 +138,7 @@ class Quiz @Inject constructor(
                 // Signed up or out while the question was on its way.
                 if (state.token != token || changes != before) state.copy(next = next.copy(me = state.next?.me))
                 // The server no longer knows the player. While the quiz is off it may say nothing about anybody.
-                else state.copy(next = next, token = token.takeIf { next.me != null || !next.on })
+                else state.copy(next = next.withRounds(state.next?.me, clock.now()), token = token.takeIf { next.me != null || !next.on })
             }
         }
         reminders.follow(now.next)
@@ -148,19 +148,19 @@ class Quiz @Inject constructor(
 
     /** The first time, with the code from the email. */
     suspend fun register(round: String, name: String, email: String, code: String) =
-        registered(name, api.register(null, RegisterRequest(round, name.trim(), email.trim(), code, now.device, PLATFORM)))
+        registered(round, name, api.register(null, RegisterRequest(round, name.trim(), email.trim(), code, now.device, PLATFORM)))
 
     /** Once more, for another round or with another name: the email is confirmed already. */
-    suspend fun registerAgain(round: String, name: String) = known { token -> registered(name, api.register(token, RegisterRequest(round, name.trim(), device = now.device, platform = PLATFORM))) }
+    suspend fun registerAgain(round: String, name: String) = known { token -> registered(round, name, api.register(token, RegisterRequest(round, name.trim(), device = now.device, platform = PLATFORM))) }
 
-    private suspend fun registered(name: String, answer: RegisterAnswer) {
-        lock.withLock { changes++; keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.copy(me = answer.me ?: it.next.me)) } }
+    private suspend fun registered(round: String, name: String, answer: RegisterAnswer) {
+        lock.withLock { changes++; keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.answered(round, true, answer.me)) } }
         reminders.follow(now.next)
     }
 
     suspend fun cancel(round: String) = known { token ->
         val answer = api.register(token, RegisterRequest(round, cancel = true))
-        lock.withLock { changes++; keep { it.copy(next = it.next?.copy(me = answer.me ?: it.next.me)) } }
+        lock.withLock { changes++; keep { it.copy(next = it.next?.answered(round, false, answer.me)) } }
         reminders.clear(round)
         reminders.follow(now.next)
     }

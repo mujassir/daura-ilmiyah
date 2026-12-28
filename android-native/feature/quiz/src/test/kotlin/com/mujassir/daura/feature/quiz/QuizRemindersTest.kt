@@ -147,6 +147,18 @@ class QuizRemindersTest {
         assertEquals(listOf(20L), planned)
     }
 
+    @Test fun `registered for the 20th, one planned for the 10th, and the phone restarted`() {
+        set()
+        follow(next(round(id = "b", startsAt = START - 10 * DAY), me()))
+        phone.boot = 2
+        val again = Phone(settings = phone.settings).also { it.boot = 2; it.elapsed = 5_000; it.wall = START - 9 * DAY }
+        alarms.scheduledAlarms.clear()
+        runBlocking { again.reminders.renew() }
+        assertEquals("r1", again.reminders.rounds.value.single().id)
+        assertEquals(5_000 + 9 * DAY - HOUR, alarms.scheduledAlarms.single().triggerAtMs)
+        again.close()
+    }
+
     @Test fun `an earlier quiz planned later changes nothing for the later one`() {
         set()
         follow(next(round(id = "r0", startsAt = START - 5 * HOUR), me()))

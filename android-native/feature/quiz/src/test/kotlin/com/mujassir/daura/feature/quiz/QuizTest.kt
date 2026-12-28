@@ -153,13 +153,48 @@ class QuizTest {
         assertEquals("the later one keeps its reminders", "r1", phone.reminders.rounds.value.single().id)
     }
 
+    /** A server of version 8 says nothing of the other quizzes. */
+    @Test fun `an old server takes no other quiz away`() = runBlocking {
+        fun old(registered: Boolean, enrolled: Boolean = false) = QuizMe("Bilal", "bilal@example.com", null, registered, enrolled)
+        answers(next(me = old(true, true)), old(true))
+        quiz.refresh()
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        assertTrue(quiz.now.next!!.target("r1")!!.registered)
+        quiz.refresh()
+        assertTrue(quiz.now.next!!.target("r1")!!.chosen)
+        val earlier = round(id = "r0", startsAt = START - DAY / 2)
+        answers(next(earlier, old(false)), old(true))
+        quiz.refresh()
+        assertFalse(quiz.now.next!!.target("r0")!!.registered)
+        assertEquals("r1", quiz.now.next!!.alsoRegistered!!.id)
+        assertEquals(listOf("r1"), phone.reminders.rounds.value.map { it.id })
+        quiz.registerAgain("r0", "Bilal")
+        assertEquals(listOf("r0", "r1"), phone.reminders.rounds.value.map { it.id })
+        answers(next(earlier, old(false)), old(false))
+        quiz.cancel("r0")
+        assertEquals(listOf("r1"), phone.reminders.rounds.value.map { it.id })
+        // Cancelled by the organiser, and the player gone.
+        says(next(round("cancelled"), old(true)))
+        quiz.refresh()
+        assertTrue(phone.reminders.rounds.value.isEmpty())
+        says(next(me = old(true)))
+        quiz.refresh()
+        assertEquals(1, phone.reminders.rounds.value.size)
+        fails(500, "down")
+        problem { quiz.refresh() }
+        assertEquals("no answer changes nothing", 1, phone.reminders.rounds.value.size)
+        says(next())
+        quiz.refresh()
+        assertTrue(phone.reminders.rounds.value.isEmpty())
+    }
+
     @Test fun `cancelled for one, and still registered for another`() = runBlocking {
         val both = me(more = listOf(mine("r5", START + 5 * DAY, enrolled = true)))
         answers(next(me = both), both)
         quiz.refresh()
         quiz.register("r1", "Bilal", "bilal@example.com", "123456")
         assertEquals(listOf("r1", "r5"), phone.reminders.rounds.value.map { it.id })
-        val left = me(registered = false, more = both.rounds.drop(1))
+        val left = me(registered = false, more = both.rounds!!.drop(1))
         phone.answer = { json("""{"me":${DauraJson.encodeToString(left)}}""") }
         quiz.cancel("r1")
         assertFalse(quiz.now.next!!.target("r1")!!.registered)

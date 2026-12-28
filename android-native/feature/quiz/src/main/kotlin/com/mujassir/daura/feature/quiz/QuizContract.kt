@@ -26,6 +26,23 @@ data class QuizNext(
     val serverTime: Long, val on: Boolean = false, val title: String = "", val rules: QuizText? = null, val round: QuizRound? = null, val following: QuizFollowing? = null,
     val lastResults: String? = null, val lastResultsStartsAt: Long? = null, val me: QuizMe? = null,
 )
+/** A server before version 9 speaks only of the round that is next. What was known of other quizzes, from [before], stays until they start. */
+internal fun QuizNext.withRounds(before: QuizMe?, now: Long): QuizNext {
+    val me = me?.takeIf { it.rounds == null } ?: return this
+    val others = before?.rounds.orEmpty().filter { it.id != round?.id && it.id != following?.id && it.startsAt > now }
+    val next = round?.takeIf { me.registered && it.state != "cancelled" }?.let { MyRound(it.id, title, it.startsAt, it.joinOpensAt, me.enrolled) }
+    val later = following?.takeIf { me.followingRegistered }?.let { target(it.id) }?.let { MyRound(it.id, title, it.startsAt, it.joinOpensAt) }
+    return copy(me = me.copy(rounds = (others + listOfNotNull(next, later)).sortedBy { it.startsAt }))
+}
+
+/** After registering for the quiz [id], or cancelling. From a server before version 9 the answer may be about another round, so only its name and email count. */
+internal fun QuizNext.answered(id: String, isRegistered: Boolean, answer: QuizMe?): QuizNext {
+    if (answer == null || answer.rounds != null) return copy(me = answer ?: me)
+    val old = me?.of(id)
+    val new = if (isRegistered) old ?: target(id)?.let { MyRound(it.id, title, it.startsAt, it.joinOpensAt) } else null
+    return copy(me = answer.copy(rounds = (me?.rounds.orEmpty().filter { it.id != id } + listOfNotNull(new)).sortedBy { it.startsAt }))
+}
+
 /** The next quiz the player is registered for after the one that is shown, if the player is not registered for that. */
 internal val QuizNext.alsoRegistered: MyRound? get() {
     val round = round ?: return null
@@ -45,7 +62,11 @@ data class QuizRound(
 
 @Serializable data class QuizFollowing(val id: String, val startsAt: Long, val languages: List<String> = emptyList())
 /** [rounds]: every quiz the player is registered for that is still to end. Nothing else says so, as another quiz can become the next one at any time. */
-@Serializable data class QuizMe(val name: String, val email: String = "", val rounds: List<MyRound> = emptyList()) { fun of(round: String) = rounds.firstOrNull { it.id == round } }
+@Serializable data class QuizMe(
+    val name: String, val email: String = "", val rounds: List<MyRound>? = null,
+    // From a server before version 9, which has no [rounds]. See [QuizNext.withRounds].
+    val registered: Boolean = false, val enrolled: Boolean = false, val followingRegistered: Boolean = false,
+) { fun of(round: String) = rounds?.firstOrNull { it.id == round } }
 @Serializable data class MyRound(val id: String, val title: String = "", val startsAt: Long, val joinOpensAt: Long, val enrolled: Boolean = false)
 
 @Serializable internal data class CodeRequest(val email: String, val device: String)
