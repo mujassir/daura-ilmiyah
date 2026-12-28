@@ -410,6 +410,8 @@ extension QuizStore {
 /// A page of cards with its buttons at the foot.
 struct QuizPage<Content: View, Foot: View>: View {
     var title: String
+    /// The part with this id stays in view over the keyboard and the foot.
+    var typing: String?
     @ViewBuilder var content: Content
     @ViewBuilder var foot: Foot
     @Environment(\.dynamicTypeSize) private var textSize
@@ -417,6 +419,12 @@ struct QuizPage<Content: View, Foot: View>: View {
     private var isFootFixed: Bool { !textSize.isAccessibilitySize }
 
     var body: some View {
+        ScrollViewReader { reader in page.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            if let typing { withAnimation { reader.scrollTo(typing, anchor: .bottom) } }
+        } }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 content
@@ -750,13 +758,13 @@ struct QuizChooseView: View {
                 justPlay(now)
                 Label("Questions in \(QuizLanguages.read(round.languages).map(QuizLanguages.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))).", systemImage: "globe")
                     .font(.subheadline).foregroundStyle(Palette.ink).padding(.horizontal, 4)
-                QuizRulesLink()
-                if store.hasToken { QuizDeleteButton() }
-            } foot: {
+                // Not at the foot, where it would cover a button.
                 Text(isClosed ? "Enrolling has closed. You can still join on \(QuizDate.short(round.joinOpensAt)) and just play."
                     : "Enrolling closes at \(QuizDate.clock(round.registerClosesAt)) on \(QuizDate.weekday(round.registerClosesAt)). After that you can still join and just play.")
-                    .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-            }
+                    .font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+                QuizRulesLink()
+                if store.hasToken { QuizDeleteButton() }
+            } foot: { EmptyView() }
         }
     }
 
@@ -850,18 +858,17 @@ struct QuizRegisterView: View {
             }
             .card()
             QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
-            // Not at the foot, where they would leave no room over the keyboard.
+            // All of it here: at the foot the button would cover these lines, or the email over the keyboard.
             VStack(spacing: 6) {
                 Text("Your name, email and answers are sent to Daura. You can delete your enrollment at any time.")
                     .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                QuizButton(draft.hasCode ? "Continue" : "Send me a code", isBusy: isBusy) { Task { await send() } }
+                    .disabled(!canSend).padding(.top, 6)
                 Button("Just play, without email") { path = path.filter { if case .choose = $0 { true } else { false } } }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
             .frame(maxWidth: .infinity)
-        } foot: {
-            QuizButton(draft.hasCode ? "Continue" : "Send me a code", isBusy: isBusy) { Task { await send() } }
-                .disabled(!canSend)
-        }
+        } foot: { EmptyView() }
     }
 
     private func send() async {
@@ -893,7 +900,7 @@ struct QuizCodeView: View {
 
     var body: some View {
         @Bindable var draft = draft
-        QuizPage(title: "Enroll for Quiz") {
+        QuizPage(title: "Enroll for Quiz", typing: "code") {
             QuizSteps(number: 2)
             QuizHeading(title: "Enter your code")
             (Text("We sent a 6-digit code to ") + Text(verbatim: draft.sentTo ?? draft.trimmedEmail).bold().foregroundStyle(Palette.ink) + Text(". It works for 10 minutes."))
@@ -913,6 +920,7 @@ struct QuizCodeView: View {
                 QuizErrorText(text: error)
             }
             .card()
+            .id("code")
             VStack(alignment: .leading, spacing: 8) {
                 Text("No email yet?").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                 Text(news ?? "Look in your spam folder, or check the address.").font(.footnote).foregroundStyle(Palette.muted)
@@ -1110,7 +1118,7 @@ struct QuizJoinView: View {
     @State private var name = QuizStore.shared.name
 
     var body: some View {
-        QuizPage(title: "Join the quiz") {
+        QuizPage(title: "Join the quiz", typing: "name") {
             HeroCard {
                 QuizTicking { now in
                     let left = QuizClock.seconds(until: round.startsAt, now: now)
@@ -1123,7 +1131,7 @@ struct QuizJoinView: View {
                     .accessibilityLabel("Starts in \(QuizClock.spoken(left))")
                 }
             }
-            QuizNameCard(name: $name, note: "First name or nickname only.")
+            QuizNameCard(name: $name, note: "First name or nickname only.").id("name")
             QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() }
             VStack(alignment: .leading, spacing: 12) {
                 Text("You’re joining just to play").font(.headline).foregroundStyle(Palette.ink)
