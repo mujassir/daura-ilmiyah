@@ -68,6 +68,7 @@ import com.mujassir.daura.core.design.LearningPlace
 import com.mujassir.daura.core.design.LessonScreens
 import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.ParentSettingContent
+import com.mujassir.daura.core.design.QuizParts
 import com.mujassir.daura.core.design.Slots
 import com.mujassir.daura.core.media.LessonCamera
 import com.mujassir.daura.recitemodel.RecitationChecker
@@ -98,6 +99,8 @@ class SlotsApplication : Application(), GeneratedComponent, Slots {
     override fun parentSettings() = emptySet<ParentSettingContent>()
     override fun places() = emptySet<LearningPlace>()
     override fun lessons() = emptySet<LessonScreens>()
+    /** The live quiz has no card here. */
+    override fun quiz() = object : QuizParts { @Composable override fun Card(modifier: Modifier, onOpen: (Any) -> Unit) {} }
     override fun family() = object : FamilyParts {
         @Composable override fun SwitchProfileButton() {}
         @Composable override fun ProfileSection(modifier: Modifier) {}
