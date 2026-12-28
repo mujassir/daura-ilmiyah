@@ -465,6 +465,14 @@ struct QuizReminderChoice: Codable, Equatable {
     var tenMinutes = true
     var joining = true
     var sound = true
+    /// Only for someone who just plays. The server lists the quizzes of registered players alone, so this device remembers the quiz itself.
+    var play: Play?
+
+    struct Play: Codable, Equatable {
+        var title: String
+        var startsAt: Int64
+        var joinOpensAt: Int64
+    }
 }
 
 struct QuizReminder: Equatable, Identifiable {
@@ -526,7 +534,26 @@ struct QuizReminder: Equatable, Identifiable {
     /// Quizzes chosen here that this answer says nothing about, so their reminders stay as they are: an older server lists no quizzes of the player.
     static func untold(_ chosen: [String: QuizReminderChoice], in next: QuizNext) -> Set<String> {
         guard next.on, let me = next.me, me.rounds == nil else { return [] }
-        return Set(chosen.keys).subtracting([next.round?.id, next.following?.id].compactMap { $0 })
+        return Set(chosen.filter { $0.value.play == nil }.keys).subtracting([next.round?.id, next.following?.id].compactMap { $0 })
+    }
+
+    /// A quiz chosen just to play that is not told of now, because an earlier one stands before it. `round` is the earliest that is not over,
+    /// so without an earlier one this quiz is cancelled or removed.
+    private static func waits(_ id: String, _ play: QuizReminderChoice.Play, in next: QuizNext) -> Bool {
+        guard id != next.round?.id, id != next.following?.id, !(next.me?.rounds ?? []).contains(where: { $0.id == id }) else { return false }
+        let isGone = next.round.map { $0.state == .cancelled || $0.state == .finished } ?? true
+        return (isGone ? next.following?.startsAt : next.round?.startsAt).map { $0 <= play.startsAt } ?? false
+    }
+
+    /// The choices with what the server now says of the quizzes: a new time or name, and no longer just to play once registered.
+    static func updated(_ chosen: [String: QuizReminderChoice], by next: QuizNext) -> [String: QuizReminderChoice] {
+        var new = chosen
+        for id in chosen.keys where chosen[id]?.play != nil {
+            if (next.me?.rounds ?? []).contains(where: { $0.id == id }) { new[id]?.play = nil } else if let shown = [next.target, next.followingTarget].compactMap({ $0 }).first(where: { $0.id == id }) {
+                new[id]?.play = .init(title: next.title, startsAt: shown.startsAt, joinOpensAt: shown.joinOpensAt)
+            }
+        }
+        return new
     }
 
     /// Every reminder to have waiting now, for the quizzes chosen on this device, as the server has them: moved with a quiz, and gone when it is over,
@@ -538,6 +565,9 @@ struct QuizReminder: Equatable, Identifiable {
         var shown = [next.followingTarget]
         if let round = next.round, round.state != .cancelled, round.state != .finished { shown.append(next.target) }
         for target in shown.compactMap({ $0 }) where !quizzes.contains(where: { $0.target.id == target.id }) { quizzes.append((target, next.title)) }
+        for (id, choice) in chosen { if let play = choice.play, waits(id, play, in: next) {
+            quizzes.append((QuizTarget(id: id, startsAt: play.startsAt, joinOpensAt: play.joinOpensAt, registerClosesAt: play.joinOpensAt), play.title))
+        } }
         return quizzes.filter { chosen[$0.target.id] != nil && $0.target.startsAt > now }
             .sorted { $0.target.startsAt < $1.target.startsAt }.prefix(Self.quizzes)
             .flatMap { plan(chosen[$0.target.id]!, for: $0.target, title: $0.title, now: now) }

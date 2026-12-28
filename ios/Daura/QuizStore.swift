@@ -170,6 +170,8 @@ final class QuizStore {
         if next == nil, memory.seen == nil, let last = QuizMoment.last(now, new) { saw(results: last.id) }
         next = new
         keep(new, "quiz.next")
+        let current = QuizReminder.updated(reminded, by: new)
+        if current != reminded { keepReminded(current) }
         if let me = new.me { remember(me) } else if token != nil { forgetToken() }
         await planReminders()
     }
@@ -197,8 +199,9 @@ final class QuizStore {
         secrets.token = nil
         next?.me = nil
         keepSecrets()
-        // The registrations are gone, and the reminders with them.
-        Task { await stopReminders() }
+        // The registrations are gone, and their reminders with them.
+        keepReminded(reminded.filter { $0.value.play != nil })
+        Task { await planReminders() }
     }
 
     // MARK: The player
@@ -296,12 +299,16 @@ final class QuizStore {
     }
 
     func setReminders(_ new: QuizReminderChoice, for round: QuizTarget) async {
+        var new = new
+        new.play = nil // of this quiz, below
         choice = new
         keep(new, "quiz.reminders")
         guard new.hour || new.tenMinutes || new.joining else { return await stopReminders(for: round.id) }
         // Those of quizzes long over are not kept for ever.
-        var kept = reminded.count > 9 ? reminded.filter { id, _ in next?.me?.rounds?.contains { $0.id == id } ?? false } : reminded
+        var kept = reminded.count > 9 ? reminded.filter { id, choice in (choice.play?.startsAt ?? 0) > now || next?.me?.rounds?.contains { $0.id == id } ?? false } : reminded
         kept[round.id] = new
+        let isRegistered = next?.me?.rounds?.contains { $0.id == round.id } ?? (next?.me?.registered == true)
+        if !isRegistered { kept[round.id]?.play = .init(title: title, startsAt: round.startsAt, joinOpensAt: round.joinOpensAt) }
         keepReminded(kept)
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         await checkNotifications()

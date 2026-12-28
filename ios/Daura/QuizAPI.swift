@@ -22,9 +22,9 @@ struct QuizAPI: Sendable {
     /// `-quiz.api http://localhost:8791`.
     static let base: URL? = {
         #if DEBUG
-        if let local = UserDefaults.standard.string(forKey: "quiz.api"), let url = URL(string: local) { return url }
         // The unit tests start the whole app, and must never reach the live service: an address where nothing answers.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return URL(string: "http://127.0.0.1:9") }
+        if let local = UserDefaults.standard.string(forKey: "quiz.api"), let url = URL(string: local) { return url }
         #endif
         return (Bundle.main.object(forInfoDictionaryKey: "QuizAPIURL") as? String).flatMap { $0.hasPrefix("http") ? URL(string: $0) : nil }
     }()

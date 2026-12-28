@@ -531,6 +531,28 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizReminder.plan(one, in: try next(json(round: false)), now: 0), [])
     }
 
+    /// An earlier quiz is planned: the one chosen just to play is not told of until that is over, and its reminders stay.
+    func testReminderToJustPlayFollowsItsQuiz() throws {
+        let hour: Int64 = 3_600_000
+        func chosen(_ startsAt: Int64) -> [String: QuizReminderChoice] {
+            ["x": QuizReminderChoice(play: .init(title: "Quiz x", startsAt: startsAt, joinOpensAt: startsAt - minute))]
+        }
+        func rounds(_ text: String, _ startsAt: Int64) throws -> [String] { QuizReminder.plan(chosen(startsAt), in: try next(text), now: 0).map(\.round) }
+        XCTAssertEqual(try rounds(json(), start + hour), ["x", "x"])
+        XCTAssertEqual(try QuizReminder.plan(chosen(start + hour), in: next(json()), now: 0).map(\.title), ["Quiz x", "Quiz x"])
+        XCTAssertEqual(try rounds(json(me: me(true)), start + hour), ["x", "x"]) // registered for the earlier one only
+        XCTAssertEqual(try rounds(json(), start - hour), []) // a later one is told of, so x is cancelled
+        XCTAssertEqual(try rounds(json(round: false), start + hour), [])
+        XCTAssertEqual(try rounds(json(on: false), start + hour), [])
+        // Told of itself: its new time is kept, and once registered the server's list counts.
+        let own = ["r1": QuizReminderChoice(play: .init(title: "Old", startsAt: 5, joinOpensAt: 4))]
+        XCTAssertEqual(try QuizReminder.updated(own, by: next(json()))["r1"]?.play?.startsAt, start)
+        XCTAssertNil(try QuizReminder.updated(own, by: next(json(me: entries(("r1", start)))))["r1"]?.play)
+        XCTAssertEqual(try QuizReminder.plan(own, in: next(json(state: "cancelled")), now: 0), [])
+        // Choices saved before are still read.
+        XCTAssertNil(try JSONDecoder().decode(QuizReminderChoice.self, from: Data(#"{"hour":true,"tenMinutes":true,"joining":true,"sound":true}"#.utf8)).play)
+    }
+
     /// Running and not joined, but registered for a later one: Details, not Register.
     func testRunningAndRegisteredForALaterOne() throws {
         let later = start + 5 * 86_400_000, text = json(me: entries(("a", later))).replacingOccurrences(of: #""following":{"id":"r2","startsAt":\#(start + 604_800_000)}"#, with: #""following":null"#)

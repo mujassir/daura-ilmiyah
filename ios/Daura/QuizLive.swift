@@ -43,7 +43,7 @@ struct QuizPlay: Equatable {
         guard let question else { return [] }
         let state = switch answer {
         case .none: closed != nil || now >= question.closesAt ? "Time is up" : "Tap once. You cannot change it after."
-        case .sending: "Sending your answer…"
+        case .sending: "Sending…"
         case .sent: "Answer sent"
         case .late: "Too late"
         }

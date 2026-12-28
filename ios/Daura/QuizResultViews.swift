@@ -131,7 +131,7 @@ struct QuizResultsView: View {
             Text("Your report card").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(results.place.map { "\(quizOrdinal($0)) place" } ?? "\(me.points) points").font(.title.weight(.bold)).foregroundStyle(Palette.green)
-                Text(results.place != nil ? "\(results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round"), with \(me.points) points" : "Well played, \(me.name)").foregroundStyle(Palette.ink)
+                Text(results.place != nil ? "\(results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round"), with \(me.points) points" : "\(me.points > 0 ? "Well played" : "Thank you for playing"), \(me.name)").foregroundStyle(Palette.ink)
             }
             Divider()
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
