@@ -107,6 +107,41 @@ class LiveQuizTest {
         wait { it.question!!.isLate }
     }
 
+    @Test fun `opened again when the server was held up`() {
+        enter()
+        val opens = now
+        table.say("""{"type":"next","serverTime":$opens,"index":0,"total":5,"text":{"en":"Q0","ur":"","roman":""},"options":[{"id":"a","text":{"en":"A","ur":"","roman":""}},{"id":"b","text":{"en":"B","ur":"","roman":""}}],"opensAt":$opens,"closesAt":${opens + 600}}""")
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        Thread.sleep(700)
+        // This phone's own timer has run out, and the server does not take the answer.
+        table.say("""{"type":"late","index":0}""")
+        wait { it.question!!.isLate }
+        ask()
+        wait { !it.question!!.isLate }.question!!.let { assertNull(it.choice); assertFalse(it.isClosed); assertTrue(it.closesAt > now) }
+        live.choose(0, "b")
+        until { table.said.size == 3 }
+        assertEquals("""{"type":"answer","index":0,"choice":"b"}""", table.said[2])
+        table.say("""{"type":"accepted","index":0,"choice":"b"}""")
+        wait { it.question!!.isSent }
+        // Later once more: what the server has stays.
+        ask(closes = now + 40_000)
+        wait { it.question!!.closesAt > now + 30_000 }.question!!.let { assertEquals("b", it.choice); assertTrue(it.isSent) }
+    }
+
+    @Test fun `held up, an answer without a reply goes out by itself`() {
+        enter()
+        ahead(0, now)
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        ask(closes = now + 30_000)
+        until { table.said.size == 3 }
+        assertEquals("""{"type":"answer","index":0,"choice":"a"}""", table.said[2])
+        assertEquals("a", live.state.value.question!!.choice)
+    }
+
     @Test fun `it opens on time without a connection, and not after the round was left or cancelled`() {
         enter()
         ahead(0, now + 700)

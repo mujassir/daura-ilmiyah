@@ -20,6 +20,8 @@ class QuizClock internal constructor(private val settings: AppSettings, private 
         this(settings, SystemClock::elapsedRealtime, System::currentTimeMillis, { Global.getInt(context.contentResolver, Global.BOOT_COUNT, 0) })
 
     private var heardAt = Long.MIN_VALUE
+    /** The shortest way there and back so far in this live round. Half of it is how old even the quickest message was. */
+    @Volatile private var trip: Long? = null
     private val isSameBoot get() = settings.has(BOOT) && settings[BOOT] == boot()
 
     @Synchronized fun heard(serverTime: Long) {
@@ -35,7 +37,12 @@ class QuizClock internal constructor(private val settings: AppSettings, private 
         settings[SKEW] = serverTime - wall()
     }
 
-    fun now(): Long = if (isSameBoot) settings[AHEAD] + elapsed() else wall() + settings[SKEW]
+    /** Every message is late by its way here, so on a slow connection the server's time would be late too. One slow moment does not count: only the shortest [time] does. */
+    @Synchronized fun travelled(time: Long) { trip = time.coerceIn(0, LONGEST).let { minOf(trip ?: it, it) } }
+    /** Another connection may be quicker or slower. */
+    @Synchronized fun forgetTrips() { trip = null }
+
+    fun now(): Long = if (isSameBoot) settings[AHEAD] + (trip ?: 0) / 2 + elapsed() else wall() + settings[SKEW]
 
     /** The phone's running time at that moment, for an alarm that a change of the clock does not move. */
     fun elapsedAt(at: Long): Long = at - now() + elapsed()
@@ -46,6 +53,7 @@ class QuizClock internal constructor(private val settings: AppSettings, private 
     private companion object {
         const val FRESH = 10 * 60_000L
         const val STEP = 2_000L
+        const val LONGEST = 5_000L
         val AHEAD = setting("quiz.clock.ahead", 0L)
         val BOOT = setting("quiz.clock.boot", 0)
         val SKEW = setting("quiz.clock.skew", 0L)

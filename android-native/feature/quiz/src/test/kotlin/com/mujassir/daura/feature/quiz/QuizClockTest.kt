@@ -38,6 +38,19 @@ class QuizClockTest {
         assertEquals(START - HOUR, clock.now())
     }
 
+    @Test fun `the way here counts, by the shortest there and back`() {
+        clock.heard(START - 1_500) // 1.5 s old when it came
+        clock.travelled(3_000)
+        assertEquals(START, clock.now())
+        clock.travelled(4_800) // one slow moment
+        assertEquals(START, clock.now())
+        clock.travelled(60)
+        clock.heard(START - 30)
+        assertEquals(START, clock.now())
+        clock.forgetTrips()
+        assertEquals(START - 30, clock.now())
+    }
+
     @Test fun `after a restart it is the phone's clock with its old mistake, until that is set`() {
         phone.wall = START + 2 * MINUTE
         clock.heard(START)

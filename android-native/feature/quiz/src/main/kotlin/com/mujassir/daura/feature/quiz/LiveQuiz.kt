@@ -3,10 +3,12 @@ package com.mujassir.daura.feature.quiz
 import com.mujassir.daura.core.data.AppStart
 import com.mujassir.daura.core.data.db.AppScope
 import com.mujassir.daura.core.data.json.DauraJson
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -75,6 +77,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     @Synchronized fun enter(round: String) {
         if (_state.value.round == round && _state.value.isOn && work?.isActive == true) return
         leave()
+        clock.forgetTrips()
         _state.value = LiveState(round, LiveState.Stage.Entering)
         work = scope.launch { run(round) }
     }
@@ -133,17 +136,25 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     /** One connection, until it ends. */
     private suspend fun talk(round: String, onSpoke: () -> Unit): End {
         val events = Channel<Event>(Channel.UNLIMITED)
+        val pings = ConcurrentLinkedQueue<Long>()
         val own = http.newWebSocket(api.play(round), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { events.trySend(Event.Opened) }
-            override fun onMessage(webSocket: WebSocket, text: String) { events.trySend(Event.Said(text)) }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                // Answered in turn, and at once.
+                if (text == "pong") pings.poll()?.let { clock.travelled((System.nanoTime() - it) / 1_000_000) }
+                events.trySend(Event.Said(text))
+            }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); events.trySend(Event.Gone) }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { events.trySend(Event.Gone) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { events.trySend(Event.Gone) }
         })
         socket = own
+        val isOpen = CompletableDeferred<Unit>()
         val pulse = scope.launch {
-            // Every few seconds, and as soon as the app is looked at again.
-            while (true) { withTimeoutOrNull(PULSE) { poke.receive() }; own.send("ping") }
+            isOpen.await()
+            // A few at once, to know how long the way is. Then every few seconds, and as soon as the app is looked at again.
+            var sent = 0
+            while (true) { pings += System.nanoTime(); own.send("ping"); withTimeoutOrNull(if (++sent < 4) PULSE / 10 else PULSE) { poke.receive() } }
         }
         val isKnown = AtomicBoolean()
         val answers = scope.launch {
@@ -154,7 +165,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             while (true) {
                 val event = withTimeoutOrNull(SILENCE) { events.receive() } ?: return End.Lost
                 when (event) {
-                    Event.Opened -> own.send(DauraJson.encodeToString(hello(round)))
+                    Event.Opened -> { own.send(DauraJson.encodeToString(hello(round))); isOpen.complete(Unit) }
                     Event.Gone -> return End.Lost
                     is Event.Said -> {
                         val message = LiveMessage.of(event.text) ?: continue
@@ -233,7 +244,9 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
         _state.update { now ->
             val shown = now.question
             if (now.round != round || !now.isOn || shown != null && (shown.index > message.index || isAhead && shown.index == message.index)) { isWaiting = false; return@update now }
-            val before = shown?.takeIf { it.index == message.index }
+            var before = shown?.takeIf { it.index == message.index }
+            // The server was held up, and opens it later than it said. What it did not take can be answered again.
+            if (before != null && message.closesAt > before.closesAt && clock.now() < message.closesAt) before = before.copy(choice = before.choice.takeIf { _ -> !before!!.isLate }, isLate = false, isClosed = false)
             // Tapped while the connection was away or the question was only here, and the server may not have it yet.
             val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.isClosed != true }
             isWaiting = waiting != null && before?.isAhead == true && !before.isSent
