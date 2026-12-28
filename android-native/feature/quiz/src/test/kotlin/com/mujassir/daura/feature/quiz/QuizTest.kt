@@ -4,6 +4,11 @@ import com.mujassir.daura.core.data.json.DauraJson
 import com.mujassir.daura.core.data.people.Child
 import com.mujassir.daura.core.data.people.FamilyRole
 import java.util.UUID
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import kotlinx.coroutines.delay
+import org.robolectric.Shadows.shadowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -55,11 +60,17 @@ class QuizTest {
     }
 
     @Test fun `an invitation is confirmed without a code, or put away on this phone`() = runBlocking {
+        shadowOf(phone.context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = phone.context.getSystemService(NotificationManager::class.java)
+        fun told() = manager.activeNotifications.map { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }
         says(next())
         quiz.refresh()
-        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(registered = false))}}""") }
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""") }
         quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        // Not on the list: told at once.
+        assertEquals(listOf("You’re registered"), told())
         quiz.cancel("r1")
+        assertEquals(emptyList<String>(), told())
         says(next(me = me(registered = false, invited = true)))
         quiz.refresh()
         assertTrue(QuizCard.of(quiz.now.next, null, "", START - DAY, quiz.declinedNow) is QuizCard.Invited)
@@ -77,12 +88,30 @@ class QuizTest {
         assertEquals("Bearer t1", phone.requests.last().headers["Authorization"])
         assertEquals(due, quiz.now.next!!.approval("r1"))
         assertEquals(listOf(AwaitedPlace("r1", "Daura Live Quiz", START, due)), phone.reminders.awaited.value)
+        // On the list: one notification, of the prize place, when the minute is over.
+        assertEquals(emptyList<String>(), told())
         // Taken back: nothing of it stays.
         phone.answer = { json("""{"me":${DauraJson.encodeToString(me(registered = false, invited = true))}}""") }
         quiz.cancel("r1")
         assertTrue(phone.reminders.awaited.value.isEmpty())
         assertTrue(quiz.asksToNotify())
         assertFalse(quiz.asksToNotify())
+    }
+
+    @Test fun `with the app open, the server is asked just after the prize place is due`() = runBlocking {
+        phone.real = true
+        says(next().copy(serverTime = START - DAY))
+        phone.people.awaitLoaded()
+        quiz.onForeground()
+        while (quiz.now.next == null) delay(20)
+        val asked = phone.requests.size
+        val due = phone.clock.now() + 500
+        phone.answer = { json(if (it.method == "POST") """{"token":"t1","me":${DauraJson.encodeToString(me(invited = true, approvesAt = due))}}""" else DauraJson.encodeToString(next(me = me(enrolled = true, invited = true)).copy(serverTime = phone.clock.now()))) }
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        assertEquals(asked + 1, phone.requests.size)
+        withTimeout(8_000) { while (quiz.now.next?.me?.of("r1")?.enrolled != true) delay(50) }
+        assertTrue(phone.clock.now() >= due + 2_000)
+        quiz.onBackground()
     }
 
     @Test fun `it is all there after a new start`() = runBlocking {

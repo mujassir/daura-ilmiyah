@@ -27,9 +27,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -91,6 +93,7 @@ class Quiz @Inject constructor(
     private val loaded = CompletableDeferred<Unit>()
     private val lock = Mutex()
     private var following: Job? = null
+    private val registrations = MutableStateFlow(0)
     /** Goes up with every registration and cancellation: an answer asked for before one knows nothing of it. */
     private var changes = 0
 
@@ -114,10 +117,12 @@ class Quiz @Inject constructor(
     override fun onBackground() { following?.cancel() }
 
     private suspend fun follow() {
+        var asks = true
         while (true) {
-            val worked = runCatching { refresh() }.isSuccess
-            // Not every phone in the same moment.
-            delay(if (worked) QuizCard.wait(now.next, clock.now()) + Random.nextLong(1_500) else 30_000)
+            val worked = !asks || runCatching { refresh() }.isSuccess
+            val before = registrations.value
+            // Not every phone in the same moment. After registering, the time to ask is another: a prize place may be on its way.
+            asks = withTimeoutOrNull(if (worked) QuizCard.wait(now.next, clock.now()) + Random.nextLong(1_500) else 30_000) { registrations.first { it != before } } == null
         }
     }
 
@@ -164,8 +169,10 @@ class Quiz @Inject constructor(
         val isNew = now.next?.me?.of(round) == null
         lock.withLock { changes++; keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.answered(round, true, answer.me)) } }
         reminders.follow(now.next)
+        registrations.value++
         // Not for a new name alone.
-        if (isNew) now.next?.let { next -> next.me?.of(round)?.let { reminders.registered(it, it.title.ifBlank { next.name }) } }
+        // Someone on the list hears once, of the prize place, and not of both.
+        if (isNew) now.next?.takeIf { it.approval(round) == null }?.let { next -> next.me?.of(round)?.let { reminders.registered(it, it.title.ifBlank { next.name }) } }
     }
 
     suspend fun cancel(round: String) = known { token ->
