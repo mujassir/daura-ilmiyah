@@ -11,6 +11,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:media"))
     implementation(libs.work)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.test.junit4)

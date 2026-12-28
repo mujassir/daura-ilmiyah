@@ -33,6 +33,8 @@ class QuizTimes(private val locale: Locale, private val is24: Boolean, private v
     fun soon(time: Long) = if (ChronoUnit.DAYS.between(at(now()).toLocalDate(), at(time).toLocalDate()) in 0..6) weekday(time) else day(time)
     /** Such as "Friday, 8 January". */
     fun day(time: Long): String = long.format(at(time))
+    /** With the year, for what is kept: such as "Friday, 8 January 2027, 9:00 PM". */
+    fun date(time: Long): String = "${DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMMyyyy"), locale).format(at(time))}, ${time(time)}"
     /** Such as "Friday, 8 January, 9:00 PM". */
     fun dayAndTime(time: Long) = "${day(time)}, ${time(time)}"
 

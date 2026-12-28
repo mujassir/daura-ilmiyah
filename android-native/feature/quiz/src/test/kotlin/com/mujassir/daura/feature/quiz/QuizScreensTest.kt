@@ -19,6 +19,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -579,6 +581,34 @@ class QuizScreensTest {
         miss("Your report card")
         compose.onNodeWithText("See all answers").performScrollTo().performClick()
         assertEquals(listOf<Any>("review"), opened)
+        // Only somebody who played has a report to send.
+        miss("Share PDF")
+    }
+
+    @Test fun `the report card has Share PDF, which is busy while the file is made`() {
+        var isSharing by mutableStateOf(false)
+        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", points = 30, right = 3, total = 5)), false, null, times, true, {}, {}, {}, {}, isSharing) { opened += "pdf" } }
+        compose.onNodeWithText("Share PDF").performScrollTo().performClick()
+        assertEquals(listOf<Any>("pdf"), opened)
+        save("results-share")
+        isSharing = true
+        compose.onNodeWithText("Making the PDF…").assertIsNotEnabled()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
+    fun `Share PDF on a tablet`() {
+        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 30, right = 3, total = 5, averageMs = 6_400, place = 5)), true, null, times, true, {}, {}, {}, {}) { opened += "pdf" } }
+        compose.onNodeWithText("Share PDF").performScrollTo().performClick()
+        assertEquals(listOf<Any>("pdf"), opened)
+        save("results-share-tablet")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-320dpi")
+    fun `Share PDF on a small phone with large text`() {
+        show(fontScale = 2f) { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", points = 30, right = 3, total = 5)), false, null, times, true, {}, {}, {}, {}) { opened += "pdf" } }
+        compose.onNodeWithText("Share PDF").performScrollTo().performClick()
+        assertEquals(listOf<Any>("pdf"), opened)
+        save("results-share-small")
     }
 
     @Test fun `no winners, and why`() {
@@ -619,5 +649,23 @@ class QuizScreensTest {
         compose.onNodeWithText("Chapter 2", substring = true).performClick()
         assertEquals(1, opened.size)
         save("review")
+    }
+
+    @Test fun `each of the 11 chapters has its name and its link, in Urdu too, and a lesson opens the lesson`() {
+        val book = runBlocking { phone.books.salah() }
+        val lesson = book.topics.first { it.chapter == 6 }.id
+        val all = results(QuizResults.Mine("Bilal", total = 12)).copy(review = (1..11).map { QuizResults.Reviewed(it - 1, QuizText("Made-up $it?", "نمونہ $it؟"), options, "o1", "o1", it, null) } +
+            QuizResults.Reviewed(11, QuizText("With a lesson?", "سبق؟"), options, "o1", null, 6, lesson) + QuizResults.Reviewed(12, QuizText("A lesson this app lacks?"), options, "o1", null, 9, "no-such-lesson"))
+        var language by mutableStateOf(SalahLanguage.English)
+        show { ReviewPage(PaddingValues(), all, "device", book, language) { opened += it } }
+        for (pass in SalahLanguage.entries) {
+            language = pass
+            opened.clear()
+            for (index in 0..12) {
+                compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+                compose.onNodeWithText("Chapter ${if (index < 11) index + 1 else if (index == 11) 6 else 9}: ", substring = true).performClick()
+            }
+            assertEquals("$pass", (1..11).map { Routes.SalahChapter(it) } + Routes.SalahLesson(lesson) + Routes.SalahChapter(9), opened)
+        }
     }
 }

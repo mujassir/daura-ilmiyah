@@ -27,6 +27,8 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
     val declined: StateFlow<Set<String>> = quiz.declined.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.declinedNow)
     private val _book = MutableStateFlow(books.salahNow)
     val book: StateFlow<SalahBook?> = _book
+    /** null if the book cannot be read; the report then has no chapter names. */
+    internal suspend fun salah(): SalahBook? = _book.value ?: runCatching { books.salah() }.getOrNull()?.also { _book.value = it }
     fun openBook() { if (_book.value == null) viewModelScope.launch { _book.value = books.salah() } }
 
     /** What the server is asked for now. */

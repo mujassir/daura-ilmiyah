@@ -25,10 +25,12 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -63,9 +66,13 @@ import com.mujassir.daura.core.design.DauraCard
 import com.mujassir.daura.core.design.DauraScreen
 import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.LoadingState
+import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.core.media.Reports
+import com.mujassir.daura.core.media.SharedFiles
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -75,6 +82,10 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
     val bar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var reports by rememberSaveable { mutableStateOf(false) }
+    val wish by model.wish.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val font = LocalArabicFont.current
+    var isSharing by remember { mutableStateOf(false) }
     LaunchedEffect(round) { model.loadResults(round) }
     LaunchedEffect(model.isRefused) { if (model.isRefused) onBack() }
     DauraScreen("Results", onBack, snackbar = bar) { padding ->
@@ -83,7 +94,16 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
         val times = rememberTimes(model.quiz.clock)
         // The round after this one, whichever of the two the server has it as.
         val next = state.next?.takeIf { it.on }?.let { next -> next.round?.takeIf { it.id != round && it.state != "cancelled" }?.let { next.target(it.id) } ?: next.following?.let { next.target(it.id) } }
-        ResultsPage(padding, shown, state.token != null, next, times, state.next?.rules != null, { onOpen(QuizReview(round)) }, { onOpen(Routes.Quiz) }, { onOpen(QuizRules) }) { reports = true }
+        ResultsPage(padding, shown, state.token != null, next, times, state.next?.rules != null, { onOpen(QuizReview(round)) }, { onOpen(Routes.Quiz) }, { onOpen(QuizRules) }, { reports = true }, isSharing) {
+            // Made on the phone and handed to the phone's own list of apps. Nothing is sent to the server.
+            if (!isSharing) scope.launch {
+                isSharing = true
+                try {
+                    val report = QuizReport(context, shown, state.device, model.salah(), wish.of(allowed(shown.languages)), times, font)
+                    SharedFiles.share(context, report.pdf(), Reports.Format.Pdf.type)
+                } catch (stopped: CancellationException) { throw stopped } catch (_: Exception) { bar.showSnackbar("The PDF could not be made. Try again.") } finally { isSharing = false }
+            }
+        }
         if (reports) ReportDialog(shown, model.busy == "report", { reports = false }) { name ->
             model.run("report", { reports = false; scope.launch { bar.showSnackbar("Thank you. We will look at this name.") } }) { model.quiz.report(round, name) }
         }
@@ -93,7 +113,7 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
 }
 
 @Composable
-internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit) = Page(padding, end = {
+internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit, isSharing: Boolean = false, onShare: () -> Unit = {}) = Page(padding, end = {
     if (results.review.isNotEmpty()) MainButton("See all answers", onClick = onReview)
     if (next != null) SecondButton(if (next.registered) "You’re enrolled for ${times.day(next.startsAt)}" else "Enroll for ${times.day(next.startsAt)}", onClick = onNext)
     if (results.won.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
@@ -106,7 +126,7 @@ internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken:
             Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
         )
     } else Winners(results.won.sortedBy { it.place })
-    results.me?.let { ReportCard(it, results) }
+    results.me?.let { ReportCard(it, results, isSharing, onShare) }
     results.me?.takeIf { !it.enrolled }?.let { me ->
         Note(
             if (me.registered) "You were enrolled but not approved for the prize round this time, so this score has no place."
@@ -153,7 +173,7 @@ private fun Winners(winners: List<QuizResults.Winner>) {
 }
 
 @Composable
-private fun ReportCard(me: QuizResults.Mine, results: QuizResults) = DauraCard {
+private fun ReportCard(me: QuizResults.Mine, results: QuizResults, isSharing: Boolean, onShare: () -> Unit) = DauraCard {
     val players = results.prizePlayers
     Text("Your report card", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
     val place = me.won
@@ -165,6 +185,11 @@ private fun ReportCard(me: QuizResults.Mine, results: QuizResults) = DauraCard {
         Fact("${me.right} of ${me.total}", "right")
         if (results.review.isNotEmpty()) { Fact("${(me.total - me.right - results.missed).coerceAtLeast(0)}", "wrong"); Fact("${results.missed}", "missed") }
         me.averageMs?.let { Fact("%.1f s".format(Locale.ROOT, it / 1000.0), "average time") }
+    }
+    // The player's own results with every question, to keep or to send to somebody.
+    OutlinedButton(onShare, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp), enabled = !isSharing) {
+        Icon(Icons.Rounded.Share, null, Modifier.padding(end = 10.dp).size(20.dp))
+        Text(if (isSharing) "Making the PDF…" else "Share PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
