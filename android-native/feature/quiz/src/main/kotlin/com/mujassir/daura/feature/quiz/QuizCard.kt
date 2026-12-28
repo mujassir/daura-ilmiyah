@@ -20,8 +20,10 @@ internal sealed interface QuizCard {
     val last: String?
     /** Before, not registered. */
     data class Register(override val title: String, val round: QuizRound, val canRegister: Boolean, override val last: String? = null) : QuizCard
-    /** Before, registered. [chosen]: for the prize. */
-    data class Registered(override val title: String, val round: QuizRound, val chosen: Boolean, override val last: String? = null) : QuizCard
+    /** Before, on the admin's list and not registered: one tap registers, and never without it. */
+    data class Invited(override val title: String, val round: QuizRound, val name: String, val email: String, override val last: String? = null) : QuizCard
+    /** Before, registered. [chosen]: for the prize. [approving]: that comes by itself within a minute or so. */
+    data class Registered(override val title: String, val round: QuizRound, val chosen: Boolean, override val last: String? = null, val approving: Boolean = false) : QuizCard
     data class Join(override val title: String, val round: QuizRound, val registered: Boolean) : QuizCard { override val last get() = null }
     data class Return(override val title: String, val round: QuizRound) : QuizCard { override val last get() = null }
     /** This phone has no part in the round. [next]: usually not known yet. */
@@ -32,8 +34,8 @@ internal sealed interface QuizCard {
     data class Results(override val title: String, val round: String, val next: Long?) : QuizCard { override val last get() = null }
 
     companion object {
-        /** [joined]: the round this phone has a key for. [seen]: the results opened last. null: no card. */
-        fun of(next: QuizNext?, joined: String?, seen: String, now: Long): QuizCard? {
+        /** [joined]: the round this phone has a key for. [seen]: the results opened last. [declined]: invitations answered with "Not this time". null: no card. */
+        fun of(next: QuizNext?, joined: String?, seen: String, now: Long, declined: Set<String> = emptySet()): QuizCard? {
             if (next?.on != true) return null
             val title = next.title.ifBlank { TITLE }
             val me = next.me
@@ -49,7 +51,8 @@ internal sealed interface QuizCard {
                 QuizPhase.Running -> if (joined == round.id) Return(title, round) else between(Between.Why.Running)
                 QuizPhase.Joining -> Join(title, round, mine != null)
                 QuizPhase.Open -> when {
-                    mine != null -> Registered(title, round, mine.enrolled, last)
+                    mine != null -> Registered(title, round, mine.enrolled, last, next.isApproving(round.id, now))
+                    me?.invited == true && now < round.registerClosesAt && round.id !in declined -> Invited(title, round, me.name, me.email, last)
                     last != null && hasNews -> Results(title, last, round.startsAt.takeIf { now < round.registerClosesAt })
                     else -> Register(title, round, now < round.registerClosesAt, last)
                 }
@@ -60,7 +63,12 @@ internal sealed interface QuizCard {
         fun wait(next: QuizNext?, now: Long): Long {
             val round = next?.takeIf { it.on }?.round ?: return 15 * MINUTE
             return when (round.phase(now)) {
-                QuizPhase.Open -> listOf(round.joinOpensAt, round.registerClosesAt).filter { it > now }.minOf { it - now }.coerceAtMost(15 * MINUTE)
+                QuizPhase.Open -> {
+                    val usual = listOf(round.joinOpensAt, round.registerClosesAt).filter { it > now }.minOf { it - now }.coerceAtMost(15 * MINUTE)
+                    // A prize place on its way: just after it is due, once more ten seconds later, and then as usual.
+                    val place = next.approval(round.id)?.let { due -> listOf(due + 2_000, due + 12_000).firstOrNull { it > now } }
+                    if (place == null) usual else minOf(usual, place - now)
+                }
                 QuizPhase.Joining -> (round.startsAt - now).coerceIn(500, 10_000)
                 QuizPhase.Running -> 20_000
                 QuizPhase.Finished, QuizPhase.Cancelled -> MINUTE
@@ -68,6 +76,7 @@ internal sealed interface QuizCard {
         }
         private const val MINUTE = 60_000L
         const val TITLE = "Daura Live Quiz"
+        const val PATIENCE = 15_000L
     }
 }
 

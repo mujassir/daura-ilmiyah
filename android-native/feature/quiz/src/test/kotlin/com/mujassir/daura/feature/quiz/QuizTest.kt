@@ -54,6 +54,37 @@ class QuizTest {
         assertEquals("", quiz.now.name)
     }
 
+    @Test fun `an invitation is confirmed without a code, or put away on this phone`() = runBlocking {
+        says(next())
+        quiz.refresh()
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(registered = false))}}""") }
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        quiz.cancel("r1")
+        says(next(me = me(registered = false, invited = true)))
+        quiz.refresh()
+        assertTrue(QuizCard.of(quiz.now.next, null, "", START - DAY, quiz.declinedNow) is QuizCard.Invited)
+        // Nothing is sent before the tap.
+        assertEquals("GET", phone.requests.last().method)
+
+        quiz.decline("r1")
+        assertTrue(QuizCard.of(quiz.now.next, null, "", START - DAY, quiz.declinedNow) is QuizCard.Register)
+        assertEquals(setOf("r1"), Phone(phone.memory, phone.settings).quiz.declinedNow)
+
+        val due = START - DAY + MINUTE
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(invited = true, approvesAt = due))}}""") }
+        quiz.registerAgain("r1", "Bilal")
+        assertEquals("""{"roundId":"r1","name":"Bilal","device":"${quiz.now.device}","platform":"android"}""", phone.requests.last().body!!.utf8())
+        assertEquals("Bearer t1", phone.requests.last().headers["Authorization"])
+        assertEquals(due, quiz.now.next!!.approval("r1"))
+        assertEquals(listOf(AwaitedPlace("r1", "Daura Live Quiz", START, due)), phone.reminders.awaited.value)
+        // Taken back: nothing of it stays.
+        phone.answer = { json("""{"me":${DauraJson.encodeToString(me(registered = false, invited = true))}}""") }
+        quiz.cancel("r1")
+        assertTrue(phone.reminders.awaited.value.isEmpty())
+        assertTrue(quiz.asksToNotify())
+        assertFalse(quiz.asksToNotify())
+    }
+
     @Test fun `it is all there after a new start`() = runBlocking {
         says(next())
         quiz.refresh()

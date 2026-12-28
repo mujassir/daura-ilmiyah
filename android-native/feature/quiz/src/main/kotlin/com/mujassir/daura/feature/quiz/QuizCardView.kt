@@ -1,5 +1,10 @@
 package com.mujassir.daura.feature.quiz
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Drafts
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -26,12 +32,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.design.HeroCard
@@ -45,22 +54,36 @@ internal fun LearnSalahCard(modifier: Modifier, onOpen: (Any) -> Unit, model: Qu
     val hidden by model.isHidden.collectAsStateWithLifecycle()
     val live by model.live.state.collectAsStateWithLifecycle()
     val now = rememberQuizNow(model.quiz.clock)
-    val card by remember(state, seen) { derivedStateOf { QuizCard.of(state.next, state.joined, seen, now.value) } }
+    val declined by model.declined.collectAsStateWithLifecycle()
+    val card by remember(state, seen, declined) { derivedStateOf { QuizCard.of(state.next, state.joined, seen, now.value, declined) } }
+    val context = LocalContext.current
+    // Asked once, after the tap that registers: registered players are reminded.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.reminders.mayShow() }
+    val inviting = Inviting(model.busy == "confirm", model.problem?.message, onConfirm = { round ->
+        model.run("confirm", {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && model.quiz.asksToNotify()) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }) {
+            val next = model.quiz.now.next
+            next?.target(round)?.let { model.quiz.agree(it.languages) }
+            model.quiz.registerAgain(round, next?.me?.name.orEmpty())
+        }
+    }, onDecline = { model.problem = null; model.quiz.decline(it) })
     if (hidden != false) return
-    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, state.next?.alsoRegistered, onOpen) }
+    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, state.next?.alsoRegistered, inviting, onOpen) }
 }
 
 /** The round's question now, by its own times: this phone may not be connected. */
 internal fun QuizRound.questionAt(now: Long) = if (length == 0L) 1 else ((now - startsAt) / step).toInt().coerceIn(0, questions - 1) + 1
 
 @Composable
-internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, /** Another quiz the player is registered for. */ also: MyRound? = null, onOpen: (Any) -> Unit) {
+internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, /** Another quiz the player is registered for. */ also: MyRound? = null, inviting: Inviting = Inviting(), onOpen: (Any) -> Unit) {
     val nextOne = { at: Long -> "Next one: ${times.day(at)}" }
     val note = also?.let { alsoRegistered(it, times) }
     val last = card.last?.let { round -> "See the last results" to { onOpen(QuizResult(round)) } }
     when (card) {
         is QuizCard.Register -> Invitation(card, times, modifier, last, note) { onOpen(Routes.Quiz) }
-        is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re registered", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else "Waiting for the prize list", "Details", modifier, link = last) { onOpen(Routes.Quiz) }
+        is QuizCard.Invited -> Invited(card, times, modifier, last, inviting) { onOpen(RegisterForQuiz(card.round.id)) }
+        is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re registered", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else if (card.approving) "Your prize place is confirmed in about a minute" else "Waiting for the prize list", "Details", modifier, link = last) { onOpen(Routes.Quiz) }
         is QuizCard.Join -> Small(
             "Starts in ${QuizTimes.countdown(card.round.startsAt - now)}", if (card.registered) joined(card.round.joined) else "Just play, without the prize", "Join", modifier, isNow = true, note = note,
             // Registered, there is nothing to ask.
@@ -103,6 +126,32 @@ private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modi
         style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center,
     )
     AlsoLine(note, TextAlign.Center)
+    Link(link, Modifier.align(Alignment.CenterHorizontally))
+}
+
+/** What the two buttons of an invitation do, with the round's id. */
+internal class Inviting(val isBusy: Boolean = false, val problem: String? = null, val onConfirm: (String) -> Unit = {}, val onDecline: (String) -> Unit = {})
+
+/** For someone an admin has put on the list. */
+@Composable
+private fun Invited(card: QuizCard.Invited, times: QuizTimes, modifier: Modifier, link: Pair<String, () -> Unit>?, inviting: Inviting, onChange: () -> Unit) = HeroCard(modifier) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp).background(Gold, CircleShape), Alignment.Center) { Icon(Icons.Rounded.Drafts, null, Modifier.size(28.dp), tint = OnGold) }
+        Column(Modifier.weight(1f)) {
+            Text("You’re invited to the prize round", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("${card.title}, ${times.dayAndTime(card.round.startsAt)}", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Row(Modifier.padding(top = 14.dp).fillMaxWidth().background(Color.White.copy(alpha = 0.12f), MaterialTheme.shapes.medium).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(card.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(card.email, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f))
+        }
+        TextButton(onChange, Modifier.semantics { contentDescription = "Change name or email" }, enabled = !inviting.isBusy, colors = ButtonDefaults.textButtonColors(contentColor = Gold)) { Text("Change") }
+    }
+    if (inviting.problem != null) Text(inviting.problem, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    MainButton(if (inviting.isBusy) "Confirming…" else "Confirm my place", Modifier.padding(top = 14.dp), !inviting.isBusy, ButtonDefaults.buttonColors(Color.White, OnGold)) { inviting.onConfirm(card.round.id) }
+    TextButton({ inviting.onDecline(card.round.id) }, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp), enabled = !inviting.isBusy, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Not this time") }
     Link(link, Modifier.align(Alignment.CenterHorizontally))
 }
 

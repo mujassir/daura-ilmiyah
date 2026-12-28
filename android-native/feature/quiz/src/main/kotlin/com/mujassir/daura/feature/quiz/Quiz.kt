@@ -81,6 +81,13 @@ class Quiz @Inject constructor(
     fun isToTell(round: String) = settings[TOLD] != round
     fun told(round: String) { settings[TOLD] = round }
 
+    /** Invitations answered with "Not this time", on this phone only. */
+    val declinedNow get() = settings[DECLINED].split(',').filter { it.isNotEmpty() }.toSet()
+    val declined: Flow<Set<String>> = settings.flow(DECLINED).map { declinedNow }.distinctUntilChanged()
+    fun decline(round: String) { settings[DECLINED] = ((declinedNow - round).toList().takeLast(9) + round).joinToString(",") }
+    /** true once: Android is asked for notifications after an invitation is confirmed, and never again from there. */
+    fun asksToNotify() = (settings[ASKED].isEmpty()).also { settings[ASKED] = "1" }
+
     private val loaded = CompletableDeferred<Unit>()
     private val lock = Mutex()
     private var following: Job? = null
@@ -154,8 +161,11 @@ class Quiz @Inject constructor(
     suspend fun registerAgain(round: String, name: String) = known { token -> registered(round, name, api.register(token, RegisterRequest(round, name.trim(), device = now.device, platform = PLATFORM))) }
 
     private suspend fun registered(round: String, name: String, answer: RegisterAnswer) {
+        val isNew = now.next?.me?.of(round) == null
         lock.withLock { changes++; keep { it.copy(token = answer.token ?: it.token, name = answer.me?.name ?: name.trim(), next = it.next?.answered(round, true, answer.me)) } }
         reminders.follow(now.next)
+        // Not for a new name alone.
+        if (isNew) now.next?.let { next -> next.me?.of(round)?.let { reminders.registered(it, it.title.ifBlank { next.name }) } }
     }
 
     suspend fun cancel(round: String) = known { token ->
@@ -204,5 +214,7 @@ class Quiz @Inject constructor(
         private val SEEN = setting("quiz.results.seen", "")
         private val LANGUAGE = setting("quiz.language", "")
         private val TOLD = setting("quiz.language.told", "")
+        private val DECLINED = setting("quiz.declined", "")
+        private val ASKED = setting("quiz.notifications.asked", "")
     }
 }

@@ -8,6 +8,7 @@ import com.mujassir.daura.core.content.ContentFiles
 import com.mujassir.daura.core.content.prayer.PrayerBooks
 import com.mujassir.daura.core.data.db.DauraDatabase
 import com.mujassir.daura.core.data.db.DocWriter
+import com.mujassir.daura.core.data.family.FamilyAccount
 import com.mujassir.daura.core.data.family.KeyVault
 import com.mujassir.daura.core.data.people.FamilyRole
 import com.mujassir.daura.core.data.people.People
@@ -34,8 +35,8 @@ internal const val START = 1_799_442_000_000L
 
 internal fun round(state: String = "open", id: String = "r1", startsAt: Long = START) = QuizRound(id, startsAt, startsAt - MINUTE, startsAt - MINUTE, state, 5, 20, 10, 128, listOf("en", "ur", "roman"))
 /** Registered for r1, for the one after a cancelled one ([following]), and for [more]. */
-internal fun me(registered: Boolean = true, enrolled: Boolean = false, following: Boolean = false, more: List<MyRound> = emptyList()) =
-    QuizMe("Bilal", "bilal@example.com", listOfNotNull(mine(enrolled = enrolled).takeIf { registered }, mine("r2", other.startsAt).takeIf { following }) + more)
+internal fun me(registered: Boolean = true, enrolled: Boolean = false, following: Boolean = false, more: List<MyRound> = emptyList(), invited: Boolean = false, approvesAt: Long? = null) =
+    QuizMe("Bilal", "bilal@example.com", listOfNotNull(mine(enrolled = enrolled).copy(approvesAt = approvesAt).takeIf { registered }, mine("r2", other.startsAt).takeIf { following }) + more, invited = invited)
 internal fun mine(id: String = "r1", startsAt: Long = START, enrolled: Boolean = false, title: String = "Daura Live Quiz") = MyRound(id, title, startsAt, startsAt - MINUTE, enrolled)
 internal fun next(round: QuizRound? = round(), me: QuizMe? = null, last: String? = null, on: Boolean = true, following: QuizFollowing? = null, lastAt: Long = START - 2 * DAY) =
     QuizNext(START - DAY, on, "Daura Live Quiz", null, round, following, last, lastAt.takeIf { last != null }, me)
@@ -82,7 +83,9 @@ internal class Phone(val memory: Memory = Memory(), settings: AppSettings? = nul
         people.start(FamilyRole.None, emptySet(), null)
     }
 
-    fun model() = QuizModel(quiz, live, reminders, books)
+    /** Signed in to Family, as a parent. */
+    var account: FamilyAccount? = null
+    fun model() = QuizModel(quiz, live, reminders, books, QuizParent { account })
     fun close() { live.leave(); server.close() }
 }
 

@@ -56,8 +56,11 @@ internal fun Steps(step: Int) = Column(verticalArrangement = Arrangement.spacedB
 @Composable
 internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () -> Unit, model: QuizModel = hiltViewModel(), onDone: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
-    var name by rememberSaveable { mutableStateOf(state.name) }
-    var email by rememberSaveable { mutableStateOf("") }
+    // Somebody new who is signed in to Family finds those details, to change or to send.
+    val parent = model.parent.takeIf { state.token == null }
+    val known = state.next?.me?.takeIf { state.token != null }
+    var name by rememberSaveable { mutableStateOf(state.name.ifBlank { known?.name ?: parent?.name.orEmpty() }) }
+    var email by rememberSaveable { mutableStateOf(known?.email ?: parent?.email.orEmpty()) }
     var code by rememberSaveable { mutableStateOf("") }
     var isSent by rememberSaveable { mutableStateOf(false) }
     var isNew by rememberSaveable { mutableStateOf(false) }
@@ -70,11 +73,17 @@ internal fun RegisterScreen(round: String, onBack: () -> Unit, onJustPlay: () ->
         val idle = model.busy == null
         if (!isSent) {
             val canSend = idle && name.isNotBlank() && Regex("\\S+@\\S+\\.\\S+").matches(email.trim())
-            val send = { if (canSend) model.run("code", { if (allowed != null) model.quiz.agree(allowed); isSent = true }) { model.quiz.sendCode(email) } }
+            // The same email was confirmed with a code before: only another one needs a new code.
+            val isSame = known != null && email.trim().equals(known.email, ignoreCase = true)
+            val send = {
+                if (!canSend) Unit
+                else if (isSame) model.run("register", { if (allowed != null) model.quiz.agree(allowed); onDone() }) { model.quiz.registerAgain(round, name) }
+                else model.run("code", { if (allowed != null) model.quiz.agree(allowed); isSent = true }) { model.quiz.sendCode(email) }
+            }
             Page(padding, end = {
                 Problem(model.problem?.message)
                 Note("Your name, email and answers are sent to Daura. You can delete your registration at any time.", align = TextAlign.Center)
-                MainButton(if (idle) "Send me a code" else "Sending…", enabled = canSend, onClick = send)
+                MainButton(if (isSame) (if (idle) "Register" else "Registering…") else if (idle) "Send me a code" else "Sending…", enabled = canSend, onClick = send)
                 TextButton(onJustPlay, enabled = idle) { Text("Just play, without email") }
             }) {
                 Steps(1)

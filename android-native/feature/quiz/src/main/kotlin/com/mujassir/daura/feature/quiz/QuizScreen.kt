@@ -65,17 +65,17 @@ import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
 
 /** A round to register for or to be reminded of: the next one, or the one after it, of which the server says less. */
-internal data class Target(val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val questions: Int, val registered: Boolean, val chosen: Boolean, val languages: List<SalahLanguage>) {
+internal data class Target(val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val questions: Int, val registered: Boolean, val chosen: Boolean, val languages: List<SalahLanguage>, /** When the prize place is due by itself. */ val approvesAt: Long? = null) {
     fun reminded(title: String) = RemindedRound(id, title, startsAt, joinOpensAt, isAsked = !registered)
 }
 
 internal val QuizNext.name get() = title.ifBlank { QuizCard.TITLE }
 internal fun QuizNext.target(id: String): Target? {
     val round = round ?: return null
-    if (round.id == id) return Target(round.id, round.startsAt, round.joinOpensAt, round.registerClosesAt, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(round.languages))
+    if (round.id == id) return Target(round.id, round.startsAt, round.joinOpensAt, round.registerClosesAt, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(round.languages), approval(id))
     val next = following?.takeIf { it.id == id } ?: return null
     val later = next.startsAt - round.startsAt
-    return Target(next.id, next.startsAt, round.joinOpensAt + later, round.registerClosesAt + later, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(next.languages))
+    return Target(next.id, next.startsAt, round.joinOpensAt + later, round.registerClosesAt + later, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(next.languages), approval(id))
 }
 
 /** The quiz as it is now: how to play before it, where a registered player stands, and joining in the last minute. */
@@ -170,7 +170,7 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
     if (canRegister) DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
         Way("Play for the prize", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep) {
             if (me == null) Point("Register with your email and a code") else Point("Your email ${me.email} is confirmed already")
-            Point("The organiser chooses the prize players from those registered")
+            if (me?.invited == true) Point("You’re invited to the prize round") else Point("The organiser chooses the prize players from those registered")
             Point("Chosen players can win 1st, 2nd or 3rd place")
         }
         if (me == null) MainButton("Register with email", Modifier.padding(top = 16.dp)) { onOpen(RegisterForQuiz(target.id)) }
@@ -207,9 +207,12 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
     val times = rememberTimes(model.quiz.clock)
     val day = times.soon(target.startsAt)
     val start = times.time(target.startsAt)
+    val now by rememberQuizNow(model.quiz.clock)
+    val isApproving = !target.chosen && target.approvesAt?.let { now < it + QuizCard.PATIENCE } == true
     HeroCard {
         Text(if (target.chosen) "You’re in the prize round" else "You’re registered", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text("Starts ${times.until(target.startsAt)}, $day at $start", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        if (isApproving) Text("Your prize place is confirmed in about a minute.", Modifier.fillMaxWidth().padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
     DauraCard {
         CardTitle("What happens next", Modifier.padding(bottom = 12.dp))
@@ -218,6 +221,9 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
         if (target.chosen) {
             Step(StepState.Done, "Chosen for the prize round", "You can take 1st, 2nd or 3rd place.")
             Step(StepState.Next, join, "Be on time. Nobody can join after $start.", isLast = true)
+        } else if (isApproving) {
+            Step(StepState.Next, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
+            Step(StepState.Later, join, "Be on time. Nobody can join after $start.", isLast = true)
         } else {
             Step(StepState.Next, "Waiting for the prize list", "The organiser chooses the prize players before $day $start. We will email you if you are chosen.")
             Step(StepState.Later, join, "Not chosen? You still play every question and get your report card.", isLast = true)

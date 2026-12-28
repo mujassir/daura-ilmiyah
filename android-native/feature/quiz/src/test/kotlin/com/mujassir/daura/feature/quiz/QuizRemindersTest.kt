@@ -66,6 +66,89 @@ class QuizRemindersTest {
         assertEquals(phone.context.packageName, opens.`package`)
     }
 
+    private val text get() = shown!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+    private val day get() = QuizTimes.of(phone.context, phone.clock).dayAndTime(START)
+
+    @Test fun `registered, and the prize place a minute later`() {
+        val due = START - DAY + MINUTE
+        reminders.registered(mine(), "Daura Live Quiz")
+        assertEquals("You’re registered", shown!!.title)
+        assertEquals("Daura Live Quiz: $day.", text)
+        assertEquals("daura://quiz", shadowOf(shown!!.contentIntent).savedIntent.dataString)
+        follow(next(me = me(invited = true, approvesAt = due)))
+        assertEquals(listOf((due + 5_000 - START) / MINUTE), planned.take(1))
+        assertEquals("You’re registered", shown!!.title)
+        // The app is closed: it cannot know, so it promises nothing.
+        go(due + 5_000)
+        assertEquals("Daura Live Quiz", shown!!.title)
+        assertEquals("See if your prize place is confirmed.", text)
+        assertTrue(reminders.awaited.value.isEmpty())
+        // Said once, also while the server still names the time.
+        manager.cancelAll()
+        follow(next(me = me(invited = true, approvesAt = due)))
+        go(due + 20_000)
+        assertNull(shown)
+    }
+
+    @Test fun `the app reads that the place is there, and says so instead`() {
+        val due = START - DAY + MINUTE
+        follow(next(me = me(invited = true, approvesAt = due)))
+        at(due + 2_000)
+        follow(next(me = me(enrolled = true, invited = true)))
+        assertEquals("You’re in the prize round", shown!!.title)
+        assertEquals("Daura Live Quiz: $day.", text)
+        assertTrue(reminders.awaited.value.isEmpty())
+        manager.cancelAll()
+        go(due + 6_000)
+        assertNull(shown)
+        // Enrolled by hand, with nothing on its way: that needs a push, which comes later.
+        follow(next(me = me()))
+        follow(next(me = me(enrolled = true)))
+        assertNull(shown)
+    }
+
+    @Test fun `registered in the last minute, the place is there at once`() {
+        reminders.registered(mine(enrolled = true), "Daura Live Quiz")
+        assertEquals("You’re in the prize round", shown!!.title)
+    }
+
+    @Test fun `cancelled, deleted or taken out, nothing is said any more`() {
+        val due = START - DAY + MINUTE
+        val waiting = next(me = me(invited = true, approvesAt = due))
+        for (gone in listOf(next(me = me(registered = false, invited = true)), next(round("cancelled"), me(registered = false)), next(me = null), next(on = false, me = me(registered = false)))) {
+            at(START - DAY)
+            reminders.registered(mine(), "Daura Live Quiz")
+            follow(waiting)
+            follow(gone)
+            assertNull(shown)
+            go(due + 6_000)
+            assertNull(shown)
+        }
+        // An admin took the player out during the minute: no place, and no promise.
+        at(START - DAY)
+        follow(waiting)
+        follow(next(me = me(invited = false)))
+        go(due + 6_000)
+        assertNull(shown)
+        // By the player, on this phone.
+        at(START - DAY)
+        reminders.registered(mine(), "Daura Live Quiz")
+        follow(waiting)
+        runBlocking { reminders.clear("r1") }
+        assertNull(shown)
+        go(due + 6_000)
+        assertNull(shown)
+    }
+
+    @Test fun `nobody is asked, and it is said once Android allows it`() {
+        shadowOf(phone.context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        reminders.registered(mine(), "Daura Live Quiz")
+        assertNull(shown)
+        shadowOf(phone.context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        reminders.mayShow()
+        assertEquals("You’re registered", shown!!.title)
+    }
+
     @Test fun `only those that were chosen, with a sound or without`() {
         set(ReminderChoices(hour = false, ten = true, joining = false, sound = false))
         go(START - 10 * MINUTE)

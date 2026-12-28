@@ -68,6 +68,10 @@ data class RemindedRound(
     }
 }
 
+/** A prize place on its way: the server plans to enrol the player at [at]. */
+@Serializable
+data class AwaitedPlace(val id: String, val title: String, val startsAt: Long, val at: Long)
+
 /**
  * The reminders of the player's next rounds. As with the Salah alert only the next one is ever planned, exactly where Android allows that,
  * and when it goes off the one after it is. They are counted by the server's time ([QuizClock]).
@@ -84,6 +88,12 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
     private val _choices = MutableStateFlow(runCatching { DauraJson.decodeFromString<ReminderChoices>(settings[CHOICES]) }.getOrDefault(ReminderChoices()))
     val choices: StateFlow<ReminderChoices> = _choices
 
+    private val _awaited = MutableStateFlow(runCatching { DauraJson.decodeFromString<List<AwaitedPlace>>(settings[AWAITED]) }.getOrDefault(emptyList()))
+    /** For each, Android is asked to say a little after its time that it is worth a look. */
+    internal val awaited: StateFlow<List<AwaitedPlace>> = _awaited
+    /** Registered while Android did not allow notifications yet. */
+    private var untold: MyRound? = null
+
     /** Android may show them: the permission (from Android 13), the app's switch and the channel's own. */
     val allowed: Boolean get() = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
         notifications.areNotificationsEnabled() && notifications.getNotificationChannel(channel(choices.value))?.importance != NotificationManager.IMPORTANCE_NONE
@@ -97,6 +107,34 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
             keep(if (choices.any) _rounds.value.filter { it.id != round.id } + round else emptyList())
         }
         renew()
+        mayShow()
+    }
+
+    /** Says that the player is registered, or in the prize round at once. It never asks: without the permission it waits for [mayShow]. */
+    fun registered(round: MyRound, title: String) {
+        untold = round.copy(title = title).takeIf { !allowed }
+        if (untold == null) tell(round.id, if (round.enrolled) IN else "You’re registered", title, round.startsAt)
+    }
+    /** Android was asked, by whichever screen. */
+    fun mayShow() { untold?.let { registered(it, it.title) } }
+
+    /** What is said of a round apart from its reminders. Each takes the place of the one before. */
+    private fun tell(round: String, title: String, quiz: String?, startsAt: Long) {
+        if (!allowed) return
+        makeChannels()
+        val text = if (quiz == null) "See if your prize place is confirmed." else "$quiz: ${QuizTimes.of(context, clock).dayAndTime(startsAt)}."
+        notifications.notify(
+            round, NEWS,
+            NotificationCompat.Builder(context, channel(choices.value)).setSmallIcon(R.drawable.ic_quiz_reminder).setColor(GREEN).setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setTimeoutAfter((startsAt - clock.now()).coerceAtLeast(RemindedRound.MINUTE))
+                .setContentIntent(open()).build(),
+        )
+    }
+    private fun open() = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(Links.to(Links.QUIZ))).setPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE)
+    private fun await(places: List<AwaitedPlace>) {
+        if (places == _awaited.value) return
+        _awaited.value = places
+        if (places.isEmpty()) settings.remove(AWAITED) else settings[AWAITED] = DauraJson.encodeToString(places)
     }
 
     /**
@@ -118,13 +156,31 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
                 }
             }
             keep(if (next.on && _choices.value.any) mine + asked else emptyList())
+            // Prize places on their way, whatever the reminders are.
+            val places = if (!next.on) emptyList() else next.me?.rounds.orEmpty().filter { it.startsAt > now }.mapNotNull { round ->
+                val due = next.approval(round.id) ?: return@mapNotNull null
+                AwaitedPlace(round.id, name(round.title), round.startsAt, due).takeIf { due + NEWS_WAIT > now || it in _awaited.value }
+            }
+            for (old in _awaited.value) if (places.none { it.id == old.id }) {
+                val round = next.me?.of(old.id)?.takeIf { next.on && it.startsAt > now }
+                // The app has read that it is there: this takes the place of what was planned.
+                if (round?.enrolled == true) tell(round.id, IN, name(round.title), round.startsAt)
+                // Cancelled or deleted, by the player or the organiser.
+                else if (round == null) notifications.cancel(old.id, NEWS)
+            }
+            await(places)
         }
         renew()
     }
 
     /** [id]: only those for that round. */
     suspend fun clear(id: String? = null) {
-        lock.withLock { keep(if (id == null) emptyList() else _rounds.value.filter { it.id != id }) }
+        lock.withLock {
+            keep(if (id == null) emptyList() else _rounds.value.filter { it.id != id })
+            await(if (id == null) emptyList() else _awaited.value.filter { it.id != id })
+            untold = untold?.takeIf { id != null && it.id != id }
+            for (shown in notifications.activeNotifications) if (shown.id == NEWS && (id == null || shown.tag == id)) notifications.cancel(shown.tag, NEWS)
+        }
         renew()
     }
 
@@ -158,7 +214,11 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
                 round.copy(shown = maxOf(now, due))
             },
         )
-        val next = _rounds.value.mapNotNull { round -> round.moments(choices.value).firstOrNull { it > maxOf(now, round.shown) } }.minOrNull()
+        // The app cannot look while it is closed, and an admin may have taken the player out: so it promises nothing.
+        val due = _awaited.value.filter { it.at + NEWS_WAIT <= now }
+        for (place in due) if (now < place.startsAt) tell(place.id, place.title, null, place.startsAt)
+        await(_awaited.value - due.toSet())
+        val next = (_rounds.value.mapNotNull { round -> round.moments(choices.value).firstOrNull { it > maxOf(now, round.shown) } } + _awaited.value.map { it.at + NEWS_WAIT }).minOrNull()
         if (next == null) alarms.cancel(intent()) else plan(next)
         if (_rounds.value.isEmpty()) runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK) } else watch()
     }
@@ -207,8 +267,7 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
                 // The time that is left, not the time that was chosen: Android may have kept it for some minutes.
                 .setContentTitle(if (isOpen) "${round.title}: joining is open" else "${round.title} starts ${times.within(round.startsAt - now)}")
                 .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setTimeoutAfter(round.startsAt - now)
-                .setContentIntent(PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(Links.to(Links.QUIZ))).setPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE))
-                .build(),
+                .setContentIntent(open()).build(),
         )
     }
 
@@ -223,6 +282,10 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
         const val CHANNEL = "quiz"
         const val SILENT = "quiz-silent"
         internal const val NOTIFICATION = 6
+        internal const val NEWS = 7
+        /** After the time, for the server to have done it. */
+        internal const val NEWS_WAIT = 5_000L
+        private const val IN = "You’re in the prize round"
         internal const val EARLY = 2 * RemindedRound.MINUTE
         private const val GREEN = 0xFF1F6438.toInt()
         private const val WORK = "quiz-reminders"
@@ -230,6 +293,7 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
         private const val MOST = 2
         private val ROUNDS = setting("quiz.reminders.rounds", "[]")
         private val CHOICES = setting("quiz.reminders.choices", "{}")
+        private val AWAITED = setting("quiz.places.awaited", "[]")
     }
 }
 

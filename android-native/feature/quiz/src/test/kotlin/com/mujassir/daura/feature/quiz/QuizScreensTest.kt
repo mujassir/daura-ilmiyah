@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import com.mujassir.daura.core.content.prayer.SalahLanguage
+import com.mujassir.daura.core.data.family.FamilyAccount
 import com.mujassir.daura.core.data.json.DauraJson
 import com.mujassir.daura.core.data.people.FamilyRole
 import com.mujassir.daura.core.design.DauraTheme
@@ -162,6 +164,96 @@ class QuizScreensTest {
         compose.onNodeWithText("Confirm").performScrollTo().performClick()
         compose.waitUntil(20_000) { idle(); isDone }
         assertEquals("t1", phone.quiz.now.token)
+    }
+
+    @Test fun `a parent's name and email are filled in, to change or to send`() {
+        phone.account = FamilyAccount("a1", " Bilal@example.com ", "Bilal Made-Up")
+        runBlocking { phone.answer = { json(DauraJson.encodeToString(next())) }; phone.quiz.refresh() }
+        val model = phone.model()
+        show { RegisterScreen("r1", {}, {}, model) {} }
+        wait("Step 1 of 3")
+        see("Bilal@example.com")
+        miss("Made-Up") // other players see the name
+        phone.answer = { json("", 204) }
+        compose.onNodeWithText("Send me a code").performScrollTo().performClick()
+        wait("Step 2 of 3")
+        assertEquals("""{"email":"Bilal@example.com","device":"${phone.quiz.now.device}"}""", phone.requests.last().body!!.utf8())
+        assertNull(phone.requests.last().headers["Authorization"])
+    }
+
+    @Test fun `what is not to be filled in`() {
+        val names = listOf(null, "", "  ", "Abcdefghijklmnopqrstuvwxyz", "Maryam").map { name -> QuizParent { FamilyAccount("a1", null, name) }.name }
+        assertEquals(listOf("", "", "", "", "Maryam"), names)
+        assertEquals("", QuizParent { FamilyAccount("a1", "x1@privaterelay.appleid.com") }.email)
+        assertEquals("", QuizParent { null }.email + QuizParent { null }.name)
+    }
+
+    private fun known(me: QuizMe) = runBlocking {
+        phone.answer = { json(DauraJson.encodeToString(next())) }
+        phone.quiz.refresh()
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(registered = false))}}""") }
+        phone.quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        phone.quiz.cancel("r1")
+        phone.answer = { json(DauraJson.encodeToString(next(me = me))) }
+        phone.quiz.refresh()
+    }
+
+    @Test fun `invited, one tap confirms the place`() {
+        known(me(registered = false, invited = true))
+        val model = phone.model()
+        show { LearnSalahCard(Modifier, { opened += it }, model) }
+        wait("You’re invited to the prize round")
+        see("Daura Live Quiz, ${times.dayAndTime(START)}", "Bilal", "bilal@example.com", "Not this time")
+        save("card-invited")
+        compose.onNodeWithText("Change").performClick()
+        assertEquals(listOf<Any>(RegisterForQuiz("r1")), opened)
+        val due = phone.clock.now() + MINUTE
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(invited = true, approvesAt = due))}}""") }
+        compose.onNodeWithText("Confirm my place").performClick()
+        wait("You’re registered")
+        see("Your prize place is confirmed in about a minute")
+        assertEquals("""{"roundId":"r1","name":"Bilal","device":"${phone.quiz.now.device}","platform":"android"}""", phone.requests.last().body!!.utf8())
+        save("card-approving")
+    }
+
+    @Test fun `invited, not this time`() {
+        known(me(registered = false, invited = true))
+        val model = phone.model()
+        val before = phone.requests.size
+        show { LearnSalahCard(Modifier, { opened += it }, model) }
+        wait("You’re invited to the prize round")
+        compose.onNodeWithText("Not this time").performClick()
+        wait("5 questions on Learn Salah")
+        miss("invited")
+        assertEquals(before, phone.requests.size)
+    }
+
+    @Test fun `registered, with the prize place on its way and then there`() {
+        known(me(invited = true, approvesAt = phone.clock.now() + MINUTE))
+        val model = phone.model()
+        show { QuizScreen({}, { opened += it }, model) }
+        wait("You’re registered")
+        see("Your prize place is confirmed in about a minute.", "Confirmed in about a minute. This page shows it by itself.")
+        miss("Waiting for the prize list")
+        save("registered-approving")
+        phone.answer = { json(DauraJson.encodeToString(next(me = me(enrolled = true, invited = true)))) }
+        runBlocking { phone.quiz.refresh() }
+        wait("You’re in the prize round")
+        miss("about a minute")
+    }
+
+    @Test fun `the same email needs no new code for another name`() {
+        known(me(registered = false, invited = true))
+        val model = phone.model()
+        var isDone = false
+        show { RegisterScreen("r1", {}, {}, model) { isDone = true } }
+        wait("Step 1 of 3")
+        see("bilal@example.com")
+        miss("Send me a code")
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(invited = true))}}""") }
+        compose.onNode(hasText("Register") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntil(20_000) { idle(); isDone }
+        assertEquals("Bearer t1", phone.requests.last().headers["Authorization"])
     }
 
     // The round

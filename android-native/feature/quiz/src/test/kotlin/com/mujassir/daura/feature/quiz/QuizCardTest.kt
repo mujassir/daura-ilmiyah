@@ -3,7 +3,9 @@ package com.mujassir.daura.feature.quiz
 import com.mujassir.daura.feature.quiz.QuizCard.Between.Why
 import java.time.ZoneId
 import java.util.Locale
+import com.mujassir.daura.core.data.json.DauraJson
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +32,42 @@ class QuizCardTest {
         assertEquals(QuizCard.Register(title, round(), true), card(next(me = me(registered = false)), now))
         assertEquals(QuizCard.Registered(title, round(), false), card(next(me = me()), now))
         assertEquals(QuizCard.Registered(title, round(), true), card(next(me = me(enrolled = true)), now))
+    }
+
+    @Test fun `invited, until it is answered`() {
+        val now = START - DAY
+        val invited = next(me = me(registered = false, invited = true))
+        assertEquals(QuizCard.Invited(title, round(), "Bilal", "bilal@example.com"), card(invited, now))
+        // "Not this time" is for that quiz alone.
+        assertEquals(QuizCard.Register(title, round(), true), QuizCard.of(invited, null, "", now, setOf("r1")))
+        assertTrue(QuizCard.of(invited, null, "", now, setOf("r0")) is QuizCard.Invited)
+        // Nobody is registered without the tap, and not after registering has closed.
+        val closed = round().copy(registerClosesAt = START - HOUR)
+        assertEquals(QuizCard.Register(title, closed, false), card(invited.copy(round = closed), START - 30 * MINUTE))
+        assertTrue(card(invited, START - 30_000) is QuizCard.Join)
+        assertNull(card(invited.copy(on = false), now))
+        // A server before version 11 says nothing of it.
+        assertEquals(QuizCard.Register(title, round(), true), card(DauraJson.decodeFromString<QuizNext>("""{"serverTime":1,"on":true,"round":${DauraJson.encodeToString(round())},"me":{"name":"Bilal","rounds":[]}}"""), now))
+    }
+
+    @Test fun `the prize place comes within a minute, and the server is asked just after`() {
+        val due = START - DAY + MINUTE
+        val waiting = next(me = me(invited = true, approvesAt = due))
+        assertEquals(QuizCard.Registered(title, round(), false, approving = true), card(waiting, due - MINUTE))
+        assertEquals(2_000L, QuizCard.wait(waiting, due))
+        assertEquals(10_000L, QuizCard.wait(waiting, due + 2_000))
+        assertEquals(15 * MINUTE, QuizCard.wait(waiting, due + 12_000))
+        // A plan, not a promise: after a while it is as for everyone.
+        assertEquals(QuizCard.Registered(title, round(), false), card(waiting, due + QuizCard.PATIENCE))
+        // Only `enrolled` says that they are in, and then nothing is waited for.
+        val isIn = next(me = me(enrolled = true, invited = true, approvesAt = due))
+        assertEquals(QuizCard.Registered(title, round(), true), card(isIn, due))
+        assertEquals(15 * MINUTE, QuizCard.wait(isIn, due))
+        // Said for the next quiz only, by a server that has no list of quizzes.
+        val old = next(me = QuizMe("Bilal", rounds = listOf(mine()), approvesAt = due))
+        assertEquals(due, old.approval("r1"))
+        assertNull(old.approval("r2"))
+        assertNull(next(me = me(registered = false, invited = true).copy(approvesAt = due)).approval("r1"))
     }
 
     @Test fun `it changes by itself, before the server is asked again`() {

@@ -18,12 +18,13 @@ import kotlinx.coroutines.launch
 
 /** What the screens of the quiz share. Each visit to a screen has its own, so [busy] and [problem] are that screen's. */
 @HiltViewModel
-class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: LiveQuiz, internal val reminders: QuizReminders, private val books: PrayerBooks) : ViewModel() {
+class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: LiveQuiz, internal val reminders: QuizReminders, private val books: PrayerBooks, internal val parent: QuizParent) : ViewModel() {
     val state: StateFlow<QuizState> = quiz.state
     val seen: StateFlow<String> = quiz.seen.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.seenNow)
     /** null until it is known. */
     val isHidden: StateFlow<Boolean?> = quiz.isHidden.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val wish: StateFlow<LanguageWish> = quiz.wish.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.wishNow)
+    val declined: StateFlow<Set<String>> = quiz.declined.stateIn(viewModelScope, SharingStarted.Eagerly, quiz.declinedNow)
     private val _book = MutableStateFlow(books.salahNow)
     val book: StateFlow<SalahBook?> = _book
     fun openBook() { if (_book.value == null) viewModelScope.launch { _book.value = books.salah() } }
