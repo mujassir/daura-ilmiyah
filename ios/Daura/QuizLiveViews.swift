@@ -268,10 +268,14 @@ private struct QuizQuestionView: View {
 
     private var heading: some View {
         let words = "Question \(question.index + 1) of \(question.total)"
-        // The marks keep 1/4 from turning into 4/1 on the right-to-left page.
-        return Text(verbatim: isUrdu ? "\u{2066}\(question.index + 1)/\(question.total)\u{2069}" : words)
-            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).fixedSize().accessibilityLabel(words)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return HStack(spacing: 6) {
+            if isUrdu { UrduText("سوال", size: .small) }
+            // The marks keep 1/4 from turning into 4/1 on the right-to-left page.
+            Text(verbatim: isUrdu ? "\u{2066}\(question.index + 1)/\(question.total)\u{2069}" : words).font(.subheadline.weight(.semibold))
+        }
+        .foregroundStyle(Palette.ink).fixedSize()
+        .accessibilityElement(children: .ignore).accessibilityLabel(words)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func mark(_ place: Int) -> String { isUrdu ? (place + 1).quizDigits(true) : String(UnicodeScalar(UInt8(65 + place % 26))) }
