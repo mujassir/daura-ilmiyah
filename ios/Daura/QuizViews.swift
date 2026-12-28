@@ -1085,7 +1085,7 @@ struct QuizRegisteredView: View {
     private func line(_ mark: Mark, _ title: String, _ text: String, isLast: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: mark == .done ? "checkmark" : mark == .now ? "clock" : "chevron.right")
-                .font(.footnote.weight(.bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(mark == .done ? .white : mark == .now ? Palette.goldDeep : Palette.muted)
                 .frame(width: 30, height: 30)
                 .background { if mark == .done { Circle().fill(QuizLook.green) } else { Circle().strokeBorder(mark == .now ? Palette.gold : Palette.muted, lineWidth: 2) } }
