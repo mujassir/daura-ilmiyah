@@ -182,7 +182,7 @@ private struct QuizInvitation: View {
         let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
         return HeroCard {
             line {
-                Image(systemName: "envelope.open.fill").font(.title3).foregroundStyle(Palette.greenDeep)
+                Image(systemName: "envelope.open.fill").font(.system(size: 21)).foregroundStyle(Palette.greenDeep)
                     .frame(width: 52, height: 52).background(Palette.goldOnGreen, in: Circle()).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("You’re invited to the prize round").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
@@ -208,7 +208,7 @@ private struct QuizInvitation: View {
             .padding(.top, 8)
             Button { Task { await confirm() } } label: {
                 ZStack {
-                    Text("Confirm my place").font(.headline).foregroundStyle(Palette.greenDeep).opacity(isBusy ? 0 : 1)
+                    Text("Confirm my place").font(.headline).multilineTextAlignment(.center).foregroundStyle(Palette.greenDeep).opacity(isBusy ? 0 : 1)
                     if isBusy { ProgressView().tint(Palette.greenDeep) }
                 }
                 .padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 46).background(.white, in: Capsule()).contentShape(Capsule())
