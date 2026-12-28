@@ -1,3 +1,4 @@
+import PDFKit
 import UserNotifications
 import XCTest
 @testable import Daura
@@ -281,6 +282,44 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizNews.plan(two, now: now).map(\.title), ["Quiz a"])
         XCTAssertTrue(two.isRegistered(for: "a"))
         XCTAssertFalse(two.isRegistered(for: "r1"))
+    }
+
+    // MARK: The report to share
+
+    private func results(_ count: Int, name: String = "Omar", languages: String = #"["en"]"#) throws -> QuizResults {
+        let text = { (en: String, ur: String) in #"{"en":"\#(en)","ur":"\#(ur)","roman":""}"# }
+        let review = (0..<count).map { index in
+            let choice = ["\"a\"", "\"b\"", "null"][index % 3]
+            return #"{"index":\#(index),"text":\#(text("Made-up question number \(index + 1), which is long enough to need a second line on the page, is it not?", "فرضی سوال نمبر \(index + 1): ان میں سے پھل کون سا ہے؟")),"options":[{"id":"a","text":\#(text("An apple", "سیب"))},{"id":"b","text":\#(text("A chair", "کرسی"))},{"id":"c","text":\#(text("A door, which is a longer answer that needs a good deal more room than the others do on the page", "دروازہ، جو ایک لمبا جواب ہے"))},{"id":"d","text":\#(text("A stone", "پتھر"))}],"correct":"a","yourChoice":\#(choice),"chapter":\#(index % 10 + 1),"lesson":null}"#
+        }.joined(separator: ",")
+        return try JSONDecoder().decode(QuizResults.self, from: Data(#"""
+        {"roundId":"r1","title":"Daura Live Quiz","startsAt":\#(start),"questions":\#(count),"prizePlayers":12,"languages":\#(languages),
+         "winners":[{"place":1,"name":"Yusuf","points":200},{"place":2,"name":"\#(name)","points":90}],
+         "me":{"name":"\#(name)","registered":true,"enrolled":true,"points":90,"right":9,"total":\#(count),"averageMs":4210,"place":2},"review":[\#(review)]}
+        """#.utf8))
+    }
+
+    @MainActor func testReport() throws {
+        let long = "Abdur-Rahman Muhammad"
+        for (language, name, file) in [(SalahLanguage.english, long, "en"), (.urdu, "عبد الرحمن", "ur"), (.english, "", "noname")] {
+            let report = QuizReport(results: try results(25, name: name, languages: #"["en","ur"]"#), language: language, device: "d1")
+            let url = try report.file(), pdf = try XCTUnwrap(PDFDocument(url: url))
+            XCTAssertEqual(url.lastPathComponent, "Daura Live Quiz 2027-01-15\(name.isEmpty ? "" : " " + name).pdf")
+            XCTAssertGreaterThan(pdf.pageCount, 3)
+            XCTAssertLessThanOrEqual(pdf.pageCount, 7)
+            XCTAssertEqual(report.name, name.isEmpty ? nil : name)
+            if language == .english {
+                let text = try XCTUnwrap(pdf.string)
+                if !name.isEmpty { XCTAssertTrue(try XCTUnwrap(pdf.page(at: 0)?.string).hasPrefix(name)) }
+                for word in ["2nd", "9 of 25", "Question 25", "Your answer, right", "Right answer", "Missed", "Chapter 4", "4.2 s", "Made in the Daura app"] { XCTAssertTrue(text.contains(word), word) }
+                for word in ["Yusuf", "@"] { XCTAssertFalse(text.contains(word), word) } // another player, an email
+            }
+            if let folder = ProcessInfo.processInfo.environment["REPORTS"] {
+                let copy = URL(filePath: folder).appending(path: "report-\(file).pdf")
+                try? FileManager.default.removeItem(at: copy)
+                try FileManager.default.copyItem(at: url, to: copy)
+            }
+        }
     }
 
     /// What people read says "enroll", and "approved" for the prize round. Names in the code and the service stay.
