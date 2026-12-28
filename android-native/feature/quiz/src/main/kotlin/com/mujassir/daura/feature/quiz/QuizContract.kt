@@ -78,8 +78,11 @@ internal fun QuizNext.approval(id: String): Long? {
     val mine = me?.of(id)?.takeIf { !it.enrolled } ?: return null
     return mine.approvesAt ?: me.approvesAt.takeIf { id == round?.id }
 }
-/** So long after it is due the place is still on its way. After that it is told as for everyone. */
-internal fun QuizNext.isApproving(id: String, now: Long) = approval(id)?.let { now < it + QuizCard.PATIENCE } == true
+/**
+ * The place is still on its way: a little after it is due, and as long as the server was not asked since then. A phone
+ * without a connection knows nothing new, and the place has probably come. Once the server was asked after that time, its answer counts.
+ */
+internal fun QuizNext.isApproving(id: String, now: Long) = approval(id)?.let { now < it + QuizCard.PATIENCE || serverTime < it } == true
 
 @Serializable internal data class CodeRequest(val email: String, val device: String)
 /** Without email and code from somebody who has registered before; only [roundId] and [cancel] to take it back. */

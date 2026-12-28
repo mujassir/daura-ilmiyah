@@ -57,8 +57,16 @@ class QuizCardTest {
         assertEquals(2_000L, QuizCard.wait(waiting, due))
         assertEquals(10_000L, QuizCard.wait(waiting, due + 2_000))
         assertEquals(15 * MINUTE, QuizCard.wait(waiting, due + 12_000))
-        // A plan, not a promise: after a while it is as for everyone.
-        assertEquals(QuizCard.Registered(title, round(), false), card(waiting, due + QuizCard.PATIENCE))
+        // Without a connection the phone knows nothing new, however late it is: the place has probably come.
+        assertEquals(QuizCard.Registered(title, round(), false, approving = true), card(waiting, due + QuizCard.PATIENCE))
+        assertTrue(waiting.isApproving("r1", due + HOUR))
+        // A plan, not a promise: once the server was asked after it was due, its answer counts.
+        val asked = waiting.copy(serverTime = due + 2_500)
+        assertEquals(QuizCard.Registered(title, round(), false, approving = true), card(asked, due + 2_500))
+        assertEquals(QuizCard.Registered(title, round(), false), card(asked, due + QuizCard.PATIENCE))
+        assertTrue(!asked.isApproving("r1", due + HOUR))
+        // Asked before it was due, and never again.
+        assertTrue(waiting.copy(serverTime = due - 1).isApproving("r1", due + HOUR))
         // Only `enrolled` says that they are in, and then nothing is waited for.
         val isIn = next(me = me(enrolled = true, invited = true, approvesAt = due))
         assertEquals(QuizCard.Registered(title, round(), true), card(isIn, due))

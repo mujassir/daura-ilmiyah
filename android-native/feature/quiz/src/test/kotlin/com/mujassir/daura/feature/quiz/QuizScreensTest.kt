@@ -289,9 +289,15 @@ class QuizScreensTest {
         see("Your prize place is confirmed in about a minute.", "Confirmed in about a minute. This page shows it by itself.")
         miss("Waiting for approval")
         save("registered-approving")
-        phone.answer = { json(DauraJson.encodeToString(next(me = me(enrolled = true, invited = true)))) }
-        runBlocking { phone.quiz.refresh() }
-        wait("You’re in the prize round")
+        // The minute is long over and there is no connection: the page does not say that an admin has yet to approve.
+        phone.answer = { json("nonsense", 500) }
+        phone.elapsed += HOUR; phone.wall += HOUR
+        runBlocking { runCatching { phone.quiz.refresh() } }
+        compose.waitForIdle()
+        see("Your prize place is confirmed in about a minute.")
+        miss("Waiting for approval")
+        phone.answer = { json(DauraJson.encodeToString(next(me = me(enrolled = true, invited = true)).copy(serverTime = phone.clock.now()))) }
+        compose.waitUntil(20_000) { runBlocking { phone.quiz.refresh() }; idle(); has("You’re in the prize round") }
         miss("about a minute")
     }
 

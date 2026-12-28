@@ -65,17 +65,17 @@ import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
 
 /** A round to register for or to be reminded of: the next one, or the one after it, of which the server says less. */
-internal data class Target(val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val questions: Int, val registered: Boolean, val chosen: Boolean, val languages: List<SalahLanguage>, /** When the prize place is due by itself. */ val approvesAt: Long? = null) {
+internal data class Target(val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val questions: Int, val registered: Boolean, val chosen: Boolean, val languages: List<SalahLanguage>) {
     fun reminded(title: String) = RemindedRound(id, title, startsAt, joinOpensAt, isAsked = !registered)
 }
 
 internal val QuizNext.name get() = title.ifBlank { QuizCard.TITLE }
 internal fun QuizNext.target(id: String): Target? {
     val round = round ?: return null
-    if (round.id == id) return Target(round.id, round.startsAt, round.joinOpensAt, round.registerClosesAt, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(round.languages), approval(id))
+    if (round.id == id) return Target(round.id, round.startsAt, round.joinOpensAt, round.registerClosesAt, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(round.languages))
     val next = following?.takeIf { it.id == id } ?: return null
     val later = next.startsAt - round.startsAt
-    return Target(next.id, next.startsAt, round.joinOpensAt + later, round.registerClosesAt + later, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(next.languages), approval(id))
+    return Target(next.id, next.startsAt, round.joinOpensAt + later, round.registerClosesAt + later, round.questions, me?.of(id) != null, me?.of(id)?.enrolled == true, allowed(next.languages))
 }
 
 /** The quiz as it is now: how to play before it, where a registered player stands, and joining in the last minute. */
@@ -210,7 +210,7 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
     val day = times.soon(target.startsAt)
     val start = times.time(target.startsAt)
     val now by rememberQuizNow(model.quiz.clock)
-    val isApproving = !target.chosen && target.approvesAt?.let { now < it + QuizCard.PATIENCE } == true
+    val isApproving = next.isApproving(target.id, now)
     HeroCard {
         Text(if (target.chosen) "You’re in the prize round" else "You’re enrolled", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text("Starts ${times.until(target.startsAt)}, $day at $start", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
