@@ -1021,7 +1021,7 @@ struct QuizRegisteredView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
             }
-            next
+            QuizTicking(every: 5) { _ in next }
             // A later quiz is told without its languages.
             if round.languages != nil { QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() } }
             VStack(alignment: .leading, spacing: 4) {

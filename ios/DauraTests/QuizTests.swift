@@ -258,6 +258,12 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizNews.plan(waiting, now: now).map(\.time), [due + 5000])
         XCTAssertEqual(QuizNews.plan(waiting, now: now).map(\.body), ["See if your prize place is confirmed."]) // no promise
         XCTAssertEqual(QuizNews.plan(waiting, now: due + 5000), [])
+        // Offline at that time, it does not say that they are not in. Asked after it was due, it does.
+        XCTAssertTrue(waiting.isApproving("r1", now: due + 60 * minute))
+        var asked = waiting
+        asked.serverTime = due + 2000
+        XCTAssertTrue(asked.isApproving("r1", now: due + 14_000))
+        XCTAssertFalse(asked.isApproving("r1", now: due + 15_000))
         // One notification only: the planned one, or at once when the place is there already.
         let round = try XCTUnwrap(waiting.target)
         XCTAssertNil(QuizNews.enrolling(round, title: "Q", in: waiting))

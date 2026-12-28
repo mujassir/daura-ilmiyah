@@ -136,6 +136,9 @@ struct QuizNext: Codable, Equatable {
         return id == round?.id && me.registered && !me.enrolled ? me.approvesAt : nil
     }
 
+    /// The prize place is on its way: a little longer than planned, or, offline, until the service has been asked after it was due.
+    func isApproving(_ id: String, now: Int64) -> Bool { approval(of: id).map { now < $0 + QuizNews.patience || serverTime < $0 } ?? false }
+
     /// Whether the player is registered for it, and has the prize place.
     func isRegistered(for id: String) -> Bool {
         guard on, let me else { return false }

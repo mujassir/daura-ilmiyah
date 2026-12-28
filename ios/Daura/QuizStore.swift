@@ -99,7 +99,7 @@ final class QuizStore {
     }
 
     /// Registered, and the prize place comes within a minute or so.
-    func isApproving(_ round: String) -> Bool { next?.approval(of: round).map { now < $0 + QuizNews.patience } ?? false }
+    func isApproving(_ round: String) -> Bool { next?.isApproving(round, now: now) ?? false }
 
     /// The language chosen in the quiz; until then, that of Learn Salah.
     private(set) var wish = UserDefaults.standard.string(forKey: "quiz.language").flatMap(SalahLanguage.init)
