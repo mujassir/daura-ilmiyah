@@ -49,6 +49,8 @@ data class LiveQuestion(
     val isLate: Boolean = false,
     /** The server takes no more answers. */
     val isClosed: Boolean = false,
+    /** Shown by the server's time from what was sent ahead. The server has not opened it itself yet, as far as this phone knows. */
+    val isAhead: Boolean = false,
 )
 
 /**
@@ -61,6 +63,8 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     private val _state = MutableStateFlow(LiveState())
     val state: StateFlow<LiveState> = _state
     private var work: Job? = null
+    /** The coming question, until it opens. It is nowhere else, so that nothing can show or read it out before. */
+    @Volatile private var coming: Job? = null
     @Volatile private var socket: WebSocket? = null
     /** An answer waits to go out. */
     private val tapped = Channel<Unit>(Channel.CONFLATED)
@@ -79,6 +83,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
     @Synchronized fun leave() {
         work?.cancel()
         work = null
+        coming?.cancel()
         socket?.close(1000, null)
         socket = null
         _state.value = LiveState()
@@ -198,8 +203,17 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                 delay((message.opensAt - clock.now()).coerceIn(0, 10_000))
                 ask(round, message)
             }
+            is LiveMessage.Next -> {
+                clock.heard(message.question.serverTime)
+                coming?.cancel()
+                // It opens on time also when the connection is slow or gone by then.
+                coming = scope.launch { delay(message.question.opensAt - clock.now()); ask(round, message.question, isAhead = true) }
+            }
             is LiveMessage.Accepted -> change(message.index) { it.copy(choice = message.choice, isSent = true, isLate = false) }
-            is LiveMessage.Late -> change(message.index) { it.copy(isLate = true) }
+            is LiveMessage.Late -> change(message.index) {
+                // Too early by the server's clock, and not used up: it goes out again.
+                if (it.isAhead && clock.now() < it.closesAt) it else it.copy(isLate = true)
+            }
             is LiveMessage.Closed -> {
                 clock.heard(message.serverTime)
                 // The server's word on what was answered is the one that counts.
@@ -212,19 +226,28 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
         return null
     }
 
-    private fun ask(round: String, message: LiveMessage.Question) {
-        val before = _state.value.question?.takeIf { it.index == message.index }
-        // Tapped while the connection was away, and the server does not have it yet.
-        val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.isClosed != true }
-        _state.update {
-            it.copy(
+    /** The server's own question always wins over the one that was sent ahead, but takes no answer away. */
+    private fun ask(round: String, message: LiveMessage.Question, isAhead: Boolean = false) {
+        val options = message.options.shuffledFor(quiz.now.device, round, message.index)
+        var isWaiting = false
+        _state.update { now ->
+            val shown = now.question
+            if (now.round != round || !now.isOn || shown != null && (shown.index > message.index || isAhead && shown.index == message.index)) { isWaiting = false; return@update now }
+            val before = shown?.takeIf { it.index == message.index }
+            // Tapped while the connection was away or the question was only here, and the server may not have it yet.
+            val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.isClosed != true }
+            isWaiting = waiting != null && before?.isAhead == true && !before.isSent
+            now.copy(
                 stage = LiveState.Stage.Question, total = message.total,
                 question = LiveQuestion(
-                    message.index, message.total, message.text, message.options.shuffledFor(quiz.now.device, round, message.index), message.opensAt, message.closesAt,
-                    choice = message.yourChoice ?: waiting, isSent = message.yourChoice != null, isLate = before?.isLate == true && message.yourChoice == null, isClosed = before?.isClosed == true,
+                    message.index, message.total, message.text, options, message.opensAt, message.closesAt,
+                    choice = message.yourChoice ?: waiting, isSent = message.yourChoice != null || waiting != null && before?.isSent == true,
+                    isLate = before?.isLate == true && message.yourChoice == null, isClosed = before?.isClosed == true, isAhead = isAhead,
                 ),
             )
         }
+        // What was tapped before the server opened it goes out again now, not only after a while.
+        if (isWaiting) tapped.trySend(Unit)
     }
 
     private fun change(index: Int, edit: (LiveQuestion) -> LiveQuestion) = _state.update { now -> now.question?.takeIf { it.index == index }?.let { now.copy(question = edit(it)) } ?: now }

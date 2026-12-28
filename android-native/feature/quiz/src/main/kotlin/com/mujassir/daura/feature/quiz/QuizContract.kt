@@ -9,7 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 
-// What the quiz server and the app say to each other (`web-admin/API.md`, version 9). Times are the server's, in
+// What the quiz server and the app say to each other (`web-admin/API.md`, version 10). Times are the server's, in
 // milliseconds since 1970. Fields and messages this version does not know are ignored.
 
 @Serializable
@@ -102,6 +102,8 @@ internal sealed interface LiveMessage {
     @Serializable data class Question(
         val serverTime: Long, val index: Int, val total: Int, val text: QuizText, val options: List<QuizOption>, val opensAt: Long, val closesAt: Long, val yourChoice: String? = null,
     ) : LiveMessage
+    /** The coming question, for this phone to keep to itself until [Question.opensAt]. */
+    data class Next(val question: Question) : LiveMessage
     @Serializable data class Accepted(val index: Int, val choice: String) : LiveMessage
     @Serializable data class Late(val index: Int) : LiveMessage
     /** Nobody can answer any more. Nothing in a round tells what was right. [until]: when the next question comes. */
@@ -118,6 +120,7 @@ internal sealed interface LiveMessage {
                 "welcome" -> DauraJson.decodeFromJsonElement<Welcome>(json)
                 "count" -> DauraJson.decodeFromJsonElement<Count>(json)
                 "question" -> DauraJson.decodeFromJsonElement<Question>(json)
+                "next" -> Next(DauraJson.decodeFromJsonElement<Question>(json).copy(yourChoice = null))
                 "accepted" -> DauraJson.decodeFromJsonElement<Accepted>(json)
                 "late" -> DauraJson.decodeFromJsonElement<Late>(json)
                 "closed" -> DauraJson.decodeFromJsonElement<Closed>(json)

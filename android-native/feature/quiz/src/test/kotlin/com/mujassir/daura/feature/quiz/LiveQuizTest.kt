@@ -52,6 +52,79 @@ class LiveQuizTest {
         wait { it.stage == Stage.Waiting }
     }
 
+    private fun ahead(index: Int, opens: Long) = table.say(
+        """{"type":"next","serverTime":$now,"index":$index,"total":5,"text":{"en":"Ahead $index","ur":"","roman":""},"options":[{"id":"a","text":{"en":"A","ur":"","roman":""}},{"id":"b","text":{"en":"B","ur":"","roman":""}}],"opensAt":$opens,"closesAt":${opens + 20_000}}""",
+    )
+
+    @Test fun `the coming question stays hidden until it opens, and the server's own takes nothing away`() {
+        enter()
+        val opens = now + 1_000
+        ahead(0, opens)
+        Thread.sleep(500)
+        assertEquals(Stage.Waiting, live.state.value.stage)
+        assertFalse("nowhere to be found", "Ahead" in live.state.value.toString())
+        val first = wait { it.stage == Stage.Question }.question!!
+        assertTrue("not before its time", now >= opens)
+        assertEquals("Ahead 0", first.text.en)
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        table.say("""{"type":"accepted","index":0,"choice":"a"}""")
+        wait { it.question!!.isSent }
+        ask(closes = now + 9_000)
+        val own = wait { it.question!!.text.en == "Q0" }.question!!
+        assertEquals("a", own.choice)
+        assertTrue(own.isSent)
+        assertEquals(first.options.map { it.id }, own.options.map { it.id })
+        assertTrue("the server's times count", own.closesAt < first.closesAt)
+        // In the pause the old one stays, also while the next one is here.
+        shut("a")
+        ahead(1, now + 800)
+        Thread.sleep(300)
+        assertEquals(0, live.state.value.question!!.index)
+        assertEquals("Ahead 1", wait { it.question!!.index == 1 }.question!!.text.en)
+        // The old one, once more after a reconnect, does not come back.
+        ask(0, "a")
+        table.say("""{"type":"count","joined":131}""")
+        wait { it.joined == 131 }
+        assertEquals(1, live.state.value.question!!.index)
+    }
+
+    @Test fun `an answer the server got too early is not used up`() {
+        enter()
+        ahead(0, now)
+        wait { it.stage == Stage.Question }
+        live.choose(0, "b")
+        until { table.said.size == 2 }
+        table.say("""{"type":"late","index":0}""")
+        table.say("""{"type":"count","joined":131}""")
+        wait { it.joined == 131 }
+        live.state.value.question!!.let { assertFalse(it.isLate); assertEquals("b", it.choice) }
+        ask()
+        until { table.said.size == 3 }
+        assertEquals("""{"type":"answer","index":0,"choice":"b"}""", table.said[2])
+        // Now the server has opened it, and its word is final.
+        table.say("""{"type":"late","index":0}""")
+        wait { it.question!!.isLate }
+    }
+
+    @Test fun `it opens on time without a connection, and not after the round was left or cancelled`() {
+        enter()
+        ahead(0, now + 700)
+        table.say("""{"type":"count","joined":131}""")
+        wait { it.joined == 131 }
+        table.open.last().close(1001, null)
+        wait { !it.isConnected }
+        assertEquals(Stage.Question, wait { it.question != null }.stage)
+        until { table.open.size == 2 && table.said.size == 2 }
+        welcome()
+        wait { it.isConnected }
+        ahead(1, now + 700)
+        table.say("""{"type":"cancelled"}""")
+        wait { it.stage == Stage.Cancelled }
+        Thread.sleep(1_000)
+        live.state.value.let { assertEquals(Stage.Cancelled, it.stage); assertEquals(0, it.question!!.index) }
+    }
+
     @Test fun `from the waiting room to the end`() {
         enter()
         assertTrue(table.said[0], table.said[0].contains("\"name\":\"Omar\"") && !table.said[0].contains("token"))
