@@ -86,7 +86,7 @@ interface FamilyParts {
 
 /** What the live quiz shows in other screens. */
 interface QuizParts {
-    /** The last card of Learn Salah. Draws nothing, with no space around it, where there is no quiz. */
+    /** The last thing on the Learn tab. Draws nothing, with no space around it, where there is no quiz. */
     @Composable fun Card(modifier: Modifier, onOpen: (Any) -> Unit)
 }
 

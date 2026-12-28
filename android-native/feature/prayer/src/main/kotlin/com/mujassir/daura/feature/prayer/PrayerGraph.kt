@@ -17,7 +17,7 @@ fun NavGraphBuilder.prayerGraph(nav: NavController) {
     composable<Routes.SalahAlert> { SalahAlertScreen(back) }
     composable<Routes.Tracker> { TrackerScreen(back) }
     composable<Routes.Qibla> { QiblaScreen(back) }
-    composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) }
+    composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) { rememberSlots().quiz().Card(Modifier.padding(top = 8.dp)) { nav.navigate(it) { launchSingleTop = true } } } }
     composable<Routes.Duas> { DuasScreen(back, it.toRoute<Routes.Duas>().query) }
     val open: (Any) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     composable<Routes.LearnDuas> { LearnDuasScreen(back, open) }
@@ -29,7 +29,7 @@ fun NavGraphBuilder.prayerGraph(nav: NavController) {
     composable<Routes.OneHadith> { LearnDuaScreen(it.toRoute<Routes.OneHadith>().id, false, back, hiltViewModel<LearnHadithModel>()) }
     composable<Routes.HadithBook> { HadithBookScreen(it.toRoute<Routes.HadithBook>().book, back, open) }
     composable<Routes.HadithChapter> { it.toRoute<Routes.HadithChapter>().let { spot -> HadithChapterScreen(spot.chapter, spot.hadith, back) } }
-    composable<Routes.LearnSalah> { SalahScreen(back, open) { rememberSlots().quiz().Card(Modifier.padding(bottom = 12.dp), open) } }
+    composable<Routes.LearnSalah> { SalahScreen(back, open) }
     composable<Routes.SalahChapter> { SalahChapterScreen(it.toRoute<Routes.SalahChapter>().id, back, open) }
     composable<Routes.SalahLesson> { SalahLessonScreen(it.toRoute<Routes.SalahLesson>().id, back) }
 }

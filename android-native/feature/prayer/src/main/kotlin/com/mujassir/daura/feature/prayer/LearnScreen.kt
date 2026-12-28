@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.mujassir.daura.core.data.people.Who
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Mosque
@@ -54,39 +56,44 @@ class LearnViewModel @Inject constructor(people: People) : ViewModel() { val who
 
 /** Everything there is to learn. A child sees only the places a parent chose. */
 @Composable
-fun LearnScreen(onOpen: (Any) -> Unit, model: LearnViewModel = hiltViewModel()) {
+fun LearnScreen(onOpen: (Any) -> Unit, model: LearnViewModel = hiltViewModel(), /** The live quiz, as the last thing on the page. */ quiz: @Composable () -> Unit = {}) {
     val who by model.who.collectAsStateWithLifecycle()
     val family = rememberSlots().family()
-    DauraScreen("Learn", actions = { if (who.isOn) family.SwitchProfileButton() }) { padding ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
-            val places = who.places
-            if (Stage.Qaida in places) SettingsGroup("Start here", "Learn to read Arabic letter by letter, with a recitation for every line.") {
-                Row(Modifier.fillMaxWidth().clickable { onOpen(Routes.Qaida()) }.padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Box(Modifier.sizeIn(minWidth = 76.dp, minHeight = 64.dp).background(Daura.colors.gold.copy(alpha = 0.14f), MaterialTheme.shapes.medium).padding(horizontal = 8.dp).clearAndSetSemantics {}, Alignment.Center) {
-                        ArabicLabel("أ ب ت", size = 23.sp, color = Daura.colors.goldDeep)
-                    }
-                    FlowRow(Modifier.weight(1f), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text(Stage.Qaida.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        SupportTitle(LearnSection.Qaida, style = MaterialTheme.typography.bodyLarge)
-                    }
-                    Chevron()
+    DauraScreen("Learn", actions = { if (who.isOn) family.SwitchProfileButton() }) { padding -> LearnList(who, padding, onOpen, quiz) }
+}
+
+@Composable
+internal fun LearnList(who: Who, padding: PaddingValues, onOpen: (Any) -> Unit, quiz: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
+        val places = who.places
+        if (Stage.Qaida in places) SettingsGroup("Start here", "Learn to read Arabic letter by letter, with a recitation for every line.") {
+            Row(Modifier.fillMaxWidth().clickable { onOpen(Routes.Qaida()) }.padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Box(Modifier.sizeIn(minWidth = 76.dp, minHeight = 64.dp).background(Daura.colors.gold.copy(alpha = 0.14f), MaterialTheme.shapes.medium).padding(horizontal = 8.dp).clearAndSetSemantics {}, Alignment.Center) {
+                    ArabicLabel("أ ب ت", size = 23.sp, color = Daura.colors.goldDeep)
                 }
-            }
-            if (Stage.Nazra in places || Stage.Hifz in places) SettingsGroup("Qur'an") {
-                if (Stage.Nazra in places) FeatureRow(Stage.Nazra.title, Icons.Rounded.Mic, Tints.red, section = LearnSection.Nazra,
-                    subtitle = "Practice Tilawat: listen, repeat and improve", onClick = { onOpen(Routes.Nazra()) }) { Chevron() }
-                if (Stage.Nazra in places && Stage.Hifz in places) HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
-                if (Stage.Hifz in places) FeatureRow(Stage.Hifz.title, Icons.Rounded.Psychology, Tints.purple, section = LearnSection.Hifz,
-                    subtitle = "Recite from memory and check each word", onClick = { onOpen(Routes.Hifz()) }) { Chevron() }
-            }
-            if (who.hasArabicCourse) SettingsGroup("Arabic language") {
-                FeatureRow("Learn Arabic", Icons.Rounded.Translate, Tints.indigo, section = LearnSection.Arabic, subtitle = "Four books of dialogues, words and quizzes", onClick = { onOpen(Routes.LearnArabic) }) { Chevron() }
-            }
-            if (!who.isChildView) SettingsGroup("Prayer and Sunnah") {
-                FeatureRow("Duas", Icons.Rounded.VolunteerActivism, Tints.teal, section = LearnSection.Duas, subtitle = "Daily duas with sound, meaning and source", onClick = { onOpen(Routes.LearnDuas) }) { Chevron() }
-                HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
-                FeatureRow("Learn Salah", Icons.Rounded.Mosque, Tints.orange, section = LearnSection.Salah, subtitle = "The prayer step by step", onClick = { onOpen(Routes.LearnSalah) }) { Chevron() }
+                FlowRow(Modifier.weight(1f), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(Stage.Qaida.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    SupportTitle(LearnSection.Qaida, style = MaterialTheme.typography.bodyLarge)
+                }
+                Chevron()
             }
         }
+        if (Stage.Nazra in places || Stage.Hifz in places) SettingsGroup("Qur'an") {
+            if (Stage.Nazra in places) FeatureRow(Stage.Nazra.title, Icons.Rounded.Mic, Tints.red, section = LearnSection.Nazra,
+                subtitle = "Practice Tilawat: listen, repeat and improve", onClick = { onOpen(Routes.Nazra()) }) { Chevron() }
+            if (Stage.Nazra in places && Stage.Hifz in places) HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
+            if (Stage.Hifz in places) FeatureRow(Stage.Hifz.title, Icons.Rounded.Psychology, Tints.purple, section = LearnSection.Hifz,
+                subtitle = "Recite from memory and check each word", onClick = { onOpen(Routes.Hifz()) }) { Chevron() }
+        }
+        if (who.hasArabicCourse) SettingsGroup("Arabic language") {
+            FeatureRow("Learn Arabic", Icons.Rounded.Translate, Tints.indigo, section = LearnSection.Arabic, subtitle = "Four books of dialogues, words and quizzes", onClick = { onOpen(Routes.LearnArabic) }) { Chevron() }
+        }
+        if (!who.isChildView) SettingsGroup("Prayer and Sunnah") {
+            FeatureRow("Duas", Icons.Rounded.VolunteerActivism, Tints.teal, section = LearnSection.Duas, subtitle = "Daily duas with sound, meaning and source", onClick = { onOpen(Routes.LearnDuas) }) { Chevron() }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
+            FeatureRow("Learn Salah", Icons.Rounded.Mosque, Tints.orange, section = LearnSection.Salah, subtitle = "The prayer step by step", onClick = { onOpen(Routes.LearnSalah) }) { Chevron() }
+        }
+        // The card is not there by itself without a quiz or for a child. A child's page does not even ask for it.
+        if (!who.isChildView) quiz()
     }
 }

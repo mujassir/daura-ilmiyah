@@ -46,9 +46,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.Routes
 
-/** The last card of Learn Salah. It changes with the server's time, and is not there without a quiz or for a child. */
+/** The last thing on the Learn tab. It changes with the server's time, and is not there without a quiz or for a child. */
 @Composable
-internal fun LearnSalahCard(modifier: Modifier, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
+internal fun LearnCard(modifier: Modifier, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     val seen by model.seen.collectAsStateWithLifecycle()
     val hidden by model.isHidden.collectAsStateWithLifecycle()
