@@ -9,13 +9,16 @@ struct QuizReminderLine: View {
     @State private var store = QuizStore.shared
 
     var body: some View {
-        let set = store.reminders(for: round)
+        let set = store.reminders(for: round), refused = set.isEmpty ? 0 : store.refused[round.id] ?? 0
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                Image(systemName: store.areNotificationsOff ? "bell.slash" : "bell").font(.title3).foregroundStyle(Palette.green).accessibilityHidden(true)
+                Image(systemName: store.areNotificationsOff || refused > 0 ? "bell.slash" : "bell").font(.title3).foregroundStyle(Palette.green).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(set.isEmpty ? "No reminders set" : "\(set.count) reminder\(set.count == 1 ? "" : "s") set").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                    if !set.isEmpty { Text(set.map { QuizDate.clock($0.time) }.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))).font(.footnote).foregroundStyle(Palette.muted) }
+                    Text(set.isEmpty ? "No reminders set" : refused == 1 ? "Reminders are not saved yet" : refused > 1 ? "Reminders could not be saved" : "\(set.count) reminder\(set.count == 1 ? "" : "s") set").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                    if refused > 0 {
+                        Text(refused == 1 ? "Your \(Device.name) did not accept them. Daura tries again in a moment." : "Your \(Device.name) did not accept them, so they may not come. Restart it, then open this page again.")
+                            .font(.footnote).foregroundStyle(refused == 1 ? Palette.muted : QuizLook.red).fixedSize(horizontal: false, vertical: true)
+                    } else if !set.isEmpty { Text(set.map { QuizDate.clock($0.time) }.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))).font(.footnote).foregroundStyle(Palette.muted) }
                 }
                 Spacer(minLength: 0)
                 Button(set.isEmpty ? "Set" : "Change") { path.append(.reminders(round, number: nil)) }.font(.subheadline.weight(.semibold))

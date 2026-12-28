@@ -35,6 +35,8 @@ final class QuizStore {
     private(set) var reminded: [String: QuizReminderChoice]
     /// iOS does not allow this app's notifications.
     private(set) var areNotificationsOff = false
+    /// How often in a row iOS refused to save a quiz's reminders, though notifications are allowed. By id; not there when they are saved.
+    private(set) var refused: [String: Int] = [:]
     /// Rounds put into the calendar from here.
     private(set) var calendar: String?
 
@@ -160,6 +162,8 @@ final class QuizStore {
         // After a failure not at once again.
         if let tried, ticks - tried < 10_000, fetched.map({ $0 < tried }) ?? true { return false }
         guard let fetched, let offset = clock.offset else { return true }
+        // Reminders that iOS refused are tried once more soon, and after that each time the server is asked.
+        if refused.values.contains(1), ticks - fetched > 10_000 { return true }
         let age = ticks - fetched
         // A little after the change, and not every phone at once.
         if let change = QuizMoment.change(after: fetched + offset, next: next), now > change + spread { return true }
@@ -431,12 +435,34 @@ final class QuizStore {
             id.hasPrefix(QuizReminder.prefix) && !ids.contains(id) && !untold.contains { id.hasSuffix($0) }
         }
         if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
-        for reminder in plan { try? await center.add(reminder.request(skew: skew)) }
+        let failed = await QuizReminder.save(plan, to: center, skew: skew)
+        // With notifications off, that is what the page tells.
+        if !failed.isEmpty { await checkNotifications() }
+        refused = areNotificationsOff ? [:] : QuizReminder.refusals(refused, after: failed)
         for one in news { await tell(one) }
     }
 }
 
+/// What saves notifications: iOS, or a stand-in for the tests.
+@MainActor
+protocol QuizNotifying {
+    func add(_ request: UNNotificationRequest) async throws
+}
+extension UNUserNotificationCenter: QuizNotifying {}
+
 extension QuizReminder {
+    /// The quizzes with a reminder that was refused.
+    @MainActor static func save(_ plan: [QuizReminder], to center: some QuizNotifying, skew: Int64 = 0) async -> Set<String> {
+        var failed: Set<String> = []
+        for reminder in plan { do { try await center.add(reminder.request(skew: skew)) } catch { failed.insert(reminder.round) } }
+        return failed
+    }
+
+    /// Counts on for those refused again, and forgets those that are saved now.
+    static func refusals(_ old: [String: Int], after failed: Set<String>) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: failed.map { ($0, old[$0, default: 0] + 1) })
+    }
+
     /// `skew`: how far the server's clock is ahead of this device's, which iOS goes by.
     func request(skew: Int64 = 0) -> UNNotificationRequest { .quiz(id, title: title, body: body, sound: sound, at: time, skew: skew) }
 }

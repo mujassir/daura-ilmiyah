@@ -284,6 +284,29 @@ final class QuizTests: XCTestCase {
         XCTAssertFalse(two.isRegistered(for: "r1"))
     }
 
+    /// iOS can refuse a reminder though notifications are allowed. It must not be told as set then.
+    @MainActor func testRefusedReminders() async throws {
+        final class Center: QuizNotifying {
+            var refuses: Set<String> = [], saved: [String] = []
+            func add(_ request: UNNotificationRequest) async throws {
+                if refuses.contains(where: request.identifier.hasSuffix) { throw NSError(domain: UNErrorDomain, code: 2003) }
+                saved.append(request.identifier)
+            }
+        }
+        let center = Center(), day: Int64 = 86_400_000
+        let plan = QuizReminder.plan(["r1": QuizReminderChoice(), "a": QuizReminderChoice()], in: try next(json(me: entries(("r1", start), ("a", start + day)))), now: start - day)
+        XCTAssertEqual(plan.count, 4)
+        center.refuses = ["-r1"]
+        var refused = QuizReminder.refusals([:], after: await QuizReminder.save(plan, to: center))
+        XCTAssertEqual(refused, ["r1": 1]) // the other quiz's are saved
+        XCTAssertEqual(center.saved.count, 2)
+        refused = QuizReminder.refusals(refused, after: await QuizReminder.save(plan, to: center))
+        XCTAssertEqual(refused, ["r1": 2]) // now the player is told
+        center.refuses = []
+        refused = QuizReminder.refusals(refused, after: await QuizReminder.save(plan, to: center))
+        XCTAssertEqual(refused, [:])
+    }
+
     // MARK: The report to share
 
     private func results(_ count: Int, name: String = "Omar", languages: String = #"["en"]"#) throws -> QuizResults {
