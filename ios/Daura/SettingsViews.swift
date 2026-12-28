@@ -305,6 +305,13 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.8") {
+                whatsNew("Daura Live Quiz", "A live quiz on Learn Salah, in Learn. Everyone gets the same question at the same time, in English, Urdu or Roman Urdu. Enroll with your email to be considered for the prize round, or just play.", "trophy.fill", Palette.gold)
+                whatsNew("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", "doc.richtext.fill", .red)
+                whatsNew("Voice feedback", "A few kind words when you finish a Nazra or Hifz practice, a lesson or a quiz. Choose the voice and language, or turn it off, in Settings.", "speaker.wave.2.fill", .teal)
+                whatsNew("Repeat up to 50 times", "Turn the dial in Nazra and in the lesson setup. In Hifz practice the reciter can repeat your ayat too.", "repeat", .indigo)
+                whatsNew("Where each ruku ends", "The ruku sign stands at its last ayah, with its number in the surah, its ayat and its number in the parah. In the mushafs it is in the margin.", "flag.fill", Palette.green)
+            }
             Section("Version 1.1.7") {
                 whatsNew("Salah alert with iqamah", "Set the iqamah time of each salah, and get an alert at the salah time, at iqamah or at both. On the Lock Screen a bar can fill until iqamah.", "bell.badge.fill", Palette.green)
                 whatsNew("New widgets", "Prayer Times shows the prayer now, the time left until the next and the other prayers, with their names and the Hijri date in your supporting language, and Hadith of the Day has a widget too. The Learning widget is gone.", "square.grid.2x2.fill", .teal)
