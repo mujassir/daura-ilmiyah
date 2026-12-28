@@ -285,10 +285,16 @@ struct QuizPage<Content: View, Foot: View>: View {
     var title: String
     @ViewBuilder var content: Content
     @ViewBuilder var foot: Foot
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Very large buttons would cover half of the page, so there they are the end of it.
+    private var isFootFixed: Bool { !textSize.isAccessibilitySize }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) { content }
+            VStack(alignment: .leading, spacing: 16) {
+                content
+                if !isFootFixed { VStack(spacing: 10) { foot }.frame(maxWidth: .infinity) }
+            }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
         }
@@ -296,12 +302,14 @@ struct QuizPage<Content: View, Foot: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .readableWidth(QuizLook.width)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 10) { foot }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .readableBar(QuizLook.width)
-                .background(Palette.canvas)
+            if isFootFixed {
+                VStack(spacing: 10) { foot }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .readableBar(QuizLook.width)
+                    .background(Palette.canvas)
+            }
         }
         .dauraScreen(readable: false)
         .navigationTitle(title)
@@ -382,6 +390,8 @@ struct QuizNameCard: View {
     @Binding var name: String
     var note: String
     var error: String?
+    /// Goes on to the next field, where there is one.
+    var next: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -391,7 +401,8 @@ struct QuizNameCard: View {
                 .textContentType(.nickname)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
-                .submitLabel(.done)
+                .submitLabel(next == nil ? .done : .next)
+                .onSubmit { next?() }
                 .accessibilityLabel("Your name in the quiz")
                 .onChange(of: name) { _, new in if new.count > QuizName.longest { name = String(new.prefix(QuizName.longest)) } }
             QuizErrorText(text: error)
@@ -605,18 +616,24 @@ struct QuizRegisterView: View {
     @State private var store = QuizStore.shared
     @State private var isBusy = false
     @State private var error: String?
+    /// The button over the keyboard leaves no room to see this field while the name is typed.
+    @FocusState private var isOnEmail: Bool
+    private var canSend: Bool { QuizName.isPossible(draft.name) && draft.trimmedEmail.contains("@") }
 
     var body: some View {
         @Bindable var draft = draft
         QuizPage(title: "Register") {
             QuizSteps(number: 1)
             QuizHeading(title: "Your name and email")
-            QuizNameCard(name: $draft.name, note: "Other players see it if you win. First name or nickname only.", error: draft.nameError)
+            QuizNameCard(name: $draft.name, note: "Other players see it if you win. First name or nickname only.", error: draft.nameError) { isOnEmail = true }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Your email").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityHidden(true)
                 TextField("name@example.com", text: $draft.email)
                     .quizField()
                     .textContentType(.emailAddress).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($isOnEmail)
+                    .submitLabel(.send)
+                    .onSubmit { if canSend, !isBusy { Task { await send() } } }
                     .accessibilityLabel("Your email")
                 QuizErrorText(text: error)
                 Text("The organiser uses it to know who you are and to choose the prize players. Other players never see it.")
@@ -633,7 +650,7 @@ struct QuizRegisterView: View {
             .frame(maxWidth: .infinity)
         } foot: {
             QuizButton(draft.hasCode ? "Continue" : "Send me a code", isBusy: isBusy) { Task { await send() } }
-                .disabled(!QuizName.isPossible(draft.name) || !draft.trimmedEmail.contains("@"))
+                .disabled(!canSend)
         }
     }
 

@@ -216,6 +216,7 @@ private struct QuizQuestionView: View {
     var leave: () -> Void
     @State private var store = QuizStore.shared
     @Environment(\.quizLanguage) private var language
+    @Environment(\.dynamicTypeSize) private var textSize
     @AccessibilityFocusState private var isOnQuestion: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -228,12 +229,13 @@ private struct QuizQuestionView: View {
                 heading
                 QuizTimer(question: question, isOver: play.closed != nil, isUrdu: isUrdu, reduceMotion: reduceMotion)
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the question and its options need the room more
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
             .environment(\.layoutDirection, isUrdu ? .rightToLeft : .leftToRight)
             .readableBar(QuizLook.width)
             ScrollView {
                 VStack(spacing: 12) {
-                    QuizWords(question.text, size: .title).foregroundStyle(Palette.ink).padding(.vertical, 8)
+                    QuizWords(question.text, size: textSize.isAccessibilitySize ? .text : .title).foregroundStyle(Palette.ink).padding(.vertical, 8)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($isOnQuestion)
                     ForEach(Array(options.enumerated()), id: \.element.id) { place, option in
@@ -250,6 +252,7 @@ private struct QuizQuestionView: View {
                 QuizStatus(question: question, play: play)
                 Button("Leave", action: leave).font(.footnote.weight(.semibold)).frame(minWidth: 88, minHeight: 44)
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, 16)
             .readableBar(QuizLook.width)
         }
@@ -336,7 +339,7 @@ private struct QuizOptionRow: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: 14) {
-                Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(isMine ? .white : Palette.goldDeep)
+                Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(isMine ? .white : Palette.goldDeep).fixedSize().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(minWidth: 34, minHeight: 34).background(isMine ? QuizLook.green : Palette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     QuizWords(option.text).foregroundStyle(Palette.ink)
