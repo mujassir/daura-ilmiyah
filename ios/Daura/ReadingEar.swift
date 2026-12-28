@@ -296,9 +296,13 @@ struct ReadingEarHelp: View {
 @Observable @MainActor final class ReadingAgain {
     static let shared = ReadingAgain()
     var isShown = false
+    private var isSkipped = false
+
+    /// Something else opened the app: a link, a widget or a notification. It may come before `start` or after it.
+    func skip() { (isShown, isSkipped) = (false, true) }
 
     func start() {
-        guard ReadingAyah.isOpen, ReadingAyah.marked != nil || UserDefaults.standard.bool(forKey: ReadingEar.key) else { return }
+        guard !isSkipped, ReadingAyah.isOpen, ReadingAyah.marked != nil || UserDefaults.standard.bool(forKey: ReadingEar.key) else { return }
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) { isShown = true }

@@ -13,6 +13,9 @@ settings:
     FAMILY_API_URL: "https://daura-family.mujassir.com"
     # Ask AI (issue #78): where the search service is (see search/README.md). Empty: search by words on the device only.
     ASK_API_URL: "https://daura-search.mujassir.com"
+    # Daura Live Quiz: where its service is. Empty: no quiz. For a local one, a debug build takes the launch argument
+    # `-quiz.api http://localhost:8791`.
+    QUIZ_API_URL: "https://daura-quiz.mujassir.com"
     # The iOS client id for Sign in with Google (…apps.googleusercontent.com). Empty: no Google button.
     GOOGLE_CLIENT_ID: "650749499638-crstdtdf55cr7v0a9onv5p9qpptn40ra.apps.googleusercontent.com"
     CODE_SIGN_STYLE: Automatic
@@ -81,6 +84,7 @@ targets:
         FamilyAPIURL: $(FAMILY_API_URL)
         GoogleClientID: $(GOOGLE_CLIENT_ID)
         AskAPIURL: $(ASK_API_URL)
+        QuizAPIURL: $(QUIZ_API_URL)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # The widgets open the app with daura:// links.
@@ -143,6 +147,18 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
         INFOPLIST_KEY_CFBundleDisplayName: Daura
+  # The quiz's rules without its screens: what the server says, the card, the countdown and the reminders.
+  DauraTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: DauraTests
+    dependencies:
+      - target: Daura
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mujassir.daura.tests
+        GENERATE_INFOPLIST_FILE: YES
   # Checks recitations on the phone. Its own target so that it is always optimized: without that it is too slow
   # to keep up with a reciter, even in debug builds.
   ReciteEngine:
