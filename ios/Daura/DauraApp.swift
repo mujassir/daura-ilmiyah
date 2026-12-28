@@ -134,7 +134,7 @@ struct RootView: View {
 
     /// Closes what is open over the app first: joining is open for a short time only.
     private func openQuiz() {
-        guard !quiz.isShown else { return }
+        guard !quiz.isShown else { return quiz.openAgain() }
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let root = window?.rootViewController, root.presentedViewController != nil else { return quiz.open() }
         root.dismiss(animated: false) { quiz.open() }

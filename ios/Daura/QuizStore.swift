@@ -93,6 +93,13 @@ final class QuizStore {
     }
 
     var title: String { next?.title ?? "Daura Live Quiz" }
+
+    /// The server has answered since the app came to the front, or could not be reached. Until then what is known may be a week old.
+    var hasAsked: Bool { fetched != nil || (tried != nil && !isAsking) }
+
+    /// Counts the reminders and links tapped while the quiz is already open.
+    private(set) var turns = 0
+    func openAgain() { turns += 1 }
     var hasToken: Bool { secrets.token != nil }
     private var api: QuizAPI { QuizAPI(token: secrets.token) }
 

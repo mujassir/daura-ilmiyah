@@ -163,6 +163,7 @@ struct QuizScreen: View {
     @State private var moment = QuizStore.shared.moment
     /// The results stay on the screen, though the card goes on to the next round.
     @State private var results: String?
+    @State private var hasAsked = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -201,16 +202,21 @@ struct QuizScreen: View {
             (store.askedResults, store.askedRegister) = (nil, nil)
             look()
         }
+        .onChange(of: store.turns) {
+            // A reminder to join, tapped with an old round's results open.
+            if case .joining = store.moment, results != nil { (results, path) = (nil, []) }
+        }
     }
 
     private var isLive: Bool { store.live.round != nil && results == nil }
 
     private func look() {
         let new = store.moment
-        if case .finished(let id, _) = new, results == nil, store.live.round == nil { results = id }
+        if case .finished(let id, _) = new, results == nil, store.live.round == nil, store.hasAsked { results = id }
         // Opened by a reminder or a link while the round this device joined goes on.
         if case .playing(let round, _, _) = new, store.live.round == nil, results == nil { store.join(round) }
         if new != moment { moment = new }
+        if hasAsked != store.hasAsked { hasAsked = store.hasAsked }
     }
 
     @ViewBuilder private var root: some View {
@@ -235,7 +241,9 @@ struct QuizScreen: View {
             case .cancelled: QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "The next one will show in Learn Salah.")
             case .playing, .finished: LoadingState(text: "Opening the quiz…").dauraScreen()
             case .hidden:
-                if store.next == nil { LoadingState(text: "Looking for the next quiz…").dauraScreen() } else {
+                if store.next == nil, !hasAsked { LoadingState(text: "Looking for the next quiz…").dauraScreen() } else if store.next == nil {
+                    QuizMessageView(symbol: "wifi.slash", title: "The quiz could not be reached", text: "Check your internet connection. This page goes on by itself when it is back.")
+                } else {
                     QuizMessageView(symbol: "calendar", title: "No quiz at the moment", text: "The next one will show in Learn Salah.")
                 }
             }
