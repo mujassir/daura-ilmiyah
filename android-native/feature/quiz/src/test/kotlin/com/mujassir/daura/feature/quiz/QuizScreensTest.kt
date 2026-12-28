@@ -513,7 +513,26 @@ class QuizScreensTest {
         val number = compose.onNodeWithContentDescription("Question 2 of 5").fetchSemanticsNode().boundsInRoot
         val leave = compose.onNodeWithText("Leave").fetchSemanticsNode().boundsInRoot
         assertTrue(number.left > leave.left)
+        // The word is on the right of the number, and the number is not turned round.
+        val word = compose.onAllNodesWithText("سوال", substring = true, useUnmergedTree = true).fetchSemanticsNodes().minBy { it.boundsInRoot.top }.boundsInRoot
+        val digits = compose.onNodeWithText("2/5", substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$word $digits", word.left >= digits.right)
         save("question-ur-dark-large")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-320dpi")
+    fun `the Urdu counter of 25 questions fits a small phone with large text, beside Leave`() {
+        show(fontScale = 2f) { Live(state(Stage.Question, question().copy(index = 24, total = 25)), SalahLanguage.Urdu) }
+        val screen = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        val word = compose.onAllNodesWithText("سوال", substring = true, useUnmergedTree = true).fetchSemanticsNodes().minBy { it.boundsInRoot.top }
+        val digits = compose.onNodeWithText("25/25", substring = true, useUnmergedTree = true).fetchSemanticsNode()
+        val leave = compose.onNodeWithText("Leave").fetchSemanticsNode().boundsInRoot
+        assertTrue(word.boundsInRoot.right <= screen.right && digits.boundsInRoot.left >= 0f && word.boundsInRoot.left >= digits.boundsInRoot.right)
+        // One line each, whole, and not over the button.
+        assertEquals(digits.size.width.toFloat(), digits.boundsInRoot.width, 1f)
+        assertTrue("$leave ${digits.boundsInRoot}", leave.right <= digits.boundsInRoot.left || leave.bottom <= digits.boundsInRoot.top || leave.top >= digits.boundsInRoot.bottom)
+        assertEquals(1, said("Question 25 of 25"))
+        save("question-urdu-25-small")
     }
 
     @Test

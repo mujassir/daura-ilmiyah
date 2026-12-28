@@ -275,8 +275,11 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sal
 @Composable
 private fun Number(question: LiveQuestion, isUrdu: Boolean) {
     val text = "Question ${question.index + 1} of ${question.total}"
-    // In Urdu only the numbers, which everyone reads the same way: from the left, also on a page that goes from the right.
-    if (isUrdu) Text("\u2066${question.index + 1}/${question.total}\u2069", Modifier.clearAndSetSemantics { contentDescription = text }, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
+    // In Urdu the word in Nastaliq, and on its left the numbers, which everyone reads the same way: from the left, also on a page that goes from the right.
+    if (isUrdu) Row(Modifier.clearAndSetSemantics { contentDescription = text }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Nastaliq("سوال", style = MaterialTheme.typography.titleMedium, color = Daura.colors.ink, maxLines = 1)
+        Text("\u2066${question.index + 1}/${question.total}\u2069", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, color = Daura.colors.ink, maxLines = 1)
+    }
     else Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
 }
 
