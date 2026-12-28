@@ -520,6 +520,18 @@ class QuizScreensTest {
         save("question-ur-dark-large")
     }
 
+    @Test fun `in Urdu the seconds are in ordinary digits, in the centre of the top line`() {
+        show { Live(state(Stage.Question, question()), SalahLanguage.Urdu) }
+        val screen = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        val seconds = compose.onNodeWithContentDescription("19 seconds left").fetchSemanticsNode()
+        assertEquals(screen.center.x, seconds.boundsInRoot.center.x, 2f)
+        val number = compose.onNodeWithContentDescription("Question 2 of 5").fetchSemanticsNode().boundsInRoot
+        val leave = compose.onNodeWithText("Leave").fetchSemanticsNode().boundsInRoot
+        assertTrue(leave.right < seconds.boundsInRoot.left && seconds.boundsInRoot.right < number.left)
+        assertTrue(seconds.boundsInRoot.top < number.bottom && seconds.boundsInRoot.bottom > number.top)
+        save("question-urdu-centre")
+    }
+
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi")
     fun `the Urdu counter of 25 questions fits a small phone with large text, beside Leave`() {
         show(fontScale = 2f) { Live(state(Stage.Question, question().copy(index = 24, total = 25)), SalahLanguage.Urdu) }

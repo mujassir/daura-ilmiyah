@@ -60,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -245,11 +246,12 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sal
         Column(Modifier.widthIn(max = if (isLow) 1000.dp else QuizWidth).fillMaxSize()) {
             if (isLow) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
                 Number(question, isUrdu)
-                Box(Modifier.weight(1f)) { Timer(question, now, clock, isUrdu) }
+                Box(Modifier.weight(1f)) { Timer(question, now, clock) }
                 TextButton(onLeave) { Text("Leave") }
             } else Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
-                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) { Number(question, isUrdu); TextButton(onLeave) { Text("Leave") } }
-                Timer(question, now, clock, isUrdu)
+                val head = @Composable { FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) { Number(question, isUrdu); TextButton(onLeave) { Text("Leave") } } }
+                // In Urdu the seconds are in the centre of the top line, between the counter and Leave, where there is room for them.
+                if (isUrdu && (LocalDensity.current.fontScale <= 1.3f || this@BoxWithConstraints.maxWidth >= 480.dp)) Timer(question, now, clock, head) else { head(); Timer(question, now, clock) }
                 // Its room is always kept: answers that move under the finger would be tapped by mistake.
                 if (state.isConnected) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { Lost(Daura.colors.ink) } else Lost(Daura.colors.ink)
             }
@@ -285,7 +287,7 @@ private fun Number(question: LiveQuestion, isUrdu: Boolean) {
 
 /** The bar and the seconds that are left, by the server's time. It runs on after an answer, and its colours never change. */
 @Composable
-private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, isUrdu: Boolean) {
+private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, head: (@Composable () -> Unit)? = null) {
     val length = (question.closesAt - question.opensAt).coerceAtLeast(1)
     fun share(at: Long) = if (question.isClosed) 0f else ((question.closesAt - at).toFloat() / length).coerceIn(0f, 1f)
     val still = rememberStill()
@@ -296,7 +298,12 @@ private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, is
         while (!still && share.floatValue > 0f) withFrameMillis { share.floatValue = share(clock.now()) }
     }
     val seconds = if (question.isClosed) 0 else ((question.closesAt - now.value).coerceAtLeast(0) + 999).div(1000).toInt().coerceAtMost(((length + 999) / 1000).toInt())
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    // In ordinary digits in every language, as everyone reads them.
+    val left = @Composable { modifier: Modifier ->
+        Text("$seconds", modifier.widthIn(min = 32.dp).clearAndSetSemantics { contentDescription = "${count(seconds, "second")} left" }, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = Daura.colors.ink, textAlign = TextAlign.Center)
+    }
+    if (head != null) Box(Modifier.fillMaxWidth(), Alignment.Center) { head(); left(Modifier) }
+    Row(Modifier.padding(top = if (head != null) 6.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         val full = Daura.colors.gold
         val rest = Daura.colors.line
         val fromRight = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -306,9 +313,7 @@ private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, is
             val wide = size.width * if (still) share(now.value) else share.floatValue
             if (wide > 0) drawRoundRect(full, Offset(if (fromRight) size.width - wide else 0f, 0f), Size(wide, size.height), round)
         })
-        val said = Modifier.widthIn(min = 32.dp).clearAndSetSemantics { contentDescription = "${count(seconds, "second")} left" }
-        if (isUrdu) Nastaliq(urdu(seconds), said, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), Daura.colors.ink, TextAlign.Center)
-        else Text("$seconds", said, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = Daura.colors.ink, textAlign = TextAlign.Center)
+        if (head == null) left(Modifier)
     }
     // Twice for a question, and only while there is something to do. The seconds themselves are read when touched.
     Spoken(if (question.choice != null) null else when (seconds) { in 8..10 -> "10 seconds left"; in 3..5 -> "5 seconds left"; else -> null })
