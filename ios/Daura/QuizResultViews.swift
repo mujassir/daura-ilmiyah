@@ -99,7 +99,7 @@ struct QuizResultsView: View {
             QuizRulesLink()
         } foot: {
             if !results.review.isEmpty { QuizButton("See all answers") { path.append(.review(results)) } }
-            if let next = upcoming { QuizSoftButton("Register for \(QuizDate.day(next.startsAt))") { path.append(.choose(next)) } }
+            if let next = upcoming { QuizSoftButton("Enroll for \(QuizDate.day(next.startsAt))") { path.append(.choose(next)) } }
         }
     }
 
@@ -157,10 +157,10 @@ struct QuizResultsView: View {
 
     private func note(_ results: QuizResults) -> String? {
         guard let me = results.me else { return "You did not play this time." }
-        if let place = results.place { return place <= 3 ? "Well done! The organiser writes to the winners at their registered email." : nil }
+        if let place = results.place { return place <= 3 ? "Well done! The organiser writes to the winners at the email they enrolled with." : nil }
         if me.enrolled { return nil }
-        return me.registered ? "You were not chosen for the prize round this time, so this score has no place."
-            : "You joined just to play, so this score has no place. Register with your email to be considered for the prize in a later quiz."
+        return me.registered ? "You were enrolled but not approved for the prize round this time, so this score has no place."
+            : "You joined just to play, so this score has no place. Enroll with your email to be considered for the prize in a later quiz."
     }
 
     private func tell(_ name: String) {

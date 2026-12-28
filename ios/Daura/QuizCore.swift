@@ -620,7 +620,7 @@ struct QuizNews: Equatable {
     var time: Int64?
 
     static func registered(_ round: String, title: String, startsAt: Int64) -> QuizNews {
-        QuizNews(id: prefix + "registered-" + round, title: "You’re registered", body: "\(title): \(QuizDate.full(startsAt)).")
+        QuizNews(id: prefix + "registered-" + round, title: "You’re enrolled", body: "\(title): \(QuizDate.full(startsAt)).")
     }
     static func enrolled(_ round: String, title: String, startsAt: Int64) -> QuizNews {
         QuizNews(id: prefix + "enrolled-" + round, title: "You’re in the prize round", body: "\(title): \(QuizDate.full(startsAt)).")

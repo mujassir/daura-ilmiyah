@@ -72,8 +72,8 @@ struct QuizLiveView: View {
         case "bad_name":
             // Back to the page where it is typed, with the reason.
             QuizNameAgainView(reason: message)
-        case "full": QuizMessageView(symbol: "person.3.fill", title: "The quiz is full", text: "All places in this quiz are taken. You can register for the next one from Learn Salah.")
-        case "closed": QuizMessageView(symbol: "clock", title: "The quiz has started", text: "Nobody can join after the start. You can register for the next one from Learn Salah.")
+        case "full": QuizMessageView(symbol: "person.3.fill", title: "The quiz is full", text: "All places in this quiz are taken. You can enroll for the next one from Learn Salah.")
+        case "closed": QuizMessageView(symbol: "clock", title: "The quiz has started", text: "Nobody can join after the start. You can enroll for the next one from Learn Salah.")
         case "not_open": QuizMessageView(symbol: "clock", title: "Joining is not open yet", text: "Come back when joining opens. Learn Salah shows the time.")
         default: QuizMessageView(symbol: "exclamationmark.triangle", title: "You could not join", text: message.isEmpty ? "Close this and try again from Learn Salah." : message)
         }
@@ -131,7 +131,7 @@ private struct QuizWaitingView: View {
                     if let welcome = play.welcome {
                         Text("You’re in, \(welcome.me.name)").font(.title3.weight(.bold))
                         if play.joined > 0 { Text(players(play.joined)).font(.subheadline).opacity(0.85) }
-                        if welcome.me.registered { Text(welcome.me.enrolled ? "You’re in the prize round" : "You were not chosen for the prize this time. You play every question.").font(.subheadline).opacity(0.85) }
+                        if welcome.me.registered { Text(welcome.me.enrolled ? "You’re in the prize round" : "You are not in the prize round this time. You play every question.").font(.subheadline).opacity(0.85) }
                     } else {
                         Text("Joining…").font(.title3.weight(.bold))
                     }

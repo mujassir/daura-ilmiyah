@@ -272,6 +272,25 @@ final class QuizTests: XCTestCase {
         XCTAssertFalse(two.isRegistered(for: "r1"))
     }
 
+    /// What people read says "enroll", and "approved" for the prize round. Names in the code and the service stay.
+    func testWording() throws {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Daura")
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("Quiz") }
+        XCTAssertGreaterThan(files.count, 5)
+        let names: Set = ["v1/register", "registered-", "already_registered"]
+        for file in files {
+            for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") where !line.contains("///") {
+                // Without the code inside the texts.
+                let bare = line.replacing(/\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/, with: "")
+                for text in bare.matches(of: /"([^"]*)"/).map({ String($0.output.1) }) where !names.contains(text) {
+                    for word in ["regist", "chosen", "prize list", "enrol ", "enrolment"] {
+                        XCTAssertFalse(text.lowercased().contains(word), "\(file.lastPathComponent): \(text)")
+                    }
+                }
+            }
+        }
+    }
+
     func testDetailsFromFamily() {
         XCTAssertEqual(QuizName.first(of: "  Omar bin Yusuf "), "Omar")
         XCTAssertEqual([QuizName.first(of: nil), QuizName.first(of: ""), QuizName.first(of: String(repeating: "a", count: 21))], ["", "", ""])
