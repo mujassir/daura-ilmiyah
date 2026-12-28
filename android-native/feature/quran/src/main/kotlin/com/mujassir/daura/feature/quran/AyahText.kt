@@ -1,6 +1,7 @@
 package com.mujassir.daura.feature.quran
 
 import androidx.compose.foundation.text.BasicText
+import android.graphics.Typeface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
@@ -26,7 +28,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDirection
@@ -38,12 +39,15 @@ import com.mujassir.daura.core.content.quran.MadinahFonts
 import com.mujassir.daura.core.content.quran.MadinahWords
 import com.mujassir.daura.core.content.quran.MushafLayout
 import com.mujassir.daura.core.content.quran.QuranText
+import com.mujassir.daura.core.content.quran.Ruku
 import com.mujassir.daura.core.content.quran.Script
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.Daura
 
 /** One ayah as text, in one of the scripts, and where each of its words is. */
-class SetAyah(val verse: Int, val script: Script, val text: AnnotatedString, internal val places: List<IntRange>, val lineHeight: TextUnit) {
+class SetAyah(val verse: Int, val script: Script, val text: AnnotatedString, internal val places: List<IntRange>, val lineHeight: TextUnit,
+    /** The ruku that ends with it. */ val ruku: Ruku? = null, /** The ayah's own sign, with the font of its page if it has one. */ internal val sign: String = "", internal val signFace: Typeface? = null,
+) {
     /** The letters of the word heard, from the timings' position in the ayah. null: none yet. */
     fun heard(position: Int, quran: QuranText, /** With the words after it. */ words: Int = 1): IntRange? {
         val first = if (position < 1) return null else quran.wordAt(verse, position, script) - 1
@@ -60,6 +64,7 @@ class MadinahSet(val words: MadinahWords, val layout: MushafLayout, val fonts: M
  */
 internal fun setAyah(verse: Int, quran: QuranText, font: ArabicFont, size: TextUnit, bundled: FontFamily, madinah: MadinahSet?, faces: Map<Int, FontFamily>?, /** Of [FlowingLook]. */ factor: Float = 1f, /** Of the end sign for the text that has none. */ sign: Color = Color.Unspecified): SetAyah {
     val places = mutableListOf<IntRange>()
+    val ruku = quran.rukuEndingAt(verse)
     fun AnnotatedString.Builder.word(word: String) { places += length until length + word.length; append(word) }
     if (font == ArabicFont.Madinah && madinah != null) {
         val ids = quran.firstWord(verse)..quran.lastWord(verse)
@@ -71,16 +76,18 @@ internal fun setAyah(verse: Int, quran: QuranText, font: ArabicFont, size: TextU
                 withStyle(if (own) SpanStyle(fontFamily = faces!!.getValue(madinah.layout.pageOfWord(id)), fontSize = size * 1.1f) else SpanStyle(fontFamily = bundled, fontSize = size)) { word(word) }
             }
         }
-        return SetAyah(verse, Script.Madinah, text, places, ((if (own) 2.2f else font.lineHeight()) * factor).em)
+        return SetAyah(verse, Script.Madinah, text, places, ((if (own) 2.2f else font.lineHeight()) * factor).em,
+            ruku, ids.last.let { if (own) madinah.words.glyph(it) else madinah.words.hafs(it) }, if (own) madinah.fonts.now(madinah.layout.pageOfWord(ids.last)) else null)
     }
     val indoPak = font == ArabicFont.IndoPak
     val text = buildAnnotatedString {
         withStyle(SpanStyle(fontFamily = bundled, fontSize = size)) {
-            (if (indoPak) quran.words(verse) else quran.uthmani(verse)).forEachIndexed { index, word -> if (index > 0) append(' '); word(word) }
+            (if (indoPak) quran.words(verse).map { if (ruku == null) it else Ruku.withoutLetter(it) } else quran.uthmani(verse)).forEachIndexed { index, word -> if (index > 0) append(' '); word(word) }
         }
         if (!indoPak) withStyle(SpanStyle(color = sign, fontSize = size * 0.8f)) { append(" " + FlowingLook.endSign(quran.ayahOf(verse))) }
     }
-    return SetAyah(verse, if (indoPak) Script.IndoPak else Script.Uthmani, text, places, (font.lineHeight() * factor).em)
+    return SetAyah(verse, if (indoPak) Script.IndoPak else Script.Uthmani, text, places, (font.lineHeight() * factor).em,
+        ruku, if (indoPak) Ruku.withoutLetter(quran.word(quran.lastWord(verse))) else FlowingLook.endSign(quran.ayahOf(verse)))
 }
 
 /** The page fonts of an ayah, or null until all of them are there. */
@@ -88,7 +95,7 @@ internal fun setAyah(verse: Int, quran: QuranText, font: ArabicFont, size: TextU
 internal fun rememberFaces(verse: Int, quran: QuranText, madinah: MadinahSet?): Map<Int, FontFamily>? {
     if (madinah == null) return null
     val pages = remember(verse) { madinah.layout.pageOfWord(quran.firstWord(verse))..madinah.layout.pageOfWord(quran.lastWord(verse)) }
-    fun ready(): Map<Int, FontFamily>? = pages.mapNotNull { page -> madinah.fonts.now(page)?.let { page to FontFamily(Typeface(it)) } }.toMap().takeIf { it.size == pages.count() }
+    fun ready(): Map<Int, FontFamily>? = pages.mapNotNull { page -> madinah.fonts.now(page)?.let { page to FontFamily(androidx.compose.ui.text.font.Typeface(it)) } }.toMap().takeIf { it.size == pages.count() }
     val faces by produceState(ready(), verse) {
         if (value == null) {
             for (page in pages) madinah.fonts.load(page) ?: return@produceState
@@ -109,12 +116,26 @@ fun AyahText(ayah: SetAyah, size: TextUnit, quran: QuranText, /** The word's pos
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val gloss = rememberReadGloss { ayah.heard(position.value, quran, mark?.words ?: 1)?.let { layout?.wordAt(it) } }
     val isDark = Daura.colors.isDark
+    val gold = Daura.colors.goldDeep
+    val assets = LocalContext.current.assets
+    val density = LocalDensity.current
+    val above = remember(ayah, size, density) {
+        if (ayah.ruku == null) return@remember null
+        val pixels = with(density) { size.toPx() }
+        RukuSign.above(ayah.sign, when (ayah.script) {
+            Script.IndoPak -> paint(ArabicFont.IndoPak.typeface(assets), pixels)
+            Script.Madinah -> if (ayah.signFace != null) paint(ayah.signFace, pixels * 1.1f) else paint(ArabicFont.Madinah.typeface(assets), pixels)
+            Script.Uthmani -> paint(Typeface.DEFAULT, pixels * 0.8f)
+        }, ayah.script == Script.IndoPak)
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         BasicText(
             ayah.text,
             modifier.fillMaxWidth().drawWithContent {
                 with(gloss) { draw(isDark, mark?.glow ?: 1f, mark?.depth ?: 0f) }
                 drawContent()
+                val set = layout
+                if (ayah.ruku != null && above != null && set != null) with(RukuSign) { drawAbove(ayah.ruku, above, set, size, ArabicFont.IndoPak.typeface(assets), gold) }
             },
             style = TextStyle(
                 color = ink, fontSize = size, lineHeight = ayah.lineHeight, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),

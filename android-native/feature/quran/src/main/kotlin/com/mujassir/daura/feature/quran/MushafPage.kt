@@ -39,6 +39,7 @@ import com.mujassir.daura.core.content.quran.MushafKind
 import com.mujassir.daura.core.content.quran.MushafLayout
 import com.mujassir.daura.core.content.quran.MushafLine
 import com.mujassir.daura.core.content.quran.QuranText
+import com.mujassir.daura.core.content.quran.Ruku
 import com.mujassir.daura.core.design.DauraColors
 import com.mujassir.daura.core.design.Daura
 import java.util.Locale
@@ -50,7 +51,7 @@ class MushafFaces(val indoPak: Typeface, val hafs: Typeface, val page: Typeface?
 
 /** One word on a page, measured at size [MEASURED]. */
 class InkWord(val id: Int, val verse: Int, val text: String, val width: Float, /** The sign that ends the ayah. */ val isEnd: Boolean, /** The ayah starts with it. */ val isStart: Boolean = false)
-class InkLine(val line: MushafLine, val words: List<InkWord>, val surahName: String, val ayat: Int, /** Set in the title box, where the page has no line for it. */ val basmala: Boolean)
+class InkLine(val line: MushafLine, val words: List<InkWord>, val surahName: String, val ayat: Int, /** Set in the title box, where the page has no line for it. */ val basmala: Boolean, /** The ruku that ends in it, after the sign of its last ayah. No line has two. */ val ruku: Pair<InkWord, Ruku>? = null)
 
 /**
  * A page's words with their widths. Made once off the main thread; every size of the page follows from it by arithmetic,
@@ -83,7 +84,8 @@ class PageInk(val kind: MushafKind, val page: Int, val lines: List<InkLine>, val
                 val chapter = text.chapter(line.surah)
                 val next = rows.getOrNull(index + 1) ?: if (page < layout.pages) layout.lines(page + 1).firstOrNull() else null
                 InkLine(line, words, chapter?.arabic.orEmpty(), chapter?.ayat ?: 0,
-                    basmala = line.kind == MushafLine.Kind.Title && line.surah != 1 && line.surah != 9 && next?.kind != MushafLine.Kind.Basmala)
+                    basmala = line.kind == MushafLine.Kind.Title && line.surah != 1 && line.surah != 9 && next?.kind != MushafLine.Kind.Basmala,
+                    ruku = words.firstNotNullOfOrNull { word -> if (word.isEnd) text.rukuEndingAt(word.verse)?.let { word to it } else null })
             }
             val verse = layout.verseAt(page, text)
             return PageInk(kind, page, lines, layout.linesPerPage, layout.isShort(page), text.juzOf(verse), text.chapterOf(verse).arabic, faces)
@@ -310,6 +312,16 @@ internal fun DrawScope.drawPage(geometry: PageGeometry, paints: PagePaints, book
         // A bookmarked ayah has its number in gold.
         val marked = word.isEnd && word.verse in bookmarked
         arabic(word.text, if (marked) paints.bold else paints.words, cell.right - pad, geometry.centerOf(cell.line), if (marked) colors.goldDeep else colors.ink)
+    }
+    // A ruku that ends in a line has its sign in the left margin, outside the frame, level with the circle of its last ayah.
+    val margin = geometry.frame.left
+    val high = min(geometry.lineHeight * 0.9f, margin * 14 / 19 / RukuSign.ASPECT)
+    ink.lines.forEachIndexed { index, line ->
+        val (sign, ruku) = line.ruku ?: return@forEachIndexed
+        drawIntoCanvas {
+            val level = paints.words.baseline(geometry.centerOf(index)) - RukuSign.middle(sign.text, paints.words, ink.kind.isIndoPak)
+            RukuSign.draw(it.nativeCanvas, ruku, ink.faces.indoPak, margin / 2, level, high, colors.goldDeep.toArgb())
+        }
     }
 }
 

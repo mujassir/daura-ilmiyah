@@ -80,12 +80,13 @@ private struct TightLines: Layout {
 }
 
 extension View {
-    /// `lineSpacing` that may be less than nothing. A `ReadWord` in the text has its gloss.
-    @ViewBuilder func arabicLineSpacing(_ spacing: CGFloat, face: ArabicFont, size: CGFloat) -> some View {
+    /// `lineSpacing` that may be less than nothing. A `ReadWord` in the text has its gloss, and the
+    /// ayah that ends a ruku the sign of it.
+    @ViewBuilder func arabicLineSpacing(_ spacing: CGFloat, face: ArabicFont, size: CGFloat, ruku: RukuLetter? = nil) -> some View {
         if spacing >= 0 {
-            lineSpacing(spacing).readTextGloss()
+            lineSpacing(spacing).readTextGloss().rukuLetter(ruku)
         } else {
-            TightLines(tighter: -spacing, natural: face.uiFont(size: size).lineHeight) { textRenderer(TightInk(tighter: -spacing)).readTextGloss(tighter: -spacing) }
+            TightLines(tighter: -spacing, natural: face.uiFont(size: size).lineHeight) { textRenderer(TightInk(tighter: -spacing)).readTextGloss(tighter: -spacing).rukuLetter(ruku, tighter: -spacing) }
         }
     }
 }
@@ -158,11 +159,13 @@ struct FlowingLine: Identifiable, Sendable {
         let position: Int
         /// The word's place in the Qur'an.
         let id: Int
-        let text: String
+        var text: String
         /// The ayah-end sign.
         var isSign = false
         /// The sign is not in the font's own text.
         var isPlainSign = false
+        /// The ruku that ends with the ayah. Its own sign is above this one.
+        var ruku: Ruku?
         var width: CGFloat = 0
     }
     /// The words of one ayah in the line.
@@ -204,6 +207,10 @@ struct FlowingLine: Identifiable, Sendable {
             if !hasSign {
                 words.append(Word(ayah: verse.ayah, position: words.count + 1, id: range.upperBound - 1, text: FlowingLook.endSign(verse.ayah), isSign: true, isPlainSign: true))
             }
+            if let ruku = text.ruku(endingAt: index) {
+                words[words.count - 1].ruku = ruku
+                if face == .indopak { words[words.count - 1].text = Ruku.withoutLetter(words[words.count - 1].text) }
+            }
             return words.filter { !$0.text.isEmpty }
         }
     }
@@ -227,7 +234,7 @@ struct FlowingLine: Identifiable, Sendable {
         }
         for var word in words {
             word.width = measured[word.text] ?? {
-                let line = CTLineCreateWithAttributedString(NSAttributedString(string: word.text, attributes: [.font: word.isPlainSign ? signFont : font]))
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: MushafFont.fromTheRight(word.text), attributes: [.font: word.isPlainSign ? signFont : font]))
                 // A pause mark hangs over the word's left edge. It is kept off the next word.
                 let hangs = max(0, -CTLineGetImageBounds(line, nil).minX - least)
                 let wide = ceil(CTLineGetTypographicBounds(line, nil, nil, nil) + hangs)
@@ -240,7 +247,8 @@ struct FlowingLine: Identifiable, Sendable {
             line.append(word)
             filled += word.width
         }
-        close(font.pointSize * 0.3)
+        // The last line may be nearly full.
+        close(min(font.pointSize * 0.3, line.count > 1 ? (width - filled) / CGFloat(line.count - 1) : .infinity))
         return lines
     }
 }
@@ -291,6 +299,7 @@ struct FlowingLineView<Actions: View>: View {
                             .textRenderer(WordInk(reach: setting.size))
                             .fixedSize()
                             .frame(width: word.width, alignment: .leading)
+                            .overlay { if let ruku = word.ruku { rukuLetter(ruku, over: word) } }
                             .frame(height: height)
                             .readWord(isReadingAloud && isCurrent(word))
                             .padding(.trailing, index == part.words.count - 1 && part.id == line.parts.last?.id ? 0 : line.gap)
@@ -311,6 +320,19 @@ struct FlowingLineView<Actions: View>: View {
         .environment(\.layoutDirection, .rightToLeft)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.text)
+        .accessibilityValue(line.parts.compactMap { $0.words.last?.ruku?.label }.joined(separator: ", "))
+    }
+
+    /// The word's letters end at the right edge of its frame.
+    @ViewBuilder private func rukuLetter(_ ruku: Ruku, over word: FlowingLine.Word) -> some View {
+        let font = word.isPlainSign ? FlowingLook.endSignFont(setting.size) : setting.face.uiFont(size: setting.size)
+        if let letter = RukuLetter(ruku, over: word.text, in: font, isIndoPak: setting.face == .indopak, size: setting.size) {
+            let advance = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: MushafFont.fromTheRight(word.text), attributes: [.font: font])), nil, nil, nil)
+            let drop = (font.ascender + font.descender) / 2
+            RukuLetterShape { letter.path(left: $0.maxX - advance, baseline: $0.midY + drop) }
+                .fill(Palette.goldDeep)
+                .allowsHitTesting(false)
+        }
     }
 
     /// Round where the ayah starts and ends, and straight where it goes on in another line.
@@ -334,13 +356,13 @@ struct FlowingLineView<Actions: View>: View {
         let isCurrent = isCurrent(word) && !isReadingAloud
         // As in the mushafs, a bookmarked ayah has its sign in gold.
         if word.isSign, isBookmarked(word.ayah), !word.isPlainSign {
-            return Text(word.text).font(setting.face.font(size: setting.size)).bold().foregroundStyle(Palette.goldDeep)
+            return Text(MushafFont.fromTheRight(word.text)).font(setting.face.font(size: setting.size)).bold().foregroundStyle(Palette.goldDeep)
         }
         if word.isPlainSign { return Text(word.text).font(Font(FlowingLook.endSignFont(setting.size))).foregroundStyle(isBookmarked(word.ayah) ? Palette.gold : Palette.goldDeep) }
-        if setting.colouring, let coloured = TajweedLetters.shared.coloured(word.id, face: setting.face, size: setting.size, look: TajweedLook(profile: tajweedProfile),
+        if setting.colouring, let coloured = TajweedLetters.shared.coloured(word.id, face: setting.face, size: setting.size, look: TajweedLook(profile: tajweedProfile), rukuApart: word.ruku != nil,
                                                                           faded: current?.ayah == word.ayah && !isCurrent && !isReadingAloud) {
-            return Text(coloured).font(setting.face.font(size: setting.size))
+            return Text(AttributedString("\u{202B}") + coloured + AttributedString("\u{202C}")).font(setting.face.font(size: setting.size))
         }
-        return Text(word.text).font(setting.face.font(size: setting.size)).foregroundStyle(isCurrent ? Palette.green : Palette.ink)
+        return Text(MushafFont.fromTheRight(word.text)).font(setting.face.font(size: setting.size)).foregroundStyle(isCurrent ? Palette.green : Palette.ink)
     }
 }

@@ -275,6 +275,9 @@ Changing surah or translation cancels the earlier load.
 | Mishafi | Quran.com `text_uthmani` | 0.55 |
 | Others | Quran.com `text_uthmani` | 0.35 |
 
+- **A ruku's sign** is above the sign of the ayah that ends it, in every font, Continuous and New Line: a gold ع with the ruku's number in its surah above, how many ayat it has inside, and its number in its parah below. It is the sign of the mushafs' margin at 0.9 × the chosen size, its ع centred over the ayah's circle, 0.05 × the size above the sign and any pause mark on it. It takes the place of the font's own small black ع (U+06E0) and adds no width. The six signs that draw the ع as one with a pause or a sajdah keep theirs, black and without numbers, in the Indo-Pak font.
+- **The rukus** come from the Indo-Pak text: an end sign with U+06E0, or with U+F63C, U+F683, U+F688, U+F68A, U+F68C or U+F68E, which draw the ع as one with a pause or a sajdah. There are 558. A ruku counts in the parah it ends in, by the parahs of Indo-Pak mushafs, in every font.
+- An Indo-Pak word drawn alone is set from the right (U+202B … U+202C). An end sign has no letters that say so, and the marks above its circle would be drawn beside it.
 - Madinah page glyphs are drawn at 1.1 × the chosen size with a small space (0.3 × size) between words.
 - The bundled Arabic is changed for the Madinah font: U+0652 becomes U+06E1, then U+06DF becomes U+0652, and the ayah number is added in Arabic digits.
 
@@ -370,6 +373,7 @@ Points on iOS; use dp.
 | Ayah being recited | The same band, gold at 9%: for a second, and then it fades in 0.6 seconds |
 | Word being recited | The clear gloss of Reading Mode, slightly taller than the band |
 | Bookmarked ayah | Its end sign in deep gold and bold |
+| End of a ruku | A gold ع with the ruku's number in its surah above, how many ayat it has inside, and its number in its parah below, in the left margin, outside the frame, on all three mushafs: 14 wide, at most 0.9 × `H` tall, level with the ayah's circle |
 
 **Surah title line.** A box 0.78 × `H` tall, gold at 13%, with two gold borders. Centre: `سُوْرَةُ` and the name, at the smaller of 0.9 × size and 0.48 × box height, shrinking to 60% if needed. Right: the ayah count under `آیات`. Left: the surah number under `سورۃ`. The numbers are written with 0 to 9.
 

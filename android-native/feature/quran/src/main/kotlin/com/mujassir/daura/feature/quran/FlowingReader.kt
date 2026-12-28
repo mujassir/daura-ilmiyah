@@ -568,11 +568,11 @@ internal fun AyahRow(
             val kept = mark?.texts ?: texts
             val read = if (kept == null) null else remember(verse, font, letters != null, madinah != null) { ReadText(if (font == ArabicFont.IndoPak) Script.IndoPak else if (font == ArabicFont.Madinah && (letters != null || madinah != null)) Script.Madinah else Script.Uthmani) }
             if (read != null) DisposableEffect(read) { kept!![verse] = read; onDispose { if (kept[verse] === read) kept.remove(verse) } }
-            val said = Modifier.semantics { contentDescription = text.plain(verse) }.then(if (read == null) Modifier else Modifier.onPlaced { read.at = it })
+            val said = Modifier.semantics { contentDescription = text.plain(verse); text.rukuEndingAt(verse)?.let { stateDescription = it.label } }.then(if (read == null) Modifier else Modifier.onPlaced { read.at = it })
             if (letters != null) {
-                val words = remember(verse, letters, font) { (text.firstWord(verse)..text.lastWord(verse)).mapNotNull { letters.word(it, font) } }
+                val words = remember(verse, letters, font) { (text.firstWord(verse)..text.lastWord(verse)).mapNotNull { letters.word(it, font) }.let { if (text.rukuEndingAt(verse) == null) it else it.dropLast(1) + it.last().withoutRuku() } }
                 val script = if (font == ArabicFont.IndoPak) Script.IndoPak else Script.Madinah
-                InkText(words, letters, look, size, said, factor = listening.look.factor, read = read) { position.value.takeIf { it > 0 }?.let { text.wordAt(verse, it, script) - 1 } }
+                InkText(words, letters, look, size, said, factor = listening.look.factor, read = read, ruku = text.rukuEndingAt(verse)) { position.value.takeIf { it > 0 }?.let { text.wordAt(verse, it, script) - 1 } }
             } else {
                 val family = bundledFamily(font)
                 val faces = rememberFaces(verse, text, madinah.takeIf { font == ArabicFont.Madinah })

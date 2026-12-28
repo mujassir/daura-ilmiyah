@@ -52,6 +52,8 @@ struct MadinahVerseText: View {
     let size: CGFloat
     /// The word being recited, counted from 1.
     let current: Int?
+    /// The ruku that ends with the ayah.
+    var ruku: Ruku?
     var spacing: CGFloat?
     @Environment(\.isReadingAloud) private var isReadingAloud
     @Environment(\.readingSpan) private var span
@@ -61,7 +63,7 @@ struct MadinahVerseText: View {
     var body: some View {
         line
             .foregroundStyle(Palette.ink)
-            .arabicLineSpacing(spacing ?? size * 0.4, face: .madinah, size: size)
+            .arabicLineSpacing(spacing ?? size * 0.4, face: .madinah, size: size, ruku: letter)
             .readStarts(!isReadingAloud ? [] : fonts == nil ? verse.hafs : verse.glyphs.map(\.code))
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,5 +103,14 @@ struct MadinahVerseText: View {
             } else { line += part }
         }
         return Text(before: before, reading: read, after: line)
+    }
+
+    /// The ruku's sign, above the ayah's.
+    private var letter: RukuLetter? {
+        guard let ruku else { return nil }
+        if fonts != nil, let sign = verse.glyphs.last, let font = MadinahFont.shared.uiFont(page: sign.page, size: size * 1.1) {
+            return RukuLetter(ruku, over: sign.code, in: font, isIndoPak: false, size: size)
+        }
+        return RukuLetter(ruku, over: verse.hafs.last ?? "", in: ArabicFont.madinah.uiFont(size: size), isIndoPak: false, size: size)
     }
 }

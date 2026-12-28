@@ -343,7 +343,7 @@ final class TajweedLetters {
     /// The Indo-Pak font joins some pairs of letters into one shape, which takes the first letter's colour. Those are set
     /// apart, except لا, which would look wrong: there both letters take the colour of a madd on the alif.
     /// Android has the same rule in tools/tajweed_shapes.py.
-    func coloured(_ id: Int, face: ArabicFont, size: CGFloat, look: TajweedLook, faded: Bool = false) -> AttributedString? {
+    func coloured(_ id: Int, face: ArabicFont, size: CGFloat, look: TajweedLook, /* Without the small ع of a ruku, which is drawn by itself. */ rukuApart: Bool = false, faded: Bool = false) -> AttributedString? {
         guard let (text, runs) = word(id, face: face) else { return nil }
         let scalars = Array(text.unicodeScalars)
         let pairs = face == .indopak ? Self.lamAlifs(scalars) : [:]
@@ -361,7 +361,7 @@ final class TajweedLetters {
         while at < scalars.count {
             let end = colours[at...].firstIndex { $0 != colours[at] } ?? scalars.count
             var piece = String.UnicodeScalarView()
-            piece.append(contentsOf: scalars[at..<end])
+            piece.append(contentsOf: scalars[at..<end].filter { !rukuApart || $0.value != Ruku.letter })
             var part = AttributedString(String(piece))
             let color = colours[at]?.color(in: look.profile) ?? Palette.ink
             part.foregroundColor = faded ? color.opacity(0.35) : color
@@ -392,6 +392,8 @@ struct TajweedVerseText: View {
     /// The word being recited, counted from 1.
     let current: Int?
     let look: TajweedLook
+    /// The ruku that ends with the ayah.
+    var ruku: Ruku?
     var spacing: CGFloat?
     @Environment(\.isReadingAloud) private var isReadingAloud
     @Environment(\.readingSpan) private var span
@@ -399,8 +401,8 @@ struct TajweedVerseText: View {
     var body: some View {
         line
             .font(face.font(size: size))
-            .arabicLineSpacing(spacing ?? size * face.lineSpacing, face: face, size: size)
-            .readStarts(isReadingAloud ? words.map { TajweedLetters.shared.coloured($0, face: face, size: size, look: look).map { String($0.characters) } ?? "" } : [], skipsEmpty: true)
+            .arabicLineSpacing(spacing ?? size * face.lineSpacing, face: face, size: size, ruku: letter)
+            .readStarts(isReadingAloud ? words.map { TajweedLetters.shared.coloured($0, face: face, size: size, look: look, rukuApart: ruku != nil).map { String($0.characters) } ?? "" } : [], skipsEmpty: true)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, .rightToLeft)
@@ -411,7 +413,7 @@ struct TajweedVerseText: View {
         var parts = [AttributedString(), AttributedString(), AttributedString()], isFirst = true
         for id in words {
             let isCurrent = current.map { ($0..<$0 + (isReadingAloud ? span : 1)).contains(id - words.lowerBound + 1) } ?? false
-            guard let word = TajweedLetters.shared.coloured(id, face: face, size: size, look: look,
+            guard let word = TajweedLetters.shared.coloured(id, face: face, size: size, look: look, rukuApart: ruku != nil,
                                                            faded: current != nil && !isCurrent && !isReadingAloud),
                   !word.characters.isEmpty else { continue }
             let isRead = isCurrent && isReadingAloud, isAfter = !parts[1].characters.isEmpty
@@ -420,6 +422,12 @@ struct TajweedVerseText: View {
             parts[isRead ? 1 : isAfter ? 2 : 0] += word
         }
         return Text(before: parts[0], reading: parts[1], after: parts[2])
+    }
+
+    /// The ruku's sign, above the ayah's.
+    private var letter: RukuLetter? {
+        guard let ruku, let sign = TajweedLetters.shared.coloured(words.upperBound - 1, face: face, size: size, look: look, rukuApart: true) else { return nil }
+        return RukuLetter(ruku, over: String(sign.characters), in: face.uiFont(size: size), isIndoPak: face == .indopak, size: size)
     }
 }
 

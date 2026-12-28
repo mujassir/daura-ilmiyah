@@ -95,7 +95,7 @@ class MushafPageTest {
             green = Color(0xFF1F6438), greenDeep = Color(0xFF133C29), gold = Color(0xFFA2761C), goldDeep = Color(0xFF835D18), tip = Color(0xFFCC8700), ink = Color(0xFF232930),
             canvas = Color(0xFFF6F4EF), card = Color.White, line = Color(0xFFE2DCCF), stripe = Color(0xFFEFECE5), muted = Color(0xFF6A6C70), red = Color.Red, heroTop = Color.Green, isDark = false,
         )
-        val shown = listOf(MushafKind.Madinah to 1, MushafKind.Madinah to 50, MushafKind.Madinah to 604, MushafKind.Fifteen to 1, MushafKind.Fifteen to 3, MushafKind.Fifteen to 293, MushafKind.Sixteen to 548, MushafKind.Sixteen to 45)
+        val shown = listOf(MushafKind.Madinah to 1, MushafKind.Madinah to 50, MushafKind.Madinah to 604, MushafKind.Madinah to 4, MushafKind.Fifteen to 1, MushafKind.Fifteen to 3, MushafKind.Fifteen to 293, MushafKind.Sixteen to 548, MushafKind.Sixteen to 45)
         for ((kind, page) in shown) for (own in listOf(false, true)) {
             val file = folder?.let { File("$it/p$page.ttf") }?.takeIf { own && kind == MushafKind.Madinah && it.exists() }
             if (own && file == null) continue

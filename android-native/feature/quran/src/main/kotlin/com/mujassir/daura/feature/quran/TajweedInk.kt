@@ -1,5 +1,8 @@
 package com.mujassir.daura.feature.quran
 
+import com.mujassir.daura.core.content.quran.Ruku
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
@@ -118,6 +121,9 @@ class ColouredWord(val text: String, val rules: TajweedWord, val font: ArabicFon
     val letters = text.indices.firstOrNull { at -> at > 0 && text[at] == '\u00A0' && (at..text.lastIndex).none { Character.getType(text[it]) == Character.OTHER_LETTER.toInt() } }?.let { text.substring(0, it) } ?: text
 }
 
+/** Without the small ع of a ruku, which is drawn by itself. */
+internal fun ColouredWord.withoutRuku() = ColouredWord(Ruku.withoutLetter(text), rules, font)
+
 /** All that is needed to colour words. */
 class TajweedLetters(private val quran: QuranText, private val madinah: MadinahWords, private val shapes: TajweedShapes, files: ContentFiles) {
     private val faces = mapOf(ArabicFont.IndoPak to files.typeface(ContentFiles.INDOPAK), ArabicFont.Madinah to files.typeface(ContentFiles.HAFS))
@@ -169,12 +175,12 @@ class TajweedLetters(private val quran: QuranText, private val madinah: MadinahW
  * the others are drawn back then. It is only drawn again, so the list never moves.
  */
 @Composable
-internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: TajweedLook, size: TextUnit, modifier: Modifier = Modifier, isWide: Boolean = true, gap: String = " ", factor: Float = 1f, read: ReadText? = null, current: () -> Int? = { null }) {
+internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: TajweedLook, size: TextUnit, modifier: Modifier = Modifier, isWide: Boolean = true, gap: String = " ", factor: Float = 1f, read: ReadText? = null, /** The ruku that ends with the last word. */ ruku: Ruku? = null, current: () -> Int? = { null }) {
     if (words.isEmpty()) return
     val font = words.first().font
     val family = bundledFamily(font)
     val (ink, isDark) = Daura.colors.ink to Daura.colors.isDark
-    val (text, starts) = remember(words, size, family) {
+    val (text, starts) = remember(words, size, family, ruku) {
         val starts = IntArray(words.size)
         buildAnnotatedString {
             withStyle(SpanStyle(fontFamily = family, fontSize = size)) {
@@ -189,6 +195,10 @@ internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: T
     val pieces = remember(words, letters, look) { words.map { letters.pieces(it, look) } }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val brush = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val gold = Daura.colors.goldDeep
+    val assets = LocalContext.current.assets
+    val density = LocalDensity.current
+    val above = remember(words, size, density, ruku) { if (ruku == null) null else RukuSign.above(words.last().text, paint(font.typeface(assets), with(density) { size.toPx() }), font == ArabicFont.IndoPak) }
     val mark = LocalReadingMark.current
     val gloss = rememberReadGloss { current()?.takeIf { it in words.indices }?.let { layout?.takeIf { set -> set.layoutInput.text == text }?.let { set -> (it + (mark?.words ?: 1) - 1).coerceAtMost(words.lastIndex).let { last -> set.wordAt(starts[it] until starts[last] + words[last].text.length) } } } }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -215,6 +225,7 @@ internal fun InkText(words: List<ColouredWord>, letters: TajweedLetters, look: T
                         native.restoreToCount(saved)
                     }
                 }
+                if (ruku != null && above != null) with(RukuSign) { drawAbove(ruku, above, now, size, ArabicFont.IndoPak.typeface(assets), gold) }
             },
             style = TextStyle(
                 fontSize = size, lineHeight = (font.lineHeight() * factor).em, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),

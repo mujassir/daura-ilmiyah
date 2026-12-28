@@ -487,6 +487,55 @@ class ReadersTest {
         save("continuous-madinah")
     }
 
+    @Test fun `a ruku's sign ends its last ayah in every font`() {
+        val label = runBlocking { quran.text() }.let { it.rukuEndingAt(it.verse(108, 3)!!)!!.label }
+        val font = androidx.compose.runtime.mutableStateOf(ArabicFont.IndoPak)
+        show {
+            // The font is chosen in Settings, so the reader opens anew.
+            androidx.compose.runtime.key(font.value) {
+                val model = androidx.compose.runtime.remember { flowing(108, 1) }
+                CompositionLocalProvider(LocalArabicFont provides font.value) { FlowingReader(rememberNavController(), model, listen, tajweed, ear) }
+            }
+        }
+        for (coloured in listOf(false, true)) for (continuous in listOf(true, false)) for (one in ArabicFont.entries) {
+            tajweed.turn(coloured)
+            settings[LS.continuous] = continuous
+            font.value = one
+            val sign = when (one) { ArabicFont.IndoPak -> "\u06DF"; ArabicFont.Madinah -> "٢"; ArabicFont.System -> "﴿٢﴾" }
+            val isSet = androidx.compose.ui.test.hasStateDescription(label)
+            compose.waitUntil("$one, continuous: $continuous, coloured: $coloured", 8_000) {
+                compose.onAllNodes(isSet).fetchSemanticsNodes().isNotEmpty() && (!continuous || compose.onAllNodes(hasContentDescription(sign, substring = true)).fetchSemanticsNodes().isNotEmpty())
+            }
+            save("ruku-${if (continuous) "running" else "new-line"}-$one${if (coloured) "-coloured" else ""}")
+        }
+    }
+
+    @Test fun `the small letter of a ruku takes the place of the font's own`() {
+        val text = runBlocking { quran.text() }
+        val verses = (0 until 6236).filter { text.rukuEndingAt(it) != null }
+        val pen = paint(ArabicFont.IndoPak.typeface(context.assets), 100f)
+        val signs = verses.map { com.mujassir.daura.core.content.quran.Ruku.withoutLetter(text.word(text.lastWord(it))) }
+        assertTrue(signs.none { '\u06E0' in it })
+        val above = signs.map { RukuSign.above(it, pen, true) }
+        assertEquals(558 to 6, above.size to above.count { it == null })
+        // Over a pause mark it is higher.
+        val circle = above.first()!!.top
+        assertTrue(above.filterNotNull().all { it.top >= circle - 1 })
+        val shown = listOf(2 to 46, 2 to 141, 12 to 42, 96 to 19).map { (surah, ayah) -> text.verse(surah, ayah)!! }
+        show { Column { for (verse in shown) AyahText(setAyah(verse, text, ArabicFont.IndoPak, 30.sp, ArabicFont.IndoPak.family(context.assets), null, null), 30.sp, text, androidx.compose.runtime.remember { mutableIntStateOf(0) }) } }
+        save("ruku-marks")
+    }
+
+    @Test fun `the last line of every surah fits`() {
+        val text = runBlocking { quran.text() }
+        val madinah = runBlocking { quran.madinah() }
+        for (font in ArabicFont.entries) for (surah in 1..114) {
+            val setting = FlowingSetting(font, 70f, 1000f, coloured = false, hasMadinah = true)
+            val line = setLines(text.chapter(surah)!!, text, madinah, font.typeface(context.assets), setting).last()
+            assertTrue("$font $surah", line.words.map { it.width }.sum() + line.gap * (line.words.size - 1) <= 1001f)
+        }
+    }
+
     @Test fun `the lines hold every word, and fit`() {
         val text = runBlocking { quran.text() }
         val madinah = runBlocking { quran.madinah() }
@@ -516,6 +565,7 @@ class ReadersTest {
         settings[LS.continuous] = true
         show { FlowingReader(rememberNavController(), flowing(111, 1), listen, tajweed, ear) }
         wait("Al-Masad")
+        waitSaid("Reading Mode")
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Reading Mode").performClick()
         // The lines are set beside the clock of the test.
