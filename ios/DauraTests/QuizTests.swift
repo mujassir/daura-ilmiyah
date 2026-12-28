@@ -1,0 +1,291 @@
+import UserNotifications
+import XCTest
+@testable import Daura
+
+/// Daura Live Quiz: the contract, the card's states, the countdown, a round, and the reminders. All questions are made up.
+final class QuizTests: XCTestCase {
+    private let start: Int64 = 1_800_000_000_000
+    private let minute: Int64 = 60_000
+
+    private func json(state: String = "open", on: Bool = true, me: String = "null", last: String = "null", round: Bool = true) -> String {
+        let one = """
+        {"id":"r1","startsAt":\(start),"joinOpensAt":\(start - minute),"registerClosesAt":\(start - minute),"state":"\(state)",
+         "questions":25,"answerSeconds":20,"revealSeconds":4,"points":10,"joined":128,"later":"ignored"}
+        """
+        return """
+        {"serverTime":\(start - 86_400_000),"on":\(on),"title":"Daura Live Quiz","rules":null,"round":\(round ? one : "null"),
+         "following":{"id":"r2","startsAt":\(start + 604_800_000)},"lastResults":\(last),"me":\(me),"new":{"field":1}}
+        """
+    }
+
+    private func next(_ text: String) throws -> QuizNext { try JSONDecoder().decode(QuizNext.self, from: Data(text.utf8)) }
+    private func me(_ registered: Bool, _ enrolled: Bool = false, following: Bool = false) -> String {
+        #"{"name":"Bilal","email":"bilal@example.com","registered":\#(registered),"enrolled":\#(enrolled),"followingRegistered":\#(following)}"#
+    }
+
+    // MARK: The contract
+
+    func testNextIsRead() throws {
+        let read = try next(json(me: me(true, true)))
+        XCTAssertEqual(read.round?.state, .open)
+        XCTAssertEqual(read.me?.enrolled, true)
+        XCTAssertEqual(read.followingTarget?.joinOpensAt, start + 604_800_000 - minute)
+        XCTAssertEqual(try next(json(state: "something new")).round?.state, .unknown)
+        XCTAssertEqual(try JSONDecoder().decode(QuizNext.self, from: JSONEncoder().encode(read)), read)
+    }
+
+    func testMessagesAreRead() throws {
+        let welcome = QuizMessage.read(#"{"type":"welcome","serverTime":5,"startsAt":9,"key":"k","joined":3,"total":25,"points":0,"me":{"name":"Omar","registered":false,"enrolled":false}}"#)
+        XCTAssertEqual(welcome?.serverTime, 5)
+        guard case .welcome(let body) = welcome?.message else { return XCTFail() }
+        XCTAssertEqual(body.key, "k")
+        XCTAssertEqual(QuizMessage.read(#"{"type":"count","joined":7}"#)?.message, .count(7))
+        XCTAssertEqual(QuizMessage.read(#"{"type":"accepted","index":2,"choice":"b"}"#)?.message, .accepted(index: 2, choice: "b"))
+        XCTAssertEqual(QuizMessage.read(#"{"type":"error","code":"full","message":"No room"}"#)?.message, .error(code: "full", message: "No room"))
+        XCTAssertNil(QuizMessage.read("pong"))
+        XCTAssertNil(QuizMessage.read(#"{"type":"confetti"}"#))
+        // `right` is not relied on, whatever it is.
+        for right in ["true", "3"] {
+            guard case .reveal(let reveal) = QuizMessage.read(#"{"type":"reveal","serverTime":1,"index":0,"correct":"a","yourChoice":null,"right":\#(right),"points":0,"until":4}"#)?.message else { return XCTFail() }
+            XCTAssertNil(reveal.yourChoice)
+        }
+    }
+
+    func testResultsAreRead() throws {
+        let text = """
+        {"roundId":"r1","title":"Daura Live Quiz","startsAt":1,"questions":1,"winners":[{"place":1,"name":"A","points":10},{"place":1,"name":"B","points":10}],
+         "me":{"name":"Omar","registered":false,"enrolled":false,"points":0,"right":0,"total":1,"averageMs":null,"place":null},
+         "review":[{"index":0,"text":{"en":"Q","ur":"","roman":""},"options":[{"id":"a","text":{"en":"One","ur":"","roman":""}}],"correct":"a","yourChoice":null,"chapter":4,"lesson":null}]}
+        """
+        let results = try JSONDecoder().decode(QuizResults.self, from: Data(text.utf8))
+        XCTAssertNil(results.me?.averageMs)
+        XCTAssertEqual(results.winners.map(\.place), [1, 1])
+    }
+
+    func testTextFallsBackToEnglish() {
+        let text = QuizText(en: "Hands", ur: "", roman: "Haath")
+        XCTAssertEqual(text[.urdu], "Hands")
+        XCTAssertEqual(text[.roman], "Haath")
+        XCTAssertFalse(text.isUrdu(.urdu))
+        XCTAssertEqual(207.quizDigits(true), "۲۰۷")
+    }
+
+    // MARK: The card
+
+    private func moment(_ now: Int64, _ text: String, joined: Set<String> = [], seen: String? = nil, question: Int? = nil) throws -> QuizMoment {
+        QuizMoment.at(now, next: try next(text), memory: QuizMemory(joined: joined, seen: seen, question: question))
+    }
+
+    func testCardIsHidden() throws {
+        XCTAssertEqual(QuizMoment.at(start, next: nil, memory: QuizMemory()), .hidden)
+        XCTAssertEqual(try moment(start, json(on: false)), .hidden)
+        XCTAssertEqual(try moment(start, json(round: false)), .hidden)
+    }
+
+    func testCardBefore() throws {
+        let before = start - 86_400_000, round = try XCTUnwrap(next(json()).target)
+        XCTAssertEqual(try moment(before, json()), .open(round))
+        XCTAssertEqual(try moment(before, json(me: me(false))), .open(round))
+        XCTAssertEqual(try moment(before, json(me: me(true))), .registered(round, enrolled: false))
+        XCTAssertEqual(try moment(before, json(me: me(true, true))), .registered(round, enrolled: true))
+    }
+
+    func testCardWithEarlierResults() throws {
+        let before = start - 86_400_000, round = try XCTUnwrap(next(json()).target)
+        XCTAssertEqual(try moment(before, json(last: #""r0""#)), .finished(results: "r0", next: round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#), seen: "r0"), .open(round))
+        XCTAssertEqual(try moment(before, json(me: me(true), last: #""r0""#)), .registered(round, enrolled: false))
+    }
+
+    /// The time alone moves the card on, also while the server cannot be reached.
+    func testCardInTheLastMinuteAndAfter() throws {
+        let text = json(), round = try XCTUnwrap(next(text).target), after = try next(text).followingTarget
+        XCTAssertEqual(try moment(start - minute - 1, text), .open(round))
+        XCTAssertEqual(try moment(start - minute, text), .joining(round, registered: false, joined: 128))
+        XCTAssertEqual(try moment(start - 1, json(me: me(true))), .joining(round, registered: true, joined: 128))
+        XCTAssertEqual(try moment(start, text), .missed(next: after, registered: false))
+        XCTAssertEqual(try moment(start, json(me: me(false, following: true))), .missed(next: after, registered: true))
+        XCTAssertEqual(try moment(start, text, joined: ["r1"]), .playing(round: "r1", question: 1, total: 25))
+        XCTAssertEqual(try moment(start + 6 * 24_000 + 5, text, joined: ["r1"]), .playing(round: "r1", question: 7, total: 25))
+        XCTAssertEqual(try moment(start + 6 * 24_000 + 5, text, joined: ["r1"], question: 6), .playing(round: "r1", question: 6, total: 25))
+        XCTAssertEqual(try moment(start + 600_000, text, joined: ["r1"]), .playing(round: "r1", question: 25, total: 25))
+        XCTAssertEqual(try moment(start + 660_000, text), .finished(results: "r1", next: after))
+        XCTAssertEqual(try moment(start + 200_000_000, text), .hidden)
+        XCTAssertEqual(try moment(start + 1, json(state: "finished")), .finished(results: "r1", next: after))
+        XCTAssertEqual(try moment(start - minute, json(state: "cancelled")), .cancelled(next: after, registered: false))
+    }
+
+    func testServerIsAskedWhenTheCardChanges() throws {
+        let next = try next(json())
+        XCTAssertEqual(QuizMoment.change(after: start - 86_400_000, next: next), start - minute)
+        XCTAssertEqual(QuizMoment.change(after: start - minute, next: next), start)
+        XCTAssertEqual(QuizMoment.change(after: start, next: next), start + 600_000)
+        XCTAssertNil(QuizMoment.change(after: start + 660_000, next: next))
+        XCTAssertNil(QuizMoment.change(after: 0, next: nil))
+    }
+
+    // MARK: The countdown
+
+    func testClockFollowsTheServer() {
+        var clock = QuizClock()
+        XCTAssertNil(clock.now(ticks: 0))
+        clock.set(50_000, sent: 1000, received: 1200) // 100 ms each way
+        XCTAssertEqual(clock.now(ticks: 1200), 50_100)
+        XCTAssertEqual(clock.now(ticks: 2200), 51_100)
+        // Messages: the quickest one counts, a slow one does not set the time back.
+        clock.hear(60_000, received: 10_300, isFirst: true)
+        clock.hear(61_000, received: 11_050, isFirst: false)
+        clock.hear(62_000, received: 13_000, isFirst: false)
+        XCTAssertEqual(clock.now(ticks: 13_000), 62_950)
+    }
+
+    func testSeconds() {
+        XCTAssertEqual(QuizClock.seconds(until: 20_000, now: 0), 20)
+        XCTAssertEqual(QuizClock.seconds(until: 20_000, now: 1), 20)
+        XCTAssertEqual(QuizClock.seconds(until: 20_000, now: 19_999), 1)
+        XCTAssertEqual(QuizClock.seconds(until: 20_000, now: 20_000), 0)
+        XCTAssertEqual(QuizClock.seconds(until: 20_000, now: 99_000), 0)
+        XCTAssertEqual(QuizClock.text(42), "0:42")
+        XCTAssertEqual(QuizClock.text(605), "10:05")
+        XCTAssertEqual(QuizClock.spoken(61), "1 minute 1 second")
+        XCTAssertEqual(QuizClock.spoken(0), "0 seconds")
+        XCTAssertEqual(QuizClock.share(from: 0, to: 10, now: 4), 0.6)
+        XCTAssertEqual(QuizClock.share(from: 0, to: 10, now: -5), 1)
+        XCTAssertEqual(QuizDate.wait(until: 2 * 86_400_000, now: 0), "2 days")
+        XCTAssertEqual(QuizDate.wait(until: 3_600_000, now: 0), "1 hour")
+        XCTAssertEqual(QuizDate.wait(until: 61_000, now: 0), "2 minutes")
+        XCTAssertEqual([1, 2, 3, 4, 11, 12, 13, 21, 112].map(quizOrdinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "112th"])
+        XCTAssertEqual(QuizDate.day(1_799_269_200_000, zone: .gmt), "Wednesday 6 January")
+    }
+
+    // MARK: A round
+
+    private let options = ["a", "b", "c", "d"].map { QuizOption(id: $0, text: QuizText(en: $0)) }
+    private func question(_ index: Int, yours: String? = nil, points: Int = 0) -> QuizMessage {
+        .question(QuizQuestion(index: index, total: 5, text: QuizText(en: "Made up?"), options: options, opensAt: 1000, closesAt: 21_000, yourChoice: yours, points: points))
+    }
+
+    func testFirstTapIsFinal() {
+        var play = QuizPlay()
+        play.hear(question(0))
+        XCTAssertFalse(play.tap("a", now: 999))
+        XCTAssertFalse(play.tap("x", now: 5000))
+        XCTAssertTrue(play.tap("a", now: 5000))
+        XCTAssertFalse(play.tap("b", now: 5001))
+        XCTAssertEqual(play.answer, .sending)
+        play.hear(.accepted(index: 0, choice: "a"))
+        XCTAssertEqual(play.answer, .sent)
+        play.hear(.reveal(QuizReveal(index: 0, correct: "a", yourChoice: "a", points: 10, until: 25_000)))
+        XCTAssertTrue(play.isRight)
+        XCTAssertEqual(play.gained, 10)
+        XCTAssertFalse(play.tap("b", now: 6000))
+        play.hear(question(1, points: 10))
+        XCTAssertNil(play.choice)
+        XCTAssertNil(play.reveal)
+        XCTAssertFalse(play.tap("a", now: 21_000)) // closed
+    }
+
+    func testComingBack() {
+        // The tap was lost with the connection: it is still to be sent.
+        var play = QuizPlay()
+        play.hear(question(3))
+        _ = play.tap("c", now: 2000)
+        play.hear(question(3))
+        XCTAssertEqual(play.choice, "c")
+        XCTAssertEqual(play.answer, .sending)
+        // The server has it, or had another one first.
+        play.hear(question(3, yours: "d"))
+        XCTAssertEqual(play.choice, "d")
+        XCTAssertEqual(play.answer, .sent)
+        // Back during the answer: the question, then its reveal.
+        var fresh = QuizPlay()
+        fresh.hear(question(4))
+        fresh.hear(.reveal(QuizReveal(index: 4, correct: "a", yourChoice: nil, points: 30, until: 25_000)))
+        XCTAssertEqual(fresh.phase, .reveal)
+        XCTAssertFalse(fresh.isRight)
+    }
+
+    func testLateAndRefused() {
+        var play = QuizPlay()
+        play.hear(question(0))
+        _ = play.tap("a", now: 20_999)
+        play.hear(.late(index: 0))
+        XCTAssertEqual(play.answer, .late)
+        play.hear(.reveal(QuizReveal(index: 0, correct: "a", yourChoice: nil, points: 0, until: 25_000)))
+        XCTAssertFalse(play.isRight) // right, but not counted
+        play.hear(.cancelled)
+        XCTAssertTrue(play.isOver)
+        var refused = QuizPlay()
+        refused.hear(.error(code: "full", message: ""))
+        XCTAssertTrue(refused.isOver)
+        XCTAssertTrue({ var play = QuizPlay(); play.hear(question(0)); return play.isOverdue(now: 23_501) }())
+    }
+
+    func testShuffleStays() {
+        let first = QuizShuffle.order(options, device: "d", round: "r", index: 0)
+        XCTAssertEqual(first, QuizShuffle.order(options.reversed(), device: "d", round: "r", index: 0))
+        XCTAssertEqual(Set(first), Set(options))
+        // Every option comes to every place about as often.
+        var places = [Int](repeating: 0, count: 4)
+        for index in 0..<2000 { places[QuizShuffle.order(options, device: "d", round: "r", index: index).firstIndex { $0.id == "a" }!] += 1 }
+        XCTAssertTrue(places.allSatisfy { (400...600).contains($0) }, "\(places)")
+    }
+
+    // MARK: Reminders
+
+    func testReminders() throws {
+        let round = try XCTUnwrap(next(json()).target)
+        var choice = QuizReminderChoice()
+        XCTAssertEqual(QuizReminder.plan(choice, for: round, title: "Q", now: 0).map(\.time), [start - 10 * minute, start - minute])
+        choice.hour = true
+        XCTAssertEqual(QuizReminder.plan(choice, for: round, title: "Q", now: 0).map(\.kind), [.hour, .tenMinutes, .joining])
+        XCTAssertEqual(QuizReminder.plan(choice, for: round, title: "Q", now: start - 5 * minute).map(\.kind), [.joining])
+        XCTAssertEqual(QuizReminder.plan(choice, for: round, title: "Q", now: start), [])
+        // Joining opens ten minutes before: one of the two is enough.
+        var early = round
+        early.joinOpensAt = start - 10 * minute
+        XCTAssertEqual(QuizReminder.plan(QuizReminderChoice(), for: early, title: "Q", now: 0).map(\.kind), [.joining])
+    }
+
+    func testRemindersFollowTheRound() throws {
+        let read = try next(json())
+        XCTAssertEqual(QuizReminder.round("r1", in: read)?.startsAt, start)
+        XCTAssertEqual(QuizReminder.round("r2", in: read)?.startsAt, start + 604_800_000)
+        XCTAssertNil(QuizReminder.round("r0", in: read))
+        XCTAssertNil(QuizReminder.round("r1", in: try next(json(on: false))))
+        XCTAssertNil(QuizReminder.round("r1", in: try next(json(state: "cancelled"))))
+    }
+
+    func testReminderRequest() throws {
+        let reminder = QuizReminder(kind: .joining, time: 4_000_000_000_000, title: "Q", body: "B")
+        let request = reminder.request(sound: false)
+        XCTAssertNil(request.content.sound)
+        XCTAssertNotNil(reminder.request(sound: true).content.sound)
+        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.nextTriggerDate(), Date(timeIntervalSince1970: 4_000_000_000))
+        // This device's clock is five minutes behind the server's.
+        let shifted = try XCTUnwrap(reminder.request(sound: true, skew: 300_000).trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(shifted.nextTriggerDate(), Date(timeIntervalSince1970: 4_000_000_000 - 300))
+    }
+
+    /// iOS keeps the 64 soonest notifications: however many salah alerts there are, the quiz's fit too.
+    func testSalahAlertsLeaveRoom() {
+        let now = Date()
+        let prayers = (0..<200).map { PrayerMoment(kind: .dhuhr, date: now.addingTimeInterval(Double($0 + 1) * 3600)) }
+        XCTAssertLessThanOrEqual(SalahAlertPlan().alerts(for: prayers, after: now).count + QuizReminder.most, 64)
+    }
+
+    func testLink() {
+        XCTAssertTrue(QuizLink.isLink(URL(string: "daura://quiz")!))
+        XCTAssertFalse(QuizLink.isLink(URL(string: "daura://learn")!))
+        XCTAssertFalse(QuizLink.isLink(URL(string: "https://quiz")!))
+        XCTAssertEqual(QuizAPI.play(round: "r1")?.path(), "/v1/rounds/r1/play")
+    }
+
+    func testLessonOfAQuestion() {
+        let topic = SalahBook.topics[20]
+        XCTAssertEqual(QuizLesson(chapter: 1, lesson: topic.id)?.topic?.id, topic.id)
+        XCTAssertEqual(QuizLesson(chapter: 4, lesson: "unknown")?.step, .chapter(4))
+        XCTAssertNil(QuizLesson(chapter: nil, lesson: nil))
+    }
+}

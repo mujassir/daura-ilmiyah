@@ -30,6 +30,7 @@ struct DauraApp: App {
             if phase == .active {
                 PrayerLog.shared.reload()
                 FamilyDevice.opened()
+                QuizStore.shared.cameBack()
             }
             WidgetSync.refresh()
         }
@@ -90,6 +91,7 @@ struct RootView: View {
     @State private var sharing: SharePiece?
     @State private var news = News.shared
     @State private var again = ReadingAgain.shared
+    @State private var quiz = QuizStore.shared
     @AppStorage(ReadingAyah.openKey) private var isReading = false
 
     /// It is for the parent, and waits while the app reopened in Reading Mode.
@@ -107,6 +109,8 @@ struct RootView: View {
         case result(FamilyAlerts.Result)
         /// A shared conversation, or the course for a link to a lesson it does not have.
         case arabic(ArabicPlace?)
+        /// The live quiz, from a reminder or its link. Children do not take part.
+        case quiz
     }
 
     private func open(_ item: ForParent) {
@@ -119,12 +123,21 @@ struct RootView: View {
         switch item {
         case .pair(let code): pairing = PairingCode(code: code)
         case .result(let found): result = found
+        case .quiz: openQuiz()
         case .arabic(let place):
             guard ArabicStore.isShown else { return noArabic = true }
             ArabicStore.shared.asked = .init(place: place)
             learnTurn += 1
             (tab, section) = (.learn, .arabic)
         }
+    }
+
+    /// Closes what is open over the app first: joining is open for a short time only.
+    private func openQuiz() {
+        guard !quiz.isShown else { return }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let root = window?.rootViewController, root.presentedViewController != nil else { return quiz.open() }
+        root.dismiss(animated: false) { quiz.open() }
     }
 
     /// Opens the share preview over Today. On the profile screen it waits until somebody is chosen.
@@ -191,6 +204,15 @@ struct RootView: View {
             } cancel: { asking = false }
         }
         .sheet(item: $result) { FinishedLessonView(result: $0) }
+        .fullScreenCover(isPresented: $quiz.isShown) { QuizScreen() }
+        .onChange(of: quiz.asked, initial: true) { _, asked in
+            guard asked > 0, !Family.isPairedDevice else { return }
+            quiz.asked = 0
+            ReadingAgain.shared.isShown = false
+            open(.quiz)
+        }
+        // Somebody else uses the app now, or Myself was locked. The round goes on, and the card leads back to it.
+        .onChange(of: profiles.isMyself) { _, isMyself in if !isMyself { quiz.close() } }
         .onOpenURL { url in
             // The link says where to go.
             ReadingAgain.shared.isShown = false
@@ -199,6 +221,7 @@ struct RootView: View {
                 if FamilyAPI.isSetUp, family.role == .none { open(.pair(code)) }
                 return
             }
+            if QuizLink.isLink(url) { return quiz.asked += 1 }
             if ArabicPlace.isLink(url) { return open(.arabic(ArabicPlace(link: url))) }
             guard let link = DauraLink(url: url) else { return }
             tab = AppTab(link)

@@ -1,0 +1,282 @@
+import Foundation
+import Observation
+
+/// What the server's messages add up to on this device. A value, so that DauraTests can play a round through it.
+struct QuizPlay: Equatable {
+    enum Phase: Equatable {
+        /// Not let in yet.
+        case joining
+        /// In, and no question yet.
+        case waiting
+        case question
+        case reveal
+        case finished
+        case cancelled
+        case refused(code: String, message: String)
+    }
+
+    enum Answer: Equatable { case none, sending, sent, late }
+
+    var phase = Phase.joining
+    var welcome: QuizWelcome?
+    var joined = 0
+    var question: QuizQuestion?
+    var reveal: QuizReveal?
+    var points = 0
+    /// What the last answer added.
+    var gained = 0
+    /// The first tap. It is never changed by a second one.
+    var choice: String?
+    var answer = Answer.none
+
+    var isOver: Bool {
+        switch phase {
+        case .finished, .cancelled, .refused: true
+        default: false
+        }
+    }
+
+    var isRight: Bool { reveal.map { $0.correct == $0.yourChoice } ?? false }
+
+    mutating func hear(_ message: QuizMessage) {
+        switch message {
+        case .welcome(let welcome):
+            self.welcome = welcome
+            joined = welcome.joined ?? joined
+            points = welcome.points ?? points
+            if phase == .joining { phase = .waiting }
+        case .count(let count): joined = count
+        case .question(let new):
+            if new.index != question?.index { (choice, answer) = (nil, .none) }
+            if let given = new.yourChoice { (choice, answer) = (given, .sent) } else if choice != nil, answer == .sent { answer = .sending }
+            (question, reveal, phase) = (new, nil, .question)
+            points = new.points ?? points
+        case .accepted(let index, let given):
+            guard index == question?.index else { return }
+            (choice, answer) = (given, .sent)
+        case .late(let index):
+            guard index == question?.index, answer != .sent else { return }
+            answer = .late
+        case .reveal(let new):
+            guard new.index == question?.index else { return }
+            if new.yourChoice != nil { (choice, answer) = (new.yourChoice, .sent) } else if choice != nil { answer = .late }
+            gained = max(0, (new.points ?? points) - points)
+            points = new.points ?? points
+            (reveal, phase) = (new, .reveal)
+        case .finished: phase = .finished
+        case .cancelled: phase = .cancelled
+        case .error(let code, let message): phase = .refused(code: code, message: message)
+        }
+    }
+
+    /// Whether the tap counts and is to be sent.
+    mutating func tap(_ option: String, now: Int64) -> Bool {
+        guard phase == .question, let question, choice == nil, now >= question.opensAt, now < question.closesAt,
+              question.options.contains(where: { $0.id == option }) else { return false }
+        (choice, answer) = (option, .sending)
+        return true
+    }
+
+    /// Something should have come by now, so the connection may be dead without saying so.
+    func isOverdue(now: Int64) -> Bool {
+        switch phase {
+        case .waiting: welcome.map { now > $0.startsAt + 3000 } ?? false
+        case .question: question.map { now > $0.closesAt + 2500 } ?? false
+        case .reveal: reveal.map { now > $0.until + 3000 } ?? false
+        default: false
+        }
+    }
+}
+
+/// The live connection of one round: it joins, answers, and comes back by itself when the connection drops.
+@MainActor @Observable
+final class QuizLive {
+    enum Entry: Equatable { case key(String), token(String), name(String) }
+
+    private(set) var round: String?
+    private(set) var play = QuizPlay()
+    private(set) var isConnected = false
+    /// For the screen: gone longer than a moment.
+    private(set) var isLost = false
+
+    /// The server let this device in, with the key to come back.
+    @ObservationIgnored var onWelcome: ((String, QuizWelcome) -> Void)?
+    /// The server's time in a message, and whether it is the first of a connection.
+    @ObservationIgnored var onTime: ((Int64, Int64, Bool) -> Void)?
+    /// The key is no longer known.
+    @ObservationIgnored var onBadKey: ((String) -> Void)?
+    @ObservationIgnored var now: () -> Int64 = { 0 }
+
+    @ObservationIgnored private var entry: Entry?
+    @ObservationIgnored private var fallback: Entry?
+    @ObservationIgnored private var device = ""
+    @ObservationIgnored private var socket: URLSessionWebSocketTask?
+    /// Goes up with each connection, so that an old one is not listened to any more.
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var opened: Int64 = 0
+    @ObservationIgnored private var heard: Int64 = 0
+    @ObservationIgnored private var asked: Int64?
+    @ObservationIgnored private var sent: Int64 = 0
+    @ObservationIgnored private var lostAt: Int64?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored private var retry: Task<Void, Never>?
+
+    private static let session: URLSession = {
+        let settings = URLSessionConfiguration.ephemeral
+        settings.timeoutIntervalForRequest = 60 // the pings notice a dead connection much sooner
+        return URLSession(configuration: settings)
+    }()
+
+    var isOn: Bool { round != nil && !play.isOver }
+
+    /// `fallback`: for when the key is no longer known.
+    func join(_ round: String, as entry: Entry, fallback: Entry? = nil, device: String) {
+        leave()
+        (self.round, self.entry, self.fallback, self.device) = (round, entry, fallback, device)
+        play = QuizPlay()
+        failures = 0
+        connect()
+        watch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.look()
+            }
+        }
+    }
+
+    /// Closes the connection. The server goes on, and the key opens it again.
+    func leave() {
+        turn += 1
+        watch?.cancel()
+        retry?.cancel()
+        socket?.cancel(with: .normalClosure, reason: nil)
+        (socket, round, isConnected, isLost, lostAt) = (nil, nil, false, false, nil)
+    }
+
+    func tap(_ option: String) {
+        guard play.tap(option, now: now()) else { return }
+        sendAnswer()
+    }
+
+    /// The app was away; iOS closes its connections then, often without a word.
+    func cameBack() {
+        guard isOn, QuizClock.ticks() - heard > 2000 else { return }
+        failures = 0
+        reconnect()
+    }
+
+    private func connect() {
+        guard let round, let entry, let url = QuizAPI.play(round: round) else { return }
+        turn += 1
+        let mine = turn
+        socket?.cancel(with: .goingAway, reason: nil)
+        let socket = Self.session.webSocketTask(with: url)
+        self.socket = socket
+        (opened, heard, asked) = (QuizClock.ticks(), QuizClock.ticks(), nil)
+        socket.resume()
+        var join: [String: Any] = ["type": "join", "device": device, "platform": "ios"]
+        switch entry {
+        case .key(let key): join["key"] = key
+        case .token(let token): join["token"] = token
+        case .name(let name): join["name"] = name
+        }
+        send(join)
+        Task { [weak self] in
+            var isFirst = true
+            while true {
+                do {
+                    let message = try await socket.receive()
+                    let received = QuizClock.ticks()
+                    guard let self, self.turn == mine else { return }
+                    self.heard = received
+                    self.asked = nil
+                    guard case .string(let text) = message, let (said, time) = QuizMessage.read(text) else { continue }
+                    if let time {
+                        self.onTime?(time, received, isFirst)
+                        isFirst = false
+                    }
+                    self.hear(said)
+                } catch {
+                    guard let self, self.turn == mine else { return }
+                    self.reconnect()
+                    return
+                }
+            }
+        }
+    }
+
+    private func hear(_ message: QuizMessage) {
+        guard let round else { return }
+        if case .error(let code, _) = message, case .key = entry, code == "unknown_player" {
+            onBadKey?(round)
+            if let fallback, play.welcome == nil {
+                (entry, self.fallback) = (fallback, nil)
+                return connect()
+            }
+        }
+        if case .welcome(let welcome) = message {
+            (isConnected, isLost, lostAt, failures) = (true, false, nil, 0)
+            entry = .key(welcome.key)
+            onWelcome?(round, welcome)
+        }
+        play.hear(message)
+        // The tap did not reach the server before the connection dropped.
+        if case .question = message, play.choice != nil, play.answer == .sending { sendAnswer() }
+        if play.isOver { stop() }
+    }
+
+    private func stop() {
+        turn += 1
+        watch?.cancel()
+        retry?.cancel()
+        socket?.cancel(with: .normalClosure, reason: nil)
+        (socket, isConnected, isLost) = (nil, false, false)
+    }
+
+    private func reconnect() {
+        guard isOn else { return }
+        turn += 1
+        socket?.cancel(with: .goingAway, reason: nil)
+        socket = nil
+        isConnected = false
+        lostAt = lostAt ?? QuizClock.ticks()
+        // A little apart, or every phone would come back at the same moment.
+        let wait = failures == 0 ? Double.random(in: 0...0.3) : min(4, 0.5 * pow(2, Double(failures - 1))) + .random(in: 0...0.5)
+        failures += 1
+        retry?.cancel()
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            if !Task.isCancelled { self?.connect() }
+        }
+    }
+
+    /// Once a second: is the connection still alive?
+    private func look() {
+        guard isOn else { return }
+        let ticks = QuizClock.ticks()
+        isLost = lostAt.map { ticks - $0 > 1200 } ?? (play.phase == .joining && ticks - opened > 3000)
+        guard socket != nil else { return }
+        let age = ticks - opened
+        if !isConnected { if age > 8000 { reconnect() }; return }
+        if let asked { if ticks - asked > 4000 { return reconnect() } } else if ticks - heard > 10_000 {
+            asked = ticks
+            socket?.send(.string("ping")) { _ in }
+        }
+        if play.answer == .sending, ticks - sent > 3000, age > 3000 { return reconnect() }
+        if play.isOverdue(now: now()), age > 5000 { reconnect() }
+    }
+
+    private func sendAnswer() {
+        guard let question = play.question, let choice = play.choice else { return }
+        sent = QuizClock.ticks()
+        guard isConnected else { return } // sent with the question that comes after the reconnect
+        send(["type": "answer", "index": question.index, "choice": choice])
+    }
+
+    private func send(_ message: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        // A failure shows in `receive` too, which reconnects.
+        socket?.send(.string(String(decoding: data, as: UTF8.self))) { _ in }
+    }
+}

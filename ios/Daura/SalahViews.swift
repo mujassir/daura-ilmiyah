@@ -364,6 +364,7 @@ struct SalahView: View {
                         Button { open(chapter) } label: { row(chapter) }.buttonStyle(.plain)
                     }
                 }
+                QuizCard()
                 Text("From the summary of “The Prophet’s Prayer” by Shaykh al-Albani, with pictures prepared by Mahmood ad-Dulaimi.")
                     .font(.footnote).foregroundStyle(Palette.muted).padding(.top, 4)
             }

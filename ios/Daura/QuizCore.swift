@@ -1,0 +1,457 @@
+import CryptoKit
+import Foundation
+
+// Daura Live Quiz without its screens: what the server says (the contract is quiz/API.md in the server's repository),
+// the server's time, the card's states and the plan of the reminders. Foundation only, so that DauraTests can check it.
+
+// MARK: - What the server says
+
+/// A text in the three languages of Learn Salah.
+struct QuizText: Codable, Hashable {
+    var en: String
+    var ur: String
+    var roman: String
+
+    init(en: String, ur: String = "", roman: String = "") { (self.en, self.ur, self.roman) = (en, ur, roman) }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        en = try values.decodeIfPresent(String.self, forKey: .en) ?? ""
+        ur = try values.decodeIfPresent(String.self, forKey: .ur) ?? ""
+        roman = try values.decodeIfPresent(String.self, forKey: .roman) ?? ""
+    }
+
+    subscript(language: SalahLanguage) -> String {
+        let wanted = switch language {
+        case .english: en
+        case .urdu: ur
+        case .roman: roman
+        }
+        return wanted.isEmpty ? en : wanted
+    }
+
+    /// Whether this text is there in Urdu, and so runs from the right.
+    func isUrdu(_ language: SalahLanguage) -> Bool { language == .urdu && !ur.isEmpty }
+}
+
+struct QuizOption: Codable, Hashable, Identifiable {
+    var id: String
+    var text: QuizText
+}
+
+/// `GET /v1/next`
+struct QuizNext: Codable, Equatable {
+    struct Round: Codable, Equatable {
+        enum State: String, Codable { case open, joining, running, finished, cancelled, unknown
+            init(from decoder: Decoder) throws { self = try State(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .unknown }
+        }
+
+        var id: String
+        var startsAt: Int64
+        var joinOpensAt: Int64
+        var registerClosesAt: Int64
+        var state: State
+        var questions: Int
+        var answerSeconds: Double
+        var revealSeconds: Double
+        var points: Int
+        var joined: Int?
+
+        /// When the last answer has been shown, if nothing delays the round.
+        var endsAt: Int64 { startsAt + Int64(Double(questions) * (answerSeconds + revealSeconds) * 1000) }
+        /// The next round is told with its start only: joining opens as long before it as before this one.
+        func opening(of start: Int64) -> Int64 { start - (startsAt - joinOpensAt) }
+    }
+
+    struct Following: Codable, Equatable {
+        var id: String
+        var startsAt: Int64
+    }
+
+    struct Me: Codable, Equatable {
+        var name: String
+        var email: String?
+        var registered: Bool
+        var enrolled: Bool
+        var followingRegistered: Bool?
+    }
+
+    var serverTime: Int64
+    var on: Bool
+    var title: String
+    var rules: QuizText?
+    var round: Round?
+    var following: Following?
+    var lastResults: String?
+    var me: Me?
+}
+
+/// `POST /v1/register`
+struct QuizRegistered: Decodable {
+    var token: String?
+    var me: QuizNext.Me?
+}
+
+/// `GET /v1/rounds/{id}/results`
+struct QuizResults: Codable, Equatable {
+    struct Winner: Codable, Hashable { var place: Int; var name: String; var points: Int }
+    struct Me: Codable, Equatable {
+        var name: String
+        var registered: Bool
+        var enrolled: Bool
+        var points: Int
+        var right: Int
+        var total: Int
+        var averageMs: Double?
+        var place: Int?
+    }
+    struct Review: Codable, Equatable, Identifiable {
+        var index: Int
+        var text: QuizText
+        var options: [QuizOption]
+        var correct: String
+        var yourChoice: String?
+        var chapter: Int?
+        var lesson: String?
+        var id: Int { index }
+    }
+
+    var roundId: String
+    var title: String
+    var startsAt: Int64
+    var questions: Int
+    var winners: [Winner]
+    var me: Me?
+    var review: [Review]
+}
+
+// MARK: - The live round
+
+struct QuizQuestion: Decodable, Equatable {
+    var index: Int
+    var total: Int
+    var text: QuizText
+    var options: [QuizOption]
+    var opensAt: Int64
+    var closesAt: Int64
+    var yourChoice: String?
+    var points: Int?
+}
+
+struct QuizReveal: Decodable, Equatable {
+    var index: Int
+    var correct: String
+    var yourChoice: String?
+    var points: Int?
+    var until: Int64
+    /// Not in the first version of the contract; shown when they come.
+    var chapter: Int?
+    var lesson: String?
+}
+
+struct QuizWelcome: Decodable, Equatable {
+    struct Me: Decodable, Equatable { var name: String; var registered: Bool; var enrolled: Bool }
+    var startsAt: Int64
+    var key: String
+    var joined: Int?
+    var total: Int
+    var points: Int?
+    var me: Me
+}
+
+enum QuizMessage: Equatable {
+    case welcome(QuizWelcome)
+    case count(Int)
+    case question(QuizQuestion)
+    case accepted(index: Int, choice: String)
+    case late(index: Int)
+    case reveal(QuizReveal)
+    case finished
+    case cancelled
+    case error(code: String, message: String)
+
+    private struct Head: Decodable {
+        var type: String
+        var serverTime: Int64?
+        var joined: Int?
+        var index: Int?
+        var choice: String?
+        var code: String?
+        var message: String?
+    }
+
+    /// nil for a type this version does not know, and for text that is not a message, such as the `pong`.
+    static func read(_ text: String) -> (message: QuizMessage, serverTime: Int64?)? {
+        let data = Data(text.utf8), decoder = JSONDecoder()
+        guard let head = try? decoder.decode(Head.self, from: data) else { return nil }
+        func body<T: Decodable>(_ type: T.Type) -> T? { try? decoder.decode(type, from: data) }
+        let message: QuizMessage? = switch head.type {
+        case "welcome": body(QuizWelcome.self).map(QuizMessage.welcome)
+        case "count": head.joined.map(QuizMessage.count)
+        case "question": body(QuizQuestion.self).map(QuizMessage.question)
+        case "accepted": if let index = head.index, let choice = head.choice { .accepted(index: index, choice: choice) } else { nil }
+        case "late": head.index.map(QuizMessage.late)
+        case "reveal": body(QuizReveal.self).map(QuizMessage.reveal)
+        case "finished": .finished
+        case "cancelled": .cancelled
+        case "error": .error(code: head.code ?? "", message: head.message ?? "")
+        default: nil
+        }
+        return message.map { ($0, head.serverTime) }
+    }
+}
+
+/// The order of the options on this device. Worked out, not drawn, so that it is the same after a reconnect, after the
+/// app was closed, and in the review.
+enum QuizShuffle {
+    static func order(_ options: [QuizOption], device: String, round: String, index: Int) -> [QuizOption] {
+        func rank(_ option: QuizOption) -> String {
+            SHA256.hash(data: Data("\(device)|\(round)|\(index)|\(option.id)".utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        return options.map { (rank($0), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}
+
+// MARK: - Time
+
+/// The server's time, carried on by the device's own steady counter. Changing the device's clock does not move it.
+struct QuizClock: Equatable {
+    /// Milliseconds since the device started, also while it sleeps.
+    static func ticks() -> Int64 { Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000) }
+
+    /// The server's time minus the counter.
+    private(set) var offset: Int64?
+
+    /// An answer to a request: the server wrote its time somewhere between the two.
+    mutating func set(_ serverTime: Int64, sent: Int64, received: Int64) { offset = serverTime + (received - sent) / 2 - received }
+
+    /// A message the server sent by itself can only arrive late, so of several the one that took the least time is right.
+    mutating func hear(_ serverTime: Int64, received: Int64, isFirst: Bool) {
+        let heard = serverTime - received
+        offset = isFirst ? heard : max(offset ?? heard, heard)
+    }
+
+    func now(ticks: Int64 = QuizClock.ticks()) -> Int64? { offset.map { $0 + ticks } }
+
+    /// Whole seconds left, counting the one that has begun: 0 only when the time is over.
+    static func seconds(until end: Int64, now: Int64) -> Int { Int(max(0, (end - now + 999) / 1000)) }
+
+    /// How much of a stretch of time is left, from 1 to 0.
+    static func share(from start: Int64, to end: Int64, now: Int64) -> Double {
+        end > start ? min(1, max(0, Double(end - now) / Double(end - start))) : 0
+    }
+
+    /// 0:42
+    static func text(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
+
+    /// "42 seconds", as VoiceOver should say it.
+    static func spoken(_ seconds: Int) -> String {
+        let minutes = seconds / 60, rest = seconds % 60
+        return [minutes > 0 ? "\(minutes) minute\(minutes == 1 ? "" : "s")" : nil, rest > 0 || minutes == 0 ? "\(rest) second\(rest == 1 ? "" : "s")" : nil]
+            .compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+/// Dates as the quiz says them, in the player's own time zone.
+enum QuizDate {
+    private static func written(_ time: Int64, _ format: String, _ zone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB") // the app's own language, not the device's
+        formatter.timeZone = zone
+        formatter.dateFormat = format
+        return formatter.string(from: date(time))
+    }
+
+    static func date(_ time: Int64) -> Date { Date(timeIntervalSince1970: Double(time) / 1000) }
+    static func weekday(_ time: Int64, zone: TimeZone = .current) -> String { written(time, "EEEE", zone) }
+    /// Friday 8 January
+    static func day(_ time: Int64, zone: TimeZone = .current) -> String { written(time, "EEEE d MMMM", zone) }
+    /// 9:00 PM, or 21:00 on a device that shows 24 hours.
+    static func clock(_ time: Int64, zone: TimeZone = .current) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.timeZone = zone
+        return date(time).formatted(style)
+    }
+    /// Friday 8 January, 9:00 PM
+    static func full(_ time: Int64) -> String { "\(day(time)), \(clock(time))" }
+    /// Friday at 8:59 PM
+    static func short(_ time: Int64) -> String { "\(weekday(time)) at \(clock(time))" }
+
+    /// 2 days, 5 hours, 12 minutes: the largest unit that fits.
+    static func wait(until time: Int64, now: Int64) -> String {
+        let minutes = max(1, Int((time - now + 59_999) / 60_000))
+        func say(_ count: Int, _ unit: String) -> String { "\(count) \(unit)\(count == 1 ? "" : "s")" }
+        if minutes >= 24 * 60 { return say(Int((Double(minutes) / 1440).rounded()), "day") }
+        if minutes >= 60 { return say(Int((Double(minutes) / 60).rounded()), "hour") }
+        return say(minutes, "minute")
+    }
+}
+
+func quizOrdinal(_ number: Int) -> String {
+    let ending = (11...13).contains(number % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][number % 10] ?? "th"
+    return "\(number)\(ending)"
+}
+
+// MARK: - The card
+
+/// A round someone can register for or be reminded of.
+struct QuizTarget: Hashable {
+    var id: String
+    var startsAt: Int64
+    var joinOpensAt: Int64
+    var registerClosesAt: Int64
+}
+
+extension QuizNext {
+    var target: QuizTarget? {
+        round.map { QuizTarget(id: $0.id, startsAt: $0.startsAt, joinOpensAt: $0.joinOpensAt, registerClosesAt: $0.registerClosesAt) }
+    }
+
+    var followingTarget: QuizTarget? {
+        guard let round, let following else { return nil }
+        return QuizTarget(id: following.id, startsAt: following.startsAt, joinOpensAt: round.opening(of: following.startsAt),
+                          registerClosesAt: following.startsAt - (round.startsAt - round.registerClosesAt))
+    }
+}
+
+/// What this device remembers that the card depends on.
+struct QuizMemory: Equatable {
+    /// Rounds this device joined.
+    var joined: Set<String> = []
+    /// The last results opened here.
+    var seen: String?
+    /// The question on the screen, counted from 1, when the live connection knows it.
+    var question: Int?
+}
+
+/// The card at each moment, and with it what the quiz opens with.
+enum QuizMoment: Equatable {
+    case hidden
+    /// Before, not registered.
+    case open(QuizTarget)
+    /// Before, registered: waiting for the prize list, or chosen.
+    case registered(QuizTarget, enrolled: Bool)
+    /// The last minute.
+    case joining(QuizTarget, registered: Bool, joined: Int)
+    /// Running, and this device joined.
+    case playing(round: String, question: Int, total: Int)
+    /// Running, and this device did not join.
+    case missed(next: QuizTarget?, registered: Bool)
+    /// Over, and its results not opened here yet.
+    case finished(results: String, next: QuizTarget?)
+    case cancelled(next: QuizTarget?, registered: Bool)
+
+    /// How long after its end a round that the server could not be asked about is still spoken of.
+    private static let stale: Int64 = 24 * 3600 * 1000
+    /// A round may end a little later than planned.
+    private static let slack: Int64 = 60_000
+
+    static func at(_ now: Int64, next: QuizNext?, memory: QuizMemory) -> QuizMoment {
+        guard let next, next.on, let round = next.round, let target = next.target else { return .hidden }
+        let me = next.me, after = next.followingTarget, afterRegistered = me?.followingRegistered ?? false
+        if round.state == .cancelled { return .cancelled(next: after, registered: afterRegistered) }
+        let isOver = round.state == .finished || now >= round.endsAt + slack
+        if isOver {
+            guard now < round.endsAt + stale else { return .hidden }
+            return .finished(results: round.id, next: after)
+        }
+        if now >= round.startsAt || round.state == .running {
+            guard memory.joined.contains(round.id) else { return .missed(next: after, registered: afterRegistered) }
+            let each = max(1, Int64((round.answerSeconds + round.revealSeconds) * 1000))
+            let number = memory.question ?? Int((now - round.startsAt) / each) + 1
+            return .playing(round: round.id, question: min(max(1, number), round.questions), total: round.questions)
+        }
+        if now >= round.joinOpensAt { return .joining(target, registered: me?.registered ?? false, joined: round.joined ?? 0) }
+        if let me, me.registered { return .registered(target, enrolled: me.enrolled) }
+        if let last = next.lastResults, last != memory.seen { return .finished(results: last, next: target) }
+        return .open(target)
+    }
+
+    /// When the card changes by itself next, so that the server is asked then.
+    static func change(after now: Int64, next: QuizNext?) -> Int64? {
+        guard let next, next.on, let round = next.round else { return nil }
+        return [round.registerClosesAt, round.joinOpensAt, round.startsAt, round.endsAt, round.endsAt + slack].filter { $0 > now }.min()
+    }
+}
+
+// MARK: - Reminders
+
+/// When to be reminded, as chosen by the player and kept for the next round.
+struct QuizReminderChoice: Codable, Equatable {
+    var hour = false
+    var tenMinutes = true
+    var joining = true
+    var sound = true
+}
+
+struct QuizReminder: Equatable, Identifiable {
+    enum Kind: String, CaseIterable {
+        case hour, tenMinutes, joining
+        var title: String {
+            switch self {
+            case .hour: "1 hour before"
+            case .tenMinutes: "10 minutes before"
+            case .joining: "When joining opens"
+            }
+        }
+        func time(_ round: QuizTarget) -> Int64 {
+            switch self {
+            case .hour: round.startsAt - 3_600_000
+            case .tenMinutes: round.startsAt - 600_000
+            case .joining: round.joinOpensAt
+            }
+        }
+    }
+
+    /// iOS keeps the 64 soonest notifications of an app. `SalahAlertPlan.most` leaves these free, one for each kind.
+    static let most = Kind.allCases.count
+    static let prefix = "quiz-"
+
+    var kind: Kind
+    var time: Int64
+    var title: String
+    var body: String
+    var id: String { Self.prefix + kind.rawValue }
+
+    /// The reminders still to come for a round, soonest first.
+    static func plan(_ choice: QuizReminderChoice, for round: QuizTarget, title: String, now: Int64) -> [QuizReminder] {
+        let start = QuizDate.clock(round.startsAt), opens = QuizDate.clock(round.joinOpensAt)
+        return Kind.allCases.compactMap { kind -> QuizReminder? in
+            let time = kind.time(round)
+            let isOn = switch kind {
+            case .hour: choice.hour
+            // Joining may be set to open just as early; then one of the two is enough.
+            case .tenMinutes: choice.tenMinutes && !(choice.joining && time == round.joinOpensAt)
+            case .joining: choice.joining
+            }
+            guard isOn, time > now else { return nil }
+            let body = switch kind {
+            case .hour: "Starts in 1 hour, at \(start). Joining opens at \(opens)."
+            case .tenMinutes: "Starts in 10 minutes, at \(start). Nobody can join after that."
+            case .joining: "Joining is open. The quiz starts at \(start)."
+            }
+            return QuizReminder(kind: kind, time: time, title: title, body: body)
+        }
+        .sorted { $0.time < $1.time }
+    }
+
+    /// The round the reminders are for, as the server has it now: moved, or nil when it is gone, cancelled or turned off.
+    static func round(_ id: String, in next: QuizNext) -> QuizTarget? {
+        guard next.on else { return nil }
+        if let round = next.round, round.id == id { return round.state == .cancelled || round.state == .finished ? nil : next.target }
+        return next.followingTarget.flatMap { $0.id == id ? $0 : nil }
+    }
+}
+
+// MARK: - Names
+
+enum QuizName {
+    static let longest = 20
+    /// Only what saves a useless request: the server decides about the rest.
+    static func isPossible(_ name: String) -> Bool { (1...longest).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count) }
+}
+
+enum QuizLink {
+    static let url = URL(string: "daura://quiz")!
+    static func isLink(_ url: URL) -> Bool { url.scheme == "daura" && url.host() == "quiz" }
+}

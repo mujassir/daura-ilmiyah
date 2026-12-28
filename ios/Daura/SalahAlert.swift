@@ -23,8 +23,8 @@ struct SalahAlertPlan: Equatable {
     }
 
     static let step = 5, longest = 60
-    /// iOS keeps the 64 soonest notifications of an app. A few are left free.
-    static let most = 60
+    /// iOS keeps the 64 soonest notifications of an app. The quiz's reminders have places of their own, and one is left free.
+    static let most = 64 - QuizReminder.most - 1
 
     var moment = Moment.both
     /// The Live Activity from the salah time to iqamah, when iqamah is used.

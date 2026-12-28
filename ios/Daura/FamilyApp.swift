@@ -103,12 +103,21 @@ final class FamilyAlerts: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler done: @escaping @Sendable () -> Void) {
         let info = response.notification.request.content.userInfo
+        let isQuiz = info["kind"] as? String == "quiz"
         let isQaida = info["practice"] as? String == "qaida"
         let lesson = info["kind"] as? String == "attempt" ? (info["lessonId"] as? String).flatMap(UUID.init) : nil
         DispatchQueue.main.async {
             if let lesson { FamilyAlerts.shared.tapped = Result(lesson: lesson, isQaida: isQaida) }
+            if isQuiz { QuizStore.shared.asked += 1 }
             done()
         }
+    }
+
+    /// With Daura open, iOS shows only the quiz's reminders, and none to someone who is already in it.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler show: @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
+        let isQuiz = notification.request.content.userInfo["kind"] as? String == "quiz"
+        DispatchQueue.main.async { show(isQuiz && !QuizStore.shared.live.isOn && !Family.isChildDevice ? [.banner, .list, .sound] : []) }
     }
 }
 

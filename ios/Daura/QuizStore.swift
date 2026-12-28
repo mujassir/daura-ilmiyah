@@ -1,0 +1,309 @@
+import Foundation
+import Observation
+import UserNotifications
+
+/// The quiz on this device: the next round, the player, the reminders and the live connection.
+@MainActor @Observable
+final class QuizStore {
+    static let shared = QuizStore()
+
+    private(set) var next: QuizNext?
+    private(set) var memory = QuizMemory()
+    private(set) var clock = QuizClock()
+    let live = QuizLive()
+    /// The quiz covers the app.
+    var isShown = false
+    /// Goes up when a reminder or a daura://quiz link asks for the quiz.
+    var asked = 0
+    /// What the quiz opens with, when it was not the card's own button.
+    @ObservationIgnored var askedResults: String?
+    @ObservationIgnored var askedRegister: QuizTarget?
+    /// The last name and confirmed email used, to fill in.
+    private(set) var name = UserDefaults.standard.string(forKey: "quiz.name") ?? ""
+    private(set) var email = UserDefaults.standard.string(forKey: "quiz.email") ?? ""
+
+    private(set) var choice: QuizReminderChoice
+    /// The round the reminders are set for.
+    private(set) var reminded: String?
+    /// iOS does not allow this app's notifications.
+    private(set) var areNotificationsOff = false
+    /// Rounds put into the calendar from here.
+    private(set) var calendar: String?
+
+    @ObservationIgnored private var secrets = QuizSecrets.load()
+    @ObservationIgnored private var fetched: Int64?
+    @ObservationIgnored private var tried: Int64?
+    @ObservationIgnored private var isAsking = false
+    /// The server's time less the device's, for before the server answers.
+    @ObservationIgnored private var skew = Int64(UserDefaults.standard.integer(forKey: "quiz.skew"))
+
+    /// One for this app on this device, made for the quiz only.
+    @ObservationIgnored let device: String = {
+        if let saved = UserDefaults.standard.string(forKey: "quiz.device") { return saved }
+        let new = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(new, forKey: "quiz.device")
+        return new
+    }()
+
+    private init() {
+        let defaults = UserDefaults.standard
+        func saved<T: Decodable>(_ key: String) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+        next = saved("quiz.next")
+        choice = saved("quiz.reminders") ?? QuizReminderChoice()
+        reminded = defaults.string(forKey: "quiz.reminded")
+        calendar = defaults.string(forKey: "quiz.calendar")
+        memory.seen = defaults.string(forKey: "quiz.seen")
+        memory.joined = Set(secrets.rounds.map(\.id))
+        live.now = { [unowned self] in now }
+        live.onTime = { [unowned self] in clock.hear($0, received: $1, isFirst: $2) }
+        live.onWelcome = { [unowned self] round, welcome in
+            secrets.set(welcome.key, for: round)
+            keepSecrets()
+        }
+        live.onBadKey = { [unowned self] round in
+            secrets.set(nil, for: round)
+            keepSecrets()
+        }
+    }
+
+    /// Children do not take part: not in their profiles, nor on their own devices.
+    var isAllowed: Bool { !Family.isChildDevice && QuizAPI.base != nil }
+
+    var now: Int64 { clock.now() ?? Int64(Date().timeIntervalSince1970 * 1000) + skew }
+
+    var moment: QuizMoment {
+        guard isAllowed else { return .hidden }
+        var memory = memory
+        if live.isOn, let question = live.play.question { memory.question = question.index + 1 }
+        return QuizMoment.at(now, next: next, memory: memory)
+    }
+
+    var title: String { next?.title ?? "Daura Live Quiz" }
+    var hasToken: Bool { secrets.token != nil }
+    private var api: QuizAPI { QuizAPI(token: secrets.token) }
+
+    // MARK: Keeping up with the server
+
+    /// Runs while the card or the quiz is on the screen.
+    func follow() async {
+        while !Task.isCancelled {
+            if isDue { await refresh() }
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// The app came to the front.
+    func cameBack() {
+        guard !Family.isPairedDevice else { return stopReminders() }
+        (fetched, tried) = (nil, nil)
+        live.cameBack()
+        // Without the card on the screen it is asked only if there are reminders that may have to move.
+        if reminded != nil { Task { await refresh() } }
+    }
+
+    private var isDue: Bool {
+        guard isAllowed, !live.isOn else { return false }
+        let ticks = QuizClock.ticks()
+        // After a failure not at once again.
+        if let tried, ticks - tried < 10_000, fetched.map({ $0 < tried }) ?? true { return false }
+        guard let fetched, let offset = clock.offset else { return true }
+        let age = ticks - fetched
+        // A little after the change, and not every phone at once.
+        if let change = QuizMoment.change(after: fetched + offset, next: next), now > change + spread { return true }
+        switch moment {
+        case .joining: return age > 15_000
+        case .playing, .missed: return age > 60_000
+        case .finished(let results, _): return age > (next?.round?.id == results ? 15_000 : 600_000)
+        default: return age > 600_000
+        }
+    }
+
+    @ObservationIgnored private let spread = Int64.random(in: 200...2000)
+
+    func refresh() async {
+        guard !isAsking, QuizAPI.base != nil, !Family.isPairedDevice else { return }
+        isAsking = true
+        defer { isAsking = false }
+        let token = secrets.token, sent = QuizClock.ticks()
+        tried = sent
+        guard let new = try? await api.next() else { return }
+        let received = QuizClock.ticks()
+        // Registered or signed out meanwhile: what came is about the player of before.
+        guard token == secrets.token else { return }
+        fetched = received
+        if !live.isOn { clock.set(new.serverTime, sent: sent, received: received) }
+        skew = now - Int64(Date().timeIntervalSince1970 * 1000)
+        UserDefaults.standard.set(Int(skew), forKey: "quiz.skew")
+        next = new
+        keep(new, "quiz.next")
+        if let me = new.me { remember(me) } else if token != nil { forgetToken() }
+        await planReminders()
+    }
+
+    private func keep<T: Encodable>(_ value: T, _ key: String) { UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key) }
+
+    private func remember(_ me: QuizNext.Me) {
+        remember(name: me.name)
+        guard let new = me.email else { return }
+        email = new
+        UserDefaults.standard.set(new, forKey: "quiz.email")
+    }
+
+    private func remember(name new: String) {
+        name = new
+        UserDefaults.standard.set(new, forKey: "quiz.name")
+    }
+
+    private func keepSecrets() {
+        memory.joined = Set(secrets.rounds.map(\.id))
+        secrets.save()
+    }
+
+    private func forgetToken() {
+        secrets.token = nil
+        next?.me = nil
+        keepSecrets()
+    }
+
+    // MARK: The player
+
+    func sendCode(email: String) async throws { try await api.sendCode(email: email, device: device) }
+
+    /// With `code` for a new email; without, for the one confirmed on this device before.
+    func register(_ round: QuizTarget, name: String, email: String? = nil, code: String? = nil) async throws {
+        do {
+            // A code makes a player of its own; an old token must not speak for another email.
+            let api = code == nil ? api : QuizAPI()
+            let done = try await api.register(round: round.id, name: name, email: email, code: code, device: device)
+            if let token = done.token { secrets.token = token }
+            keepSecrets()
+            apply(done.me)
+            if let email { self.email = email; UserDefaults.standard.set(email, forKey: "quiz.email") }
+        } catch let error as QuizError {
+            if error.code == "unauthorized" { forgetToken() }
+            if ["closed", "full", "already_registered"].contains(error.code) { Task { await refresh() } }
+            throw error
+        }
+    }
+
+    func cancel(_ round: QuizTarget) async throws {
+        apply(try await api.cancel(round: round.id).me)
+        if reminded == round.id { stopReminders() }
+    }
+
+    func deletePlayer() async throws {
+        do { try await api.deletePlayer() } catch let error as QuizError where error.code == "unauthorized" {} // gone already
+        secrets = QuizSecrets()
+        keepSecrets()
+        next?.me = nil
+        (name, email) = ("", "")
+        for key in ["quiz.name", "quiz.email"] { UserDefaults.standard.removeObject(forKey: key) }
+        stopReminders()
+    }
+
+    private func apply(_ me: QuizNext.Me?) {
+        guard let me else { return }
+        next?.me = me
+        if let next { keep(next, "quiz.next") }
+        remember(me)
+    }
+
+    // MARK: The live round
+
+    /// As the registered player, or with a name only.
+    func join(_ round: String, name: String? = nil) {
+        if let name { remember(name: name) }
+        let fresh: QuizLive.Entry? = name.map { .name($0) } ?? (next?.me?.registered == true ? secrets.token.map { .token($0) } : nil)
+        let key = secrets.key(round).map(QuizLive.Entry.key)
+        guard let entry = key ?? fresh else { return }
+        live.join(round, as: entry, fallback: key == nil ? nil : fresh, device: device)
+    }
+
+    func hasKey(_ round: String) -> Bool { secrets.key(round) != nil }
+
+    func leave() {
+        live.leave()
+        fetched = nil // the card shows at once where the round is
+    }
+
+    func results(_ round: String) async throws -> QuizResults {
+        // A registered player has a token too, but only the key is there for everyone who joined.
+        do { return try await api.results(round: round, key: secrets.key(round)) } catch let error as QuizError {
+            guard case .server(401, _, _) = error, secrets.key(round) != nil else { throw error }
+            return try await api.results(round: round, key: nil)
+        }
+    }
+
+    func saw(results round: String) {
+        memory.seen = round
+        UserDefaults.standard.set(round, forKey: "quiz.seen")
+    }
+
+    func report(_ name: String, round: String) async throws { try await api.report(round: round, name: name, device: device) }
+
+    // MARK: Reminders
+
+    /// Those still to come for this round, if they are set.
+    func reminders(for round: QuizTarget) -> [QuizReminder] {
+        reminded == round.id ? QuizReminder.plan(choice, for: round, title: title, now: now) : []
+    }
+
+    func setReminders(_ new: QuizReminderChoice, for round: QuizTarget) async {
+        choice = new
+        keep(new, "quiz.reminders")
+        guard new.hour || new.tenMinutes || new.joining else { return stopReminders() }
+        reminded = round.id
+        UserDefaults.standard.set(round.id, forKey: "quiz.reminded")
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        await checkNotifications()
+        await planReminders()
+    }
+
+    func checkNotifications() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        areNotificationsOff = status == .denied
+    }
+
+    func addedToCalendar(_ round: QuizTarget) {
+        calendar = round.id
+        UserDefaults.standard.set(round.id, forKey: "quiz.calendar")
+    }
+
+    private func stopReminders() {
+        reminded = nil
+        UserDefaults.standard.removeObject(forKey: "quiz.reminded")
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: QuizReminder.Kind.allCases.map { QuizReminder.prefix + $0.rawValue })
+    }
+
+    /// Sets them again for the round as the server has it now, or takes them away with it.
+    private func planReminders() async {
+        guard let reminded, let next else { return }
+        guard let round = QuizReminder.round(reminded, in: next) else { return stopReminders() }
+        let plan = QuizReminder.plan(choice, for: round, title: next.title, now: now)
+        let center = UNUserNotificationCenter.current()
+        let left = Set(plan.map(\.id))
+        center.removePendingNotificationRequests(withIdentifiers: QuizReminder.Kind.allCases.map { QuizReminder.prefix + $0.rawValue }.filter { !left.contains($0) })
+        for reminder in plan {
+            try? await center.add(reminder.request(sound: choice.sound, skew: skew))
+        }
+    }
+}
+
+extension QuizReminder {
+    /// `skew`: how far the server's clock is ahead of this device's, which iOS goes by.
+    func request(sound: Bool, skew: Int64 = 0) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = sound ? .default : nil
+        content.userInfo = ["kind": "quiz"]
+        // In UTC, so that it stays the same moment for someone who travels.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: QuizDate.date(time - (abs(skew) > 2000 ? skew : 0)))
+        parts.calendar = calendar
+        parts.timeZone = .gmt
+        // The same id takes the place of the earlier one.
+        return UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+    }
+}
