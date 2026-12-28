@@ -96,13 +96,16 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
 internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit) = Page(padding, end = {
     if (results.review.isNotEmpty()) MainButton("See all answers", onClick = onReview)
     if (next != null) SecondButton(if (next.registered) "You’re registered for ${times.day(next.startsAt)}" else "Register for ${times.day(next.startsAt)}", onClick = onNext)
-    if (results.winners.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
+    if (results.won.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
     OrganiserNote(hasRules, onRules)
 }) {
-    if (results.winners.isEmpty()) HeroCard {
-        Text("No winners this time", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(if ((results.prizePlayers ?: 0) > 0) "Nobody in the prize round scored a point." else "Nobody played for the prize in this quiz.", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-    } else Winners(results.winners.sortedBy { it.place })
+    if (results.won.isEmpty()) HeroCard {
+        val hadPlayers = (results.prizePlayers ?: 0) > 0 || results.me?.enrolled == true
+        Text(
+            if (hadPlayers) "Nobody won this time: no prize player had a right answer." else "There were no prize players in this quiz.",
+            Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        )
+    } else Winners(results.won.sortedBy { it.place })
     results.me?.let { ReportCard(it, results) }
     results.me?.takeIf { !it.enrolled }?.let { me ->
         Note(
@@ -112,6 +115,10 @@ internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken:
     }
     if (results.me == null) Note("You did not play in this quiz.")
 }
+
+/** Nobody takes a place with 0 points, whatever the server says. */
+private val QuizResults.won get() = winners.filter { it.points > 0 }
+private val QuizResults.Mine.won get() = place?.takeIf { points > 0 }
 
 private val Silver = Color(0xFFC9CDD2)
 private val Bronze = Color(0xFFD9A074)
@@ -149,9 +156,9 @@ private fun Winners(winners: List<QuizResults.Winner>) {
 private fun ReportCard(me: QuizResults.Mine, results: QuizResults) = DauraCard {
     val players = results.prizePlayers
     Text("Your report card", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
-    val place = me.place
+    val place = me.won
     Text(if (place != null) "${ordinal(place)} place" else count(me.points, "point"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Daura.colors.green)
-    Text(if (place == null) "Well played, ${me.name}" else if (players != null) "of ${count(players, "player")} in the prize round" else "in the prize round", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.ink)
+    Text(if (place == null) (if (me.points > 0) "Well played, ${me.name}" else "Thank you for playing, ${me.name}") else if (players != null) "of ${count(players, "player")} in the prize round" else "in the prize round", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.ink)
     HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Daura.colors.line)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Arrangement.spacedBy(12.dp)) {
         if (place != null) Fact("${me.points}", if (me.points == 1) "point" else "points")

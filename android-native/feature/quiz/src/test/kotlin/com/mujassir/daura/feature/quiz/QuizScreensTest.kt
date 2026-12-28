@@ -416,10 +416,18 @@ class QuizScreensTest {
     @Test fun `no winners, and why`() {
         var players by mutableStateOf(0)
         show { ResultsPage(PaddingValues(), results(null).copy(winners = emptyList(), prizePlayers = players), false, null, times, true, {}, {}, {}, {}) }
-        see("No winners this time", "Nobody played for the prize")
+        see("There were no prize players in this quiz.")
         miss("Report a winner")
         players = 1
-        see("Nobody in the prize round scored a point.")
+        see("Nobody won this time: no prize player had a right answer.")
+        miss("no prize players")
+    }
+
+    @Test fun `nobody takes a place with 0 points`() {
+        val me = QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 0, right = 0, total = 5, place = 1)
+        show { ResultsPage(PaddingValues(), results(me).copy(winners = listOf(QuizResults.Winner(1, "Maryam", 0)), prizePlayers = 1), true, null, times, true, {}, {}, {}, {}) }
+        see("Nobody won this time", "0 points", "Thank you for playing, Bilal")
+        miss("1st", "Maryam", "Well played", "in the prize round", "Report a winner")
     }
 
     @Test fun `results that are refused lead back to the plain card`() {
