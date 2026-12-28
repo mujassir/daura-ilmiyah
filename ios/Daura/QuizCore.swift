@@ -181,6 +181,10 @@ struct QuizResults: Codable, Equatable {
     /// Questions this player gave no answer to in time.
     var missed: Int { review.count { $0.yourChoice == nil } }
     var wrong: Int { max(0, (me?.total ?? 0) - (me?.right ?? 0) - missed) }
+    /// The place to tell of. Nobody wins without a right answer, though the server counts places for them too.
+    var place: Int? { me.flatMap { $0.points > 0 ? $0.place : nil } }
+    /// Instead of the winners, when there are none.
+    var nobody: String { (prizePlayers ?? 0) > 0 ? "Nobody won this time: no prize player had a right answer." : "There were no prize players in this quiz." }
 }
 
 // MARK: - The live round

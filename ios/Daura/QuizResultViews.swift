@@ -77,7 +77,7 @@ struct QuizResultsView: View {
                 VStack(spacing: 14) {
                     Text("Winners").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                     if results.winners.isEmpty {
-                        Text("There were no prize players in this quiz.").font(.subheadline).opacity(0.88).padding(.bottom, 8)
+                        Text(results.nobody).multilineTextAlignment(.center).font(.subheadline).opacity(0.88).padding(.bottom, 8)
                     } else if results.winners.count <= 3, !textSize.isAccessibilitySize {
                         QuizPodium(winners: results.winners).padding(.bottom, -20) // it stands on the card's edge
                     } else {
@@ -87,7 +87,7 @@ struct QuizResultsView: View {
                 .frame(maxWidth: .infinity)
             }
             if let me = results.me { report(me, results) }
-            if let note = note(results.me) { Text(note).font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
+            if let note = note(results) { Text(note).font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
             if !results.winners.isEmpty {
                 Button { asksReport = true } label: { Label(news ?? "Report a winner’s name", systemImage: news == nil ? "flag" : "checkmark").font(.footnote.weight(.semibold)).frame(minHeight: 44) }
                     .disabled(news != nil)
@@ -130,8 +130,8 @@ struct QuizResultsView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Your report card").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
             VStack(alignment: .leading, spacing: 2) {
-                Text(me.place.map { "\(quizOrdinal($0)) place" } ?? "\(me.points) points").font(.title.weight(.bold)).foregroundStyle(Palette.green)
-                Text(me.place != nil ? "\(results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round"), with \(me.points) points" : "Well played, \(me.name)").foregroundStyle(Palette.ink)
+                Text(results.place.map { "\(quizOrdinal($0)) place" } ?? "\(me.points) points").font(.title.weight(.bold)).foregroundStyle(Palette.green)
+                Text(results.place != nil ? "\(results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round"), with \(me.points) points" : "Well played, \(me.name)").foregroundStyle(Palette.ink)
             }
             Divider()
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
@@ -155,9 +155,9 @@ struct QuizResultsView: View {
         .accessibilityLabel(spoken ?? "\(value) \(name)")
     }
 
-    private func note(_ me: QuizResults.Me?) -> String? {
-        guard let me else { return "You did not play this time." }
-        if let place = me.place { return place <= 3 ? "Well done! The organiser writes to the winners at their registered email." : nil }
+    private func note(_ results: QuizResults) -> String? {
+        guard let me = results.me else { return "You did not play this time." }
+        if let place = results.place { return place <= 3 ? "Well done! The organiser writes to the winners at their registered email." : nil }
         if me.enrolled { return nil }
         return me.registered ? "You were not chosen for the prize round this time, so this score has no place."
             : "You joined just to play, so this score has no place. Register with your email to be considered for the prize in a later quiz."

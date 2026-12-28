@@ -71,6 +71,20 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual([answered.wrong, answered.missed], [1, 0])
     }
 
+    /// The server gives a prize player with no right answer a place, and no winners.
+    func testNobodyWinsWithoutARightAnswer() throws {
+        func results(_ points: Int, players: Int) throws -> QuizResults {
+            try JSONDecoder().decode(QuizResults.self, from: Data("""
+            {"roundId":"r1","title":"Q","startsAt":1,"questions":0,"prizePlayers":\(players),"winners":[],"review":[],
+             "me":{"name":"Omar","registered":true,"enrolled":true,"points":\(points),"right":0,"total":1,"averageMs":null,"place":1}}
+            """.utf8))
+        }
+        XCTAssertNil(try results(0, players: 1).place)
+        XCTAssertEqual(try results(10, players: 1).place, 1)
+        XCTAssertTrue(try results(0, players: 1).nobody.hasPrefix("Nobody won"))
+        XCTAssertTrue(try results(0, players: 0).nobody.hasPrefix("There were no prize players"))
+    }
+
     func testTextFallsBackToEnglish() {
         let text = QuizText(en: "Hands", ur: "", roman: "Haath")
         XCTAssertEqual(text[.urdu], "Hands")
