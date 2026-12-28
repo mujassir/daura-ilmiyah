@@ -301,6 +301,38 @@ final class QuizTests: XCTestCase {
         XCTAssertNil(play.opensNext)
     }
 
+    /// The server was held up: `question` comes with later times than `next` gave, after the time ran out here.
+    func testQuestionOpensAgainWithLaterTimes() {
+        var missed = QuizPlay()
+        missed.hear(.next(ahead(0, opens: 1000)))
+        missed.open(now: 1000)
+        var tapped = missed
+        XCTAssertEqual(missed.lines(now: 11_500), ["Time is up"])
+        XCTAssertFalse(missed.tap("a", now: 11_500))
+        missed.hear(.question(ahead(0, opens: 13_000)))
+        XCTAssertEqual(missed.lines(now: 13_000), ["Tap once. You cannot change it after."])
+        XCTAssertTrue(missed.tap("a", now: 13_100))
+        // Tapped meanwhile, and refused as too early: the same answer goes on being sent.
+        XCTAssertTrue(tapped.tap("b", now: 2000))
+        tapped.hear(.late(index: 0))
+        tapped.hear(.question(ahead(0, opens: 13_000)))
+        XCTAssertEqual(tapped.choice, "b")
+        XCTAssertEqual(tapped.answer, .sending)
+        // Too late by the server's own times, which then moved: it can be given again.
+        tapped.hear(.late(index: 0))
+        XCTAssertEqual(tapped.answer, .late)
+        tapped.hear(.question(ahead(0, opens: 15_000)))
+        XCTAssertNil(tapped.choice)
+        XCTAssertTrue(tapped.tap("c", now: 15_100))
+        // One that was accepted stays.
+        tapped.hear(.accepted(index: 0, choice: "c"))
+        var again = ahead(0, opens: 16_000)
+        again.yourChoice = "c"
+        tapped.hear(.question(again))
+        XCTAssertEqual(tapped.answer, .sent)
+        XCTAssertFalse(tapped.tap("a", now: 16_100))
+    }
+
     /// By this device's clock the question comes too early: the server is right.
     func testQuestionBeforeItsTimeCounts() {
         var play = QuizPlay()

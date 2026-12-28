@@ -60,7 +60,11 @@ struct QuizPlay: Equatable {
         case .question(let new):
             // Back after the connection dropped in the pause: the one before the question that opened by itself.
             if let question, new.index < question.index { return }
-            if new.index != question?.index { (choice, answer, closed, phase) = (nil, .none, nil, .question) }
+            if new.index != question?.index { (choice, answer, closed, phase) = (nil, .none, nil, .question) } else if let question, new.closesAt > question.closesAt {
+                // The server was held up: the question is open again. A tap still on its way stands, and goes on being sent.
+                if answer == .late { (choice, answer) = (nil, .none) }
+                (closed, phase) = (nil, .question)
+            }
             if let given = new.yourChoice { (choice, answer) = (given, .sent) } else if choice != nil, answer == .sent { answer = .sending }
             (question, isAhead) = (new, false)
             if let held, held.index <= new.index { self.held = nil }
@@ -260,6 +264,7 @@ final class QuizLive {
             ping()
         case .question: if play.answer == .sending, play.closed == nil, QuizClock.ticks() - sent > 1000 { sendAnswer() }
         case .closed: ping()
+        case .late: if play.answer == .sending { tapped = QuizClock.ticks() } // refused as too early, but the connection is alive
         case .next: openInTime()
         default: break
         }

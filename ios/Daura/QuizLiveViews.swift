@@ -258,10 +258,8 @@ private struct QuizQuestionView: View {
         }
         .background(Palette.canvas.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: play.choice) { _, new in new != nil }
-        .task(id: question.index) {
-            isOnQuestion = true
-            await speakTime()
-        }
+        .task(id: question.index) { isOnQuestion = true }
+        .task(id: question.closesAt) { await speakTime() } // its times can still change
         .onChange(of: play.answer) { _, now in
             if now == .sent, play.closed == nil { say("Answer sent") } else if now == .late { say("Too late") }
         }
