@@ -43,6 +43,10 @@ import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -76,6 +80,14 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.8",
+        News("Daura Live Quiz", "A live quiz on Learn Salah, in Learn. Everyone gets the same question at the same time, in English, Urdu or Roman Urdu. Enroll with your email to be considered for the prize round, or just play.", Icons.Rounded.EmojiEvents, gold),
+        News("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", Icons.Rounded.PictureAsPdf, Tints.red),
+        News("Voice feedback", "A few kind words when you finish a Nazra or Hifz practice, a lesson or a quiz. Choose the voice and language, or turn it off, in Settings.", Icons.Rounded.RecordVoiceOver, Tints.teal),
+        News("Repeat up to 50 times", "Turn the dial in Nazra and in the lesson setup. In Hifz practice the reciter can repeat your ayat too.", Icons.Rounded.Repeat, Tints.indigo),
+        News("Where each ruku ends", "The ruku sign stands at its last ayah, with its number in the surah, its ayat and its number in the parah. In the mushafs it is in the margin.", Icons.Rounded.Flag, green),
+    )
     News(
         "Version 1.1.7",
         News("Salah alert with iqamah", "Set the iqamah time of each salah, and get an alert at the salah time, at iqamah or at both. In your notifications a bar can fill until iqamah.", Icons.Rounded.NotificationsActive, green),

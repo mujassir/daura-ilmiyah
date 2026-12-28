@@ -26,10 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,17 +71,17 @@ import kotlinx.coroutines.delay
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.7"
+    const val VERSION = "1.1.8"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Salah alert with iqamah", "Your own iqamah times, and a bar until then.", Icons.Rounded.NotificationsActive, Daura.colors.green),
-        Item("New widgets", "The prayer now, the next, and today’s times.", Icons.Rounded.GridView, Tints.teal),
-        Item("Pinch to zoom", "In Reading Mode, make the ayat larger or smaller.", Icons.Rounded.FormatSize, Tints.indigo),
-        Item("Hadith of the Day", "A new hadith each day, on Today.", Icons.Rounded.FormatQuote, Daura.colors.gold),
+        Item("Daura Live Quiz", "A live quiz on Learn Salah. Everyone plays at the same time.", Icons.Rounded.EmojiEvents, Daura.colors.gold),
+        Item("Voice feedback", "A few kind words when you finish a practice.", Icons.Rounded.RecordVoiceOver, Tints.teal),
+        Item("Repeat up to 50 times", "Turn the dial in Nazra, Hifz and lessons.", Icons.Rounded.Repeat, Tints.indigo),
+        Item("Where each ruku ends", "The ruku sign with its numbers, in every font.", Icons.Rounded.Flag, Daura.colors.green),
     )
 }
 
