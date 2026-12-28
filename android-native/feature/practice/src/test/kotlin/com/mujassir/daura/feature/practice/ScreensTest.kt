@@ -1,5 +1,10 @@
 package com.mujassir.daura.feature.practice
 
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.SemanticsActions
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.material3.Surface
@@ -9,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -22,7 +28,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.mujassir.daura.core.audio.RecitationPlayer
 import com.mujassir.daura.core.audio.RecitationSource
 import com.mujassir.daura.core.audio.ReciterPhotos
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.WordAudio
+import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.audio.mic.Microphone
 import com.mujassir.daura.core.audio.mic.ReciteSession
 import com.mujassir.daura.core.audio.mic.Wave
@@ -127,7 +135,9 @@ class ScreensTest {
         override fun write(key: String) {}
         override fun delete() {}
     }, settings, people, db.sync(), FamilyAddress(""))
-    private fun tools() = PracticeTools(context, checker, ReciteSession(Microphone(context)), speech, player, WordAudio(context, downloader), settings, quran, store, people, Drafts(context, store, scope), scope)
+    private val words = WordAudio(context, downloader)
+    private val praise = Praise(context, words, settings, SupportLanguages(settings), player)
+    private fun tools() = PracticeTools(context, checker, ReciteSession(Microphone(context)), speech, player, words, praise, settings, quran, store, people, Drafts(context, store, scope), scope)
 
     private val child = Child(name = "Maryam", stages = listOf(Stage.Hifz))
     private val attempt = QuranAttempt(seconds = 65.0, tajweed = false, ayat = (1..3).map { ayah ->
@@ -173,6 +183,31 @@ class ScreensTest {
         wait("Ayah by Ayah")
         wait("Download")
         save("nazra")
+    }
+
+    @Test fun `an ayah is repeated up to 50 times`() {
+        people.select(null)
+        settings[PracticeSettings.repeats] = 5
+        show { NazraScreen(rememberNavController(), NazraViewModel(tools(), tools(), photos, saved("surah" to 112, "ayah" to 0, "lessons" to false)), LessonsViewModel(lessons)) }
+        val dial = compose.onNodeWithContentDescription("Repeat")
+        wait("You recite each ayah 5 times")
+        dial.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(50f) }
+        wait("You recite each ayah 50 times")
+        save("nazra-repeat")
+        // Slid to the right, it goes back to fewer.
+        dial.performTouchInput { swipeRight() }
+        compose.waitUntil(5_000) { settings[PracticeSettings.repeats] < 50 }
+        assertTrue(settings[PracticeSettings.repeats] in 1..49)
+    }
+
+    @Test fun `the reciter of Hifz repeats`() {
+        people.select(null)
+        show { HifzScreen(rememberNavController(), HifzViewModel(tools(), photos, saved("surah" to 112, "ayah" to 0, "lessons" to false)), LessonsViewModel(lessons)) }
+        wait("The reciter recites your ayat once.")
+        compose.onNodeWithContentDescription("Repeat").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        wait("The reciter recites your ayat 12 times")
+        assertEquals(12, settings[PracticeSettings.listens])
+        save("hifz-repeat")
     }
 
     @Test fun `a lesson shows its only attempt, and a parent may delete it`() {
@@ -265,5 +300,15 @@ class ScreensTest {
         wait("Ayah 1")
         assertEquals(3, model.loaded.value!!.parts.size)
         save("review")
+    }
+
+    @Test fun `a report can say its feedback again, unless that is off`() {
+        val report = PracticeReport.of(HifzState(name = "Al-Ikhlas", count = 1, passage = Passage(listOf(1), listOf(listOf("قُلْ", "هُوَ"))), passed = 2, heard = mapOf(0 to Mark(WordLevel.Ok), 1 to Mark(WordLevel.Ok))), null) { _, words -> words }
+        val line = praise.say(Praise.Kind.Memory)
+        show { ReportCard(report, onHear = hearAgain(praise, line)) }
+        compose.onNodeWithContentDescription("Hear the feedback again").assertExists()
+        save("report-praise")
+        praise.turn(false)
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Hear the feedback again").fetchSemanticsNodes().isEmpty() }
     }
 }

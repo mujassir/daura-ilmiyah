@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.practice
 
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.Recitation
 import com.mujassir.daura.core.audio.mic.Wave
 import com.mujassir.daura.core.content.quran.QuranText
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,12 +45,16 @@ data class HifzState(
     /** Words done, right or not. */
     val passed: Int = 0,
     val shown: Int = 0, val mode: CheckMode = CheckMode.Basic, val unsaved: Boolean = false, /** The reciter is heard on this screen. */ val listening: Boolean = false,
+    /** How many times the reciter recites the chosen ayat, and which time it is; 0 for ayat heard once. */
+    val repeats: Int = 1, val listenRound: Int = 0,
     /** Of a question: the ayah read before it, and its words. */
     val lead: Int? = null, val leadWords: List<String> = emptyList(),
-    /** The attempt this became. */ val saved: QuranAttempt? = null,
+    /** The attempt this became. */ val saved: QuranAttempt? = null, /** What was said at the end. */ val said: Praise.Line? = null,
     val message: String? = null, val problem: String? = null, val micOff: Boolean = false,
 ) {
     val total get() = passage.total
+    /** Well before the last word. */
+    val stoppedEarly get() = passed * 10 < total * 9
     val result by lazy { Remembered(passage, heard, hints) }
     val ayatTitle get() = if (ticked.isEmpty()) "All ${ayatCount(count)}" else ayatTitle(passage.ayat)
 
@@ -63,7 +69,7 @@ data class HifzState(
  */
 class HifzPractice(private val tools: PracticeTools, private val scope: CoroutineScope, private val run: Run? = null) {
     private val _state = MutableStateFlow(
-        if (run == null) HifzState(shown = tools.settings[PracticeSettings.shown], mode = CheckMode.of(tools.settings[PracticeSettings.mode(QuranPractice.Hifz)]))
+        if (run == null) HifzState(shown = tools.settings[PracticeSettings.shown], repeats = tools.settings[PracticeSettings.listens], mode = CheckMode.of(tools.settings[PracticeSettings.mode(QuranPractice.Hifz)]))
         else HifzState(
             surah = run.lesson.surah, name = run.lesson.surahName, shown = if (run.question != null) 0 else run.lesson.setup.shown, mode = CheckMode.of(run.lesson.setup.tajweed),
             lead = run.lesson.lead,
@@ -87,6 +93,8 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
     private var seconds = 0.0
     private var since: Instant? = null
     private var saving: Job? = null
+    /** The ayat recited last in free practice, and their score. */
+    private var before: Pair<List<Int>, Double>? = null
 
     /** The place in the passage and the word of it the reciter is saying. */
     val recited = combine(_state, tools.player.state) { state, heard ->
@@ -111,8 +119,9 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
 
     fun open(surah: Int) {
         reset()
+        before = null
         loading?.cancel()
-        _state.update { HifzState(surah = surah, shown = it.shown, mode = it.mode, lead = it.lead) }
+        _state.update { HifzState(surah = surah, shown = it.shown, mode = it.mode, lead = it.lead, repeats = it.repeats) }
         sounds = null
         loading = scope.launch {
             try {
@@ -171,14 +180,22 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
         if (run == null) tools.settings[PracticeSettings.shown] = shown
     }
 
+    fun setRepeats(repeats: Int) {
+        _state.update { it.copy(repeats = repeats) }
+        if (run == null) tools.settings[PracticeSettings.listens] = repeats
+    }
+
     // The reciter
 
+    /** All the chosen ayat, as many times as chosen. A lesson has them once. */
+    fun listenThrough() = listen(now.passage.ayat, isRepeated = run == null)
+
     /** Ayat that follow each other are recited without a break. */
-    fun listen(ayat: List<Int>) {
+    fun listen(ayat: List<Int>, isRepeated: Boolean = false) {
         if (isQuiz || now.phase == HifzPhase.Reciting) return
         stopListening()
         val surah = now.surah
-        _state.update { it.copy(listening = true, problem = null) }
+        _state.update { it.copy(listening = true, listenRound = if (isRepeated) 1 else 0, problem = null) }
         listening = scope.launch {
             val text = tools.quran.text()
             var left = ayat
@@ -189,9 +206,13 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
                 tools.player.play(from, to, translated = false)
                 // Until it is over, or somebody stopped it on the lock screen.
                 val last = lastHeard(from)
-                left = if (last == to) left.filter { it > through } else emptyList()
+                left = if (last == to && tools.player.isOver) left.filter { it > through } else break
+                if (left.isEmpty() && isRepeated && now.listenRound < now.repeats) {
+                    _state.update { it.copy(listenRound = it.listenRound + 1) }
+                    left = ayat
+                }
             }
-            _state.update { it.copy(listening = false) }
+            _state.update { it.copy(listening = false, listenRound = 0) }
         }
     }
 
@@ -209,7 +230,7 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
         if (!now.listening) return
         listening?.cancel()
         listening = null
-        _state.update { it.copy(listening = false) }
+        _state.update { it.copy(listening = false, listenRound = 0) }
         tools.player.stop()
     }
 
@@ -229,7 +250,7 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
         began.clear()
         seconds = 0.0
         since = null
-        _state.update { it.copy(heard = emptyMap(), hints = emptySet(), peeked = emptySet(), passed = 0, problem = null, micOff = false, message = null, saved = null, unsaved = false) }
+        _state.update { it.copy(heard = emptyMap(), hints = emptySet(), peeked = emptySet(), passed = 0, problem = null, micOff = false, message = null, saved = null, said = null, unsaved = false) }
     }
 
     fun start() {
@@ -319,6 +340,7 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
             try {
                 if (!tools.mayListen()) return@launch fail(MIC_OFF, micOff = true)
                 val id = tools.checker.begin(part, from, keepGoing = true)
+                tools.praise.stop()
                 tools.session.keeps = true
                 tools.session.start()
                 since = Instant.now()
@@ -363,12 +385,23 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
         halt()
         _state.update { it.copy(phase = HifzPhase.Done) }
         if (run == null || now.result.asked == 0) {
-            _state.update { it.copy(unsaved = false) }
+            val said = if (isQuiz) null else freePraise()?.let(tools.praise::say)
+            _state.update { it.copy(unsaved = false, said = said) }
             if (drafted) tools.drafts.delete(run!!.key)
             return
         }
         // Not cancelled with the screen: what was recited is kept.
         saving = tools.app.launch(Dispatchers.Main.immediate) { save() }
+    }
+
+    private fun freePraise(): Praise.Kind? {
+        val state = now
+        if (state.result.asked == 0) return null
+        if (state.stoppedEarly) return Praise.Kind.Early
+        val score = if (state.passed < state.total) min(state.result.score, 0.99) else state.result.score
+        val last = before?.takeIf { it.first == state.passage.ayat }?.second
+        before = state.passage.ayat to score
+        return Praise.kind(score, before = last, fromMemory = state.shown == 0, hints = state.hints.size, words = state.total)
     }
 
     /** Waits for the answer to be kept, before the next question. */
@@ -393,7 +426,10 @@ class HifzPractice(private val tools: PracticeTools, private val scope: Coroutin
         tools.store.add(attempt, lesson.id)
         if (drafted) tools.drafts.forget(run.key)
         val whole = tools.store.now.lesson(lesson.id)
-        _state.update { it.copy(unsaved = false, saved = attempt, message = whole?.let { kept -> savedMessage(kept, kept.complete(attempt).score) }) }
+        // Not after the screen was closed or another recitation began.
+        val said = if (isQuiz || whole == null || !scope.isActive || now.phase != HifzPhase.Done) null
+            else tools.praise.say(if (state.stoppedEarly) Praise.Kind.Early else lessonPraise(whole, attempt, tools.store.now.lessons, state.hints.size))
+        _state.update { it.copy(unsaved = false, saved = attempt, said = said, message = whole?.let { kept -> savedMessage(kept, kept.complete(attempt).score) }) }
     }
 
     /** The student's voice in one word. */

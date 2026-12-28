@@ -55,6 +55,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.ReciterPhotos
 import com.mujassir.daura.core.data.json.key
 import com.mujassir.daura.core.data.json.toAppleSeconds
@@ -274,10 +275,13 @@ class QuizRunModel @Inject constructor(private val tools: PracticeTools, photos:
         // What was answered before it was left counts too.
         val seconds = (System.nanoTime() - began) / 1e9 + parts.sumOf { part -> part.lesson.attempts.sumOf { it.seconds } }
         val take = QuranQuiz.Take(seconds = seconds, parts = parts.map { QuranQuiz.Part(it.lesson.id, it.words) })
-        store.add(take, id!!)
+        val earlier = store.now.quiz(id!!)?.takes?.lastOrNull()?.let(store.now::score)
+        store.add(take, id)
         parts = emptyList()
         val quiz = store.now.quiz(id) ?: return stop("This quiz was deleted.")
-        _stage.value = Stage.Over(quiz, store.now.score(take), store.now.left(quiz))
+        val score = store.now.score(take)
+        _stage.value = Stage.Over(quiz, score, store.now.left(quiz))
+        tools.praise.say(Praise.kind(score, quiz.minimum, earlier, fromMemory = quiz.practice == QuranPractice.Hifz))
     }
 
     /** The turn stays used: the questions were seen. */

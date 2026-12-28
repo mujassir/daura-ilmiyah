@@ -162,6 +162,10 @@ private struct AyahLessonView: View {
     @State private var kind: QuranAttempt.Kind
     /// The attempts before this were saved, or belong to an earlier round.
     @State private var roundStart = 0
+    /// The attempts before this were there when Start was last tapped.
+    @State private var began = 0
+    /// What was said at the end.
+    @State private var praise: Praise.Line?
     @State private var seconds = 0.0
     @State private var since: Date?
     @State private var confirmClose = false
@@ -348,6 +352,7 @@ private struct AyahLessonView: View {
             .onReceive(MicrophoneTrouble.publisher) { _ in if running { pause() } }
             .onDisappear {
                 stop()
+                if run?.quiz == nil { Praise.shared.stop() } // a quiz speaks after its last question closes
                 busy = false
                 UIApplication.shared.isIdleTimerDisabled = false
             }
@@ -601,11 +606,7 @@ private struct AyahLessonView: View {
                 }
             }
             if run == nil {
-                setting("Repeat") {
-                    Picker("Repeat", selection: $times) {
-                        ForEach([1, 2, 3, 5], id: \.self) { Text($0 == 1 ? "1 time" : "\($0) times").tag($0) }
-                    }
-                }
+                setting("Repeat") { RepeatDial(times: $times) }
             }
             Text(times == 1 ? "You recite each ayah once, then the next one begins."
                  : "You recite each ayah \(times) times, then the next one begins.")
@@ -651,7 +652,7 @@ private struct AyahLessonView: View {
         let weak = weak
         return PracticeSummaryCard(
             report: report(sound: false), share: { report(sound: true) },
-            hasRecording: attempts.contains { $0.recording != nil },
+            hasRecording: attempts.contains { $0.recording != nil }, praise: praise,
             again: weak.isEmpty || unsaved ? nil : (weak.count == 1 ? "Practise Ayah \(weak[0]) Again" : "Practise These \(weak.count) Ayat Again", {
                 // The earlier attempts stay, so the report shows how these ayat came along.
                 kind = .missed
@@ -830,12 +831,12 @@ private struct AyahLessonView: View {
                 SpeechDownload()
             } else if running {
                 HStack(spacing: 10) {
-                    LessonButton("Stop", "stop.fill", .red) { stop() }
+                    LessonButton("Stop", "stop.fill", .red) { stopEarly() }
                     LessonButton("Pause", "pause.fill", Palette.green) { pause() }
                 }
             } else if phase == .paused {
                 HStack(spacing: 10) {
-                    LessonButton("Stop", "stop.fill", .red) { stop() }
+                    LessonButton("Stop", "stop.fill", .red) { stopEarly() }
                     LessonButton("Continue", "play.fill", Palette.green) { resume() }
                 }
             } else {
@@ -897,6 +898,8 @@ private struct AyahLessonView: View {
     private func start() {
         closeWord()
         showLesson = false
+        praise = nil
+        began = attempts.count
         round = 1
         unheard = 0
         listen()
@@ -930,6 +933,29 @@ private struct AyahLessonView: View {
         closeWord()
         heard = [:]
         phase = .setup
+    }
+
+    /// Stopped by the student, before the last ayah.
+    private func stopEarly() {
+        stop()
+        if attempts.count > began, run?.quiz == nil { praise = Praise.shared.say(.early) }
+    }
+
+    /// How a finished round went: each ayah by its last recitation, against the one before this round, or else the first of it.
+    private var howItWent: Praise.Kind? {
+        let round = attempts[min(began, attempts.count)...]
+        var words = 0, now = 0, before = 0, again = false
+        for ayah in plan {
+            let tries = round.filter { $0.ayah == ayah }
+            guard let last = tries.last, let first = tries.first else { continue }
+            let earlier = attempts[..<round.startIndex].last { $0.ayah == ayah } ?? first
+            words += self.words(ayah).count
+            now += last.correct
+            before += earlier.correct
+            if earlier.id != last.id { again = true }
+        }
+        guard words > 0 else { return nil }
+        return Praise.kind(.init(score: Double(now) / Double(words), before: again ? Double(before) / Double(words) : nil))
     }
 
     private func pause() {
@@ -1000,6 +1026,7 @@ private struct AyahLessonView: View {
                 let id = try await RecitationChecker.shared.begin(only, from: 0, keepGoing: true)
                 guard mine == go else { return }
                 session.keeps = true
+                Praise.shared.stop()
                 try session.start()
                 micBegan = Date()
                 hearing = true
@@ -1055,13 +1082,25 @@ private struct AyahLessonView: View {
             message = toImprove == 0 ? tips == 0 ? "Masha'Allah! All correct" : "All correct, with \(tips == 1 ? "a tajweed tip" : "\(tips) tajweed tips")" : toImprove == 1 ? "1 word to work on" : "\(toImprove) words to work on"
             attempts.append(Attempt(id: (attempts.last?.id ?? 0) + 1, ayah: ayah, number: attempts.count { $0.ayah == ayah } + 1,
                                     heard: heard, recording: recording, began: micBegan))
-            if attempts.count > 30 { attempts[attempts.count - 31].recording = nil } // only the newest can be heard again
+            dropRecordings()
         }
         let again = heard.isEmpty, mine = go
         Task {
             try? await Task.sleep(for: .seconds(2))
             guard mine == go else { return }
             if again { listen() } else { proceed() }
+        }
+    }
+
+    /// The best recitation of an ayah in this round, which is what a lesson keeps.
+    private func best(_ ayah: Int) -> Attempt? {
+        attempts[min(roundStart, attempts.count)...].filter { $0.ayah == ayah }.max { $0.correct < $1.correct }
+    }
+
+    /// Only the newest can be heard again, and in a lesson the best of each ayah, however often it is repeated.
+    private func dropRecordings() {
+        for index in attempts.indices.dropLast(30) where attempts[index].recording != nil {
+            if run == nil || best(attempts[index].ayah)?.id != attempts[index].id { attempts[index].recording = nil }
         }
     }
 
@@ -1075,11 +1114,12 @@ private struct AyahLessonView: View {
             open(next)
         } else {
             let first = plan.first ?? 1, done = ticked.isEmpty ? "Surah finished" : "Selected ayat finished"
-            let saved = saveLesson()
+            let saved = saveLesson(), went = saved?.went ?? howItWent
             stop()
+            if run?.quiz == nil, let went { praise = Praise.shared.say(went) }
             ayah = first // the next time from the beginning
             if run == nil { UserDefaults.standard.set(first, forKey: Self.placeKey(surah)) }
-            message = saved ?? "\(done). Masha'Allah!"
+            message = saved?.message ?? "\(done). Masha'Allah!"
             if let quiz = run?.quiz {
                 message = "Answer saved."
                 quiz.next()
@@ -1088,7 +1128,7 @@ private struct AyahLessonView: View {
     }
 
     /// Keeps a finished round of a lesson as an attempt: each ayah by its best recitation, with the recording of it.
-    private func saveLesson() -> String? {
+    private func saveLesson() -> (message: String, went: Praise.Kind)? {
         guard let run else { return nil }
         if let began = since {
             seconds += Date().timeIntervalSince(began)
@@ -1097,7 +1137,7 @@ private struct AyahLessonView: View {
         let id = UUID(), round = attempts[min(roundStart, attempts.count)...]
         let outcomes: [QuranAyahOutcome] = plan.map { number in
             let count = words(number).count, tries = round.filter { $0.ayah == number }
-            guard let best = tries.max(by: { $0.correct < $1.correct }) else { // passed over with the arrows
+            guard let best = best(number) else { // passed over with the arrows
                 return QuranAyahOutcome(ayah: number, levels: Array(repeating: Follower.Level.likely.rawValue, count: count), tries: 0)
             }
             let tips = best.heard.filter { $0.value.level == .tip }.mapValues { $0.rules.map(\.rawValue) }
@@ -1118,8 +1158,9 @@ private struct AyahLessonView: View {
         seconds = 0
         guard let lesson = store.lesson(run.lesson.id) else { return nil }
         let score = QaidaLessonReport.percent(lesson.complete(attempt).score)
-        return lesson.complete(attempt).score >= lesson.minimum - 0.0001 ? "Lesson passed with \(score). Masha'Allah!"
+        let message = lesson.complete(attempt).score >= lesson.minimum - 0.0001 ? "Lesson passed with \(score). Masha'Allah!"
             : "Saved: \(score). \(QaidaLessonReport.percent(lesson.minimum)) passes."
+        return (message, Praise.kind(attempt, in: lesson))
     }
 }
 

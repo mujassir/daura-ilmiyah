@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,18 +67,22 @@ import com.mujassir.daura.core.design.ProgressRing
 @Composable
 internal fun ReportCard(
     report: PracticeReport, modifier: Modifier = Modifier, /** Such as practising the weak ayat again. */ again: Pair<String, () -> Unit>? = null,
-    /** Opens a word, by its row and place. */ onWord: ((row: Int, word: Int) -> Unit)? = null, share: (@Composable () -> Unit)? = null,
+    /** Opens a word, by its row and place. */ onWord: ((row: Int, word: Int) -> Unit)? = null, /** Hears again what was said at its end. */ onHear: (() -> Unit)? = null,
+    share: (@Composable () -> Unit)? = null,
 ) = DauraCard(modifier, padding = 18.dp) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-            ProgressRing(report.score.toFloat(), scoreColor(report.score), Modifier.size(88.dp), 9.dp) {
-                Text(percent(report.score), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.dp.asSp()), fontWeight = FontWeight.Bold, color = Daura.colors.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                ProgressRing(report.score.toFloat(), scoreColor(report.score), Modifier.size(88.dp), 9.dp) {
+                    Text(percent(report.score), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.dp.asSp()), fontWeight = FontWeight.Bold, color = Daura.colors.ink)
+                }
+                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                    Text(report.headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
+                    Text("${report.surah} · ${report.ayat}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Daura.colors.green)
+                    report.lines.forEach { Note(it) }
+                }
             }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                Text(report.headline, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
-                Text("${report.surah} · ${report.ayat}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Daura.colors.green)
-                report.lines.forEach { Note(it) }
-            }
+            if (onHear != null) FilledTonalIconButton(onHear, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Hear the feedback again", tint = Daura.colors.green) }
         }
         if (report.tallies.any { it.count > 0 }) TallyBar(report.tallies)
         if (report.outcomes.size > 1) Outcomes(report.outcomes)

@@ -132,7 +132,7 @@ internal fun AyahPage(practice: AyahPractice, desk: Desk, modifier: Modifier = M
             ReportCard(
                 report, Modifier.widthIn(max = 640.dp),
                 if (weak.isEmpty()) null else (if (weak.size == 1) "Practise Ayah ${weak[0]} Again" else "Practise These ${weak.size} Ayat Again") to { practice.practiseAgain(weak) },
-                { row, word -> state.tries.firstOrNull { it.id == row }?.let { open(it, word) } },
+                { row, word -> state.tries.firstOrNull { it.id == row }?.let { open(it, word) } }, onHear = hearAgain(desk.tools.praise, state.said),
             ) { FreeShare(report, if (state.tries.any { it.take >= 0 }) ({ state.tries.filter { it.take >= 0 }.map { one -> { practice.sound(one) } } }) else null) }
         }
         item("ayah") {
@@ -161,7 +161,7 @@ internal fun AyahPage(practice: AyahPractice, desk: Desk, modifier: Modifier = M
                     Option("Speed") { Segments(SPEEDS.map { it to it.speedTitle }, state.speed, onChoose = practice::setSpeed) }
                     if (lesson == null) {
                         Option("Repeat") {
-                            Segments(REPEATS.map { it to times(it) }, state.times, onChoose = practice::setTimes)
+                            RepeatDial(state.times, onChoose = practice::setTimes)
                             Note(if (state.times == 1) "You recite each ayah once, then the next one begins." else "You recite each ayah ${state.times} times, then the next one begins.")
                         }
                         CheckModeRow(QuranPractice.Nazra, desk.tools.settings, practice::pause)
@@ -199,7 +199,6 @@ internal fun AyahPage(practice: AyahPractice, desk: Desk, modifier: Modifier = M
 }
 
 private val SPEEDS = listOf(0.5, 0.75, 1.0)
-private val REPEATS = listOf(1, 2, 3, 5)
 internal val Double.speedTitle get() = "${if (this == toLong().toDouble()) "${toLong()}" else "$this"}×"
 
 private fun placeTitle(state: AyahState) = if (state.ticked.isEmpty()) "Ayah ${state.ayah} of ${state.count}" else "Ayah ${state.ayah} · ${state.plan.indexOf(state.ayah) + 1} of ${state.plan.size} selected"
@@ -314,7 +313,7 @@ internal fun SurahPage(practice: SurahPractice, desk: Desk, modifier: Modifier =
         }
         if (state.phase == SurahPhase.Ended && state.heard.isNotEmpty()) item("report") {
             val report = remember(state.heard, state.passage, spell) { PracticeReport.of(state, spell) }
-            ReportCard(report, Modifier.widthIn(max = 640.dp), onWord = ::open) { FreeShare(report, if (practice.hasSound) ({ practice.sound().map { { it } } }) else null) }
+            ReportCard(report, Modifier.widthIn(max = 640.dp), onWord = ::open, onHear = hearAgain(desk.tools.praise, state.said)) { FreeShare(report, if (practice.hasSound) ({ practice.sound().map { { it } } }) else null) }
         }
         val error = state.loadError
         if (error != null) item("error") { CouldNotLoad(error) { practice.open(state.surah) } }

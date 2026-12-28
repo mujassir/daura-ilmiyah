@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.practice
 
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.Recitation
 import com.mujassir.daura.core.content.quran.QuranText
 import com.mujassir.daura.core.data.lessons.QuranPractice
@@ -29,6 +30,7 @@ data class SurahState(
     val phase: SurahPhase = SurahPhase.Ready, val heard: Map<Int, Mark> = emptyMap(), /** The word to go on from. */ val place: Int = 0,
     val atMistake: Boolean = false, /** How often it stopped at a mistake. */ val stops: Int = 0, val mode: CheckMode = CheckMode.Basic,
     val listening: Boolean = false, val status: String = CHOOSE, val micOff: Boolean = false,
+    /** What was said at the end. */ val said: Praise.Line? = null,
 ) {
     val total get() = passage.total
     companion object {
@@ -93,7 +95,7 @@ class SurahPractice(private val tools: PracticeTools, private val scope: Corouti
     private fun startOver() {
         voices.delete()
         voices = tools.passing()
-        _state.update { it.copy(heard = emptyMap(), stops = 0, place = 0, atMistake = false, phase = SurahPhase.Ready, status = SurahState.READY, micOff = false) }
+        _state.update { it.copy(heard = emptyMap(), stops = 0, place = 0, atMistake = false, phase = SurahPhase.Ready, status = SurahState.READY, micOff = false, said = null) }
     }
 
     // The reciter
@@ -135,10 +137,8 @@ class SurahPractice(private val tools: PracticeTools, private val scope: Corouti
 
     fun stop() {
         halt()
-        _state.update {
-            if (it.heard.isEmpty()) it.copy(phase = SurahPhase.Ready, atMistake = false, status = SurahState.READY)
-            else it.copy(phase = SurahPhase.Ended, atMistake = false, status = "Stopped. Your report is above.")
-        }
+        if (now.heard.isEmpty()) _state.update { it.copy(phase = SurahPhase.Ready, atMistake = false, status = SurahState.READY) }
+        else end(now.place, "Stopped. Your report is above.")
     }
 
     /** The checker was wrong about the marked word: it counts as right, and the recitation goes on after it. */
@@ -146,7 +146,17 @@ class SurahPractice(private val tools: PracticeTools, private val scope: Corouti
         val place = now.place
         val mark = now.heard[place] ?: return
         _state.update { it.copy(heard = it.heard + (place to mark.copy(level = WordLevel.Ok, rules = emptyList(), notes = emptyList())), atMistake = false) }
-        if (place + 1 < now.total) recite(place + 1) else _state.update { it.copy(phase = SurahPhase.Ended, place = 0, status = SurahState.FINISHED) }
+        if (place + 1 < now.total) recite(place + 1) else end(0, SurahState.FINISHED)
+    }
+
+    /** Shows the report, and says a few words about it. Stopped well before the end, only that it can go on later. */
+    private fun end(place: Int, status: String) {
+        val (heard, total) = now.heard to now.total
+        val score = heard.values.count { it.isRight }.toDouble() / heard.size.coerceAtLeast(1)
+        val said = tools.praise.say(
+            if (heard.size * 10 < total * 9) Praise.Kind.Early else Praise.kind(if (heard.size < total) min(score, 0.99) else score),
+        )
+        _state.update { it.copy(phase = SurahPhase.Ended, place = place, atMistake = false, status = status, said = said) }
     }
 
     private fun halt() {
@@ -171,6 +181,7 @@ class SurahPractice(private val tools: PracticeTools, private val scope: Corouti
             try {
                 if (!tools.mayListen()) return@launch fail(MIC_OFF, micOff = true)
                 val id = tools.checker.begin(sounds, from, keepGoing = false)
+                tools.praise.stop()
                 tools.session.keeps = true
                 tools.session.start()
                 _state.update { state -> state.copy(phase = SurahPhase.Reciting, heard = state.heard.filterKeys { it < from }, status = "Listening…") }
@@ -216,7 +227,7 @@ class SurahPractice(private val tools: PracticeTools, private val scope: Corouti
                 }
                 Follower.State.Finished -> {
                     halt()
-                    _state.update { it.copy(phase = SurahPhase.Ended, place = 0, status = SurahState.FINISHED) }
+                    end(0, SurahState.FINISHED)
                 }
             }
             return

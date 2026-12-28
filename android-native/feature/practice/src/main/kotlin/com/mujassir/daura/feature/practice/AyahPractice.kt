@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.practice
 
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.mic.Wave
 import kotlin.math.max
 import com.mujassir.daura.core.audio.LessonEnd
@@ -42,7 +43,7 @@ data class AyahState(
     val phase: AyahPhase = AyahPhase.Setup, /** The microphone is open. */ val hearing: Boolean = false, val heard: Map<Int, Mark> = emptyMap(),
     val round: Int = 1, val times: Int = 1, val speed: Double = 1.0, val reciter: Int = 12, val mode: CheckMode = CheckMode.Basic,
     val tries: List<Try> = emptyList(), /** Of a lesson: some of it is not saved. */ val unsaved: Boolean = false,
-    /** Of a lesson: the attempt this became. */ val saved: QuranAttempt? = null,
+    /** Of a lesson: the attempt this became. */ val saved: QuranAttempt? = null, /** What was said at the end. */ val said: Praise.Line? = null,
     val message: String? = null, val problem: String? = null, val micOff: Boolean = false,
 ) {
     val count get() = words.size
@@ -89,6 +90,8 @@ class AyahPractice(private val tools: PracticeTools, private val scope: Coroutin
     private var since: Instant? = null
     /** Tries before this one belong to a lesson already saved. */
     private var roundStart = 0
+    /** Tries before this one were there when Start was last tapped. */
+    private var startedAt = 0
 
     /** The word the reciter is saying. */
     val recited = combine(_state, tools.player.state) { state, heard ->
@@ -115,6 +118,7 @@ class AyahPractice(private val tools: PracticeTools, private val scope: Coroutin
     fun open(surah: Int) {
         halt()
         closeVoices()
+        startedAt = 0
         loading?.cancel()
         _state.update { AyahState(surah = surah, times = it.times, speed = it.speed, reciter = it.reciter, mode = it.mode) }
         loading = scope.launch {
@@ -212,7 +216,8 @@ class AyahPractice(private val tools: PracticeTools, private val scope: Coroutin
     fun start() {
         if (sounds == null) return
         unheard = 0
-        _state.update { it.copy(round = 1, saved = null) }
+        startedAt = now.tries.size
+        _state.update { it.copy(round = 1, saved = null, said = null) }
         begin(AyahPhase.Listening)
     }
 
@@ -232,9 +237,11 @@ class AyahPractice(private val tools: PracticeTools, private val scope: Coroutin
         start()
     }
 
+    /** Stopped by the student, before the last ayah. */
     fun stop() {
         halt()
-        _state.update { it.copy(phase = AyahPhase.Setup, heard = emptyMap()) }
+        val said = if (now.tries.size > startedAt && !isQuiz) tools.praise.say(Praise.Kind.Early) else now.said
+        _state.update { it.copy(phase = AyahPhase.Setup, heard = emptyMap(), said = said) }
     }
 
     fun pause() {
@@ -310,6 +317,7 @@ class AyahPractice(private val tools: PracticeTools, private val scope: Coroutin
         val words = now.current.size
         _state.update { it.copy(phase = AyahPhase.Reciting, heard = emptyMap(), hearing = false, message = null) }
         val id = tools.checker.begin(only, 0, keepGoing = true)
+        tools.praise.stop()
         tools.session.keeps = true
         tools.session.start()
         val began = Instant.now().toAppleSeconds()
@@ -361,11 +369,18 @@ class AyahPractice(private val tools: PracticeTools, private val scope: Coroutin
             val saved = save()
             val first = now.plan.firstOrNull() ?: 1
             keepPlace(first)
-            _state.update { it.copy(phase = AyahPhase.Setup, heard = emptyMap(), ayah = first, round = 1, message = if (isQuiz) "Answer saved." else saved ?: done) }
+            val said = if (isQuiz) null else howItWent()?.let(tools.praise::say)
+            _state.update { it.copy(said = said, phase = AyahPhase.Setup, heard = emptyMap(), ayah = first, round = 1, message = if (isQuiz) "Answer saved." else saved ?: done) }
             finished()
             return null
         }
         return AyahPhase.Listening
+    }
+
+    private fun howItWent(): Praise.Kind? {
+        val attempt = now.saved
+        val lesson = run?.let { tools.store.now.lesson(it.lesson.id) }
+        return if (attempt != null && lesson != null) lessonPraise(lesson, attempt, tools.store.now.lessons) else roundPraise(now.tries, startedAt, now.plan)
     }
 
     /** Keeps a finished lesson as an attempt: each ayah by its best recitation, with its recording. */

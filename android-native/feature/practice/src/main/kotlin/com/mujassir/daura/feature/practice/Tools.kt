@@ -4,6 +4,7 @@ import android.content.Context
 import com.mujassir.daura.core.audio.LessonEnd
 import com.mujassir.daura.core.audio.RecitationPlayer
 import com.mujassir.daura.core.audio.WordAudio
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.mic.ReciteSession
 import com.mujassir.daura.core.content.quran.QuranContent
 import com.mujassir.daura.core.content.quran.QuranText
@@ -38,7 +39,7 @@ const val MIC_OFF = "Microphone access is off. Allow it in Settings."
 /** What every practice works with. Not shared: each view model has a microphone of its own, and closes it with [close]. */
 class PracticeTools @Inject constructor(
     @ApplicationContext val context: Context, val checker: RecitationChecker, val session: ReciteSession, val model: ReciteModel, val player: RecitationPlayer,
-    val audio: WordAudio, val settings: AppSettings, val quran: QuranContent, val store: QuranLessonStore, val people: People, val drafts: Drafts,
+    val audio: WordAudio, val praise: Praise, val settings: AppSettings, val quran: QuranContent, val store: QuranLessonStore, val people: People, val drafts: Drafts,
     @AppScope val app: CoroutineScope,
 ) {
     val microphone = MicrophoneAsk()
@@ -56,7 +57,7 @@ class PracticeTools @Inject constructor(
     /** Loads the speech model early, so that Start is quick. */
     suspend fun warm() { if (model.state.value.ready) runCatching { checker.prepare() } }
 
-    fun close() { session.stop(); microphone.answer(false) }
+    fun close() { session.stop(); microphone.answer(false); praise.stop() }
 }
 
 /** Asking for the microphone, which only a screen can do: see `MicrophonePermission`. */
@@ -145,6 +146,7 @@ class WordPlayer(private val tools: PracticeTools, private val scope: CoroutineS
     private fun start(play: suspend () -> String?) {
         stop()
         // Two sounds at once cannot be compared.
+        tools.praise.stop()
         tools.player.pause()
         job = scope.launch { _state.value = State(problem = play()) }
     }

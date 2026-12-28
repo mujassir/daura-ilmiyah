@@ -48,6 +48,7 @@ final class WordPlayer {
     /// The same with a clear reading from elsewhere.
     func play(clear: (() async -> Data?)?, own: Data?, speed: Double = 1) {
         stop()
+        Praise.shared.stop()
         problem = nil
         task = Task {
             if let clear {

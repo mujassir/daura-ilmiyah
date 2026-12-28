@@ -570,6 +570,7 @@ struct QuranQuizPractice: View {
         .task { await prepare() }
         .onDisappear {
             closed = true
+            Praise.shared.stop()
             if !moving { camera?.stop() }
             // A quiz closed before its end is not kept, and does not use up a turn.
             if take == nil { store.deleteQuestions(parts.map(\.lesson.id)) }
@@ -616,8 +617,11 @@ struct QuranQuizPractice: View {
         // The quiz is kept, or goes on, at once: the camera is not waited for.
         if last {
             let made = QuranQuiz.Take(seconds: Date().timeIntervalSince(began), parts: parts.map { .init(lesson: $0.lesson.id, words: $0.words) })
+            let earlier = store.quiz(quiz.id)?.takes.last
             store.add(made, to: quiz.id)
             take = made
+            Praise.shared.say(Praise.kind(.init(score: store.score(made), minimum: quiz.minimum, before: earlier.map(store.score),
+                                                fromMemory: quiz.practice == .hifz)))
         } else {
             index += 1
         }

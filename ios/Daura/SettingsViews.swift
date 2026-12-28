@@ -121,6 +121,8 @@ struct SettingsView: View {
                 Text("Shown beside the English names in Learn, and used to explain tajweed. It also sets the translations in Learn Salah, Duas and Hadith, which you can change there.")
             }
 
+            PraiseSettings()
+
             Section("Qur'an") {
                 if Profiles.shared.childID == nil {
                     NavigationLink { TajweedRulesView() } label: {

@@ -138,6 +138,18 @@ class RecitationPlayerTest {
         until("113:5 again") { place == "113:5" }
     }
 
+    @Test fun `a part heard to its end is over, a stopped one is not`() {
+        player.play(verse("112:1"), verse("112:2"), translated = false)
+        until("112:2") { place == "112:2" }
+        assertTrue(!player.isOver)
+        until("the end") { !state.isOn }
+        assertTrue(player.isOver)
+        player.play(verse("112:1"), verse("112:2"), translated = false)
+        until("112:2 again") { place == "112:2" }
+        player.stop()
+        assertTrue(!player.isOver)
+    }
+
     @Test fun `next and previous are ayat`() {
         player.play(verse("112:2"))
         until("112:2") { state.status == Recitation.Status.Playing }

@@ -102,13 +102,20 @@ internal fun HifzPage(practice: HifzPractice, desk: Desk, modifier: Modifier = M
                         }
                     }
                     ReciterRow("Listen first", chosenReciter(desk.tools), desk.photos, { practice.stopListening(); reciters = true }) {
-                        FilledTonalButton({ if (state.listening) practice.stopListening() else practice.listen(passage.ayat) }, enabled = state.total > 0) {
+                        FilledTonalButton({ if (state.listening) practice.stopListening() else practice.listenThrough() }, enabled = state.total > 0) {
                             Icon(if (state.listening) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(if (state.listening) "Stop" else "Listen")
                         }
                     }
                     if (lesson == null) {
+                        Option("Repeat") {
+                            RepeatDial(state.repeats, onChoose = practice::setRepeats)
+                            Note(
+                                if (state.listenRound > 0) "Time ${state.listenRound} of ${maxOf(state.listenRound, state.repeats)}"
+                                else if (state.repeats == 1) "The reciter recites your ayat once." else "The reciter recites your ayat ${state.repeats} times, to help you learn them.",
+                            )
+                        }
                         Option("Words") {
                             Segments(SHOWN, state.shown, onChoose = practice::setShown)
                             Note(SHOWN_ABOUT[state.shown.coerceIn(0, 2)])
@@ -186,7 +193,7 @@ private fun Report(practice: HifzPractice, state: HifzState, lesson: QuranLesson
     ReportCard(report, Modifier.widthIn(max = 640.dp), onWord = { row, word ->
         val place = if (now != null && state.saved != null) state.passage.ayat.indexOf(row) else row
         if (place >= 0) onWord(state.passage.starts[place] + word)
-    }) { FreeShare(report, if (practice.hasSound) ({ practice.sound().map { { it } } }) else null) }
+    }, onHear = hearAgain(desk.tools.praise, state.said)) { FreeShare(report, if (practice.hasSound) ({ practice.sound().map { { it } } }) else null) }
 }
 
 @Composable

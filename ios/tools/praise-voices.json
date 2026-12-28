@@ -1,0 +1,812 @@
+{
+ "perfect-1-en-man.mp3": [
+  "Masha Allah, every word was correct!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "perfect-1-en-woman.mp3": [
+  "Masha Allah, every word was correct!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "perfect-2-en-man.mp3": [
+  "Perfect! May Allah bless your recitation.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "perfect-2-en-woman.mp3": [
+  "Perfect! May Allah bless your recitation.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "perfect-3-en-man.mp3": [
+  "Masha Allah, not a single mistake!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "perfect-3-en-woman.mp3": [
+  "Masha Allah, not a single mistake!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "perfect-1-ur-man.mp3": [
+  "ماشاءاللہ، ہر لفظ درست تھا!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "perfect-1-ur-woman.mp3": [
+  "ماشاءاللہ، ہر لفظ درست تھا!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "perfect-2-ur-man.mp3": [
+  "بہترین! اللہ آپ کی تلاوت میں برکت دے۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "perfect-2-ur-woman.mp3": [
+  "بہترین! اللہ آپ کی تلاوت میں برکت دے۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "perfect-3-ur-man.mp3": [
+  "ماشاءاللہ، ایک بھی غلطی نہیں!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "perfect-3-ur-woman.mp3": [
+  "ماشاءاللہ، ایک بھی غلطی نہیں!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "perfect-1-ar-man.mp3": [
+  "ما شاءَ اللهُ، كُلُّ الكَلِماتِ صَحيحَة!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "perfect-1-ar-woman.mp3": [
+  "ما شاءَ اللهُ، كُلُّ الكَلِماتِ صَحيحَة!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "perfect-2-ar-man.mp3": [
+  "مُمْتاز! بارَكَ اللهُ في هٰذِهِ التِّلاوَة.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "perfect-2-ar-woman.mp3": [
+  "مُمْتاز! بارَكَ اللهُ في هٰذِهِ التِّلاوَة.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "perfect-3-ar-man.mp3": [
+  "ما شاءَ اللهُ، بِلا أَيِّ خَطَأ!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "perfect-3-ar-woman.mp3": [
+  "ما شاءَ اللهُ، بِلا أَيِّ خَطَأ!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "memory-1-en-man.mp3": [
+  "Masha Allah, all from memory!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "memory-1-en-woman.mp3": [
+  "Masha Allah, all from memory!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "memory-2-en-man.mp3": [
+  "Masha Allah, you remembered every word!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "memory-2-en-woman.mp3": [
+  "Masha Allah, you remembered every word!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "memory-3-en-man.mp3": [
+  "Beautiful, all of it by heart. May Allah keep it there.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "memory-3-en-woman.mp3": [
+  "Beautiful, all of it by heart. May Allah keep it there.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "memory-1-ur-man.mp3": [
+  "ماشاءاللہ، سب کچھ زبانی!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "memory-1-ur-woman.mp3": [
+  "ماشاءاللہ، سب کچھ زبانی!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "memory-2-ur-man.mp3": [
+  "ماشاءاللہ، آپ کو ہر لفظ یاد ہے!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "memory-2-ur-woman.mp3": [
+  "ماشاءاللہ، آپ کو ہر لفظ یاد ہے!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "memory-3-ur-man.mp3": [
+  "بہت خوب، پورا سبق زبانی۔ اللہ اسے دل میں محفوظ رکھے۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "memory-3-ur-woman.mp3": [
+  "بہت خوب، پورا سبق زبانی۔ اللہ اسے دل میں محفوظ رکھے۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "memory-1-ar-man.mp3": [
+  "ما شاءَ اللهُ، كُلُّهُ مِنَ الحِفْظ!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "memory-1-ar-woman.mp3": [
+  "ما شاءَ اللهُ، كُلُّهُ مِنَ الحِفْظ!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "memory-2-ar-man.mp3": [
+  "ما شاءَ اللهُ، حِفْظٌ مُتْقَن!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "memory-2-ar-woman.mp3": [
+  "ما شاءَ اللهُ، حِفْظٌ مُتْقَن!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "memory-3-ar-man.mp3": [
+  "حِفْظٌ جَميل، ثَبَّتَهُ اللهُ في القَلْب.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "memory-3-ar-woman.mp3": [
+  "حِفْظٌ جَميل، ثَبَّتَهُ اللهُ في القَلْب.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "great-1-en-man.mp3": [
+  "Masha Allah, you did very well!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "great-1-en-woman.mp3": [
+  "Masha Allah, you did very well!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "great-2-en-man.mp3": [
+  "Beautiful! Only a little left to polish.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "great-2-en-woman.mp3": [
+  "Beautiful! Only a little left to polish.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "great-3-en-man.mp3": [
+  "Excellent recitation, alhamdulillah!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "great-3-en-woman.mp3": [
+  "Excellent recitation, alhamdulillah!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "great-1-ur-man.mp3": [
+  "ماشاءاللہ، آپ نے بہت اچھا پڑھا!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "great-1-ur-woman.mp3": [
+  "ماشاءاللہ، آپ نے بہت اچھا پڑھا!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "great-2-ur-man.mp3": [
+  "بہت خوب! بس تھوڑی سی بہتری باقی ہے۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "great-2-ur-woman.mp3": [
+  "بہت خوب! بس تھوڑی سی بہتری باقی ہے۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "great-3-ur-man.mp3": [
+  "الحمدللہ، بہت عمدہ تلاوت!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "great-3-ur-woman.mp3": [
+  "الحمدللہ، بہت عمدہ تلاوت!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "great-1-ar-man.mp3": [
+  "ما شاءَ اللهُ، قِراءَةٌ رائِعَة!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "great-1-ar-woman.mp3": [
+  "ما شاءَ اللهُ، قِراءَةٌ رائِعَة!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "great-2-ar-man.mp3": [
+  "جَميلٌ جِدّاً! لَمْ يَبْقَ إلّا القَليل.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "great-2-ar-woman.mp3": [
+  "جَميلٌ جِدّاً! لَمْ يَبْقَ إلّا القَليل.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "great-3-ar-man.mp3": [
+  "تِلاوَةٌ مُمْتازَة، والحَمْدُ لله!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "great-3-ar-woman.mp3": [
+  "تِلاوَةٌ مُمْتازَة، والحَمْدُ لله!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "passed-1-en-man.mp3": [
+  "Very good, keep it up!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "passed-1-en-woman.mp3": [
+  "Very good, keep it up!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "passed-2-en-man.mp3": [
+  "You are doing well, alhamdulillah.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "passed-2-en-woman.mp3": [
+  "You are doing well, alhamdulillah.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "passed-3-en-man.mp3": [
+  "Good work! Keep going like this.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "passed-3-en-woman.mp3": [
+  "Good work! Keep going like this.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "passed-1-ur-man.mp3": [
+  "بہت اچھے، اسی طرح جاری رکھیں!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "passed-1-ur-woman.mp3": [
+  "بہت اچھے، اسی طرح جاری رکھیں!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "passed-2-ur-man.mp3": [
+  "الحمدللہ، آپ اچھا پڑھ رہے ہیں۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "passed-2-ur-woman.mp3": [
+  "الحمدللہ، آپ اچھا پڑھ رہے ہیں۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "passed-3-ur-man.mp3": [
+  "شاباش! اسی طرح محنت جاری رکھیں۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "passed-3-ur-woman.mp3": [
+  "شاباش! اسی طرح محنت جاری رکھیں۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "passed-1-ar-man.mp3": [
+  "جَيِّدٌ جِدّاً، إلى الأَمام!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "passed-1-ar-woman.mp3": [
+  "جَيِّدٌ جِدّاً، إلى الأَمام!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "passed-2-ar-man.mp3": [
+  "عَمَلٌ طَيِّب، والحَمْدُ لله.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "passed-2-ar-woman.mp3": [
+  "عَمَلٌ طَيِّب، والحَمْدُ لله.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "passed-3-ar-man.mp3": [
+  "بارَكَ اللهُ في هٰذا الجُهْد!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "passed-3-ar-woman.mp3": [
+  "بارَكَ اللهُ في هٰذا الجُهْد!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "better-1-en-man.mp3": [
+  "You are improving, alhamdulillah!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "better-1-en-woman.mp3": [
+  "You are improving, alhamdulillah!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "better-2-en-man.mp3": [
+  "Better than last time! Your practice is showing.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "better-2-en-woman.mp3": [
+  "Better than last time! Your practice is showing.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "better-3-en-man.mp3": [
+  "Masha Allah, you are getting better and better!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "better-3-en-woman.mp3": [
+  "Masha Allah, you are getting better and better!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "better-1-ur-man.mp3": [
+  "الحمدللہ، آپ کی تلاوت بہتر ہو رہی ہے!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "better-1-ur-woman.mp3": [
+  "الحمدللہ، آپ کی تلاوت بہتر ہو رہی ہے!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "better-2-ur-man.mp3": [
+  "پچھلی بار سے بہتر! آپ کی محنت نظر آ رہی ہے۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "better-2-ur-woman.mp3": [
+  "پچھلی بار سے بہتر! آپ کی محنت نظر آ رہی ہے۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "better-3-ur-man.mp3": [
+  "ماشاءاللہ، ہر بار پہلے سے بہتر!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "better-3-ur-woman.mp3": [
+  "ماشاءاللہ، ہر بار پہلے سے بہتر!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "better-1-ar-man.mp3": [
+  "القِراءَةُ تَتَحَسَّن، والحَمْدُ لله!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "better-1-ar-woman.mp3": [
+  "القِراءَةُ تَتَحَسَّن، والحَمْدُ لله!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "better-2-ar-man.mp3": [
+  "أَفْضَلُ مِنَ المَرَّةِ السّابِقَة! ثَمَرَةُ الاِجْتِهادِ ظاهِرَة.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "better-2-ar-woman.mp3": [
+  "أَفْضَلُ مِنَ المَرَّةِ السّابِقَة! ثَمَرَةُ الاِجْتِهادِ ظاهِرَة.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "better-3-ar-man.mp3": [
+  "ما شاءَ اللهُ، تَقَدُّمٌ واضِح!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "better-3-ar-woman.mp3": [
+  "ما شاءَ اللهُ، تَقَدُّمٌ واضِح!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "again-1-en-man.mp3": [
+  "Good effort. Let's go over these ayat once more.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "again-1-en-woman.mp3": [
+  "Good effort. Let's go over these ayat once more.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "again-2-en-man.mp3": [
+  "Every try brings reward. Listen again, and then recite.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "again-2-en-woman.mp3": [
+  "Every try brings reward. Listen again, and then recite.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "again-3-en-man.mp3": [
+  "Well tried! A little more practice, insha Allah.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "again-3-en-woman.mp3": [
+  "Well tried! A little more practice, insha Allah.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "again-1-ur-man.mp3": [
+  "اچھی کوشش ہے۔ آئیے، یہ آیات ایک بار پھر پڑھتے ہیں۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "again-1-ur-woman.mp3": [
+  "اچھی کوشش ہے۔ آئیے، یہ آیات ایک بار پھر پڑھتے ہیں۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "again-2-ur-man.mp3": [
+  "ہر کوشش پر اجر ہے۔ دوبارہ سنیں، پھر پڑھیں۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "again-2-ur-woman.mp3": [
+  "ہر کوشش پر اجر ہے۔ دوبارہ سنیں، پھر پڑھیں۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "again-3-ur-man.mp3": [
+  "اچھی کوشش! تھوڑی سی اور مشق، ان شاء اللہ۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "again-3-ur-woman.mp3": [
+  "اچھی کوشش! تھوڑی سی اور مشق، ان شاء اللہ۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "again-1-ar-man.mp3": [
+  "مُحاوَلَةٌ جَيِّدَة. هَيّا نُراجِعُ هٰذِهِ الآياتِ مَرَّةً أُخْرى.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "again-1-ar-woman.mp3": [
+  "مُحاوَلَةٌ جَيِّدَة. هَيّا نُراجِعُ هٰذِهِ الآياتِ مَرَّةً أُخْرى.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "again-2-ar-man.mp3": [
+  "في كُلِّ مُحاوَلَةٍ أَجْر. نَسْتَمِعُ مَرَّةً أُخْرى، ثُمَّ نَقْرَأ.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "again-2-ar-woman.mp3": [
+  "في كُلِّ مُحاوَلَةٍ أَجْر. نَسْتَمِعُ مَرَّةً أُخْرى، ثُمَّ نَقْرَأ.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "again-3-ar-man.mp3": [
+  "مُحاوَلَةٌ طَيِّبَة! قَليلٌ مِنَ التَّدْريب، إنْ شاءَ الله.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "again-3-ar-woman.mp3": [
+  "مُحاوَلَةٌ طَيِّبَة! قَليلٌ مِنَ التَّدْريب، إنْ شاءَ الله.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "hints-1-en-man.mp3": [
+  "Good start. Listen a few more times, and then try again.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "hints-1-en-woman.mp3": [
+  "Good start. Listen a few more times, and then try again.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "hints-2-en-man.mp3": [
+  "It is coming along. A few more repeats will make it firm.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "hints-2-en-woman.mp3": [
+  "It is coming along. A few more repeats will make it firm.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "hints-3-en-man.mp3": [
+  "Well done for going on. Next time with fewer hints, insha Allah.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "hints-3-en-woman.mp3": [
+  "Well done for going on. Next time with fewer hints, insha Allah.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "hints-1-ur-man.mp3": [
+  "اچھی شروعات ہے۔ چند بار اور سنیں، پھر کوشش کریں۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "hints-1-ur-woman.mp3": [
+  "اچھی شروعات ہے۔ چند بار اور سنیں، پھر کوشش کریں۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "hints-2-ur-man.mp3": [
+  "یاد ہو رہا ہے۔ چند بار اور دہرانے سے پکا ہو جائے گا۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "hints-2-ur-woman.mp3": [
+  "یاد ہو رہا ہے۔ چند بار اور دہرانے سے پکا ہو جائے گا۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "hints-3-ur-man.mp3": [
+  "شاباش، ہمت نہیں ہاری۔ اگلی بار کم اشاروں کے ساتھ، ان شاء اللہ۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "hints-3-ur-woman.mp3": [
+  "شاباش، ہمت نہیں ہاری۔ اگلی بار کم اشاروں کے ساتھ، ان شاء اللہ۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "hints-1-ar-man.mp3": [
+  "بِدايَةٌ جَيِّدَة. نَسْتَمِعُ مَرّاتٍ أُخْرى، ثُمَّ نُحاوِل.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "hints-1-ar-woman.mp3": [
+  "بِدايَةٌ جَيِّدَة. نَسْتَمِعُ مَرّاتٍ أُخْرى، ثُمَّ نُحاوِل.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "hints-2-ar-man.mp3": [
+  "الحِفْظُ يَتَقَدَّم، وبِالتَّكْرارِ يَثْبُت.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "hints-2-ar-woman.mp3": [
+  "الحِفْظُ يَتَقَدَّم، وبِالتَّكْرارِ يَثْبُت.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "hints-3-ar-man.mp3": [
+  "جُهْدٌ طَيِّب. في المَرَّةِ القادِمَةِ بِتَلْميحاتٍ أَقَلّ، إنْ شاءَ الله.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "hints-3-ar-woman.mp3": [
+  "جُهْدٌ طَيِّب. في المَرَّةِ القادِمَةِ بِتَلْميحاتٍ أَقَلّ، إنْ شاءَ الله.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "streak-1-en-man.mp3": [
+  "You came back again today, masha Allah!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "streak-1-en-woman.mp3": [
+  "You came back again today, masha Allah!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "streak-2-en-man.mp3": [
+  "Another day of practice! Allah loves deeds that are kept up.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "streak-2-en-woman.mp3": [
+  "Another day of practice! Allah loves deeds that are kept up.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "streak-3-en-man.mp3": [
+  "Day after day, masha Allah. Keep it up!",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "streak-3-en-woman.mp3": [
+  "Day after day, masha Allah. Keep it up!",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "streak-1-ur-man.mp3": [
+  "ماشاءاللہ، آج پھر سبق پڑھا!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "streak-1-ur-woman.mp3": [
+  "ماشاءاللہ، آج پھر سبق پڑھا!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "streak-2-ur-man.mp3": [
+  "ایک اور دن کی مشق! اللہ کو وہ عمل پسند ہے جو ہمیشہ کیا جائے۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "streak-2-ur-woman.mp3": [
+  "ایک اور دن کی مشق! اللہ کو وہ عمل پسند ہے جو ہمیشہ کیا جائے۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "streak-3-ur-man.mp3": [
+  "ماشاءاللہ، روز بہ روز۔ اسی طرح جاری رکھیں!",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "streak-3-ur-woman.mp3": [
+  "ماشاءاللہ، روز بہ روز۔ اسی طرح جاری رکھیں!",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "streak-1-ar-man.mp3": [
+  "ما شاءَ اللهُ، عَوْدَةٌ جَديدَةٌ اليَوْم!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "streak-1-ar-woman.mp3": [
+  "ما شاءَ اللهُ، عَوْدَةٌ جَديدَةٌ اليَوْم!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "streak-2-ar-man.mp3": [
+  "يَوْمٌ آخَرُ مِنَ التَّدْريب! أَحَبُّ الأَعْمالِ إلى اللهِ أَدْوَمُها.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "streak-2-ar-woman.mp3": [
+  "يَوْمٌ آخَرُ مِنَ التَّدْريب! أَحَبُّ الأَعْمالِ إلى اللهِ أَدْوَمُها.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "streak-3-ar-man.mp3": [
+  "يَوْماً بَعْدَ يَوْم، ما شاءَ الله!",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "streak-3-ar-woman.mp3": [
+  "يَوْماً بَعْدَ يَوْم، ما شاءَ الله!",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "early-1-en-man.mp3": [
+  "That's fine. Carry on whenever you are ready.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "early-1-en-woman.mp3": [
+  "That's fine. Carry on whenever you are ready.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "early-2-en-man.mp3": [
+  "A good place to rest. Come back soon, insha Allah.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "early-2-en-woman.mp3": [
+  "A good place to rest. Come back soon, insha Allah.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "early-3-en-man.mp3": [
+  "No hurry. We can go on from here later.",
+  "en-US-AndrewNeural",
+  "-5%"
+ ],
+ "early-3-en-woman.mp3": [
+  "No hurry. We can go on from here later.",
+  "en-US-AvaNeural",
+  "-5%"
+ ],
+ "early-1-ur-man.mp3": [
+  "کوئی بات نہیں۔ جب چاہیں، دوبارہ شروع کریں۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "early-1-ur-woman.mp3": [
+  "کوئی بات نہیں۔ جب چاہیں، دوبارہ شروع کریں۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "early-2-ur-man.mp3": [
+  "تھوڑا آرام کر لیں۔ پھر ملتے ہیں، ان شاء اللہ۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "early-2-ur-woman.mp3": [
+  "تھوڑا آرام کر لیں۔ پھر ملتے ہیں، ان شاء اللہ۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "early-3-ur-man.mp3": [
+  "کوئی جلدی نہیں۔ باقی بعد میں پڑھ لیں گے۔",
+  "ur-PK-AsadNeural",
+  "+9%"
+ ],
+ "early-3-ur-woman.mp3": [
+  "کوئی جلدی نہیں۔ باقی بعد میں پڑھ لیں گے۔",
+  "ur-PK-UzmaNeural",
+  "+9%"
+ ],
+ "early-1-ar-man.mp3": [
+  "لا بَأْس. نُكْمِلُ في أَيِّ وَقْت.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "early-1-ar-woman.mp3": [
+  "لا بَأْس. نُكْمِلُ في أَيِّ وَقْت.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "early-2-ar-man.mp3": [
+  "اِسْتِراحَةٌ طَيِّبَة، وإلى لِقاءٍ قَريب، إنْ شاءَ الله.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "early-2-ar-woman.mp3": [
+  "اِسْتِراحَةٌ طَيِّبَة، وإلى لِقاءٍ قَريب، إنْ شاءَ الله.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ],
+ "early-3-ar-man.mp3": [
+  "لا داعِيَ لِلعَجَلَة. نُكْمِلُ لاحِقاً.",
+  "ar-AE-HamdanNeural",
+  "+0%"
+ ],
+ "early-3-ar-woman.mp3": [
+  "لا داعِيَ لِلعَجَلَة. نُكْمِلُ لاحِقاً.",
+  "ar-AE-FatimaNeural",
+  "+0%"
+ ]
+}

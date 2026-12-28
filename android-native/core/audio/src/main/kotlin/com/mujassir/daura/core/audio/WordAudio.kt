@@ -42,7 +42,10 @@ class WordAudio @Inject constructor(@ApplicationContext private val context: Con
      * Plays a file to its end, at any speed with the same pitch. true: heard. false: it could not be played, or another
      * sound took over. Cancelling the caller stops it.
      */
-    suspend fun play(file: File, speed: Float = 1f): Boolean = withContext(Dispatchers.Main.immediate) {
+    suspend fun play(file: File, speed: Float = 1f): Boolean = play(Uri.fromFile(file), speed)
+
+    /** The same for a sound that comes with the app. */
+    suspend fun play(sound: Uri, speed: Float = 1f): Boolean = withContext(Dispatchers.Main.immediate) {
         playing?.complete(false)
         val done = CompletableDeferred<Boolean>()
         playing = done
@@ -57,7 +60,7 @@ class WordAudio @Inject constructor(@ApplicationContext private val context: Con
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (!playWhenReady && player.playbackState != Player.STATE_ENDED) done.complete(false) }
             })
             player.playbackParameters = PlaybackParameters(speed)
-            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            player.setMediaItem(MediaItem.fromUri(sound))
             player.prepare()
             player.play()
             done.await()

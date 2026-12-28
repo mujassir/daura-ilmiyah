@@ -185,6 +185,18 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
   is the first Arabic word of the Roman text. The script says how many are missing; the app shows Roman Urdu for those.
 - Clips are kept after the first play. A unit can be downloaded for use offline. Nothing is locked; 60% finishes a lesson.
 
+## Voice feedback
+
+A few kind words are spoken when a Nazra or Hifz practice, lesson or quiz ends (`Praise.swift`). On at first; Settings → Voice Feedback turns
+it off and has the voice (a man's or a woman's) and the language, which follows the supporting language until another is chosen.
+
+- **The clips** are `Resources/praise`: nine kinds, three ways of saying each, in English, Urdu and Arabic, by a man and a woman. After a change
+  to their words in `tools/praise_voices.py` run `python3 ios/tools/praise_voices.py` (`pip3 install edge-tts`), which makes only what changed.
+  Android takes the same clips. They are computer voices, and no native speaker has checked the Urdu and Arabic yet.
+- **What is said** is decided in `Praise.kind`: all correct first, then better than the time before, then the score. `Praise.kt` has the same rules.
+- **When it is quiet**: over a recitation or an open microphone, with the silent switch on, and for an old report. The speaker button on a new
+  report says it again.
+
 ## Duas
 
 Learn → Duas (`LearnDua.swift`), in the look of Learn Salah: 109 duas in sets (54 from the Qur’an), each on a page with its sound, its meaning in English, Roman Urdu or Urdu,

@@ -274,6 +274,7 @@ final class MushafAudio {
     /// `translated`: read the translation after each ayah, if one is chosen.
     /// `lesson`: recite only that ayah, then call this. `reciter`: someone other than the chosen reciter.
     func play(fromVerse verse: Int, through: Int? = nil, translated: Bool = true, reciter: Int? = nil, lesson: (@MainActor () -> Void)? = nil, text: MushafText) async {
+        Praise.shared.stop()
         self.text = text
         withTranslation = translated && lesson == nil
         last = lesson == nil ? through : verse
@@ -336,6 +337,7 @@ final class MushafAudio {
 
     func resume() {
         guard let player else { return }
+        Praise.shared.stop()
         activateSession()
         if translating, let clip { clip.play() } else { player.play() }
         state = .playing
