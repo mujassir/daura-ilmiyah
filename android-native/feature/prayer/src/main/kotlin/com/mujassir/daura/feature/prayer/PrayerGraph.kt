@@ -29,7 +29,7 @@ fun NavGraphBuilder.prayerGraph(nav: NavController) {
     composable<Routes.OneHadith> { LearnDuaScreen(it.toRoute<Routes.OneHadith>().id, false, back, hiltViewModel<LearnHadithModel>()) }
     composable<Routes.HadithBook> { HadithBookScreen(it.toRoute<Routes.HadithBook>().book, back, open) }
     composable<Routes.HadithChapter> { it.toRoute<Routes.HadithChapter>().let { spot -> HadithChapterScreen(spot.chapter, spot.hadith, back) } }
-    composable<Routes.LearnSalah> { SalahScreen(back, open) }
+    composable<Routes.LearnSalah> { SalahScreen(back, open) { rememberSlots().quiz().Card(Modifier.padding(bottom = 12.dp), open) } }
     composable<Routes.SalahChapter> { SalahChapterScreen(it.toRoute<Routes.SalahChapter>().id, back, open) }
     composable<Routes.SalahLesson> { SalahLessonScreen(it.toRoute<Routes.SalahLesson>().id, back) }
 }

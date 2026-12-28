@@ -33,6 +33,8 @@ import com.mujassir.daura.core.data.people.Child
 import com.mujassir.daura.core.data.people.Profile
 import com.mujassir.daura.core.data.people.Who
 import com.mujassir.daura.core.design.DauraTheme
+import com.mujassir.daura.core.design.LocalSidebar
+import com.mujassir.daura.core.design.Sidebar
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,8 +54,8 @@ class LearnScreenTest {
     private var who by mutableStateOf(Who())
     private var drawn = 0
     /** As high as the invitation is, and under a bar at the bottom as the app has one. */
-    private fun show(fontScale: Float = 1f) = compose.setContent {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+    private fun show(fontScale: Float = 1f, sidebar: Sidebar? = null) = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale), LocalSidebar provides sidebar) {
             DauraTheme { Surface { LearnList(who, PaddingValues(bottom = 80.dp), {}) { drawn++; Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(420.dp).background(Color(0xFF1F6438)).testTag("card")) { Text("The quiz card") } } } }
         }
     }
@@ -88,10 +90,17 @@ class LearnScreenTest {
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
-    fun `and on a tablet`() {
+    fun `and in a wide window without the sidebar`() {
         show()
         isLastAndWhole()
         save("quiz-card-tablet")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
+    fun `in a wide window with the sidebar the card is not here, as Learn Salah has it`() {
+        show(sidebar = Sidebar())
+        compose.waitForIdle()
+        assertEquals(0, drawn)
     }
 
     @Test fun `a child's page does not even ask for the card`() {

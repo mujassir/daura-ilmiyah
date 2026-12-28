@@ -47,6 +47,7 @@ import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.design.SettingsGroup
 import com.mujassir.daura.core.design.SupportTitle
 import com.mujassir.daura.core.design.Tints
+import com.mujassir.daura.core.design.isWide
 import com.mujassir.daura.core.design.rememberSlots
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -94,6 +95,7 @@ internal fun LearnList(who: Who, padding: PaddingValues, onOpen: (Any) -> Unit, 
             FeatureRow("Learn Salah", Icons.Rounded.Mosque, Tints.orange, section = LearnSection.Salah, subtitle = "The prayer step by step", onClick = { onOpen(Routes.LearnSalah) }) { Chevron() }
         }
         // The card is not there by itself without a quiz or for a child. A child's page does not even ask for it.
-        if (!who.isChildView) quiz()
+        // A wide window has the list of sections in place of this page, so there the card is at the end of Learn Salah.
+        if (!who.isChildView && !isWide) quiz()
     }
 }
