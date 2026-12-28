@@ -48,7 +48,7 @@ struct QuizLiveView: View {
             case .question, .closed:
                 if let question = play.question { QuizQuestionView(question: question, play: play) { asksToLeave = true } }
             case .cancelled:
-                QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "No points are counted. See Learn Salah for the next date.")
+                QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "No points are counted. See Learn for the next date.")
             case .refused(let code, let message): refused(code, message)
             case .finished: LoadingState(text: "Working out the results…").dauraScreen()
             }
@@ -63,7 +63,7 @@ struct QuizLiveView: View {
             Button("Leave", role: .destructive) { store.close() }
             Button("Stay", role: .cancel) {}
         } message: {
-            Text("The quiz goes on without you, and missed questions give no points. You can return from Learn Salah until it ends.")
+            Text("The quiz goes on without you, and missed questions give no points. You can return from Learn until it ends.")
         }
     }
 
@@ -72,10 +72,10 @@ struct QuizLiveView: View {
         case "bad_name":
             // Back to the page where it is typed, with the reason.
             QuizNameAgainView(reason: message)
-        case "full": QuizMessageView(symbol: "person.3.fill", title: "The quiz is full", text: "All places in this quiz are taken. You can enroll for the next one from Learn Salah.")
-        case "closed": QuizMessageView(symbol: "clock", title: "The quiz has started", text: "Nobody can join after the start. You can enroll for the next one from Learn Salah.")
-        case "not_open": QuizMessageView(symbol: "clock", title: "Joining is not open yet", text: "Come back when joining opens. Learn Salah shows the time.")
-        default: QuizMessageView(symbol: "exclamationmark.triangle", title: "You could not join", text: message.isEmpty ? "Close this and try again from Learn Salah." : message)
+        case "full": QuizMessageView(symbol: "person.3.fill", title: "The quiz is full", text: "All places in this quiz are taken. You can enroll for the next one from Learn.")
+        case "closed": QuizMessageView(symbol: "clock", title: "The quiz has started", text: "Nobody can join after the start. You can enroll for the next one from Learn.")
+        case "not_open": QuizMessageView(symbol: "clock", title: "Joining is not open yet", text: "Come back when joining opens. Learn shows the time.")
+        default: QuizMessageView(symbol: "exclamationmark.triangle", title: "You could not join", text: message.isEmpty ? "Close this and try again from Learn." : message)
         }
     }
 }

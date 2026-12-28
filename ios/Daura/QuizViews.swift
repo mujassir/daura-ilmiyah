@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Daura Live Quiz: the card on Learn Salah, and the screens before a round. Everything opens in one cover over the app
+// Daura Live Quiz: the card on Learn, and the screens before a round. Everything opens in one cover over the app
 // (`QuizScreen`), from the card, a reminder or daura://quiz, and starts with what the moment calls for.
 
 enum QuizLook {
@@ -20,22 +20,30 @@ struct QuizTicking<Content: View>: View {
 
 // MARK: - The card
 
-/// Last on Learn Salah. It changes with the time, and is not there without a round.
+extension View {
+    /// Asks the server while the page with the card is on the screen, also when there is no card or it is not scrolled to.
+    func followsQuiz() -> some View { modifier(QuizFollowing()) }
+}
+
+private struct QuizFollowing: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content.task(id: phase) { if phase != .background, QuizStore.shared.isAllowed { await QuizStore.shared.follow() } }
+    }
+}
+
+/// Last on the Learn tab; on iPad, whose sidebar has no such page, last on Learn Salah. It changes with the time. The page follows the quiz for it.
 struct QuizCard: View {
     @State private var store = QuizStore.shared
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.scenePhase) private var phase
+
+    static var isShown: Bool { QuizStore.shared.moment != .hidden }
 
     var body: some View {
-        // Always one view, so that it asks the server also while there is nothing to show.
-        VStack(spacing: 0) {
-            if store.isAllowed {
-                QuizTicking { now in
-                    if let round = invitation { QuizInvitation(round: round, last: last) } else { card(store.moment, now) }
-                }
-            }
+        QuizTicking { now in
+            if let round = invitation { QuizInvitation(round: round, last: last) } else { card(store.moment, now) }
         }
-        .task(id: phase) { if phase != .background, store.isAllowed { await store.follow() } }
     }
 
     @ViewBuilder private func card(_ moment: QuizMoment, _ now: Int64) -> some View {
@@ -363,15 +371,15 @@ struct QuizScreen: View {
                 QuizRegisteredView(round: next, isEnrolled: store.next?.me?.rounds?.first { $0.id == next.id }?.enrolled ?? false, isJoining: false, path: $path)
             case .missed(let next?, false): QuizChooseView(round: next, notice: "The quiz is on now, and joining has closed. You can enroll for the next one.", path: $path)
             case .cancelled(let next?, false): QuizChooseView(round: next, notice: "This quiz is cancelled. You can enroll for the next one.", path: $path)
-            case .missed: QuizMessageView(symbol: "clock", title: "The quiz is on", text: "Joining has closed. The next date will be announced in Learn Salah.")
-            case .cancelled: QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "The next date will be announced in Learn Salah.")
+            case .missed: QuizMessageView(symbol: "clock", title: "The quiz is on", text: "Joining has closed. The next date will be announced in Learn.")
+            case .cancelled: QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "The next date will be announced in Learn.")
             case .unplanned: QuizUnplannedView(path: $path)
             case .playing, .finished: LoadingState(text: "Opening the quiz…").dauraScreen()
             case .hidden:
                 if store.next == nil, !hasAsked { LoadingState(text: "Looking for the next quiz…").dauraScreen() } else if store.next == nil {
                     QuizMessageView(symbol: "wifi.slash", title: "The quiz could not be reached", text: "Check your internet connection. This page goes on by itself when it is back.")
                 } else {
-                    QuizMessageView(symbol: "calendar", title: "No quiz at the moment", text: "The next date will be announced in Learn Salah.")
+                    QuizMessageView(symbol: "calendar", title: "No quiz at the moment", text: "The next date will be announced in Learn.")
                 }
             }
         }
