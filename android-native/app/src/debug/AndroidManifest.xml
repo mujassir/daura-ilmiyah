@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lets a debug build reach a server on this computer. A release build has only encrypted connections. -->
+    <application android:networkSecurityConfig="@xml/local_servers" />
+</manifest>

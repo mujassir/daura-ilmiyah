@@ -105,7 +105,7 @@ enum class Section(val title: String, val group: String, val icon: ImageVector, 
     companion object {
         /** Where a place that was asked for is: its own section, or that of its tab. */
         fun of(tab: Tab, route: Any?, who: Who): Section =
-            entries.firstOrNull { route != null && (it.route == route || it == Arabic && route is Routes.ArabicLesson) && it.isFor(who) } ?: entries.firstOrNull { it.tab == tab }
+            entries.firstOrNull { route != null && (it.route == route || it == Arabic && route is Routes.ArabicLesson || it == Salah && route == Routes.Quiz) && it.isFor(who) } ?: entries.firstOrNull { it.tab == tab }
                 ?: entries.first { it.learn != null && it.isFor(who) } // Learn has no screen of its own here
     }
 }

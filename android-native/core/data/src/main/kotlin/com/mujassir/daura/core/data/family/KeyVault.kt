@@ -23,13 +23,16 @@ interface KeyVault {
     fun delete()
 }
 
-/**
- * The key, encrypted with one that never leaves the phone's secure hardware. No unlock is asked for: the sync also runs
- * in the background. The file is left out of backups (`data_extraction_rules.xml`).
- */
+/** The family's own. */
 @Singleton
-class DeviceKeyVault @Inject constructor(@ApplicationContext private val context: Context) : KeyVault {
-    private val file by lazy { context.getSharedPreferences("family-key", Context.MODE_PRIVATE) }
+class DeviceKeyVault @Inject constructor(@ApplicationContext context: Context) : KeyVault by EncryptedVault(context, "family-key", "daura-family")
+
+/**
+ * A text, encrypted with a key that never leaves the phone's secure hardware. No unlock is asked for: the sync also runs
+ * in the background. Each [name] is a file that has to be left out of backups (`data_extraction_rules.xml`, `backup_rules.xml`).
+ */
+class EncryptedVault(private val context: Context, private val name: String, private val alias: String) : KeyVault {
+    private val file by lazy { context.getSharedPreferences(name, Context.MODE_PRIVATE) }
 
     override fun read(): String? {
         val kept = file.getString(ENTRY, null) ?: return null
@@ -38,7 +41,7 @@ class DeviceKeyVault @Inject constructor(@ApplicationContext private val context
             val cipher = Cipher.getInstance(CIPHER)
             cipher.init(Cipher.DECRYPT_MODE, secret(make = false)!!, GCMParameterSpec(128, bytes, 0, NONCE))
             cipher.doFinal(bytes, NONCE, bytes.size - NONCE).decodeToString()
-        }.onFailure { Log.w("Daura", "The family key could not be read", it) }.getOrNull()
+        }.onFailure { Log.w("Daura", "$name could not be read", it) }.getOrNull()
     }
 
     override fun write(key: String) {
@@ -49,23 +52,22 @@ class DeviceKeyVault @Inject constructor(@ApplicationContext private val context
 
     override fun delete() {
         file.edit(commit = true) { remove(ENTRY) }
-        runCatching { store().deleteEntry(ALIAS) }
+        runCatching { store().deleteEntry(alias) }
     }
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     private fun secret(make: Boolean): SecretKey? {
-        (store().getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store().getKey(alias, null) as? SecretKey)?.let { return it }
         if (!make) return null
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
         }.generateKey()
     }
 
     private companion object {
         const val ENTRY = "key"
-        const val ALIAS = "daura-family"
         const val CIPHER = "AES/GCM/NoPadding"
         const val NONCE = 12
     }

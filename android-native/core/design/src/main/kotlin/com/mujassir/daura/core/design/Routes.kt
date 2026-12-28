@@ -62,6 +62,8 @@ object Routes {
     @Serializable data class SalahChapter(val id: Int)
     /** [id]: the place of its first passage, as in `SalahTopic`. */
     @Serializable data class SalahLesson(val id: String)
+    /** The live quiz on Learn Salah: whatever there is to do now. Not for a child. */
+    @Serializable data object Quiz
     /** The course of four books. Only where `Who.hasArabicCourse`. */
     @Serializable data object LearnArabic
     @Serializable data class ArabicUnit(val unit: String)
@@ -88,5 +90,6 @@ object Links {
     /** The share preview of the verse or the hadith of a day: "share-verse?day=20814", in days since 1970; without one, today's. */
     const val SHARE_VERSE = "share-verse"
     const val SHARE_HADITH = "share-hadith"
+    const val QUIZ = "quiz"
     fun to(place: String) = "$SCHEME://$place"
 }

@@ -30,7 +30,7 @@ object Reports {
     }
 
     /** Which blocks go on which page. A block taller than a page has one to itself. */
-    internal fun pages(blocks: List<ReportBlock>): List<List<ReportBlock>> {
+    fun pages(blocks: List<ReportBlock>): List<List<ReportBlock>> {
         val room = HEIGHT - 2 * MARGIN - FOOTER
         val pages = mutableListOf(mutableListOf<ReportBlock>())
         var used = 0f
