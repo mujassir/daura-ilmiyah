@@ -40,6 +40,8 @@ struct ReciteView: View {
     @State private var chosen: Int?
     /// The recitation was finished or stopped: time for the report.
     @State private var ended = false
+    /// What was said at the end.
+    @State private var praise: Praise.Line?
     /// How often it stopped at a mistake.
     @State private var stops = 0
 
@@ -56,6 +58,7 @@ struct ReciteView: View {
                 withAnimation(.easeInOut(duration: 0.5)) { scroll.scrollTo(focus.ayah - 1, anchor: focus.anchor) }
             }
             .onChange(of: ended) { _, ended in
+                praise = ended ? Praise.shared.say(howItWent) : nil
                 guard ended else { return }
                 // After the card is on the page, or there is nothing to scroll to yet.
                 Task {
@@ -156,6 +159,7 @@ struct ReciteView: View {
             halt()
             stopListening()
             player.stop()
+            Praise.shared.stop()
         }
     }
 
@@ -221,11 +225,18 @@ struct ReciteView: View {
         .accessibilityHint("Choose which surah to recite")
     }
 
+    /// What to say about it. Stopped well before the end, there is only the word that it can go on later.
+    private var howItWent: Praise.Kind {
+        guard heard.count * 10 >= totalWords * 9 else { return .early }
+        let score = Double(heard.values.count { $0.level.isCorrect }) / Double(max(1, heard.count))
+        return Praise.kind(.init(score: heard.count < totalWords ? min(score, 0.99) : score))
+    }
+
     /// How it went, once it is over.
     @ViewBuilder private var summary: some View {
         if ended, !running, !heard.isEmpty {
             PracticeSummaryCard(report: report(sound: false), share: { report(sound: true) },
-                                hasRecording: recordings.contains { !$0.sound.isEmpty },
+                                hasRecording: recordings.contains { !$0.sound.isEmpty }, praise: praise,
                                 hear: { row, word in
                                     stopListening()
                                     chosen = ayat.prefix(row).reduce(0) { $0 + $1.count } + word
@@ -558,6 +569,7 @@ struct ReciteView: View {
             stopListening() // the checker would hear the reciter too
             audio.pause()
             session.keeps = true
+            Praise.shared.stop()
             try session.start()
             ended = false
             heard = heard.filter { $0.key < word }

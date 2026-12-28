@@ -65,11 +65,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.data.BuildConfig
 import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.people.Who
@@ -109,7 +119,7 @@ enum class Appearance(val key: String, val title: String, val mode: Int) {
 }
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(@ApplicationContext private val context: Context, private val settings: AppSettings, people: People, private val support: SupportLanguages, val updates: AppUpdates) : ViewModel() {
+class SettingsViewModel @Inject constructor(@ApplicationContext private val context: Context, private val settings: AppSettings, people: People, private val support: SupportLanguages, val updates: AppUpdates, val praise: Praise) : ViewModel() {
     val who = people.who
     val appearance = settings.flow(Settings.appearance).map(Appearance::of)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Appearance.of(settings[Settings.appearance]))
@@ -158,6 +168,9 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
             // Before Android 12 the app is always light.
             if (Build.VERSION.SDK_INT >= 31) AppearanceSection(model)
             LanguageSection(model)
+            val praise by model.praise.choice.collectAsStateWithLifecycle(model.praise.now)
+            PraiseSection(praise, model.praise::turn, model.praise::choose, model.praise::choose)
+            DisposableEffect(Unit) { onDispose { model.praise.stop() } }
             SettingsGroup("Qur'an") {
                 if (rows.checking) {
                     FeatureRow("Recitation Checking", Icons.AutoMirrored.Rounded.FactCheck, Tints.purple, onClick = { onOpen(Routes.RecitationChecking) }) { Arrow() }
@@ -242,6 +255,32 @@ private fun LanguageSection(model: SettingsViewModel) = SettingsGroup(footer = "
         }
     }
 }
+
+/** The spoken feedback: on or off, whose voice, and in which language. Tapping a voice plays it. */
+@Composable
+internal fun PraiseSection(choice: Praise.Choice, onTurn: (Boolean) -> Unit, onVoice: (Praise.Voice) -> Unit, onLanguage: (Praise.Language) -> Unit) =
+    SettingsGroup(footer = "A few kind words when a Nazra or Hifz practice ends. Tap a voice to hear it.") {
+        val haptics = rememberHaptics()
+        Row(Modifier.fillMaxWidth().toggleable(choice.isOn, role = Role.Switch) { haptics.tick(); onTurn(it) }.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FeatureRow("Voice Feedback", Icons.Rounded.RecordVoiceOver, Daura.colors.green, Modifier.weight(1f))
+            Switch(choice.isOn, null)
+        }
+        if (choice.isOn) {
+            Line()
+            Row(Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                for (one in Praise.Voice.entries) FilterChip(one == choice.voice, { onVoice(one) }, { Text(one.title) }, Modifier.heightIn(min = 48.dp),
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp)) })
+            }
+            Line()
+            var isOpen by remember { mutableStateOf(false) }
+            Box {
+                FeatureRow("Language", Icons.Rounded.Translate, Tints.blue, subtitle = choice.language.title, onClick = { isOpen = true }) { Icon(Icons.Rounded.UnfoldMore, null, tint = Daura.colors.muted) }
+                DropdownMenu(isOpen, { isOpen = false }) {
+                    for (one in Praise.Language.entries) DropdownMenuItem({ Text(one.title) }, { onLanguage(one); isOpen = false }, leadingIcon = { RadioButton(one == choice.language, null) })
+                }
+            }
+        }
+    }
 
 @Composable
 private fun PrayerSection(prayer: PrayerControls, onAlert: () -> Unit) {

@@ -140,6 +140,9 @@ class RecitationPlayer @Inject constructor(
     /** The ayah asked for, while it loads. */
     private var wanted: Int? = null
     private var playWhenLoaded = true
+    /** The last recitation was heard to its end: it was not stopped, and did not fail. */
+    var isOver = false
+        private set
     private var titled: Pair<Int, Boolean>? = null
 
     val chosenReciter: Reciter get() = Reciter.find(settings[ListenSettings.reciter])
@@ -254,6 +257,7 @@ class RecitationPlayer @Inject constructor(
         ticking?.cancel()
         resting?.cancel()
         playWhenLoaded = playing
+        isOver = false
         // The last ayah must not go on while this one loads.
         player?.pause()
         this.translated = translated
@@ -460,6 +464,8 @@ class RecitationPlayer @Inject constructor(
             piece.audio.surah < 114 -> text?.verse(piece.audio.surah + 1, 1)
             else -> null
         }
+        // Set before the state changes, for those who wait for that.
+        isOver = next == null
         if (next == null) stop() else begin(next, last, translated, reciter, playing = true)
     }
 

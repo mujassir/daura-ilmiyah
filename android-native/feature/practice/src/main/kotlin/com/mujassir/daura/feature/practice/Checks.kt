@@ -27,6 +27,8 @@ object PracticeSettings {
     val reciter = setting("lesson.reciter", 12)
     val speed = setting("lesson.speed", 1.0)
     val repeats = setting("lesson.repeat", 1)
+    /** How many times the reciter recites the chosen ayat of Hifz. */
+    val listens = setting("hifz.repeat", 1)
     fun ayah(surah: Int) = setting("lesson.ayah.$surah", 1)
     fun ayat(practice: QuranPractice, surah: Int) = setting(if (practice == QuranPractice.Hifz) "hifz.ayat.$surah" else "lesson.ayat.$surah", "")
     /** How much of the words shows before they are recited: 0 nothing, 1 the first word, 2 all. */

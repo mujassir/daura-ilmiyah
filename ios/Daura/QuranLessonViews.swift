@@ -757,10 +757,7 @@ private struct QuranSetupRows: View {
         .padding(.vertical, 4)
         VStack(alignment: .leading, spacing: 8) {
             Text("Repeat")
-            Picker("Repeat", selection: $setup.repeats) {
-                ForEach([1, 2, 3, 5], id: \.self) { Text($0 == 1 ? "1 time" : "\($0) times").tag($0) }
-            }
-            .pickerStyle(.segmented)
+            RepeatDial(times: $setup.repeats)
             Text("How many times each ayah is listened to and recited. The best recitation counts.").font(.caption).foregroundStyle(Palette.muted)
         }
         .padding(.vertical, 4)

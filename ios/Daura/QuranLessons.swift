@@ -130,7 +130,7 @@ struct QuranAttempt: Codable, Hashable, Identifiable {
 
 /// How a lesson is practised.
 struct QuranLessonSetup: Codable, Hashable {
-    /// How many times each ayah is listened to and recited: 1, 2, 3 or 5.
+    /// How many times each ayah is listened to and recited, from 1 to 50.
     var repeats = 1
     /// The score that passes, 0...1.
     var minimum = 0.7

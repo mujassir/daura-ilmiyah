@@ -107,7 +107,7 @@ internal fun SetupRows(practice: QuranPractice, setup: QuranLessonSetup, photos:
         Titled("Speed") { Segments(listOf(0.5, 0.75, 1.0).map { it to it.speedTitle }, setup.speed) { onChange(setup.copy(speed = it)) } }
         modeRow()
         Titled("Repeat") {
-            Segments(listOf(1, 2, 3, 5).map { it to times(it) }, setup.repeats) { onChange(setup.copy(repeats = it)) }
+            RepeatDial(setup.repeats) { onChange(setup.copy(repeats = it)) }
             Note("How many times each ayah is listened to and recited. The best recitation counts.")
         }
     }

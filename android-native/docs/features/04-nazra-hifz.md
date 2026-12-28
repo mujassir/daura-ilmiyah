@@ -110,7 +110,7 @@ From top to bottom, on a phone:
    "Ayah N · K of M selected", and "Selected ayat" ("All N" or ranges such as "1–5, 8"). While running this folds into one line, which opens the panel again.
 2. After an attempt, when not running: the report card.
 3. The Bismillah in grey, in the chosen font (not for At-Tawbah, nor above 1:1, which is the Bismillah). It is not marked. Then the ayah in large letters. Hint "Tap a word to hear it." The word being recited is highlighted.
-4. Settings, with the reciter's name and "Reciter · STYLE", "Speed" (0.5×, 0.75×, 1×), "Repeat" ("1 time", "2 times", "3 times", "5 times"), "Mode" (Basic, Tajweed).
+4. Settings, with the reciter's name and "Reciter · STYLE", "Speed" (0.5×, 0.75×, 1×), "Repeat" (a dial from 1 to 50), "Mode" (Basic, Tajweed).
    Under Repeat: "You recite each ayah once, then the next one begins." or "You recite each ayah N times, then the next one begins."
 5. "Your Attempts", newest first: "Ayah N · Attempt M", "X of Y correct", the marked words, a button to hear it. Footer: "Tap a word to compare it
    with your own voice. Your recitations are not saved."
@@ -255,6 +255,7 @@ Surah, ayat ("All N ayat" or "Ayat 1–5"), "Listen first" with a reciter and "L
 "Tap a covered word to peek, or an ayah's number to hear the ayah." Covered words keep their width, so nothing moves when they appear.
 
 "Listen first" uses the reciter chosen for the mushaf, not the lesson's. Ayat that follow each other play without a break.
+"Repeat" (free practice only, `hifz.repeat`, 1 at first) is a dial from 1 to 50: the reciter recites all the chosen ayat that many times, with "Time N of M" meanwhile. An ayah tapped by its number is heard once.
 
 ### States
 
@@ -414,7 +415,7 @@ Texts: "Suggested: Steady, REASON. Lines are those of the 15-line mushaf. A less
 |---|---|---|
 | Reciter (Nazra) | All mushaf reciters | 12 |
 | Speed (Nazra) | 0.5, 0.75, 1 | 1 |
-| Repeat (Nazra) | 1, 2, 3, 5. "How many times each ayah is listened to and recited. The best recitation counts." | 1 |
+| Repeat (Nazra) | A dial from 1 to 50. "How many times each ayah is listened to and recited. The best recitation counts." | 1 |
 | Words (Hifz) | Hidden, First Word, Shown | Hidden |
 | Mode | Basic, Tajweed | Basic |
 | Score to pass | 40% to 100%, steps of 5% | 70% |
@@ -622,6 +623,30 @@ An ayah's colour, from its last recitation: any `likely` → red; not recited to
 
 Page: A4, 595 × 842 points, margin 36. At most 24 words to work on. File name "TITLE – SURAH AYAT", with "/" changed to "-". Failure: "Could not prepare it".
 
+### Voice feedback
+
+A few kind words are spoken once, 0.6 s after a new report shows, and after a quiz (not after each question). An old attempt says nothing.
+The speaker button on the report ("Hear the feedback again") says the same line again; it is not there while the feedback is off.
+A recitation, a single word or the microphone ends it at once. A silent phone says nothing by itself, but the button still does.
+
+The first that fits:
+
+| Kind | When |
+|---|---|
+| `early` | Stopped before the last ayah (Ayah by Ayah), or with less than 90% of the words reached (Full Surah, Hifz) |
+| `memory` | All correct in Hifz with the words hidden and no hint |
+| `perfect` | All correct |
+| `better` | More than 2% above the time before: the attempt before in a lesson or quiz; in free practice the same ayat before, while the screen is open |
+| `great` | 90% or more |
+| `hints` | At least 2 hints, for 10% of the words or more |
+| `streak` | Passed, the first attempt of the day, and the second day in a row or later |
+| `passed` | Passed; free practice passes at 60% |
+| `again` | Everything else. It never says "wrong" or "failed" |
+
+Each kind has three lines, and the same one is not said twice running. Settings → "Voice Feedback" (on at first), "Man" or "Woman" (each tap plays a
+sample), and "Language": English, Urdu or Arabic. The language follows the supporting language until another is chosen.
+The clips are `praise/<kind>-<1..3>-<en|ur|ar>-<man|woman>.mp3`, made by `ios/tools/praise_voices.py`.
+
 ### Video
 
 | Item | Value |
@@ -707,11 +732,15 @@ Group "Nun, Mim and Tanwin" (نون وميم وتنوين), then group "Letters"
 | `recite.lastSurah` | 1–114, shared by Nazra and Hifz | 1; not set = never practised |
 | `lesson.reciter` | Reciter number | 12 |
 | `lesson.speed` | 0.5, 0.75, 1 | 1 |
-| `lesson.repeat` | 1, 2, 3, 5 (0 = repeat for ever, no longer offered) | 1 |
+| `lesson.repeat` | 1 to 50 (0 = repeat for ever, no longer offered) | 1 |
 | `lesson.ayah.<surah>` | The ayah the student is at | 1 |
 | `lesson.ayat.<surah>` | "1,2,5"; empty = all | empty |
 | `hifz.ayat.<surah>` | The same for Hifz | empty |
 | `hifz.prompt` | 0, 1, 2 | 0 |
+| `hifz.repeat` | 1 to 50 | 1 |
+| `praise.on` | Voice feedback | true |
+| `praise.voice` | `man`, `woman` | `man` |
+| `praise.language` | `en`, `ur`, `ar`; empty = the supporting language | empty |
 | `check.nazra`, `check.hifz` | `basic`, `tajweed` | `basic` |
 | `check.tajweed.off` | Raw names of rules turned off, with commas | empty |
 

@@ -107,6 +107,8 @@ private struct HifzPractice: View {
     @AppStorage private var surah: Int
     @AppStorage private var prompt: Prompt
     @AppStorage private var checkMode: CheckMode
+    /// How many times the reciter recites the chosen ayat, to learn them by listening. Only for free practice.
+    @AppStorage("hifz.repeat") private var repeats = 1
     @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -157,6 +159,10 @@ private struct HifzPractice: View {
     @State private var peeked: Set<Int> = []
     /// Words asked for while reciting.
     @State private var hints: Set<Int> = []
+    /// What was said at the end.
+    @State private var praise: Praise.Line?
+    /// The score of the same ayat the time before, in free practice.
+    @State private var before: (surah: Int, ayat: [Int], score: Double)?
     @State private var stuck = false
     @State private var hearing = false
     @State private var problem: String?
@@ -171,6 +177,8 @@ private struct HifzPractice: View {
     @State private var listening = false
     /// The ayat it recites after the present ones.
     @State private var later: [Int] = []
+    /// Which time the chosen ayat are being recited; 0 for a single ayah or a lesson, heard once.
+    @State private var listenRound = 0
     @State private var player = WordPlayer()
     @State private var chosen: Chosen?
     @State private var showSurahs = false
@@ -226,6 +234,7 @@ private struct HifzPractice: View {
                 halt()
                 stopListening()
                 player.stop()
+                if run?.quiz == nil { Praise.shared.stop() } // a quiz speaks after its last question closes
                 UIApplication.shared.isIdleTimerDisabled = false
             }
     }
@@ -421,7 +430,7 @@ private struct HifzPractice: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityHint("Choose another reciter")
-                Button { listening ? stopListening() : listen(to: plan) } label: {
+                Button { listening ? stopListening() : listenThrough(1) } label: {
                     HStack(spacing: 6) {
                         if listening && audio.state == .loading {
                             ProgressView().controlSize(.small)
@@ -441,6 +450,15 @@ private struct HifzPractice: View {
             .buttonStyle(.plain)
             .disabled(ayat.isEmpty)
             if let error = audio.error, !listening { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Text("Repeat").font(.subheadline).frame(width: 64, alignment: .leading)
+                RepeatDial(times: $repeats)
+            }
+            Text(listening && listenRound > 0 ? "Time \(listenRound) of \(max(listenRound, repeats))"
+                 : repeats == 1 ? "The reciter recites your ayat once." : "The reciter recites your ayat \(repeats) times, to help you learn them.")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
             HStack {
                 Text("Words").font(.subheadline).frame(width: 64, alignment: .leading)
@@ -641,11 +659,26 @@ private struct HifzPractice: View {
         return Set(words.map { plan[place(of: $0)] }).sorted()
     }
 
-    private var result: some View {
-        // A word that was nearly right counts as half, so the score matches the colours below it.
+    /// The score. A word that was nearly right counts as half, so that it matches the colours below it.
+    private var share: Double {
         let polish = heard.count { $0.value.level == .maybe && !hints.contains($0.key) }
-        let share = asked == 0 ? 0 : (Double(remembered) - Double(polish) / 2) / Double(asked)
-        return Group {
+        return asked == 0 ? 0 : (Double(remembered) - Double(polish) / 2) / Double(asked)
+    }
+
+    /// What to say about it; nothing when nothing was heard. Stopped well before the end, only that it can go on later.
+    private func howItWent(_ attempt: QuranAttempt?) -> Praise.Kind? {
+        let total = ayat.reduce(0) { $0 + $1.count }
+        guard asked > 0, total > 0 else { return nil }
+        guard passed * 10 >= total * 9 else { return .early }
+        if let run, let attempt, let lesson = QuranLessonStore.shared.lesson(run.lesson.id) { return Praise.kind(attempt, in: lesson, hints: hints.count) }
+        let score = passed < total ? min(share, 0.99) : share
+        let last = before.flatMap { $0.surah == surah && $0.ayat == plan ? $0.score : nil }
+        before = (surah, plan, score)
+        return Praise.kind(.init(score: score, before: last, fromMemory: prompt == .hidden, hints: hints.count, words: total))
+    }
+
+    private var result: some View {
+        Group {
             if asked == 0 {
                 VStack(spacing: 6) {
                     Text("Nothing was heard").font(.headline)
@@ -655,7 +688,7 @@ private struct HifzPractice: View {
                 .card(padding: 16)
             } else {
                 PracticeSummaryCard(report: report(share: share, sound: false), share: { report(share: share, sound: true) },
-                                    hasRecording: recordings.contains { !$0.sound.isEmpty },
+                                    hasRecording: recordings.contains { !$0.sound.isEmpty }, praise: praise,
                                     hear: { place, word in
                                         stopListening()
                                         chosen = Chosen(place: place, word: word)
@@ -739,12 +772,19 @@ private struct HifzPractice: View {
 
     // MARK: The reciter
 
+    /// All the chosen ayat, for the first or a later time.
+    private func listenThrough(_ round: Int) {
+        listen(to: plan)
+        listenRound = round
+    }
+
     /// Ayat that follow each other are recited without a break; the others come when those have ended.
     private func listen(to ayat: [Int]) {
         guard let first = ayat.first, let text = MushafModel.shared.text else { return }
         let run = ayat.enumerated().prefix { $1 == first + $0 }.map(\.element)
         guard let from = text.verseIndex(surah: surah, ayah: first), let through = text.verseIndex(surah: surah, ayah: run[run.count - 1]) else { return }
         closeWord()
+        listenRound = 0
         listening = true
         later = Array(ayat.dropFirst(run.count))
         Task { await audio.play(fromVerse: from, through: through, translated: false, text: text) }
@@ -758,7 +798,15 @@ private struct HifzPractice: View {
             recite(from: 0)
             return
         }
-        if audio.error == nil, !later.isEmpty { listen(to: later) } else { listening = false }
+        let round = listenRound
+        if audio.error == nil, !later.isEmpty {
+            listen(to: later)
+            listenRound = round
+        } else if audio.error == nil, round > 0, round < repeats {
+            listenThrough(round + 1)
+        } else {
+            listening = false
+        }
     }
 
     private func stopListening() {
@@ -867,14 +915,16 @@ private struct HifzPractice: View {
             seconds += Date().timeIntervalSince(began)
             since = nil
         }
-        message = saveLesson()
+        let saved = saveLesson()
+        message = saved?.message
         phase = .done
+        praise = run?.quiz == nil ? howItWent(saved?.attempt).map { Praise.shared.say($0) } : nil
         // The last question of a quiz completes it: nothing is left to tap, and it is kept at once.
         if let quiz = run?.quiz, quiz.number == quiz.of { quiz.next() }
     }
 
     /// Keeps a lesson's recitation with the result of each word. A word asked for, or never reached, is not right.
-    private func saveLesson() -> String? {
+    private func saveLesson() -> (message: String, attempt: QuranAttempt)? {
         guard let run, asked > 0 else { return nil }
         let id = UUID()
         // Hifz is recited in one go, so the recording is kept as one take: cut between the ayat, with nothing taken
@@ -941,7 +991,7 @@ private struct HifzPractice: View {
         store.add(attempt, to: run.lesson.id)
         guard let lesson = store.lesson(run.lesson.id) else { return nil }
         let whole = lesson.complete(attempt).score, score = QaidaLessonReport.percent(whole)
-        return whole >= lesson.minimum - 0.0001 ? "Lesson passed with \(score). Masha'Allah!" : "Saved: \(score). \(QaidaLessonReport.percent(lesson.minimum)) passes."
+        return (whole >= lesson.minimum - 0.0001 ? "Lesson passed with \(score). Masha'Allah!" : "Saved: \(score). \(QaidaLessonReport.percent(lesson.minimum)) passes.", attempt)
     }
 
     private func fail(_ reason: String) {
@@ -990,6 +1040,7 @@ private struct HifzPractice: View {
                 let id = try await RecitationChecker.shared.begin(part, from: word, keepGoing: true)
                 guard mine == go else { return }
                 session.keeps = true
+                Praise.shared.stop()
                 try session.start()
                 micBegan = Date()
                 hearing = true
