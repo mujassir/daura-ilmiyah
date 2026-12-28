@@ -60,6 +60,8 @@ struct QuizResultsView: View {
                 return
             } catch let failure as QuizError where failure.code == "not_ready" {
                 try? await Task.sleep(for: .seconds(Double.random(in: 1...1.6)))
+            } catch let failure as QuizError where failure.code == "unauthorized" {
+                return store.close() // to the plain card
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
                 return

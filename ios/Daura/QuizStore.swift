@@ -260,9 +260,18 @@ final class QuizStore {
 
     func results(_ round: String) async throws -> QuizResults {
         // A registered player has a token too, but only the key is there for everyone who joined.
-        do { return try await api.results(round: round, key: secrets.key(round)) } catch let error as QuizError {
-            guard case .server(401, _, _) = error, secrets.key(round) != nil else { throw error }
-            return try await api.results(round: round, key: nil)
+        do {
+            do { return try await api.results(round: round, key: secrets.key(round)) } catch let error as QuizError {
+                guard case .server(401, _, _) = error, secrets.key(round) != nil else { throw error }
+                return try await api.results(round: round, key: nil)
+            }
+        } catch let error as QuizError {
+            // Neither is known any more, for example after the player was deleted: the card does not offer these results again.
+            if case .server(401, _, _) = error {
+                secrets.set(nil, for: round)
+                forgetToken()
+            }
+            throw error
         }
     }
 

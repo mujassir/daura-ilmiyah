@@ -300,6 +300,33 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(last.lines(now: 21_500), ["Time is up", "Working out the results…"])
     }
 
+    /// The server keeps the first answer it got, which may be another than the one sent again, and may say so after the question closed.
+    func testAcceptedCountsWhateverItHoldsAndWhenever() {
+        var other = QuizPlay(), after = QuizPlay()
+        for play in [0, 1] {
+            var one = QuizPlay()
+            one.hear(question(0))
+            XCTAssertTrue(one.tap("a", now: 5000))
+            if play == 0 { other = one } else { after = one }
+        }
+        other.hear(.accepted(index: 0, choice: "b"))
+        XCTAssertEqual([other.choice], ["b"])
+        XCTAssertEqual(other.answer, .sent)
+        after.hear(.closed(QuizClosed(index: 0, yourChoice: nil, until: 23_000)))
+        after.hear(.accepted(index: 0, choice: "a"))
+        XCTAssertEqual(after.answer, .sent)
+        XCTAssertEqual(after.lines(now: 21_500), ["Answer sent", "Next question"])
+    }
+
+    /// Several quizzes are planned: the next one takes the place of the one that ended.
+    func testAnotherQuizTakesThePlace() throws {
+        let second = json(me: me(false), last: #""r0""#, lastAt: start - 86_400_000)
+        XCTAssertNil(QuizReminder.round("r0", in: try next(second)))
+        let round = try XCTUnwrap(next(second).target)
+        XCTAssertEqual(try moment(start - 3_600_000, second), .finished(results: "r0", next: round))
+        XCTAssertEqual(try moment(start - 3_600_000, second, seen: "r0"), .open(round)) // registered for r0 only
+    }
+
     /// Even if a server said more than it should, a right and a wrong answer look the same until the results.
     func testNothingTellsRightFromWrong() throws {
         func play(_ choice: String) throws -> QuizPlay {
