@@ -308,8 +308,8 @@ private struct QuizTimer: View {
 
     var body: some View {
         QuizTicking(every: reduceMotion ? 0.5 : 0.05) { now in
-            let left = isOver ? 0 : QuizClock.seconds(until: question.closesAt, now: now)
             let whole = max(1, Double(question.closesAt - question.opensAt) / 1000)
+            let left = isOver ? 0 : min(Int(whole), QuizClock.seconds(until: question.closesAt, now: now))
             let share = isOver ? 0 : reduceMotion ? min(1, Double(left) / whole) : QuizClock.share(from: question.opensAt, to: question.closesAt, now: now)
             HStack(spacing: 14) {
                 Capsule().fill(Palette.line).frame(height: 10)

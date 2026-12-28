@@ -22,6 +22,10 @@ struct QuizPlay: Equatable {
     var welcome: QuizWelcome?
     var joined = 0
     var question: QuizQuestion?
+    /// The coming question, here ahead of its time. Nothing may show, speak or log it before `open`.
+    private var held: QuizQuestion?
+    /// The question opened by itself, and the server has not sent it yet.
+    private var isAhead = false
     var closed: QuizClosed?
     /// The first tap. It is never changed by a second one.
     var choice: String?
@@ -54,14 +58,20 @@ struct QuizPlay: Equatable {
             if phase == .joining { phase = .waiting }
         case .count(let count): joined = count
         case .question(let new):
-            if new.index != question?.index { (choice, answer) = (nil, .none) }
+            // Back after the connection dropped in the pause: the one before the question that opened by itself.
+            if let question, new.index < question.index { return }
+            if new.index != question?.index { (choice, answer, closed, phase) = (nil, .none, nil, .question) }
             if let given = new.yourChoice { (choice, answer) = (given, .sent) } else if choice != nil, answer == .sent { answer = .sending }
-            (question, closed, phase) = (new, nil, .question)
+            (question, isAhead) = (new, false)
+            if let held, held.index <= new.index { self.held = nil }
+        case .next(let new):
+            if new.index > question?.index ?? -1 { held = new }
         case .accepted(let index, let given):
             guard index == question?.index else { return }
             (choice, answer) = (given, .sent)
         case .late(let index):
-            guard index == question?.index, answer != .sent else { return }
+            // Before the server's own `question` it can only have come too early: it is sent again.
+            guard index == question?.index, answer != .sent, !isAhead else { return }
             answer = .late
         case .closed(let new):
             guard new.index == question?.index else { return }
@@ -73,9 +83,19 @@ struct QuizPlay: Equatable {
         }
     }
 
+    /// When the coming question opens, if it is here already.
+    var opensNext: Int64? { isOver ? nil : held?.opensAt }
+
+    /// Shows the coming question if its time has come.
+    mutating func open(now: Int64) {
+        guard !isOver, let held, now >= held.opensAt else { return }
+        (question, self.held, isAhead) = (held, nil, true)
+        (choice, answer, closed, phase) = (nil, .none, nil, .question)
+    }
+
     /// Whether the tap counts and is to be sent.
     mutating func tap(_ option: String, now: Int64) -> Bool {
-        guard phase == .question, let question, choice == nil, now >= question.opensAt, now < question.closesAt,
+        guard phase == .question, let question, choice == nil, now < question.closesAt,
               question.options.contains(where: { $0.id == option }) else { return false }
         (choice, answer) = (option, .sending)
         return true
@@ -85,7 +105,7 @@ struct QuizPlay: Equatable {
     func isOverdue(now: Int64) -> Bool {
         switch phase {
         case .waiting: welcome.map { now > $0.startsAt + 3000 } ?? false
-        case .question: question.map { now > $0.closesAt + 2500 } ?? false
+        case .question: question.map { now > $0.closesAt + 4000 } ?? false
         case .closed: closed.map { now > $0.until + 3000 } ?? false
         default: false
         }
@@ -105,8 +125,10 @@ final class QuizLive {
 
     /// The server let this device in, with the key to come back.
     @ObservationIgnored var onWelcome: ((String, QuizWelcome) -> Void)?
-    /// The server's time in a message, and whether it is the first of a connection.
-    @ObservationIgnored var onTime: ((Int64, Int64, Bool) -> Void)?
+    /// The server's time in a message, and when it came.
+    @ObservationIgnored var onTime: ((Int64, Int64) -> Void)?
+    /// How long a `ping` and its `pong` took.
+    @ObservationIgnored var onTrip: ((Int64) -> Void)?
     /// The key is no longer known.
     @ObservationIgnored var onBadKey: ((String) -> Void)?
     @ObservationIgnored var now: () -> Int64 = { 0 }
@@ -121,6 +143,8 @@ final class QuizLive {
     @ObservationIgnored private var opened: Int64 = 0
     @ObservationIgnored private var heard: Int64 = 0
     @ObservationIgnored private var asked: Int64?
+    @ObservationIgnored private var pinged: Int64?
+    @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var sent: Int64 = 0
     @ObservationIgnored private var tapped: Int64 = 0
     @ObservationIgnored private var lostAt: Int64?
@@ -155,6 +179,7 @@ final class QuizLive {
         turn += 1
         watch?.cancel()
         retry?.cancel()
+        opening?.cancel()
         socket?.cancel(with: .normalClosure, reason: nil)
         (socket, round, isConnected, isLost, lostAt) = (nil, nil, false, false, nil)
     }
@@ -179,7 +204,7 @@ final class QuizLive {
         socket?.cancel(with: .goingAway, reason: nil)
         let socket = Self.session.webSocketTask(with: url)
         self.socket = socket
-        (opened, heard, asked) = (QuizClock.ticks(), QuizClock.ticks(), nil)
+        (opened, heard, asked, pinged) = (QuizClock.ticks(), QuizClock.ticks(), nil, nil)
         socket.resume()
         var join: [String: Any] = ["type": "join", "device": device, "platform": "ios"]
         switch entry {
@@ -189,7 +214,6 @@ final class QuizLive {
         }
         send(join)
         Task { [weak self] in
-            var isFirst = true
             while true {
                 do {
                     let message = try await socket.receive()
@@ -197,11 +221,13 @@ final class QuizLive {
                     guard let self, self.turn == mine else { return }
                     self.heard = received
                     self.asked = nil
-                    guard case .string(let text) = message, let (said, time) = QuizMessage.read(text) else { continue }
-                    if let time {
-                        self.onTime?(time, received, isFirst)
-                        isFirst = false
+                    guard case .string(let text) = message else { continue }
+                    if text == "pong", let pinged = self.pinged {
+                        self.onTrip?(received - pinged)
+                        self.pinged = nil
                     }
+                    guard let (said, time) = QuizMessage.read(text) else { continue }
+                    if let time { self.onTime?(time, received) }
                     self.hear(said)
                 } catch {
                     guard let self, self.turn == mine else { return }
@@ -227,15 +253,44 @@ final class QuizLive {
             onWelcome?(round, welcome)
         }
         play.hear(message)
-        // The tap did not reach the server before the connection dropped.
-        if case .question = message, play.choice != nil, play.answer == .sending { sendAnswer() }
+        switch message {
+        case .welcome:
+            // The tap did not reach the server before the connection dropped.
+            if play.answer == .sending, play.closed == nil { sendAnswer() }
+            ping()
+        case .question: if play.answer == .sending, play.closed == nil, QuizClock.ticks() - sent > 1000 { sendAnswer() }
+        case .closed: ping()
+        case .next: openInTime()
+        default: break
+        }
         if play.isOver { stop() }
+    }
+
+    /// Shows the question that came ahead when the server's time says so, also while the connection is gone.
+    private func openInTime() {
+        opening?.cancel()
+        opening = Task { [weak self] in
+            while !Task.isCancelled, let self, let time = self.play.opensNext {
+                let wait = time - self.now()
+                if wait <= 0 { return self.play.open(now: self.now()) }
+                // In short steps: what is known of the server's time can still get better.
+                try? await Task.sleep(for: .milliseconds(min(wait, 100)), tolerance: .zero)
+            }
+        }
+    }
+
+    /// Asks for a `pong`, to know how long the way takes.
+    private func ping() {
+        guard pinged == nil else { return }
+        pinged = QuizClock.ticks()
+        socket?.send(.string("ping")) { _ in }
     }
 
     private func stop() {
         turn += 1
         watch?.cancel()
         retry?.cancel()
+        opening?.cancel()
         socket?.cancel(with: .normalClosure, reason: nil)
         (socket, isConnected, isLost) = (nil, false, false)
     }
@@ -264,10 +319,12 @@ final class QuizLive {
         isLost = lostAt.map { ticks - $0 > 1200 } ?? (play.phase == .joining && ticks - opened > 3000)
         guard socket != nil else { return }
         let age = ticks - opened
-        if !isConnected { if age > 8000 { reconnect() }; return }
-        if let asked { if ticks - asked > 4000 { return reconnect() } } else if ticks - heard > 10_000 {
+        // Connecting goes there and back several times: on a slow connection that alone is seconds.
+        if !isConnected { if age > 12_000 { reconnect() }; return }
+        if let asked { if ticks - asked > 6000 { return reconnect() } } else if ticks - heard > 10_000 {
             asked = ticks
-            socket?.send(.string("ping")) { _ in }
+            pinged = nil
+            ping()
         }
         // No word about the answer: the same one again, until the question closes. The server keeps the first it got.
         if play.answer == .sending, play.closed == nil {

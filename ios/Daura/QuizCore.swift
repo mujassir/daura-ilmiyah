@@ -221,6 +221,8 @@ enum QuizMessage: Equatable {
     case welcome(QuizWelcome)
     case count(Int)
     case question(QuizQuestion)
+    /// The coming one, ahead of its time.
+    case next(QuizQuestion)
     case accepted(index: Int, choice: String)
     case late(index: Int)
     case closed(QuizClosed)
@@ -247,6 +249,7 @@ enum QuizMessage: Equatable {
         case "welcome": body(QuizWelcome.self).map(QuizMessage.welcome)
         case "count": head.joined.map(QuizMessage.count)
         case "question": body(QuizQuestion.self).map(QuizMessage.question)
+        case "next": body(QuizQuestion.self).map(QuizMessage.next)
         case "accepted": if let index = head.index, let choice = head.choice { .accepted(index: index, choice: choice) } else { nil }
         case "late": head.index.map(QuizMessage.late)
         case "closed": body(QuizClosed.self).map(QuizMessage.closed)
@@ -277,17 +280,22 @@ struct QuizClock: Equatable {
     /// Milliseconds since the device started, also while it sleeps.
     static func ticks() -> Int64 { Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000) }
 
+    /// The server's time minus the counter, as if messages took no time: it can only be too low.
+    private var heard: Int64?
+    /// The quickest way there and back.
+    private var trip: Int64?
+
     /// The server's time minus the counter.
-    private(set) var offset: Int64?
+    var offset: Int64? { heard.map { $0 + (trip ?? 0) / 2 } }
 
     /// An answer to a request: the server wrote its time somewhere between the two.
-    mutating func set(_ serverTime: Int64, sent: Int64, received: Int64) { offset = serverTime + (received - sent) / 2 - received }
+    mutating func set(_ serverTime: Int64, sent: Int64, received: Int64) { (heard, trip) = (serverTime - received, received - sent) }
 
     /// A message the server sent by itself can only arrive late, so of several the one that took the least time is right.
-    mutating func hear(_ serverTime: Int64, received: Int64, isFirst: Bool) {
-        let heard = serverTime - received
-        offset = isFirst ? heard : max(offset ?? heard, heard)
-    }
+    mutating func hear(_ serverTime: Int64, received: Int64) { heard = max(heard ?? .min, serverTime - received) }
+
+    /// A `ping` and its `pong`. Shorter than a request, which may have had to connect first.
+    mutating func hear(trip new: Int64) { trip = min(trip ?? new, new) }
 
     func now(ticks: Int64 = QuizClock.ticks()) -> Int64? { offset.map { $0 + ticks } }
 
@@ -411,7 +419,10 @@ enum QuizMoment: Equatable {
         guard let next, next.on else { return .hidden }
         var target = next.target, isRegistered = next.me?.registered ?? false, isEnrolled = next.me?.enrolled ?? false
         if let round = next.round, let coming = target {
-            let after = next.followingTarget, isAfterRegistered = next.me?.followingRegistered ?? false
+            // The one after it is told only beside a cancelled one; else the player's own list may have a later one.
+            let later = next.following == nil ? next.me?.rounds?.first { $0.id != round.id && $0.startsAt > round.startsAt } : nil
+            let after = next.followingTarget ?? later.map { QuizTarget(id: $0.id, startsAt: $0.startsAt, joinOpensAt: $0.joinOpensAt, registerClosesAt: $0.joinOpensAt) }
+            let isAfterRegistered = later != nil || next.me?.followingRegistered ?? false
             if round.state == .cancelled { return .cancelled(next: after, registered: isAfterRegistered) }
             if round.state == .finished || now >= round.endsAt + slack {
                 (target, isRegistered, isEnrolled) = (after, isAfterRegistered, false)
@@ -510,6 +521,12 @@ struct QuizReminder: Equatable, Identifiable {
             return QuizReminder(round: round.id, sound: choice.sound, kind: kind, time: time, title: title, body: body)
         }
         .sorted { $0.time < $1.time }
+    }
+
+    /// Quizzes chosen here that this answer says nothing about, so their reminders stay as they are: an older server lists no quizzes of the player.
+    static func untold(_ chosen: [String: QuizReminderChoice], in next: QuizNext) -> Set<String> {
+        guard next.on, let me = next.me, me.rounds == nil else { return [] }
+        return Set(chosen.keys).subtracting([next.round?.id, next.following?.id].compactMap { $0 })
     }
 
     /// Every reminder to have waiting now, for the quizzes chosen on this device, as the server has them: moved with a quiz, and gone when it is over,

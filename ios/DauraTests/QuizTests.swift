@@ -34,6 +34,8 @@ final class QuizTests: XCTestCase {
 
     // MARK: The contract
 
+    func testUnitTestsReachNoService() { XCTAssertEqual(QuizAPI.base?.host(), "127.0.0.1") }
+
     func testNextIsRead() throws {
         let read = try next(json(me: me(true, true)))
         XCTAssertEqual(read.round?.state, .open)
@@ -198,10 +200,18 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(clock.now(ticks: 1200), 50_100)
         XCTAssertEqual(clock.now(ticks: 2200), 51_100)
         // Messages: the quickest one counts, a slow one does not set the time back.
-        clock.hear(60_000, received: 10_300, isFirst: true)
-        clock.hear(61_000, received: 11_050, isFirst: false)
-        clock.hear(62_000, received: 13_000, isFirst: false)
-        XCTAssertEqual(clock.now(ticks: 13_000), 62_950)
+        clock.hear(59_150, received: 10_300)
+        clock.hear(60_000, received: 11_050)
+        clock.hear(61_000, received: 13_000)
+        XCTAssertEqual(clock.now(ticks: 13_000), 62_050)
+        // A slow connection, two seconds each way: known from the ping, not taken for the server's time.
+        var slow = QuizClock()
+        slow.hear(50_000, received: 2000)
+        XCTAssertEqual(slow.now(ticks: 2000), 50_000)
+        slow.hear(trip: 4000)
+        XCTAssertEqual(slow.now(ticks: 2000), 52_000)
+        slow.hear(trip: 5000)
+        XCTAssertEqual(slow.now(ticks: 2000), 52_000)
     }
 
     func testSeconds() {
@@ -233,7 +243,6 @@ final class QuizTests: XCTestCase {
     func testFirstTapIsFinal() {
         var play = QuizPlay()
         play.hear(question(0))
-        XCTAssertFalse(play.tap("a", now: 999))
         XCTAssertFalse(play.tap("x", now: 5000))
         XCTAssertTrue(play.tap("a", now: 5000))
         XCTAssertFalse(play.tap("b", now: 5001))
@@ -247,6 +256,62 @@ final class QuizTests: XCTestCase {
         XCTAssertNil(play.choice)
         XCTAssertNil(play.closed)
         XCTAssertFalse(play.tap("a", now: 21_000)) // closed
+    }
+
+    private func ahead(_ index: Int, opens: Int64) -> QuizQuestion {
+        QuizQuestion(index: index, total: 5, text: QuizText(en: "Coming?"), options: options, opensAt: opens, closesAt: opens + 10_000)
+    }
+
+    func testNextIsHeldUntilItsTime() {
+        var play = QuizPlay()
+        play.hear(.next(ahead(0, opens: 1000)))
+        play.open(now: 999)
+        XCTAssertNil(play.question)
+        XCTAssertEqual(play.opensNext, 1000)
+        play.open(now: 1000)
+        XCTAssertEqual(play.question?.index, 0)
+        XCTAssertNil(play.opensNext)
+        // Answered before the server's own `question` came, which changes the times and nothing else.
+        XCTAssertTrue(play.tap("b", now: 1100))
+        play.hear(.late(index: 0)) // it came too early there: to be sent again
+        XCTAssertEqual(play.answer, .sending)
+        play.hear(.question(ahead(0, opens: 1200)))
+        XCTAssertEqual([play.choice], ["b"])
+        XCTAssertEqual(play.answer, .sending)
+        XCTAssertEqual(play.question?.closesAt, 11_200)
+        play.hear(.accepted(index: 0, choice: "b"))
+        // In the pause the old one stays on the screen.
+        play.hear(.closed(QuizClosed(index: 0, yourChoice: "b", until: 13_200)))
+        play.hear(.next(ahead(1, opens: 13_200)))
+        play.open(now: 13_199)
+        XCTAssertEqual(play.question?.index, 0)
+        XCTAssertEqual(play.lines(now: 13_199), ["Answer sent", "Next question"])
+        // The connection dropped in the pause: what comes again does not reopen or clear anything.
+        play.hear(.question(ahead(0, opens: 1200)))
+        XCTAssertEqual(play.phase, .closed)
+        play.open(now: 13_200)
+        XCTAssertEqual(play.question?.index, 1)
+        XCTAssertNil(play.choice)
+        XCTAssertTrue(play.tap("c", now: 13_300))
+        play.hear(.question(ahead(0, opens: 1200)))
+        play.hear(.closed(QuizClosed(index: 0, yourChoice: "b", until: 13_200)))
+        play.hear(.next(ahead(1, opens: 13_200)))
+        XCTAssertEqual(play.question?.index, 1)
+        XCTAssertEqual(play.choice, "c")
+        XCTAssertNil(play.opensNext)
+    }
+
+    /// By this device's clock the question comes too early: the server is right.
+    func testQuestionBeforeItsTimeCounts() {
+        var play = QuizPlay()
+        play.hear(.next(ahead(0, opens: 1000)))
+        play.hear(.question(ahead(0, opens: 1000)))
+        XCTAssertEqual(play.phase, .question)
+        XCTAssertNil(play.opensNext)
+        XCTAssertTrue(play.tap("a", now: 700))
+        play.hear(.cancelled)
+        play.hear(.next(ahead(1, opens: 2000)))
+        XCTAssertNil(play.opensNext)
     }
 
     func testComingBack() {
@@ -283,7 +348,7 @@ final class QuizTests: XCTestCase {
         var refused = QuizPlay()
         refused.hear(.error(code: "full", message: ""))
         XCTAssertTrue(refused.isOver)
-        XCTAssertTrue({ var play = QuizPlay(); play.hear(question(0)); return play.isOverdue(now: 23_501) }())
+        XCTAssertTrue({ var play = QuizPlay(); play.hear(question(0)); return play.isOverdue(now: 25_001) }())
     }
 
     /// 10 or 20 seconds, answered early or not: the question stays, and the pause ends when the server says.
@@ -415,12 +480,33 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(try plan(json(on: false, me: entries(("a", start + day))), chosen), [])
     }
 
+    /// An older server does not list the player's quizzes: what it says nothing about stays.
+    func testAnswerWithoutTheListLeavesOtherReminders() throws {
+        let chosen = ["r1": QuizReminderChoice(), "a": QuizReminderChoice()]
+        XCTAssertEqual(QuizReminder.untold(chosen, in: try next(json(me: me(true)))), ["a"])
+        XCTAssertEqual(QuizReminder.plan(chosen, in: try next(json(me: me(true))), now: 0).map(\.round), ["r1", "r1"])
+        // With the list, with nobody known, or turned off, nothing is left to stay.
+        XCTAssertEqual(QuizReminder.untold(chosen, in: try next(json(me: entries(("r1", start))))), [])
+        XCTAssertEqual(QuizReminder.untold(chosen, in: try next(json())), [])
+        XCTAssertEqual(QuizReminder.untold(chosen, in: try next(json(on: false, me: me(true)))), [])
+    }
+
     /// Someone who only plays is in no list, and can still be reminded of the quiz on the card.
     func testReminderToJustPlay() throws {
         let one = ["r1": QuizReminderChoice()]
         XCTAssertEqual(QuizReminder.plan(one, in: try next(json()), now: 0).map(\.round), ["r1", "r1"])
         XCTAssertEqual(QuizReminder.plan(one, in: try next(json(state: "cancelled")), now: 0), [])
         XCTAssertEqual(QuizReminder.plan(one, in: try next(json(round: false)), now: 0), [])
+    }
+
+    /// Running and not joined, but registered for a later one: Details, not Register.
+    func testRunningAndRegisteredForALaterOne() throws {
+        let later = start + 5 * 86_400_000, text = json(me: entries(("a", later))).replacingOccurrences(of: #""following":{"id":"r2","startsAt":\#(start + 604_800_000)}"#, with: #""following":null"#)
+        XCTAssertNil(try next(text).following)
+        let a = QuizTarget(id: "a", startsAt: later, joinOpensAt: later - minute, registerClosesAt: later - minute)
+        XCTAssertEqual(try moment(start + minute, text), .missed(next: a, registered: true))
+        XCTAssertEqual(try moment(start - 3_600_000, text), .open(try XCTUnwrap(next(text).target)))
+        XCTAssertEqual(try moment(start + 660_000, text, seen: "r1"), .registered(a, enrolled: false)) // over, before the server was asked again
     }
 
     func testAlsoRegistered() throws {

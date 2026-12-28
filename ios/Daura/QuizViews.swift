@@ -96,8 +96,16 @@ struct QuizCard: View {
 
     static let noDate = "The next date will be announced here"
 
+    /// The card has the date of the quiz registered for already.
+    private var tellsOfLater: Bool {
+        switch store.moment {
+        case .missed(_, true), .cancelled(_, true): true
+        default: false
+        }
+    }
+
     @ViewBuilder private var also: some View {
-        if let other = store.next?.alsoRegistered {
+        if !tellsOfLater, let other = store.next?.alsoRegistered {
             Label("You are also registered for \(QuizDate.day(other.startsAt))", systemImage: "checkmark.circle").font(.footnote.weight(.medium)).opacity(0.9)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
         }
@@ -256,7 +264,8 @@ struct QuizScreen: View {
                 } else {
                     QuizJoinView(round: round)
                 }
-            case .missed(let next?, true), .cancelled(let next?, true): QuizRegisteredView(round: next, isEnrolled: false, isJoining: false, path: $path)
+            case .missed(let next?, true), .cancelled(let next?, true):
+                QuizRegisteredView(round: next, isEnrolled: store.next?.me?.rounds?.first { $0.id == next.id }?.enrolled ?? false, isJoining: false, path: $path)
             case .missed(let next?, false): QuizChooseView(round: next, notice: "The quiz is on now, and joining has closed. You can register for the next one.", path: $path)
             case .cancelled(let next?, false): QuizChooseView(round: next, notice: "This quiz is cancelled. You can register for the next one.", path: $path)
             case .missed: QuizMessageView(symbol: "clock", title: "The quiz is on", text: "Joining has closed. The next date will be announced in Learn Salah.")
@@ -898,7 +907,7 @@ struct QuizRegisteredView: View {
     @State private var isBusy = false
 
     var body: some View {
-        QuizPage(title: store.title) {
+        QuizPage(title: store.title(of: round.id)) {
             HeroCard {
                 VStack(spacing: 6) {
                     Text(isEnrolled ? "You’re in the prize round" : "You’re registered").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
@@ -915,7 +924,8 @@ struct QuizRegisteredView: View {
                 .frame(maxWidth: .infinity)
             }
             next
-            QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() }
+            // A later quiz is told without its languages.
+            if round.languages != nil { QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() } }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Registered as").font(.footnote).foregroundStyle(Palette.muted)
                 HStack(alignment: .firstTextBaseline) {

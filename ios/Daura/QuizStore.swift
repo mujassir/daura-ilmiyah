@@ -56,7 +56,8 @@ final class QuizStore {
         memory.seen = defaults.string(forKey: "quiz.seen")
         memory.joined = Set(secrets.rounds.map(\.id))
         live.now = { [unowned self] in now }
-        live.onTime = { [unowned self] in clock.hear($0, received: $1, isFirst: $2) }
+        live.onTime = { [unowned self] in clock.hear($0, received: $1) }
+        live.onTrip = { [unowned self] in clock.hear(trip: $0) }
         live.onWelcome = { [unowned self] round, welcome in
             secrets.set(welcome.key, for: round)
             keepSecrets()
@@ -101,6 +102,8 @@ final class QuizStore {
     }
 
     var title: String { next?.title ?? "Daura Live Quiz" }
+    /// While one quiz runs, a page can be about a later one with its own name.
+    func title(of round: String) -> String { next?.me?.rounds?.first { $0.id == round }?.title ?? title }
 
     /// The server has answered since the app came to the front, or could not be reached. Until then what is known may be a week old.
     var hasAsked: Bool { fetched != nil || (tried != nil && !isAsking) }
@@ -194,6 +197,8 @@ final class QuizStore {
         secrets.token = nil
         next?.me = nil
         keepSecrets()
+        // The registrations are gone, and the reminders with them.
+        Task { await stopReminders() }
     }
 
     // MARK: The player
@@ -326,9 +331,14 @@ final class QuizStore {
 
     /// Makes what waits in iOS the same as what is chosen here for the quizzes as the server has them now.
     private func planReminders() async {
+        // Without a word from the server nothing changes, unless they were taken back here.
+        guard next != nil || reminded.isEmpty else { return }
         let plan = next.map { QuizReminder.plan(reminded, in: $0, now: now) } ?? []
+        let untold = next.map { QuizReminder.untold(reminded, in: $0) } ?? []
         let center = UNUserNotificationCenter.current(), ids = Set(plan.map(\.id))
-        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(QuizReminder.prefix) && !ids.contains($0) }
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { id in
+            id.hasPrefix(QuizReminder.prefix) && !ids.contains(id) && !untold.contains { id.hasSuffix($0) }
+        }
         if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
         for reminder in plan { try? await center.add(reminder.request(skew: skew)) }
     }

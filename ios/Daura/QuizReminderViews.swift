@@ -96,7 +96,7 @@ struct QuizRemindersView: View {
         isBusy = false
         guard wantsCalendar else { return finish() }
         let made = EKEvent(eventStore: QuizCalendarView.store)
-        made.title = store.title
+        made.title = store.title(of: round.id)
         made.startDate = QuizDate.date(round.startsAt)
         let length = store.next?.round.map { $0.endsAt - $0.startsAt } ?? 600_000
         made.endDate = QuizDate.date(round.startsAt + max(300_000, length))
