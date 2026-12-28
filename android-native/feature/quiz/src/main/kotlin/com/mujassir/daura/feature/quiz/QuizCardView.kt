@@ -1,0 +1,106 @@
+package com.mujassir.daura.feature.quiz
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mujassir.daura.core.design.HeroCard
+import com.mujassir.daura.core.design.Routes
+
+/** The last card of Learn Salah. It changes with the server's time, and is not there without a quiz or for a child. */
+@Composable
+internal fun LearnSalahCard(modifier: Modifier, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val seen by model.seen.collectAsStateWithLifecycle()
+    val hidden by model.isHidden.collectAsStateWithLifecycle()
+    val live by model.live.state.collectAsStateWithLifecycle()
+    val now = rememberQuizNow(model.quiz.clock)
+    val card by remember(state, seen) { derivedStateOf { QuizCard.of(state.next, state.joined, seen, now.value) } }
+    if (hidden != false) return
+    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, onOpen) }
+}
+
+/** The round's question now, by its own times: this phone may not be connected. */
+internal fun QuizRound.questionAt(now: Long) = if (length == 0L) 1 else ((now - startsAt) / ((answerSeconds + revealSeconds) * 1000L)).toInt().coerceIn(0, questions - 1) + 1
+
+@Composable
+internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, onOpen: (Any) -> Unit) {
+    val nextOne = { at: Long? -> at?.let { "Next one: ${times.day(it)}" } }
+    when (card) {
+        is QuizCard.Register -> Invitation(card, times, modifier) { onOpen(Routes.Quiz) }
+        is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re registered", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else "Waiting for the prize list", "Details", modifier) { onOpen(Routes.Quiz) }
+        is QuizCard.Join -> Small(
+            "Starts in ${QuizTimes.countdown(card.round.startsAt - now)}", if (card.registered) joined(card.round.joined) else "Just play, without the prize", "Join", modifier, isNow = true,
+            // Registered, there is nothing to ask.
+        ) { onOpen(if (card.registered) PlayQuiz(card.round.id) else Routes.Quiz) }
+        is QuizCard.Return -> Small("Quiz is on", "Question ${question?.plus(1) ?: card.round.questionAt(now)} of ${card.round.questions}", "Return", modifier, isNow = true) { onOpen(PlayQuiz(card.round.id)) }
+        is QuizCard.Between -> Small(
+            when (card.why) { QuizCard.Between.Why.Running -> "Quiz is on"; QuizCard.Between.Why.Finished -> card.title; QuizCard.Between.Why.Cancelled -> "This quiz is cancelled" },
+            nextOne(card.next?.startsAt), if (card.next == null) null else if (card.registered) "Details" else "Register", modifier,
+        ) { onOpen(Routes.Quiz) }
+        is QuizCard.Results -> Small("See who won", nextOne(card.next), "Results", modifier) { onOpen(QuizResult(card.round)) }
+    }
+}
+
+internal fun joined(number: Int) = if (number == 1) "1 player has joined" else "$number players have joined"
+
+@Composable
+private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modifier, onOpen: () -> Unit) = HeroCard(modifier) {
+    val round = card.round
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp).background(Gold, CircleShape), Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(28.dp), tint = OnGold) }
+        Column(Modifier.weight(1f)) {
+            Text(card.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(times.dayAndTime(round.startsAt), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Text("${count(round.questions, "question")} on Learn Salah. Everyone plays at the same time.", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
+    MainButton(if (card.canRegister) "Register" else "Details", colors = ButtonDefaults.buttonColors(Color.White, OnGold), onClick = onOpen)
+    Text(
+        "Not registering? Join on ${times.weekday(round.joinOpensAt)} at ${times.time(round.joinOpensAt)} and just play.", Modifier.fillMaxWidth().padding(top = 14.dp),
+        style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center,
+    )
+}
+
+/** [isNow]: the button is gold, as it does not wait. */
+@Composable
+private fun Small(title: String, text: String?, action: String?, modifier: Modifier, isNow: Boolean = false, onOpen: () -> Unit) = HeroCard(modifier) {
+    // The button goes below the words where they do not fit beside it.
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.padding(end = 12.dp).semantics(mergeDescendants = true) {}) {
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+            if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = Color.White.copy(alpha = 0.88f))
+        }
+        if (action != null) Button(onOpen, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(if (isNow) Gold else Color.White, OnGold)) {
+            Text(action, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

@@ -143,7 +143,7 @@ internal fun <T> LazyListScope.cards(all: List<T>, columns: Int, card: @Composab
 // The book
 
 @Composable
-fun SalahScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: SalahModel = hiltViewModel()) {
+fun SalahScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: SalahModel = hiltViewModel(), /** The live quiz, after the last chapter. */ quiz: @Composable () -> Unit = {}) {
     val book by model.book.collectAsStateWithLifecycle()
     val options by model.options.collectAsStateWithLifecycle()
     val read by model.read.collectAsStateWithLifecycle()
@@ -180,7 +180,13 @@ fun SalahScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: SalahModel = h
                         onOpen(if (all == 1) Routes.SalahLesson(chapter.topics[0].id) else Routes.SalahChapter(chapter.id))
                     }
                 }
-                item("source") { Text("From the summary of “The Prophet’s Prayer” by Shaykh al-Albani, with pictures prepared by Mahmood ad-Dulaimi.", style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted) }
+                item("source") {
+                    Column {
+                        // In one item, so that nothing is left between where there is no quiz.
+                        quiz()
+                        Text("From the summary of “The Prophet’s Prayer” by Shaykh al-Albani, with pictures prepared by Mahmood ad-Dulaimi.", style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+                    }
+                }
             }
         }
     }

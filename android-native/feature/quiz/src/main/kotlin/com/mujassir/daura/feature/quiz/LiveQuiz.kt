@@ -1,0 +1,250 @@
+package com.mujassir.daura.feature.quiz
+
+import com.mujassir.daura.core.data.AppStart
+import com.mujassir.daura.core.data.db.AppScope
+import com.mujassir.daura.core.data.json.DauraJson
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+
+/** A round as this phone sees it now. */
+data class LiveState(
+    val round: String = "",
+    val stage: Stage = Stage.Idle,
+    /** The server is answering. Otherwise the phone is trying to come back. */
+    val isConnected: Boolean = false,
+    val startsAt: Long = 0, val joined: Int = 0, val total: Int = 0, val points: Int = 0, val name: String = "", val enrolled: Boolean = false,
+    val question: LiveQuestion? = null,
+    /** Why the server did not let this phone in, in its own words. */
+    val problem: Problem? = null,
+) {
+    enum class Stage { Idle, /** Not let in yet. */ Entering, Waiting, Question, Reveal, Finished, Cancelled, Refused }
+    data class Problem(val code: String, val text: String)
+    val isOn get() = stage == Stage.Entering || stage == Stage.Waiting || stage == Stage.Question || stage == Stage.Reveal
+}
+
+/** A question, what was answered, and once it is closed the right answer. */
+data class LiveQuestion(
+    val index: Int, val total: Int, val text: QuizText, /** In this phone's own order. */ val options: List<QuizOption>, val opensAt: Long, val closesAt: Long,
+    /** The first tap, which is final. */
+    val choice: String? = null,
+    /** The server has it. */
+    val isSent: Boolean = false,
+    /** The server did not take it any more. */
+    val isLate: Boolean = false,
+    val answer: Answer? = null,
+) {
+    data class Answer(val correct: String, val isRight: Boolean, val until: Long, val chapter: Int?, val lesson: String?)
+}
+
+/**
+ * The live round: joins, comes back after a lost connection, and keeps what the server said. It belongs to the app and not
+ * to a screen, so turning or folding the phone changes nothing. After the app was stopped the round's key brings it back.
+ */
+@Singleton
+class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Quiz, private val clock: QuizClock, private val reminders: QuizReminders, http: OkHttpClient, @AppScope private val scope: CoroutineScope) : AppStart {
+    private val http = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).connectTimeout(5, TimeUnit.SECONDS).build()
+    private val _state = MutableStateFlow(LiveState())
+    val state: StateFlow<LiveState> = _state
+    private var work: Job? = null
+    @Volatile private var socket: WebSocket? = null
+    /** Asks the server for a sign of life at once. */
+    private val poke = Channel<Unit>(Channel.CONFLATED)
+
+    /** Joins, or comes back. Does nothing if this phone is already in that round. */
+    @Synchronized fun enter(round: String) {
+        if (_state.value.round == round && _state.value.isOn && work?.isActive == true) return
+        leave()
+        _state.value = LiveState(round, LiveState.Stage.Entering)
+        work = scope.launch { run(round) }
+    }
+
+    /** The way back stays open until the round is over. */
+    @Synchronized fun leave() {
+        work?.cancel()
+        work = null
+        socket?.close(1000, null)
+        socket = null
+        _state.value = LiveState()
+    }
+
+    override fun onForeground() { poke.trySend(Unit) }
+
+    /** The first tap counts; every other is ignored. */
+    fun choose(index: Int, option: String) {
+        var isFirst = false
+        _state.update { now ->
+            val question = now.question
+            isFirst = now.stage == LiveState.Stage.Question && question?.index == index && question.choice == null && clock.now() < question.closesAt && question.options.any { it.id == option }
+            if (isFirst) now.copy(question = question!!.copy(choice = option)) else now
+        }
+        // Without a connection it goes out when the phone is back, if there is still time.
+        if (isFirst) send(index, option)
+    }
+    private fun send(index: Int, option: String) { socket?.send(DauraJson.encodeToString(AnswerRequest("answer", index, option))) }
+
+    private enum class End { Over, Lost, Again }
+    private sealed interface Event {
+        data object Opened : Event
+        data class Said(val text: String) : Event
+        data object Gone : Event
+    }
+
+    private suspend fun run(round: String) {
+        quiz.load()
+        var lost = 0
+        while (true) {
+            var spoke = false
+            val end = talk(round) { spoke = true }
+            _state.update { it.copy(isConnected = false) }
+            if (end == End.Over) return
+            // Long after the last question there is nothing to come back to but the results.
+            val known = quiz.now.next?.round?.takeIf { it.id == round }
+            if (known != null && clock.now() > known.startsAt + known.length + 2 * RemindedRound.MINUTE) return finish()
+            lost = if (spoke) 0 else lost + 1
+            if (end == End.Lost) delay((400L * (lost + 1)).coerceAtMost(3_000))
+        }
+    }
+
+    /** One connection, until it ends. */
+    private suspend fun talk(round: String, onSpoke: () -> Unit): End {
+        val events = Channel<Event>(Channel.UNLIMITED)
+        val own = http.newWebSocket(api.play(round), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { events.trySend(Event.Opened) }
+            override fun onMessage(webSocket: WebSocket, text: String) { events.trySend(Event.Said(text)) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); events.trySend(Event.Gone) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { events.trySend(Event.Gone) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { events.trySend(Event.Gone) }
+        })
+        socket = own
+        val pulse = scope.launch {
+            // Every few seconds, and as soon as the app is looked at again.
+            while (true) { withTimeoutOrNull(PULSE) { poke.receive() }; own.send("ping") }
+        }
+        try {
+            while (true) {
+                val event = withTimeoutOrNull(SILENCE) { events.receive() } ?: return End.Lost
+                when (event) {
+                    Event.Opened -> own.send(DauraJson.encodeToString(hello(round)))
+                    Event.Gone -> return End.Lost
+                    is Event.Said -> {
+                        val message = LiveMessage.of(event.text) ?: continue
+                        onSpoke()
+                        hear(round, message)?.let { return it }
+                    }
+                }
+            }
+        } finally {
+            pulse.cancel()
+            own.cancel()
+            if (socket === own) socket = null
+        }
+    }
+
+    private fun hello(round: String): JoinRequest {
+        val me = quiz.now
+        val key = me.keyOf(round)
+        val isRegistered = me.token != null && me.next?.let { it.round?.id == round && it.me?.registered == true } == true
+        return JoinRequest(
+            "join", me.device, Quiz.PLATFORM, token = me.token.takeIf { key == null && isRegistered }, name = me.name.takeIf { key == null && !isRegistered }, key = key,
+        )
+    }
+
+    /** null: go on. */
+    private suspend fun hear(round: String, message: LiveMessage): End? {
+        when (message) {
+            is LiveMessage.Welcome -> {
+                clock.heard(message.serverTime)
+                quiz.joined(round, message.key)
+                reminders.joined()
+                _state.update {
+                    it.copy(
+                        // A question already on the screen stays until the server sends the one that is on now.
+                        stage = if (it.stage == LiveState.Stage.Entering) LiveState.Stage.Waiting else it.stage, isConnected = true, startsAt = message.startsAt, joined = message.joined,
+                        total = message.total, points = message.points, name = message.me?.name ?: it.name, enrolled = message.me?.enrolled ?: it.enrolled,
+                    )
+                }
+            }
+            is LiveMessage.Count -> _state.update { it.copy(joined = message.joined) }
+            is LiveMessage.Question -> {
+                clock.heard(message.serverTime)
+                // Sent ahead of its time, it waits, so that every phone shows it together.
+                delay((message.opensAt - clock.now()).coerceIn(0, 10_000))
+                ask(round, message)
+            }
+            is LiveMessage.Accepted -> change(message.index) { it.copy(choice = message.choice, isSent = true, isLate = false) }
+            is LiveMessage.Late -> change(message.index) { it.copy(isLate = true) }
+            is LiveMessage.Reveal -> {
+                clock.heard(message.serverTime)
+                _state.update { now ->
+                    val question = now.question?.takeIf { it.index == message.index } ?: return@update now.copy(points = message.points)
+                    // The server's word on what was answered is the one that counts.
+                    now.copy(stage = LiveState.Stage.Reveal, points = message.points, question = question.copy(
+                        choice = message.yourChoice, isSent = message.yourChoice != null, isLate = question.isLate || message.yourChoice == null && question.choice != null,
+                        answer = LiveQuestion.Answer(message.correct, message.right, message.until, message.chapter, message.lesson),
+                    ))
+                }
+            }
+            is LiveMessage.Finished -> { finish(); return End.Over }
+            LiveMessage.Cancelled -> { _state.update { it.copy(stage = LiveState.Stage.Cancelled) }; return End.Over }
+            is LiveMessage.Error -> return refused(round, message)
+        }
+        return null
+    }
+
+    private fun ask(round: String, message: LiveMessage.Question) {
+        val before = _state.value.question?.takeIf { it.index == message.index }
+        // Tapped while the connection was away, and the server does not have it yet.
+        val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.answer == null }
+        _state.update {
+            it.copy(
+                stage = LiveState.Stage.Question, points = message.points, total = message.total,
+                question = LiveQuestion(
+                    message.index, message.total, message.text, message.options.shuffledFor(quiz.now.device, round, message.index), message.opensAt, message.closesAt,
+                    choice = message.yourChoice ?: waiting, isSent = message.yourChoice != null, isLate = before?.isLate == true && message.yourChoice == null,
+                ),
+            )
+        }
+        if (waiting != null) send(message.index, waiting)
+    }
+
+    private fun change(index: Int, edit: (LiveQuestion) -> LiveQuestion) = _state.update { now -> now.question?.takeIf { it.index == index }?.let { now.copy(question = edit(it)) } ?: now }
+
+    private fun finish() = _state.update { it.copy(stage = LiveState.Stage.Finished, isConnected = false) }
+
+    private suspend fun refused(round: String, error: LiveMessage.Error): End {
+        val hadKey = quiz.now.keyOf(round) != null
+        when (error.code) {
+            // Early by a moment, or the round moved.
+            "not_open" -> {
+                val opens = runCatching { quiz.refresh() }.map { quiz.now.next?.round?.takeIf { it.id == round }?.joinOpensAt }.getOrNull()
+                if (opens != null && opens - clock.now() < 5_000) { delay((opens - clock.now()).coerceAtLeast(500)); return End.Again }
+            }
+            // Once more as at first, with the token or the name.
+            "unknown_player" -> if (hadKey) { quiz.lostKey(); return End.Again } else if (quiz.now.token != null) quiz.forget()
+            // The round ended while this phone was away.
+            "closed" -> if (hadKey) { finish(); return End.Over }
+        }
+        _state.update { it.copy(stage = LiveState.Stage.Refused, isConnected = false, problem = LiveState.Problem(error.code, error.message.ifBlank { QuizApi.UNKNOWN })) }
+        return End.Over
+    }
+
+    private companion object {
+        const val PULSE = 5_000L
+        const val SILENCE = 12_000L
+    }
+}

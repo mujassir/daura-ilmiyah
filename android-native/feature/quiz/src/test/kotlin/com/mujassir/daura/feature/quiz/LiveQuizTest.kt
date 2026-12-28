@@ -1,0 +1,168 @@
+package com.mujassir.daura.feature.quiz
+
+import com.mujassir.daura.core.data.json.DauraJson
+import com.mujassir.daura.feature.quiz.LiveState.Stage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A round against a server that says what the test wants, over a real connection. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = android.app.Application::class)
+class LiveQuizTest {
+    private val phone = Phone().apply { real = true }
+    private val table = Table()
+    private val live = phone.live
+    private var me: QuizMe? = null
+    private val now get() = phone.clock.now()
+
+    @Before fun start() {
+        phone.answer = { request ->
+            when {
+                request.url.encodedPath.endsWith("/play") -> table.response
+                request.url.encodedPath == "/v1/next" -> json(DauraJson.encodeToString(next(round("joining"), me).copy(serverTime = START - 30_000)))
+                else -> json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""")
+            }
+        }
+        runBlocking { phone.quiz.refresh(); phone.quiz.named("Omar") }
+    }
+    @After fun close() = phone.close()
+
+    private fun wait(what: (LiveState) -> Boolean) = runBlocking { withTimeout(8_000) { live.state.first(what) } }
+    private fun until(what: () -> Boolean) { val end = System.nanoTime() + 8_000_000_000; while (!what()) { check(System.nanoTime() < end) { "It took too long: ${table.said}" }; Thread.sleep(10) } }
+    private fun welcome() = table.say("""{"type":"welcome","serverTime":$now,"startsAt":$START,"key":"k1","joined":128,"total":5,"points":0,"me":{"name":"Omar","registered":false,"enrolled":false}}""")
+    private fun ask(index: Int = 0, mine: String? = null, closes: Long = now + 20_000, opens: Long = now, points: Int = 0) = table.say(
+        """{"type":"question","serverTime":$now,"index":$index,"total":5,"text":{"en":"Q$index","ur":"","roman":""},"options":[{"id":"a","text":{"en":"A","ur":"","roman":""}},{"id":"b","text":{"en":"B","ur":"","roman":""}}],"opensAt":$opens,"closesAt":$closes,"yourChoice":${mine?.let { "\"$it\"" }},"points":$points}""",
+    )
+    private fun enter() {
+        live.enter("r1")
+        until { table.said.isNotEmpty() }
+        welcome()
+        wait { it.stage == Stage.Waiting }
+    }
+
+    @Test fun `from the waiting room to the end`() {
+        enter()
+        assertTrue(table.said[0], table.said[0].contains("\"name\":\"Omar\"") && !table.said[0].contains("token"))
+        assertEquals("k1", phone.quiz.now.keyOf("r1"))
+        table.say("""{"type":"count","joined":130}""")
+        wait { it.joined == 130 }
+
+        ask()
+        val question = wait { it.stage == Stage.Question }.question!!
+        assertNull("nothing is known of the answer yet", question.answer)
+        live.choose(0, "a")
+        live.choose(0, "b") // the first is final
+        until { table.said.size == 2 }
+        assertEquals("""{"type":"answer","index":0,"choice":"a"}""", table.said[1])
+        assertFalse(live.state.value.question!!.isSent)
+        table.say("""{"type":"accepted","index":0,"choice":"a"}""")
+        wait { it.question!!.isSent }
+
+        table.say("""{"type":"reveal","serverTime":$now,"index":0,"correct":"a","yourChoice":"a","right":true,"points":10,"until":${now + 4_000}}""")
+        wait { it.stage == Stage.Reveal }.let { assertEquals(10, it.points); assertTrue(it.question!!.answer!!.isRight) }
+        table.say("""{"type":"finished","roundId":"r1"}""")
+        wait { it.stage == Stage.Finished }
+        assertEquals(2, table.said.size)
+    }
+
+    @Test fun `it comes back with its key, and sends what was tapped meanwhile`() {
+        enter()
+        ask()
+        wait { it.stage == Stage.Question }
+        table.open.last().close(1001, null)
+        wait { !it.isConnected }
+        live.choose(0, "b")
+        until { table.open.size == 2 && table.said.size == 2 }
+        assertTrue(table.said[1], table.said[1].contains("\"key\":\"k1\"") && !table.said[1].contains("name"))
+        welcome()
+        ask()
+        until { table.said.size == 3 }
+        assertEquals("""{"type":"answer","index":0,"choice":"b"}""", table.said[2])
+        assertEquals("b", live.state.value.question!!.choice)
+    }
+
+    @Test fun `the server knows better what was answered`() {
+        enter()
+        ask(mine = "b")
+        val question = wait { it.stage == Stage.Question }.question!!
+        assertEquals("b", question.choice)
+        assertTrue(question.isSent)
+        live.choose(0, "a")
+        assertEquals("b", live.state.value.question!!.choice)
+    }
+
+    @Test fun `too late`() {
+        enter()
+        ask()
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        table.say("""{"type":"late","index":0}""")
+        wait { it.question!!.isLate }
+        table.say("""{"type":"reveal","serverTime":$now,"index":0,"correct":"a","yourChoice":null,"right":false,"points":0,"until":${now + 4_000}}""")
+        wait { it.stage == Stage.Reveal }.question!!.let { assertNull(it.choice); assertTrue(it.isLate) }
+    }
+
+    @Test fun `after the closing time no tap counts`() {
+        enter()
+        ask(closes = now + 60)
+        wait { it.stage == Stage.Question }
+        Thread.sleep(120)
+        live.choose(0, "a")
+        assertNull(live.state.value.question!!.choice)
+    }
+
+    @Test fun `a question sent early waits for its time`() {
+        enter()
+        val opens = now + 600
+        ask(opens = opens)
+        wait { it.stage == Stage.Question }
+        assertTrue(now >= opens)
+    }
+
+    @Test fun `a registered player joins with the token`() {
+        me = me()
+        runBlocking { phone.quiz.register("r1", "Bilal", "bilal@example.com", "123456"); phone.quiz.refresh() }
+        enter()
+        assertTrue(table.said[0], table.said[0].contains("\"token\":\"t1\"") && !table.said[0].contains("name"))
+    }
+
+    @Test fun `refused, with the reason`() {
+        for (code in listOf("full", "closed", "bad_name")) {
+            table.said.clear()
+            live.enter("r1")
+            until { table.said.isNotEmpty() }
+            table.say("""{"type":"error","code":"$code","message":"Why."}""")
+            assertEquals(LiveState.Problem(code, "Why."), wait { it.stage == Stage.Refused }.problem)
+        }
+    }
+
+    @Test fun `a key the server forgot is given up for the name`() {
+        runBlocking { phone.quiz.joined("r1", "old") }
+        live.enter("r1")
+        until { table.said.size == 1 }
+        assertTrue(table.said[0].contains("\"key\":\"old\""))
+        table.say("""{"type":"error","code":"unknown_player","message":"Unknown."}""")
+        until { table.said.size == 2 }
+        assertTrue(table.said[1].contains("\"name\":\"Omar\""))
+    }
+
+    @Test fun `cancelled, and leaving`() {
+        enter()
+        table.say("""{"type":"cancelled"}""")
+        wait { it.stage == Stage.Cancelled }
+        live.leave()
+        assertEquals(LiveState(), live.state.value)
+        assertEquals("the way back stays open", "k1", phone.quiz.now.keyOf("r1"))
+    }
+}

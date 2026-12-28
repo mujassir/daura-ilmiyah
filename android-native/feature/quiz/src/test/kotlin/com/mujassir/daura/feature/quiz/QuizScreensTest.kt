@@ -1,0 +1,307 @@
+package com.mujassir.daura.feature.quiz
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Looper
+import android.provider.Settings
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import com.mujassir.daura.core.content.prayer.SalahLanguage
+import com.mujassir.daura.core.data.json.DauraJson
+import com.mujassir.daura.core.data.people.FamilyRole
+import com.mujassir.daura.core.design.DauraTheme
+import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.feature.quiz.LiveState.Stage
+import java.io.File
+import java.time.Duration
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The screens as they are for one state each. With DAURA_PAGES set, they are saved there to look at. All questions are made up. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "w411dp-h891dp-420dpi")
+class QuizScreensTest {
+    @get:Rule val compose = createComposeRule()
+    private val phone = Phone()
+    private val times = QuizTimes.of(phone.context, phone.clock)
+    private val opened = mutableListOf<Any>()
+    private val chosen = mutableListOf<Pair<Int, String>>()
+    /** The bar of the timer would keep the test busy for ever. */
+    @Before fun still() { Settings.Global.putFloat(phone.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f) }
+    @After fun close() = phone.close()
+
+    private fun show(dark: Boolean = false, fontScale: Float = 1f, screen: @Composable () -> Unit) = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { DauraTheme(dark) { Surface { screen() } } }
+    }
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+    private fun has(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun wait(text: String) = compose.waitUntil(20_000) { idle(); has(text) }
+    private fun see(vararg texts: String) = texts.forEach { assertTrue("$it is not there", has(it)) }
+    private fun miss(vararg texts: String) = texts.forEach { assertTrue("$it is there", !has(it)) }
+    private fun said(part: String) = compose.onAllNodes(SemanticsMatcher("says $part") { node -> node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.any { part in it } }, useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun save(name: String) {
+        val folder = System.getenv("DAURA_PAGES") ?: return
+        compose.waitForIdle()
+        File(folder, "quiz-$name.png").outputStream().use { compose.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    // The card
+
+    private fun card(card: QuizCard, now: Long = START - DAY) = show { QuizCardView(card, now, times) { opened += it } }
+
+    @Test fun `the invitation`() {
+        card(QuizCard.of(next(), null, "", START - 2 * DAY)!!, START - 2 * DAY)
+        see("Daura Live Quiz", "5 questions on Learn Salah", "Not registering?")
+        compose.onNodeWithText("Register").performClick()
+        assertEquals(listOf<Any>(Routes.Quiz), opened)
+        save("card")
+    }
+
+    @Test fun `joining is open for a registered player`() {
+        card(QuizCard.of(next(round("joining"), me()), null, "", START - 30_000)!!, START - 30_000)
+        see("0:30")
+        compose.onNodeWithText("Join").performClick()
+        assertEquals(listOf<Any>(PlayQuiz("r1")), opened)
+    }
+
+    @Test fun `there is no card for a child`() {
+        phone.answer = { json(DauraJson.encodeToString(next(round("joining")).copy(serverTime = START - 30_000))) }
+        runBlocking { phone.quiz.refresh() }
+        val model = phone.model()
+        show { LearnSalahCard(Modifier, { opened += it }, model) }
+        wait("Starts in 0:30")
+        phone.people.setFamily(FamilyRole.OwnDevice(UUID.randomUUID()), emptySet(), null)
+        compose.waitUntil(20_000) { idle(); !has("Starts in") }
+    }
+
+    // Before the round
+
+    @Test fun `without a connection one can try again`() {
+        val model = phone.model()
+        phone.answer = { json("nonsense", 500) }
+        show { QuizScreen({}, { opened += it }, model) }
+        wait("The quiz could not be loaded")
+        phone.answer = { json(DauraJson.encodeToString(next())) }
+        compose.onNodeWithText("Try Again").performClick()
+        wait("How do you want to play?")
+        see("Play for the prize", "Just play", "You cannot win a place", "Google does not run it")
+        miss("Prize rules") // none are written yet
+        save("choose")
+        compose.onNodeWithText("Remind me to join").performScrollTo().performClick()
+        assertEquals(listOf<Any>(QuizReminding("r1")), opened)
+    }
+
+    @Test fun `registering, with a wrong code first`() {
+        runBlocking { phone.answer = { json(DauraJson.encodeToString(next())) }; phone.quiz.refresh() }
+        val model = phone.model()
+        var isDone = false
+        show { RegisterScreen("r1", {}, {}, model) { isDone = true } }
+        wait("Step 1 of 3")
+        compose.onNodeWithText("Send me a code").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Your name in the quiz").performTextInput("Bilal")
+        compose.onNodeWithContentDescription("Your email").performTextInput("bilal@example.com")
+        phone.answer = { json("", 204) }
+        compose.onNodeWithText("Send me a code").performScrollTo().performClick()
+        wait("Step 2 of 3")
+        see("bilal@example.com")
+        compose.onNodeWithText("Confirm").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("6-digit code").performTextInput("999999")
+        phone.answer = { json("""{"error":{"code":"bad_code","message":"That code is not right."}}""", 400) }
+        compose.onNodeWithText("Confirm").performScrollTo().performClick()
+        wait("That code is not right.")
+        save("code")
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""") }
+        compose.onNodeWithText("Confirm").performScrollTo().performClick()
+        compose.waitUntil(20_000) { idle(); isDone }
+        assertEquals("t1", phone.quiz.now.token)
+    }
+
+    // The round
+
+    private val options = listOf("Two", "Three", "Five", "Seven").mapIndexed { index, text -> QuizOption("o$index", QuizText(text, listOf("دو", "تین", "پانچ", "سات")[index], text)) }
+    private fun question(choice: String? = null, isSent: Boolean = false, isLate: Boolean = false, right: String? = null) = LiveQuestion(
+        1, 5, QuizText("A made-up question?", "ایک فرضی سوال؟", "Ek farzi sawal?"), options, phone.clock.now() - 1_000, phone.clock.now() + 19_000, choice, isSent, isLate,
+        right?.let { LiveQuestion.Answer(it, it == choice, phone.clock.now() + 4_000, null, null) },
+    )
+    private fun state(stage: Stage, question: LiveQuestion? = null, connected: Boolean = true, problem: LiveState.Problem? = null) =
+        LiveState("r1", stage, connected, phone.clock.now() + 30_000, 128, 5, 10, "Bilal", question = question, problem = problem)
+    @Composable private fun Live(state: LiveState, language: SalahLanguage = SalahLanguage.English) =
+        LivePage(state, round("joining"), "Daura Live Quiz", language, null, phone.clock, { opened += "back" }, { opened += "next" }, { opened += "again" }) { index, option -> chosen += index to option }
+
+    @Test fun `the waiting room`() {
+        show { Live(state(Stage.Waiting)) }
+        see("Daura Live Quiz starts in", "0:30", "You’re in, Bilal", "128 players have joined", "20 seconds for each of the 5 questions")
+        assertEquals(1, said("Starts in 30 seconds").coerceAtMost(1))
+        save("waiting")
+    }
+
+    @Test fun `a question tells nothing of the answer until it is closed`() {
+        var state by mutableStateOf(state(Stage.Question, question()))
+        show { Live(state) }
+        see("Question 2 of 5", "10 points", "A made-up question?", "Tap once.")
+        val answer = SemanticsMatcher("a hint of the answer") { node -> node.config.getOrElse(SemanticsProperties.StateDescription) { "" }.contains("answer", true) }
+        assertEquals(0, compose.onAllNodes(answer).fetchSemanticsNodes().size)
+        miss("Right", "right")
+        compose.onNodeWithText("Five").assertIsEnabled().performClick()
+        assertEquals(listOf(1 to "o2"), chosen)
+
+        state = state(Stage.Question, question(choice = "o2"))
+        see("Sending your answer…")
+        for (option in options) compose.onNodeWithText(option.text.en).assertIsNotEnabled()
+        state = state(Stage.Question, question(choice = "o2", isSent = true))
+        see("Your answer is sent.")
+        miss("Right", "right")
+        compose.onNode(hasText("Five") and hasStateDescription("Your answer")).assertIsDisplayed()
+        save("sent")
+
+        state = state(Stage.Reveal, question(choice = "o2", isSent = true, right = "o2"))
+        see("+10 points")
+        compose.onNode(hasText("Five") and hasStateDescription("Your answer, right")).assertIsDisplayed()
+        state = state(Stage.Reveal, question(choice = "o0", isSent = true, right = "o2"))
+        see("Not right", "0 points")
+        compose.onNode(hasText("Two") and hasStateDescription("Your answer, wrong")).assertIsDisplayed()
+        compose.onNode(hasText("Five") and hasStateDescription("Right answer")).assertIsDisplayed()
+        save("reveal")
+        state = state(Stage.Reveal, question(right = "o2"))
+        see("No answer")
+        state = state(Stage.Reveal, question(isLate = true, right = "o2"))
+        see("Too late")
+    }
+
+    @Test fun `the answers do not move when the connection goes`() {
+        var state by mutableStateOf(state(Stage.Question, question()))
+        show { Live(state) }
+        miss("Connection lost")
+        fun top() = compose.onNodeWithText("Five").fetchSemanticsNode().boundsInRoot
+        val before = top()
+        state = state(Stage.Question, question(), connected = false)
+        see("Connection lost. Coming back…")
+        assertEquals(before, top())
+        state = state(Stage.Question, question(choice = "o1"), connected = false)
+        see("as soon as the connection is back")
+    }
+
+    @Test fun `in Urdu from the right, dark and large`() {
+        show(dark = true, fontScale = 1.4f) { Live(state(Stage.Question, question()), SalahLanguage.Urdu) }
+        see("ایک فرضی سوال؟", "پانچ")
+        assertEquals(1, said("Question 2 of 5"))
+        val number = compose.onNodeWithContentDescription("Question 2 of 5").fetchSemanticsNode().boundsInRoot
+        val points = compose.onNodeWithContentDescription("10 points").fetchSemanticsNode().boundsInRoot
+        assertTrue(number.left > points.left)
+        save("question-ur-dark-large")
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-420dpi")
+    fun `on its side all four answers are seen at once`() {
+        show { Live(state(Stage.Question, question()), SalahLanguage.Urdu) }
+        save("question-land")
+        val screen = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        for (text in options.map { it.text.ur } + "ایک فرضی سوال؟") compose.onNodeWithText(text, substring = true).fetchSemanticsNode().let { node ->
+            // Whole, and not cut off by the edge of what scrolls.
+            assertEquals(text, node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+            assertTrue(text, node.boundsInRoot.bottom <= screen.bottom)
+        }
+    }
+
+    @Test fun `TalkBack hears the time twice and no more`() {
+        fun at(seconds: Int, choice: String? = null) = state(Stage.Question, question(choice).copy(closesAt = phone.clock.now() + seconds * 1_000L))
+        var state by mutableStateOf(at(19))
+        show { Live(state) }
+        val live = SemanticsMatcher("said by itself") { it.config.contains(SemanticsProperties.LiveRegion) }
+        fun heard(choice: String?) = (19 downTo 0).flatMap { seconds ->
+            state = at(seconds, choice)
+            compose.waitForIdle()
+            compose.onAllNodes(live, useUnmergedTree = true).fetchSemanticsNodes().flatMap { it.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() } }
+        }.distinct()
+        assertEquals(listOf("10 seconds left", "5 seconds left"), heard(null))
+        assertEquals("answered, there is no hurry", emptyList<String>(), heard("o1"))
+    }
+
+    @Test fun `not let in, and why`() {
+        var state by mutableStateOf(state(Stage.Refused, problem = LiveState.Problem("full", "")))
+        show { Live(state) }
+        see("The quiz is full")
+        state = state(Stage.Refused, problem = LiveState.Problem("closed", ""))
+        see("The quiz has started")
+        compose.onNodeWithText("See the next quiz").performClick()
+        state = state(Stage.Cancelled)
+        see("This quiz is cancelled")
+        state = state(Stage.Refused, problem = LiveState.Problem("bad_name", "Choose another name."))
+        see("Choose another name.")
+        assertEquals(listOf<Any>("next"), opened)
+    }
+
+    // After it
+
+    private fun results(me: QuizResults.Mine?) = QuizResults(
+        "r1", "Daura Live Quiz", START, 5, listOf(QuizResults.Winner(1, "Maryam", 50), QuizResults.Winner(2, "Yusuf", 40), QuizResults.Winner(3, "Aisha", 40)), me,
+        listOf(QuizResults.Reviewed(0, QuizText("A made-up question?"), options, "o2", "o0", 2, null)),
+    )
+    @Composable private fun Results(me: QuizResults.Mine?) =
+        ResultsPage(PaddingValues(), results(me), hasToken = me?.registered == true, next = null, times, hasRules = true, { opened += "review" }, {}, {}, { opened += "report" })
+
+    @Test fun `results for everyone who played`() {
+        var me by mutableStateOf<QuizResults.Mine?>(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 30, right = 3, total = 5, averageMs = 6_400, place = 5))
+        show { Results(me) }
+        see("Maryam", "Yusuf", "Aisha", "5th place", "3 of 5", "Report a winner’s name", "Prize rules")
+        save("results")
+        me = QuizResults.Mine("Bilal", registered = true, points = 30, right = 3, total = 5)
+        see("30 points", "registered but not chosen")
+        miss("place of", "5th place")
+        me = QuizResults.Mine("Omar", points = 30, right = 3, total = 5)
+        see("You joined just to play")
+        me = null
+        see("Maryam")
+        miss("Your report card")
+        compose.onNodeWithText("Review all", substring = true).performScrollTo().performClick()
+        assertEquals(listOf<Any>("review"), opened)
+    }
+
+    @Test fun `every question once more`() {
+        val book = runBlocking { phone.books.salah() }
+        show { ReviewPage(PaddingValues(), results(null), "device", book, SalahLanguage.English) { opened += it } }
+        see("A made-up question?", "Right answer", "Your answer")
+        compose.onNodeWithText("Chapter 2", substring = true).performClick()
+        assertEquals(1, opened.size)
+        save("review")
+    }
+}

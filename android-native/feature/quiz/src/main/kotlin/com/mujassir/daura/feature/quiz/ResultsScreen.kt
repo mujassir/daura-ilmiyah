@@ -1,0 +1,259 @@
+package com.mujassir.daura.feature.quiz
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mujassir.daura.core.content.prayer.SalahBook
+import com.mujassir.daura.core.content.prayer.SalahLanguage
+import com.mujassir.daura.core.design.Daura
+import com.mujassir.daura.core.design.DauraCard
+import com.mujassir.daura.core.design.DauraScreen
+import com.mujassir.daura.core.design.HeroCard
+import com.mujassir.daura.core.design.LoadingState
+import com.mujassir.daura.core.design.MessageState
+import com.mujassir.daura.core.design.Routes
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
+    val results by model.results.collectAsStateWithLifecycle()
+    val state by model.state.collectAsStateWithLifecycle()
+    val bar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var reports by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(round) { model.loadResults(round) }
+    DauraScreen("Results", onBack, snackbar = bar) { padding ->
+        val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("The results are coming…", Modifier.padding(padding))
+            else MessageState("The results could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
+        val times = rememberTimes(model.quiz.clock)
+        // The round after this one, whichever of the two the server has it as.
+        val next = state.next?.takeIf { it.on }?.let { next -> next.round?.takeIf { it.id != round }?.let { next.target(it.id) } ?: next.following?.let { next.target(it.id) } }
+        ResultsPage(padding, shown, state.token != null, next, times, state.next?.rules != null, { onOpen(QuizReview(round)) }, { onOpen(Routes.Quiz) }, { onOpen(QuizRules) }) { reports = true }
+        if (reports) ReportDialog(shown, model.busy == "report", { reports = false }) { name ->
+            model.run("report", { reports = false; scope.launch { bar.showSnackbar("Thank you. We will look at this name.") } }) { model.quiz.report(round, name) }
+        }
+        // Loading has its own words.
+        LaunchedEffect(model.problem) { model.problem?.let { if (results != null) { reports = false; bar.showSnackbar(it.message.orEmpty()) } } }
+    }
+}
+
+@Composable
+internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit) = Page(padding, end = {
+    if (results.review.isNotEmpty()) MainButton("Review all ${count(results.review.size, "question")}", onClick = onReview)
+    if (next != null) SecondButton(if (next.registered) "You’re registered for ${times.day(next.startsAt)}" else "Register for ${times.day(next.startsAt)}", onClick = onNext)
+    if (results.winners.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
+    OrganiserNote(hasRules, onRules)
+}) {
+    if (results.winners.isEmpty()) HeroCard {
+        Text("No winners this time", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Nobody played for the prize in this quiz.", Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+    } else Winners(results.winners.sortedBy { it.place })
+    results.me?.let { ReportCard(it, results.prizePlayers) }
+    results.me?.takeIf { !it.enrolled }?.let { me ->
+        Note(
+            if (me.registered) "You were registered but not chosen for the prize this time, so this score has no place."
+            else "You joined just to play, so this score has no place." + if (hasToken) "" else " Register with your email to be considered for the prize next time.",
+        )
+    }
+    if (results.me == null) Note("You did not play in this quiz.")
+}
+
+private val Silver = Color(0xFFC9CDD2)
+private val Bronze = Color(0xFFD9A074)
+private fun medal(place: Int) = when (place) { 1 -> Gold; 2 -> Silver; else -> Bronze }
+
+/** Three beside each other, the first in the middle and highest. In a list with large text, or when a shared place makes more of them. */
+@Composable
+private fun Winners(winners: List<QuizResults.Winner>) {
+    val isList = winners.size > 3 || LocalDensity.current.fontScale > 1.3f
+    if (isList) HeroCard {
+        Text("Winners", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        for (one in winners) Row(Modifier.padding(top = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(30.dp), tint = medal(one.place))
+            Column { Text("${ordinal(one.place)}: ${one.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(count(one.points, "point"), style = MaterialTheme.typography.bodyMedium) }
+        }
+    } else HeroCard {
+        Text("Winners", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).semantics { isTraversalGroup = true }, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.Bottom) {
+            for (index in listOf(1, 0, 2)) winners.getOrNull(index)?.let { one ->
+                val height: Dp = when (one.place) { 1 -> 96.dp; 2 -> 68.dp; else -> 48.dp }
+                Column(Modifier.weight(1f, fill = false).widthIn(max = 160.dp).semantics(mergeDescendants = true) { traversalIndex = index.toFloat() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(if (one.place == 1) 46.dp else 38.dp), tint = medal(one.place))
+                    Text(one.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(count(one.points, "point"), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    Box(Modifier.fillMaxWidth().heightIn(min = height).background(medal(one.place), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)), Alignment.Center) {
+                        Text(ordinal(one.place), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF2B2310))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportCard(me: QuizResults.Mine, players: Int?) = DauraCard {
+    Text("Your report card", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
+    val place = me.place
+    Text(if (place != null) "${ordinal(place)} place" else count(me.points, "point"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Daura.colors.green)
+    Text(if (place == null) "Well played, ${me.name}" else if (players != null) "of ${count(players, "player")} in the prize round" else "in the prize round", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.ink)
+    HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Daura.colors.line)
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Arrangement.spacedBy(12.dp)) {
+        if (place != null) Fact("${me.points}", if (me.points == 1) "point" else "points")
+        Fact("${me.right} of ${me.total}", "right")
+        me.averageMs?.let { Fact("%.1f s".format(Locale.ROOT, it / 1000.0), "average time") }
+    }
+}
+
+@Composable
+private fun Fact(value: String, name: String) = Column(Modifier.padding(horizontal = 6.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
+    Text(name, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+}
+
+@Composable
+private fun ReportDialog(results: QuizResults, isBusy: Boolean, onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    val names = results.winners.map { it.name }.distinct()
+    var chosen by rememberSaveable { mutableStateOf(names.singleOrNull()) }
+    AlertDialog(
+        onDismiss, title = { Text("Report a name") },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text("Which name should not be shown? The organiser looks at it and can remove it.")
+                for (name in names) Row(Modifier.fillMaxWidth().selectable(name == chosen, role = Role.RadioButton) { chosen = name }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    RadioButton(name == chosen, null)
+                    Text(name, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        },
+        confirmButton = { TextButton({ chosen?.let(onSend) }, enabled = chosen != null && !isBusy) { Text(if (isBusy) "Sending…" else "Report") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+// Every question once more
+
+@Composable
+internal fun ReviewScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
+    val results by model.results.collectAsStateWithLifecycle()
+    val state by model.state.collectAsStateWithLifecycle()
+    val book by model.book.collectAsStateWithLifecycle()
+    val language by model.language.collectAsStateWithLifecycle()
+    LaunchedEffect(round) { model.openBook(); model.loadResults(round) }
+    DauraScreen("Review", onBack) { padding ->
+        val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding))
+            else MessageState("The questions could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
+        ReviewPage(padding, shown, state.device, book, language, onOpen)
+    }
+}
+
+@Composable
+internal fun ReviewPage(padding: PaddingValues, results: QuizResults, device: String, book: SalahBook?, language: SalahLanguage, onOpen: (Any) -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+    LazyColumn(Modifier.widthIn(max = QuizWidth), contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(results.review, { it.index }) { one ->
+            DauraCard {
+                val isRight = one.yourChoice == one.correct
+                FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }, Arrangement.SpaceBetween) {
+                    Text("Question ${one.index + 1}", style = MaterialTheme.typography.titleSmall, color = Daura.colors.muted)
+                    if (results.me != null) Text(if (isRight) "Right" else if (one.yourChoice == null) "No answer" else "Not right", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = if (isRight) Daura.colors.green else Daura.colors.goldDeep)
+                }
+                InDirection(language) {
+                    Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        QuizWords(one.text, language, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), Modifier.fillMaxWidth(), Daura.colors.ink)
+                        // In the order it had on this phone.
+                        one.options.shuffledFor(device, results.roundId, one.index).forEach { Answered(it, it.id == one.correct, it.id == one.yourChoice, language) }
+                    }
+                }
+                book?.placeName(one.chapter, one.lesson)?.let { name ->
+                    // Left out if this version of the app does not have the lesson.
+                    val lesson = one.lesson?.takeIf { book.topic(it) != null }
+                    TextButton({ onOpen(if (lesson != null) Routes.SalahLesson(lesson) else Routes.SalahChapter(one.chapter)) }, Modifier.padding(top = 6.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, "Open the lesson", Modifier.padding(end = 10.dp).size(20.dp))
+                        Text(name, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Answered(option: QuizOption, isRight: Boolean, isMine: Boolean, language: SalahLanguage) = Row(
+    Modifier.fillMaxWidth().background(if (isRight) Daura.colors.green.copy(alpha = 0.14f) else Color.Transparent, MaterialTheme.shapes.small).semantics(mergeDescendants = true) {}.padding(horizontal = 10.dp, vertical = 8.dp),
+    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+) {
+    Box(Modifier.sizeIn(minWidth = 22.dp)) {
+        if (isRight) Icon(Icons.Rounded.Check, null, Modifier.size(22.dp), tint = Daura.colors.green) else if (isMine) Icon(Icons.Rounded.Close, null, Modifier.size(22.dp), tint = Daura.colors.red)
+    }
+    Column(Modifier.weight(1f)) {
+        QuizWords(option.text, language, MaterialTheme.typography.bodyLarge, Modifier.fillMaxWidth(), Daura.colors.ink)
+        val word = if (isRight && isMine) "Your answer, right" else if (isRight) "Right answer" else if (isMine) "Your answer" else null
+        if (word != null) Text(word, style = MaterialTheme.typography.labelMedium, color = if (isRight) Daura.colors.green else Daura.colors.red)
+    }
+}
+
+// The prize rules
+
+@Composable
+internal fun RulesScreen(onBack: () -> Unit, model: QuizModel = hiltViewModel()) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val language by model.language.collectAsStateWithLifecycle()
+    DauraScreen("Prize rules", onBack) { padding ->
+        Page(padding) {
+            state.next?.rules?.let { DauraCard { QuizWords(it, language, MaterialTheme.typography.bodyLarge, Modifier.fillMaxWidth(), Daura.colors.ink) } }
+            Note(ORGANISER)
+        }
+    }
+}

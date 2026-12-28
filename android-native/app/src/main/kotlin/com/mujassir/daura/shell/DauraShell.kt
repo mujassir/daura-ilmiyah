@@ -86,6 +86,7 @@ import com.mujassir.daura.feature.family.familyGraph
 import com.mujassir.daura.feature.practice.practiceGraph
 import com.mujassir.daura.feature.prayer.prayerGraph
 import com.mujassir.daura.feature.qaida.qaidaGraph
+import com.mujassir.daura.feature.quiz.quizGraph
 import com.mujassir.daura.feature.quran.quranGraph
 import com.mujassir.daura.feature.settings.NewsSplash
 import com.mujassir.daura.feature.settings.settingsGraph
@@ -287,6 +288,7 @@ private fun NavGraphBuilder.tab(tab: Tab, nav: NavHostController, onShowQuran: (
         practiceGraph(nav)
         prayerGraph(nav)
         arabicGraph(nav)
+        quizGraph(nav)
         askGraph(nav, isFirst = tab == Tab.Ask)
         familyGraph(nav)
         settingsGraph(nav)
