@@ -76,6 +76,7 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
     val scope = rememberCoroutineScope()
     var reports by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(round) { model.loadResults(round) }
+    LaunchedEffect(model.isRefused) { if (model.isRefused) onBack() }
     DauraScreen("Results", onBack, snackbar = bar) { padding ->
         val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("Working out the results…", Modifier.padding(padding))
             else MessageState("The results could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
@@ -194,6 +195,7 @@ internal fun ReviewScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Un
     val book by model.book.collectAsStateWithLifecycle()
     val wish by model.wish.collectAsStateWithLifecycle()
     LaunchedEffect(round) { model.openBook(); model.loadResults(round) }
+    LaunchedEffect(model.isRefused) { if (model.isRefused) onBack() }
     DauraScreen("All answers", onBack) { padding ->
         val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding))
             else MessageState("The questions could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }

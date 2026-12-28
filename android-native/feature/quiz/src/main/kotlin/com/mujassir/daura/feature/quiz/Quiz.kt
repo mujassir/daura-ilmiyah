@@ -179,7 +179,12 @@ class Quiz @Inject constructor(
 
     suspend fun results(round: String): QuizResults {
         load()
-        return api.results(round, now.keyOf(round) ?: now.token)
+        now.keyOf(round)?.let { key ->
+            // A key the server no longer knows opens nothing, but the player's token may.
+            try { return api.results(round, key) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error }
+            lostKey()
+        }
+        return api.results(round, now.token)
     }
     fun sawResults(round: String) { settings[SEEN] = round }
 

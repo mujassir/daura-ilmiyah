@@ -404,6 +404,20 @@ class QuizScreensTest {
         assertEquals(listOf<Any>("review"), opened)
     }
 
+    @Test fun `results that are refused lead back to the plain card`() {
+        phone.answer = { json(DauraJson.encodeToString(next(round = null, last = "r0"))) }
+        runBlocking { phone.quiz.refresh(); phone.quiz.joined("r0", "old") }
+        phone.settings.remove(com.mujassir.daura.core.data.settings.setting("quiz.results.seen", ""))
+        assertTrue(QuizCard.of(phone.quiz.now.next, "r0", "", START - DAY) is QuizCard.Results)
+        phone.answer = { if (it.url.encodedPath.endsWith("results")) json("""{"error":{"code":"unauthorized","message":"No."}}""", 401) else json(DauraJson.encodeToString(next(round = null, last = "r0"))) }
+        val model = phone.model()
+        var isBack = false
+        show { ResultsScreen("r0", { isBack = true }, {}, model) }
+        compose.waitUntil(20_000) { idle(); isBack }
+        miss("could not be loaded")
+        assertEquals(QuizCard.Unplanned("Daura Live Quiz"), QuizCard.of(phone.quiz.now.next, phone.quiz.now.joined, "", START - DAY))
+    }
+
     @Test fun `every question once more`() {
         val book = runBlocking { phone.books.salah() }
         show { ReviewPage(PaddingValues(), results(QuizResults.Mine("Bilal", total = 2)), "device", book, SalahLanguage.English) { opened += it } }

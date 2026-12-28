@@ -54,6 +54,9 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
 
     private val _results = MutableStateFlow<QuizResults?>(null)
     val results: StateFlow<QuizResults?> = _results
+    /** The results are not for this phone. There is nothing to show but the card, as it is without them. */
+    var isRefused by mutableStateOf(false)
+        private set
     /** They are worked out in the first seconds after the last question. */
     fun loadResults(round: String) {
         if (_results.value?.roundId == round) return
@@ -63,6 +66,13 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
                 _results.value = quiz.results(round)
                 break
             } catch (error: QuizError) {
+                if (error.isUnknownPlayer) {
+                    quiz.sawResults(round)
+                    // It also tells whether the server still knows the player.
+                    runCatching { quiz.refresh() }
+                    isRefused = true
+                    return@run
+                }
                 if (error.code != "not_ready" || ++tries > 30) throw error
                 delay(1_000)
             }

@@ -110,6 +110,17 @@ class QuizTest {
         assertNull(phone.requests.last().headers["Authorization"])
     }
 
+    @Test fun `a key the server forgot gives way to the token`() = runBlocking {
+        says(next())
+        quiz.refresh()
+        phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me())}}""") }
+        quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+        quiz.joined("r1", "old")
+        phone.answer = { if (it.headers["Authorization"] == "Bearer t1") json("""{"roundId":"r1"}""") else json("""{"error":{"code":"unauthorized","message":"No."}}""", 401) }
+        assertEquals("r1", quiz.results("r1").roundId)
+        assertNull(quiz.now.key)
+    }
+
     @Test fun `hidden from a child`() = runBlocking {
         suspend fun hidden(is_: Boolean) = withTimeout(5_000) { quiz.isHidden.first { it == is_ } }
         hidden(false)
