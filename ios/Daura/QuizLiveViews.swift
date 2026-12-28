@@ -267,13 +267,11 @@ private struct QuizQuestionView: View {
     }
 
     private var heading: some View {
-        let number = (question.index + 1).quizDigits(isUrdu), total = question.total.quizDigits(isUrdu)
-        return count(number, total).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private func count(_ number: String, _ total: String) -> some View {
-        Group { if isUrdu { UrduText("سوال \(number) از \(total)", size: .small) } else { Text("Question \(number) of \(total)").font(.subheadline.weight(.semibold)) } }
-            .foregroundStyle(Palette.ink).fixedSize().accessibilityLabel("Question \(question.index + 1) of \(question.total)")
+        let words = "Question \(question.index + 1) of \(question.total)"
+        // The marks keep 1/4 from turning into 4/1 on the right-to-left page.
+        return Text(verbatim: isUrdu ? "\u{2066}\(question.index + 1)/\(question.total)\u{2069}" : words)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).fixedSize().accessibilityLabel(words)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func mark(_ place: Int) -> String { isUrdu ? (place + 1).quizDigits(true) : String(UnicodeScalar(UInt8(65 + place % 26))) }
