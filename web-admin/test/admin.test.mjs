@@ -1,0 +1,433 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { id, start, wait } from "./harness.mjs";
+
+let app, cookie;
+before(async () => { app = await start(); cookie = await signIn("first@example.com"); });
+after(() => app.stop());
+
+const api = (method, path, body, as = cookie) => app.call(method, `/admin/api/${path}`, { cookie: as, body: method === "GET" ? undefined : body ?? {} });
+async function signIn(email) {
+  assert.equal((await api("POST", "code", { email }, null)).status, 204);
+  await wait(60);
+  const done = await api("POST", "signin", { email, code: (await app.code(email)) ?? "000000" }, null);
+  return done.status === 200 ? done.headers.get("set-cookie").split(";")[0] : done.body.error.code;
+}
+const share = async (changes) => { const { on, rules } = (await api("GET", "quizzes")).body; return api("PUT", "settings", { on, rules, ...changes }); };
+/** Creates a quiz from what the page offers for a new one, or changes one. */
+const create = async (changes) => api("POST", "quizzes", { ...(await api("GET", "quizzes/new")).body.plan, ...changes });
+const change = async (quiz, changes) => api("PUT", `quizzes/${quiz}`, { ...(await api("GET", `quizzes/${quiz}`)).body.plan, ...changes });
+const next = async (token) => (await app.call("GET", "/v1/next", { token })).body;
+const words = (text) => ({ en: text, ur: `${text} ur`, roman: `${text} ro` });
+const question = (n, more = {}) => ({ chapter: 6, lesson: "31.0", correct: 1, text: words(`Made-up question ${n}`), options: ["one", "two", "three", "four"].map(words), ...more });
+
+test("nothing works without signing in", async () => {
+  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["POST", "signout"]]) {
+    for (const as of [null, "quiz_admin=a_wrong"]) assert.equal((await api(method, path, {}, as)).status, 401, `${method} ${path}`);
+  }
+  // A player's key is not an admin's.
+  const round = await app.round({ in: 3600 }), player = await app.register(round.id, "Ali");
+  assert.equal((await app.call("GET", "/admin/api/players", { token: player.token, cookie: `quiz_admin=${player.token}` })).status, 401);
+});
+
+test("signing in says nothing about who the admins are, and the first user is only made once", async () => {
+  assert.equal(await signIn("stranger@example.com"), "wrong_code");
+  assert.equal(await app.code("stranger@example.com"), undefined);
+  assert.equal((await app.db.prepare("SELECT COUNT(*) AS n FROM admins").first()).n, 1);
+  const response = await app.call("POST", "/admin/api/code", { body: { email: "first@example.com" }, headers: { origin: "https://evil.example" } });
+  assert.equal(response.status, 403);
+  // The code of a player is no use here.
+  const device = id();
+  await app.call("POST", "/v1/code", { body: { email: "first@example.com", device } });
+  assert.equal((await api("POST", "signin", { email: "first@example.com", code: await app.code("first@example.com") }, null)).status, 401);
+});
+
+test("users: invite, sign in, remove", async () => {
+  assert.equal((await api("POST", "users", { name: "Sana Malik", email: "sana@example.com", role: "admin" })).status, 200);
+  assert.equal((await api("POST", "users", { name: "Sana Malik", email: "sana@example.com", role: "admin" })).body.error.code, "already_user");
+  const mail = await app.db.prepare("SELECT subject, body FROM local_mail WHERE recipient = 'sana@example.com'").first();
+  assert.match(mail.subject, /invited to manage/);
+  assert.match(mail.body, /First Admin invited you[\s\S]*https:\/\/quiz\.test\/admin\//);
+  const sana = await signIn("sana@example.com");
+  const { users } = (await api("GET", "users", null, sana)).body, first = users.find((one) => one.email === "first@example.com"), mine = users.find((one) => one.me);
+  assert.equal(mine.state, "active");
+  assert.equal((await api("DELETE", `users/${mine.id}`, {}, sana)).body.error.code, "yourself");
+  assert.equal((await api("DELETE", `users/${mine.id}`)).status, 200);
+  assert.equal((await api("GET", "me", null, sana)).status, 401, "signed out at once");
+  assert.equal(await signIn("sana@example.com"), "wrong_code");
+  assert.ok(first);
+
+  await api("POST", "users", { name: "Imran", email: "imran@example.com", role: "editor" });
+  await app.db.prepare("UPDATE admins SET invited_at = invited_at - 8 * 86400000 WHERE email = 'imran@example.com'").run();
+  assert.equal(await signIn("imran@example.com"), "wrong_code", "an invite works for 7 days");
+  const imran = (await api("GET", "users")).body.users.find((one) => one.name === "Imran");
+  assert.equal(imran.expired, true);
+  await api("POST", `users/${imran.id}/resend`);
+  assert.match(await signIn("imran@example.com"), /^quiz_admin=/);
+});
+
+test("roles: editors do not see users, and admins cannot touch system admins", async () => {
+  const people = {}, list = async (as) => (await api("GET", "users", null, as)).body.users;
+  for (const role of ["system_admin", "admin", "editor"]) {
+    assert.equal((await api("POST", "users", { name: `The ${role}`, email: `${role}@example.com`, role })).status, 200);
+    people[role] = { cookie: await signIn(`${role}@example.com`), id: (await list(cookie)).find((one) => one.email === `${role}@example.com`).id };
+    assert.equal((await api("GET", "me", null, people[role].cookie)).body.role, role);
+  }
+  const { system_admin: system, admin, editor } = people, first = (await list(cookie)).find((one) => one.me);
+  assert.equal(first.role, "system_admin");
+  assert.equal((await api("POST", "users", { name: "No role", email: "none@example.com" })).status, 400);
+  assert.equal((await api("POST", "users", { name: "Bad role", email: "none@example.com", role: "owner" })).status, 400);
+
+  // An editor: nothing about users, everything else.
+  for (const [method, path] of [["GET", "users"], ["POST", "users"], ["POST", `users/${admin.id}/resend`], ["POST", `users/${editor.id}/role`], ["DELETE", `users/${admin.id}`]]) {
+    assert.equal((await api(method, path, { name: "X", email: "x@example.com", role: "editor" }, editor.cookie)).status, 403, `${method} ${path}`);
+  }
+  for (const path of ["quizzes/new", "players", "questions", "results", "quizzes", "history"]) assert.equal((await api("GET", path, null, editor.cookie)).status, 200, path);
+  assert.equal((await api("PUT", "settings", { on: false, rules: null }, editor.cookie)).status, 200);
+  assert.equal((await api("POST", "questions", question(77), editor.cookie)).status, 200);
+
+  // An admin: users, but no system admin, neither to change nor to make.
+  const seen = (await api("GET", "users", null, admin.cookie)).body;
+  assert.deepEqual(seen.roles, ["admin", "editor"]);
+  assert.deepEqual(Object.fromEntries(seen.users.filter((one) => people[one.role]?.id === one.id).map((one) => [one.role, one.mayChange])), { system_admin: false, admin: false, editor: true });
+  for (const target of [system.id, first.id]) {
+    assert.equal((await api("DELETE", `users/${target}`, {}, admin.cookie)).status, 403);
+    assert.equal((await api("POST", `users/${target}/role`, { role: "editor" }, admin.cookie)).status, 403);
+  }
+  assert.equal((await api("POST", "users", { name: "Sneaky", email: "sneaky@example.com", role: "system_admin" }, admin.cookie)).status, 403);
+  assert.equal((await api("POST", `users/${editor.id}/role`, { role: "system_admin" }, admin.cookie)).status, 403);
+  assert.equal((await api("POST", `users/${admin.id}/role`, { role: "editor" }, admin.cookie)).body.error.code, "yourself");
+  assert.equal((await api("POST", `users/${editor.id}/role`, { role: "admin" }, admin.cookie)).status, 200);
+  assert.equal((await api("GET", "users", null, editor.cookie)).status, 200, "a new role counts at once");
+  assert.ok((await api("GET", "history")).body.changes.some((change) => change.text === "Changed The editor from editor to admin"));
+  assert.equal((await api("DELETE", `users/${editor.id}`, {}, admin.cookie)).status, 200);
+
+  // A system admin may change another one, but not themselves.
+  assert.equal((await api("POST", `users/${first.id}/role`, { role: "admin" })).body.error.code, "yourself");
+  assert.equal((await api("POST", `users/${system.id}/role`, { role: "editor" })).status, 200);
+  assert.equal((await api("GET", "users", null, system.cookie)).status, 403);
+  for (const target of [system.id, admin.id]) assert.equal((await api("DELETE", `users/${target}`)).status, 200);
+});
+
+/** A date some days from now, in UTC. */
+const day = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+const LONG = "x".repeat(4001);
+test("one quiz: wrong values are refused, and a new time keeps its id and who registered", async () => {
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE pinned = 1").run();
+  for (const wrong of [{ title: "" }, { title: "x".repeat(31) }, { maxQuestions: 4 }, { maxQuestions: 51 }, { answerSeconds: 9 }, { answerSeconds: 20.5 }, { joinSeconds: 601 }, { points: 0 }, { maxPlayers: 2001 }, { time: "24:00" }, { zone: "Mars/Base" }, { date: "2027-02-30" }, { date: "2020-01-01" }, { date: null }, { date: "" }, { languages: [] }, { languages: ["fr"] }, { languages: null }]) {
+    assert.equal((await create({ date: day(3), ...wrong })).status, 400, JSON.stringify(wrong));
+  }
+  assert.equal((await api("GET", "quizzes")).body.quizzes.filter((one) => one.state === "planned").length, 0);
+  assert.equal((await api("GET", "quizzes/nothing")).status, 404);
+  assert.equal((await api("PUT", "quizzes/nothing", { ...(await api("GET", "quizzes/new")).body.plan, date: day(3) })).status, 404);
+
+  // What all quizzes share. Rules can be written in some languages only, and removed again.
+  assert.equal((await share({ rules: { en: LONG } })).status, 400);
+  assert.deepEqual((await share({ on: true, rules: { en: "Be fair", ur: " ", roman: "" } })).body.rules, { en: "Be fair" });
+  assert.deepEqual((await next()).rules, { en: "Be fair" });
+  assert.equal((await share({ rules: { en: "" } })).body.rules, null);
+  const empty = await next();
+  assert.deepEqual([empty.on, empty.round, empty.following], [true, null, null], "on, but nothing is planned");
+
+  const first = (await create({ date: day(3), time: "18:00", zone: "UTC", answerSeconds: 15, title: "Friday Quiz" })).body, { id: quiz } = first.round;
+  assert.equal(new Date(first.round.startsAt).toISOString().slice(0, 16), `${day(3)}T18:00`);
+  const seen = await next();
+  assert.deepEqual([seen.title, seen.round.id, seen.round.answerSeconds], ["Friday Quiz", quiz, 15]);
+  const player = await app.register(quiz, "Khadija");
+  assert.match((await app.db.prepare("SELECT subject || body AS text FROM local_mail WHERE recipient = 'khadija@example.com'").first()).text, /Friday Quiz/);
+  const moved = (await change(quiz, { zone: "Asia/Karachi" })).body, later = (await change(quiz, { date: day(10) })).body;
+  assert.deepEqual([moved.round.id, new Date(moved.round.startsAt).toISOString().slice(11, 16)], [quiz, "13:00"]);
+  assert.deepEqual([later.round.id, later.round.startsAt - moved.round.startsAt, later.round.registered], [quiz, 7 * 86_400_000, 1]);
+  assert.equal((await next(player.token)).me.registered, true);
+  assert.ok((await api("GET", "history")).body.changes.some((one) => one.text.startsWith(`Changed the date from ${day(3)} to ${day(10)}, for the quiz of `)));
+  assert.equal((await api("POST", `quizzes/${quiz}/cancel`)).body.round.state, "cancelled");
+  assert.equal((await change(quiz, { date: day(11) })).body.error.code, "locked", "a cancelled quiz stays cancelled");
+  assert.equal((await api("POST", `quizzes/${quiz}/cancel`)).body.error.code, "closed");
+});
+
+test("several quizzes: each with its own settings, never two at once, and phones see one after the other", async () => {
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'cancelled')").run();
+  const offered = (await api("GET", "quizzes/new")).body;
+  assert.deepEqual([offered.plan.date, offered.plan.title, offered.plan.answerSeconds, offered.round], [null, "Friday Quiz", 15, null], "a new one starts from the last one");
+  const common = { time: "18:00", zone: "UTC" };
+  const late = (await create({ ...common, date: day(20), title: "Late", points: 5 })).body.round, early = (await create({ ...common, date: day(6), title: "Early", points: 7 })).body.round, middle = (await create({ ...common, date: day(9), title: "Middle", languages: ["en"] })).body.round;
+  const planned = async () => (await api("GET", "quizzes")).body.quizzes.filter((one) => one.state === "planned").map((one) => one.title);
+  assert.deepEqual(await planned(), ["Late", "Middle", "Early"]);
+
+  let seen = await next();
+  assert.deepEqual([seen.title, seen.round.id, seen.round.points, seen.following], ["Early", early.id, 7, null], "the next one, whichever was made first");
+  await change(late.id, { points: 9 });
+  assert.equal((await next()).round.points, 7, "changing one leaves the others alone");
+
+  // At the same time, while another runs, or while it is locked: refused. After it has ended: fine.
+  for (const time of ["18:00", "18:05", "17:55"]) assert.equal((await create({ ...common, date: day(6), time })).body.error.code, "taken", time);
+  assert.equal((await change(middle.id, { date: day(6) })).body.error.code, "taken");
+  assert.equal((await change(middle.id, { title: "Middle one" })).status, 200, "it does not clash with itself");
+  const same = (await create({ ...common, date: day(6), time: "20:00", title: "Same day" })).body.round;
+  const twice = await Promise.all([1, 2].map(() => create({ ...common, date: day(15), title: "Twice" })));
+  assert.deepEqual(twice.map((one) => one.status).sort(), [200, 409], "a double click makes one");
+
+  // Players of each quiz are kept apart.
+  const ali = await app.register(early.id, "Aisha"), hamza = await app.register(middle.id, "Hamza");
+  const names = async (round) => (await api("GET", `players${round ? `?round=${round}` : ""}`)).body;
+  assert.deepEqual([(await names()).players.map((one) => one.name), (await names(middle.id)).players.map((one) => one.name)], [["Aisha"], ["Hamza"]]);
+  assert.deepEqual((await names()).rounds.map((one) => one.title), ["Early", "Same day", "Middle one", "Twice", "Late"]);
+  assert.deepEqual([(await next(ali.token)).me.registered, (await next(hamza.token)).me.registered], [true, false]);
+
+  // Cancelled: phones show it until its time, with the one after it. Another cannot take its time.
+  await api("POST", `quizzes/${early.id}/cancel`);
+  seen = await next();
+  assert.deepEqual([seen.round.state, seen.following.id], ["cancelled", same.id]);
+  assert.equal((await create({ ...common, date: day(6) })).body.error.code, "taken");
+  // Ended: the next one takes its place by itself.
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state = 'cancelled'").run();
+  await app.db.prepare("UPDATE rounds SET state = 'finished' WHERE id = ?").bind(same.id).run();
+  seen = await next(hamza.token);
+  assert.deepEqual([seen.title, seen.round.id, seen.round.languages, seen.me.registered], ["Middle one", middle.id, ["en"], true]);
+
+  // Off: players see nothing, admins still see and change them all. One whose time goes by meanwhile is not held.
+  await share({ on: false });
+  assert.deepEqual([(await next()).round, (await planned()).length], [null, 3]);
+  assert.equal((await change(middle.id, { points: 3 })).status, 200);
+  await share({ on: true });
+  assert.equal((await next()).round.points, 3);
+  await share({ on: false });
+  await app.db.prepare("UPDATE rounds SET starts_at = 1000 WHERE id = ?").bind(middle.id).run();
+  assert.equal((await api("GET", "quizzes")).body.quizzes.find((one) => one.id === middle.id).state, "skipped");
+  await share({ on: true });
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state = 'open'").run();
+});
+
+test("a player's list of quizzes follows what admins change: moved, cancelled, off, and players who leave", async () => {
+  const common = { time: "18:00", zone: "UTC" }, late = (await create({ ...common, date: day(20), title: "On the 20th" })).body.round, player = await app.register(late.id, "Safiya");
+  const mine = async () => (await next(player.token)).me.rounds.map((one) => [one.title, new Date(one.startsAt).toISOString().slice(0, 10)]);
+  const early = (await create({ ...common, date: day(10), title: "On the 10th" })).body.round;
+  assert.deepEqual([(await next(player.token)).round.id, await mine()], [early.id, [["On the 20th", day(20)]]]);
+  const send = (roundId, more) => app.call("POST", "/v1/register", { token: player.token, body: { roundId, name: "Safiya", device: player.device, platform: "ios", ...more } });
+  assert.deepEqual((await send(early.id)).body.me.rounds.map((one) => one.id), [early.id, late.id]);
+
+  await change(late.id, { date: day(8) });
+  assert.deepEqual(await mine(), [["On the 20th", day(8)], ["On the 10th", day(10)]], "moved: its new date, and in its new place");
+  await change(late.id, { date: day(20), title: "Renamed", joinSeconds: 120 });
+  const [, renamed] = (await next(player.token)).me.rounds;
+  assert.deepEqual([renamed.title, renamed.startsAt - renamed.joinOpensAt], ["Renamed", 120_000]);
+
+  assert.deepEqual((await send(early.id, { cancel: true })).body.me.rounds.map((one) => one.id), [late.id], "unregistered");
+  await send(early.id);
+  await share({ on: false });
+  assert.deepEqual([await mine(), (await send(early.id, { cancel: true })).body.me.rounds], [[], []], "quizzes are off");
+  await share({ on: true });
+  await send(early.id);
+  await api("POST", `quizzes/${early.id}/cancel`);
+  const seen = await next(player.token);
+  assert.deepEqual([seen.round.state, seen.me.registered, seen.following.id, seen.me.followingRegistered, seen.me.rounds.map((one) => one.id)], ["cancelled", true, late.id, true, [late.id]], "cancelled: shown, but no longer in the list");
+  await api("POST", "players/remove", { roundId: late.id, playerId: (await api("GET", `players?round=${late.id}`)).body.players[0].id });
+  assert.deepEqual(await mine(), [], "taken off by an admin");
+  await app.call("DELETE", "/v1/player", { token: player.token });
+  assert.equal((await next(player.token)).me, null);
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'cancelled')").run();
+});
+
+test("a quiz is locked from 5 minutes before its start, while others can still change", async () => {
+  const other = (await create({ date: day(5), title: "Other" })).body.round;
+  await app.db.prepare("INSERT INTO rounds (id, starts_at, state, plan, created_at) SELECT 'soon', ?, 'open', json_set(plan, '$.title', 'Soon'), 1 FROM rounds WHERE id = ?").bind(Date.now() + 290_000, other.id).run();
+  assert.equal((await api("GET", "quizzes/soon")).body.locked, true);
+  assert.equal((await change("soon", { date: day(8) })).body.error.code, "locked");
+  assert.equal((await share({ on: false })).body.error.code, "locked");
+  assert.equal((await api("GET", "quizzes")).body.locked, true);
+  assert.equal((await change(other.id, { points: 20 })).status, 200);
+  assert.equal((await api("POST", "quizzes/soon/cancel")).status, 200);
+  assert.equal((await share({ on: true })).status, 200);
+  await api("POST", `quizzes/${other.id}/cancel`);
+});
+
+test("questions: only complete ones are approved, and changed words need approval again", async () => {
+  // Complete in one language is enough; written only in part, in every language, is not.
+  const partly = { text: { en: "Only the question", ur: "" }, options: [{ ur: "a" }, { ur: "b" }, { ur: "c" }, { ur: "d" }] };
+  assert.equal((await api("POST", "questions", question(1, { ...partly, approve: true }))).status, 400);
+  const draft = (await api("POST", "questions", question(1, partly))).body;
+  assert.deepEqual([draft.state, draft.languages], ["waiting", []]);
+  assert.equal((await api("POST", `questions/${draft.id}/state`, { state: "approved" })).status, 400);
+  const urdu = (await api("PUT", `questions/${draft.id}`, question(1, { ...partly, text: { ur: "Sirf Urdu" }, approve: true }))).body;
+  assert.deepEqual([urdu.state, urdu.languages], ["approved", ["ur"]]);
+  // Adding a language, or emptying one, needs approval again.
+  const both = { text: { ur: "Sirf Urdu", en: "Now English" }, options: ["a", "b", "c", "d"].map((one) => ({ ur: one, en: one })) };
+  const added = (await api("PUT", `questions/${draft.id}`, question(1, both))).body;
+  assert.deepEqual([added.state, added.languages], ["waiting", ["en", "ur"]]);
+  await api("POST", `questions/${draft.id}/state`, { state: "approved" });
+  const emptied = (await api("PUT", `questions/${draft.id}`, question(1, { ...both, text: { ur: "Sirf Urdu" } }))).body;
+  assert.deepEqual([emptied.state, emptied.languages], ["waiting", ["ur"]]);
+  assert.equal((await api("POST", "questions", question(1, { text: {} }))).status, 400);
+  assert.equal((await api("POST", "questions", question(1, { options: ["one", "one", "three", "four"].map(words) }))).status, 400);
+  const made = (await api("POST", "questions", question(1))).body;
+  assert.equal(made.state, "waiting");
+  const approved = (await api("POST", `questions/${made.id}/state`, { state: "approved" })).body;
+  assert.equal(approved.state, "approved");
+  assert.equal((await api("PUT", `questions/${made.id}`, question(1, { lesson: "32.0" }))).body.state, "approved", "another lesson is not another question");
+  assert.equal((await api("PUT", `questions/${made.id}`, question(1, { correct: 2 }))).body.state, "waiting");
+  assert.equal((await api("PUT", `questions/${made.id}`, question(1, { correct: 2, approve: true }))).body.state, "approved");
+  assert.equal((await api("POST", `questions/${made.id}/state`, { state: "off" })).body.state, "off");
+  assert.equal((await api("GET", "questions")).body.questions.find((one) => one.id === made.id).correct, 2);
+});
+
+test("approving several: only those that wait, as the admin saw them, each with a line in the history", async () => {
+  const add = async (n, more) => (await api("POST", "questions", question(n, more))).body, approve = (questions) => api("POST", "questions/approve", { questions });
+  const [one, two, changed, off] = await Promise.all([801, 802, 803, 804].map((n) => add(n))), already = await add(805, { approve: true });
+  const partly = await add(806, { text: { ur: "Sirf sawal" }, options: ["1", "2", "3", ""].map((ur) => ({ ur })) }), long = await add(807, { text: { ur: "ا".repeat(90) }, options: ["1", "2", "3", "4"].map((ur) => ({ ur })) });
+  await wait(5);
+  await api("PUT", `questions/${changed.id}`, question(803, { text: words("Other words") }));
+  const turned = (await api("POST", `questions/${off.id}/state`, { state: "off" })).body;
+  assert.equal(turned.updatedAt, (await api("GET", "questions")).body.questions.find((row) => row.id === off.id).updatedAt);
+
+  const seen = [one, two, changed, turned, already, partly, long].map(({ id, updatedAt }) => ({ id, updatedAt })), count = async () => (await app.db.prepare("SELECT COUNT(*) AS n FROM changes").first()).n, before = await count();
+  const done = (await approve([...seen, { id: "nothing", updatedAt: 1 }])).body, state = (row) => done.questions.find((other) => other.id === row.id).state;
+  assert.deepEqual([done.done, [one, two, changed, off, already, partly, long].map(state)], [3, ["approved", "approved", "waiting", "off", "approved", "waiting", "approved"]]);
+  assert.deepEqual([(await approve(seen)).body.done, await count() - before], [0, 3], "again does nothing");
+  const lines = (await api("GET", "history")).body.changes.slice(0, 3).map((row) => [row.text, row.admin]);
+  assert.deepEqual(lines.sort(), [["Approved a question: Made-up question 801", "First Admin"], ["Approved a question: Made-up question 802", "First Admin"], [`Approved a question: ${"ا".repeat(80)}…`, "First Admin"]]);
+  for (const wrong of [undefined, [], "all", [null], [{ id: one.id }], [{ id: 5, updatedAt: 1 }], Array(501).fill(seen[0])]) assert.equal((await approve(wrong)).status, 400);
+  for (const path of ["approve", "decline"]) assert.equal((await app.call("POST", `/admin/api/questions/${path}`, { body: { questions: seen } })).status, 401);
+
+  // Disapproving: approved ones need approval again; nothing else changes, nor what changed since it was seen.
+  const now = done.questions, at = (row) => { const { id, updatedAt } = now.find((other) => other.id === row.id); return { id, updatedAt }; };
+  await wait(5);
+  await api("PUT", `questions/${two.id}`, question(802, { lesson: "32.0" }));
+  const back = (await api("POST", "questions/decline", { questions: [one, two, changed, off, partly, already].map(at) })).body;
+  assert.deepEqual([back.done, [one, two, changed, off, partly, already].map((row) => back.questions.find((other) => other.id === row.id).state)], [2, ["waiting", "approved", "waiting", "off", "waiting", "waiting"]]);
+  const text = (await api("GET", "history")).body.changes.slice(0, 2).map((row) => row.text).sort();
+  assert.deepEqual(text, ["Disapproved a question: Made-up question 801", "Disapproved a question: Made-up question 805"]);
+  assert.equal((await approve([back.questions.find((row) => row.id === one.id)])).body.done, 1, "it can be approved again");
+  assert.equal((await api("POST", `questions/${one.id}/state`, { state: "waiting" })).body.state, "waiting");
+  assert.equal((await api("GET", "history")).body.changes[0].text, "Disapproved a question: Made-up question 801");
+});
+
+test("a round draws only questions that are complete in every allowed language", async () => {
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'locked', 'cancelled')").run();
+  await app.db.prepare("DELETE FROM questions").run();
+  const inside = (keys, n) => ({ text: Object.fromEntries(keys.map((key) => [key, `${key} question ${n}`])), options: [1, 2, 3, 4].map((o) => Object.fromEntries(keys.map((key) => [key, `${key} ${o}`]))), approve: true });
+  const all = (await api("POST", "questions", question(1, inside(["en", "ur", "roman"], 1)))).body, english = (await api("POST", "questions", question(2, inside(["en"], 2)))).body;
+  await api("POST", "questions", question(3, { ...inside(["en", "ur", "roman"], 3), approve: false }));
+
+  const made = (await create({ date: day(4), title: "Two languages", languages: ["en", "ur", "roman"], maxQuestions: 5 })).body.round.id, shown = (await change(made, { languages: ["ur", "en"] })).body;
+  assert.deepEqual(shown.plan.languages, ["en", "ur"]);
+  assert.equal(shown.round.questions, 1);
+  assert.deepEqual(shown.approved.sort((a, b) => a.languages.length - b.languages.length), [{ languages: ["en"], n: 1 }, { languages: ["en", "ur", "roman"], n: 1 }]);
+  const { round } = await next();
+  const counted = async () => (await api("GET", "quizzes")).body.quizzes.find((one) => one.id === made).questions;
+  assert.equal(await counted(), 1);
+  await change(made, { languages: ["en"] });
+  assert.equal(await counted(), 2, "as many as are ready in its languages");
+  await change(made, { languages: ["en", "ur"] });
+  assert.deepEqual([round.languages, round.questions], [["en", "ur"], 1]);
+  assert.ok((await api("GET", "history")).body.changes.some((change) => change.text.startsWith("Changed the allowed languages from English, Urdu, Roman Urdu to English, Urdu, for the quiz of ")));
+
+  const drawn = async (languages) => {
+    const round = await app.round({ in: 60, questions: 5, seed: false, languages });
+    const row = await app.db.prepare("SELECT state, questions, config FROM rounds WHERE id = ?").bind(round.id).first();
+    return { state: row.state, ids: JSON.parse(row.questions ?? "[]").map((one) => one.id).sort(), languages: JSON.parse(row.config).languages };
+  };
+  assert.deepEqual(await drawn(["en", "ur"]), { state: "locked", ids: [all.id], languages: ["en", "ur"] });
+  assert.deepEqual((await drawn(["en"])).ids, [all.id, english.id].sort());
+  await api("POST", `questions/${all.id}/state`, { state: "off" });
+  assert.equal((await drawn(["roman"])).state, "cancelled", "nothing to ask");
+  assert.equal((await api("POST", `quizzes/${made}/cancel`)).status, 200);
+});
+
+test("players, results, the download and history", async () => {
+  const round = await app.round({ in: 4, join: 2, questions: 1 });
+  const one = await app.register(round.id, "Maryam"), two = await app.register(round.id, "Yusuf"), three = await app.register(round.id, "Removed");
+  const { right, wrong } = await app.key(round.id);
+  const list = (await api("GET", "players")).body, find = (name) => list.players.find((player) => player.name === name);
+  assert.equal(list.players.length, 3);
+  assert.equal((await api("POST", "players/enroll", { roundId: round.id, playerId: find("Maryam").id, enrolled: true })).body.changed, 1);
+  await api("POST", "players/enroll", { roundId: round.id, playerId: find("Maryam").id, enrolled: false });
+  await api("POST", "players/enroll", { roundId: round.id, playerId: find("Maryam").id, enrolled: true });
+  assert.equal((await api("POST", "players/remove", { roundId: round.id, playerId: find("Removed").id })).status, 200);
+  assert.equal((await app.call("GET", "/v1/next", { token: one.token })).body.me.enrolled, true);
+  assert.equal((await app.call("GET", "/v1/next", { token: three.token })).body.me.registered, false);
+  await wait(100);
+  assert.equal((await app.db.prepare("SELECT COUNT(*) AS n FROM local_mail WHERE recipient = 'maryam@example.com' AND subject LIKE '%prize round%'").first()).n, 1, "told once");
+
+  await wait(Math.max(0, round.startsAt - 1900 - Date.now()));
+  const phones = [await app.connect(round.id, { token: one.token, device: one.device }), await app.connect(round.id, { token: two.token, device: two.device }), await app.connect(round.id, { name: "=1+1 A" }), await app.connect(round.id, { name: "Nobody" })];
+  for (const phone of phones) await phone.until("welcome");
+  const asked = await phones[0].until("question");
+  for (const phone of phones.slice(0, 2)) phone.send({ type: "answer", index: 0, choice: right(asked) });
+  phones[2].send({ type: "answer", index: 0, choice: wrong(asked) });
+  await Promise.all(phones.slice(0, 3).map((phone) => phone.until("accepted").catch(() => assert.fail(`an answer was not taken: ${JSON.stringify(phone.messages.slice(-3))}`))));
+  assert.equal((await api("POST", "players/enroll", { roundId: round.id, playerId: find("Yusuf").id, enrolled: true })).body.error.code, "closed", "the list is fixed at the start");
+  assert.equal((await api("POST", "players/enroll", { roundId: round.id, playerId: find("Maryam").id, enrolled: false })).body.error.code, "closed", "also for taking someone out");
+  assert.equal((await api("POST", "players/enroll-last", { roundId: round.id })).body.error.code, "closed");
+  assert.equal((await api("POST", "players/remove", { roundId: round.id, playerId: find("Maryam").id })).body.error.code, "closed");
+  assert.equal((await app.call("POST", "/v1/register", { token: one.token, body: { roundId: round.id, cancel: true } })).body.me.enrolled, true, "too late to cancel, so the place is kept");
+  assert.equal((await app.call("POST", "/dev/enroll", { body: { email: "yusuf@example.com" } })).body.enrolled, 0);
+  await phones[0].until("finished");
+
+  const results = (await api("GET", "results")).body;
+  assert.equal(results.round.id, round.id);
+  assert.deepEqual(results.results.map((row) => [row.name, row.place, row.email]).sort(), [["=1+1 A", null, null], ["Maryam", 1, "maryam@example.com"], ["Nobody", null, null], ["Yusuf", null, "yusuf@example.com"]]);
+  const answers = (await api("GET", `results/${round.id}/${results.results.find((row) => row.place === 1).id}`)).body.answers;
+  assert.deepEqual([answers.length, answers[0].right, answers[0].choice], [1, true, answers[0].correct]);
+  assert.deepEqual(Object.fromEntries(results.results.map((row) => [row.name, [row.right, row.wrong, row.missed]])), { Maryam: [1, 0, 0], Yusuf: [1, 0, 0], "=1+1 A": [0, 1, 0], Nobody: [0, 0, 1] });
+  const csv = await app.call("GET", `/admin/api/results/${round.id}/csv`, { cookie, raw: true }), text = await csv.text();
+  assert.match(csv.headers.get("content-disposition"), /attachment; filename="quiz-/);
+  assert.match(text, /^\uFEFF?Place,Name,Email,Prize round,/);
+  assert.doesNotMatch(text, /enrol|regist/i, "approved, not approved or just playing");
+  assert.match(text, /1,Maryam,maryam@example\.com,Approved,iPhone,10,1,0,0,1,/);
+  assert.match(text, /Nobody,,Just playing,iPhone,0,0,0,1,1,,0\.0,missed/);
+  assert.match(text, /'=1\+1 A/, "not a formula");
+
+  // A reported name, only one that was really shown.
+  await app.call("POST", "/v1/report", { body: { roundId: round.id, name: "Maryam", device: id() } });
+  await app.call("POST", "/v1/report", { body: { roundId: round.id, name: "Anything else", device: id() } });
+  const { reports } = (await api("GET", "players")).body;
+  assert.deepEqual(reports.map((report) => report.name), ["Maryam"]);
+  await api("POST", `reports/${reports[0].id}`, { action: "hide" });
+  assert.equal((await app.call("GET", `/v1/rounds/${round.id}/results`, { token: two.token })).body.winners[0].name, "Player");
+
+  // The last prize round again.
+  const again = await app.round({ in: 3600 });
+  await app.call("POST", "/v1/register", { token: one.token, body: { roundId: again.id, name: "Maryam", device: one.device, platform: "ios" } });
+  await app.call("POST", "/v1/register", { token: two.token, body: { roundId: again.id, name: "Yusuf", device: two.device, platform: "ios" } });
+  assert.equal((await api("GET", "players")).body.last, 1);
+  assert.equal((await api("POST", "players/enroll-last", { roundId: again.id })).body.changed, 1);
+
+  // Deleting a player takes the email out of the results and the history.
+  await app.call("DELETE", "/v1/player", { token: one.token });
+  const past = (await api("GET", "history")).body;
+  const { quizzes } = (await api("GET", "quizzes")).body, quiz = (one) => quizzes.find((row) => row.id === one.id);
+  assert.deepEqual([quiz(round).state, quiz(round).players, quiz(round).questions, quiz(round).winners], ["finished", 4, 1, [{ place: 1, name: "Deleted player", points: 10 }]]);
+  assert.deepEqual([quiz(again).state, quiz(again).registered, quiz(again).winners], ["planned", 1, []]);
+  assert.ok(quizzes.some((row) => row.state === "cancelled") && quizzes.some((row) => row.state === "skipped"), "every quiz, also those not held");
+  assert.deepEqual(quizzes.map((row) => row.startsAt), quizzes.map((row) => row.startsAt).sort((a, b) => b - a));
+  assert.ok(past.changes.some((change) => change.text === "Approved a player for the prize round" && change.admin === "First Admin"));
+  assert.ok(!JSON.stringify([past, quizzes]).includes("maryam@example.com"));
+});
+
+test("with 0 points nobody has a place: for the player, on the Results page and in the download", async () => {
+  /** Two enrolled players; the first answers right only if told to, the second always wrong. */
+  const play = async (win) => {
+    const round = await app.round({ in: 3, join: 2, questions: 1 });
+    const players = [await app.register(round.id, "Idris", { email: "idris@example.com", enroll: true }), await app.register(round.id, "Salma", { email: "salma@example.com", enroll: true })];
+    await wait(Math.max(0, round.startsAt - 1700 - Date.now()));
+    const phones = await Promise.all(players.map(({ token, device }) => app.connect(round.id, { token, device })));
+    const asked = await phones[0].until("question"), key = await app.key(round.id);
+    phones[0].send({ type: "answer", index: 0, choice: win ? key.right(asked) : key.wrong(asked) });
+    phones[1].send({ type: "answer", index: 0, choice: key.wrong(asked) });
+    await phones[0].until("finished");
+    const seen = await Promise.all(players.map(async ({ token }) => (await app.call("GET", `/v1/rounds/${round.id}/results`, { token })).body));
+    const listed = (await api("GET", `results?round=${round.id}`)).body.results.map((row) => [row.name, row.place]).sort();
+    const file = await (await app.call("GET", `/admin/api/results/${round.id}/csv`, { cookie, raw: true })).text();
+    return { winners: seen[0].winners, prize: seen[0].prizePlayers, places: seen.map(({ me }) => [me.enrolled, me.points, me.place]), listed, file: file.replace("\uFEFF", "").trim().split("\r\n").slice(1).map((line) => line.split(",").slice(0, 2)).sort() };
+  };
+  assert.deepEqual(await play(false), { winners: [], prize: 2, places: [[true, 0, null], [true, 0, null]], listed: [["Idris", null], ["Salma", null]], file: [["", "Idris"], ["", "Salma"]] });
+  const { points, ...won } = await play(true).then((all) => ({ ...all, points: all.places[0][1] }));
+  assert.ok(points > 0);
+  assert.deepEqual(won, { winners: [{ place: 1, name: "Idris", points }], prize: 2, places: [[true, points, 1], [true, 0, null]], listed: [["Idris", 1], ["Salma", null]], file: [["", "Salma"], ["1", "Idris"]] });
+});
+
+test("signing out ends the session", async () => {
+  await api("POST", "signout");
+  assert.equal((await api("GET", "me")).status, 401);
+});
