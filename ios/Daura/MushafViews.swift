@@ -53,6 +53,10 @@ enum MushafKind: String, CaseIterable, Identifiable {
 }
 
 enum MushafFont {
+    /// A word that stands alone, set as in a line from the right. An ayah's sign has no letters that say so, and the marks
+    /// above its circle, such as the ع of a ruku, would be drawn beside it.
+    static func fromTheRight(_ word: String) -> String { "\u{202B}\(word)\u{202C}" }
+
     static let name = "AlQuranIndoPakbyQuranWBW"
     private static var registered = false
 
@@ -122,6 +126,8 @@ final class MushafText {
         return juz.map { item in Self.indoPakStarts[item.juz].map { (item.juz, $0.surah, $0.ayah) } ?? item }
     }
     private let chapterStart: [Int]
+    /// The rukus, each by the word that ends it, which is an ayah's sign.
+    private let rukus: [Int: Ruku]
 
     private struct File: Decodable {
         let words: [String]
@@ -155,6 +161,33 @@ final class MushafText {
         var start = Array(repeating: 0, count: 116)
         for index in stride(from: verseSurah.count - 1, through: 0, by: -1) { start[verseSurah[index]] = index }
         chapterStart = start
+
+        // A ruku counts in the parah it ends in, as Indo-Pak mushafs divide them.
+        let parahStarts = juz.map { item in
+            let (surah, ayah) = Self.indoPakStarts[item.juz].map { ($0.surah, $0.ayah) } ?? (item.surah, item.ayah)
+            return start[surah] + ayah - 1
+        }
+        var rukus: [Int: Ruku] = [:]
+        var inSurah = 0, inParah = 0, first = 0, parah = 0
+        for verse in verseSurah.indices {
+            if verseAyah[verse] == 1 { (inSurah, first) = (0, verse) }
+            if parah < parahStarts.count, verse == parahStarts[parah] { (inParah, parah) = (0, parah + 1) }
+            let sign = verse + 1 < verseFirst.count ? verseFirst[verse + 1] - 1 : words.count
+            guard Ruku.ends(words[sign - 1]) else { continue }
+            inSurah += 1
+            inParah += 1
+            rukus[sign] = Ruku(inSurah: inSurah, ayat: verse - first + 1, inParah: inParah)
+            first = verse + 1
+        }
+        self.rukus = rukus
+    }
+
+    /// The ruku that an ayah ends.
+    func ruku(endingAt verse: Int) -> Ruku? { rukus[wordRange(verse).upperBound - 1] }
+    /// The ruku that ends in a line of a page, and the word that is its last ayah's sign. No line of the mushafs has two.
+    func ruku(in line: MushafLine) -> (ruku: Ruku, sign: Int)? {
+        guard line.kind == .ayah, line.first <= line.last else { return nil }
+        return (line.first...line.last).lazy.compactMap { id in self.rukus[id].map { ($0, id) } }.first
     }
 
     func word(_ id: Int) -> String { words.indices.contains(id - 1) ? words[id - 1] : "" }
@@ -399,7 +432,7 @@ final class MushafModel {
         guard kind.isIndoPak, let word = text?.word(id) else { return 0 }
         if let hang = hangs[word] { return hang }
         guard let font = UIFont(name: MushafFont.name, size: 20) else { return 0 }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: MushafFont.fromTheRight(word), attributes: [.font: font]))
         let hang = max(0, -CTLineGetImageBounds(line, nil).minX) / 20
         hangs[word] = hang
         return hang
@@ -881,6 +914,7 @@ struct MushafPageView: View {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         lineView(line, size: size, width: inner.width - 16 * zoom, height: lineHeight)
                             .frame(height: lineHeight)
+                            .overlay { rukuSign(line, size: size, lineHeight: lineHeight, page: geo.size.width) }
                             .background { if let ear, let activeWord, line.kind == .ayah, (line.first...line.last).contains(activeWord) { ReadingMark(ear: ear) } }
                     }
                     Spacer(minLength: 0)
@@ -901,10 +935,37 @@ struct MushafPageView: View {
         .task(id: page) { if !kind.isIndoPak { Task { await MadinahFont.shared.load(page) } } }
     }
 
+    /// A ruku that ends in the line has its sign in the left margin, outside the frame, level with the circle of its last ayah.
+    @ViewBuilder private func rukuSign(_ line: MushafLine, size: CGFloat, lineHeight: CGFloat, page width: CGFloat) -> some View {
+        if let ruku = text.ruku(in: line) {
+            // The margin is 19 wide, up to the frame.
+            let height = min(lineHeight * 0.9, 14 * zoom / RukuSign.aspect)
+            RukuSign(ruku: ruku.ruku)
+                .fill(Palette.goldDeep)
+                .frame(width: height * RukuSign.aspect, height: height)
+                .offset(x: 9.5 * zoom - width / 2, y: circleDrop(ruku.sign, size: size))
+                .environment(\.layoutDirection, .leftToRight)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel(ruku.ruku.label)
+        }
+    }
+
+    /// How far below the middle of its line an ayah's circle is.
+    private func circleDrop(_ id: Int, size: CGFloat) -> CGFloat {
+        if kind.isIndoPak { return RukuSign.drop(middle: RukuSign.indoPakMiddle(size), in: ArabicFont.indopak.uiFont(size: size)) }
+        let words = MushafModel.shared.madinah
+        if let font = MadinahFont.shared.uiFont(page: page, size: size * 1.08), let glyph = words?.glyph(id), !glyph.isEmpty {
+            return RukuSign.drop(middle: RukuSign.middle(of: glyph, in: font), in: font)
+        }
+        let font = ArabicFont.madinah.uiFont(size: size)
+        return RukuSign.drop(middle: RukuSign.middle(of: words?.hafs(id) ?? "", in: font), in: font)
+    }
+
     /// One word: in the Indo-Pak font, or in the Madinah page's own font once it is downloaded, the Madinah font till then.
     private func word(_ id: Int, size: CGFloat) -> Text {
         if kind.isIndoPak {
-            return Text(text.word(id)).font(.custom(MushafFont.name, fixedSize: size))
+            return Text(MushafFont.fromTheRight(text.word(id))).font(.custom(MushafFont.name, fixedSize: size))
         }
         let words = MushafModel.shared.madinah
         if let font = MadinahFont.shared.font(page: page, size: size * 1.08), let glyph = words?.glyph(id), !glyph.isEmpty {

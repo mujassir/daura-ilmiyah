@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +69,7 @@ import com.mujassir.daura.core.audio.Recitation
 import com.mujassir.daura.core.content.quran.Chapter
 import com.mujassir.daura.core.content.quran.MadinahWords
 import com.mujassir.daura.core.content.quran.QuranText
+import com.mujassir.daura.core.content.quran.Ruku
 import com.mujassir.daura.core.content.quran.Script
 import com.mujassir.daura.core.content.tajweed.TajweedText
 import com.mujassir.daura.core.design.indoPakParahs
@@ -101,6 +103,7 @@ class FlowingLine(val words: List<Word>, val gap: Float) {
     class Word(
         val verse: Int, /** In the Qur'an. */ val id: Int, /** In the ayah, from 1, as [QuranText.wordAt] counts. */ val place: Int, val text: String, /** The ayah-end sign. */ val isSign: Boolean,
         /** Of the letters. */ val advance: Float, /** With a pause mark that hangs over the left edge. */ val width: Float,
+        /** The ruku that ends with the ayah. Its own sign is above this one. */ val ruku: Ruku? = null,
     )
     /** The ayah to come back to: the last one that starts here, or else the one that goes on. */
     val verse get() = (words.lastOrNull { it.place == 1 } ?: words.first()).verse
@@ -153,20 +156,23 @@ internal fun setLines(chapter: Chapter, text: QuranText, madinah: MadinahWords?,
             Script.Madinah -> (first..last).map(madinah!!::hafs)
             Script.Uthmani -> text.uthmani(verse) + FlowingLook.endSign(text.ayahOf(verse))
         }
-        words.forEachIndexed { index, word ->
-            if (word.isEmpty()) return@forEachIndexed
+        words.forEachIndexed { index, spelled ->
+            if (spelled.isEmpty()) return@forEachIndexed
             val isSign = index == words.lastIndex
+            val ruku = if (isSign) text.rukuEndingAt(verse) else null
+            val word = if (ruku == null || setting.script != Script.IndoPak) spelled else Ruku.withoutLetter(spelled)
             val (advance, width) = measure(word, isSign)
             if (line.isNotEmpty() && filled + line.size * least + width > setting.width) {
                 lines += FlowingLine(line, if (line.size > 1) (setting.width - filled) / (line.size - 1) else 0f)
                 line = mutableListOf()
                 filled = 0f
             }
-            line += FlowingLine.Word(verse, if (isSign) last else (first + index).coerceAtMost(last), index + 1, word, isSign, advance, width)
+            line += FlowingLine.Word(verse, if (isSign) last else (first + index).coerceAtMost(last), index + 1, word, isSign, advance, width, ruku)
             filled += width
         }
     }
-    if (line.isNotEmpty()) lines += FlowingLine(line, setting.size * 0.3f)
+    // The last line may be nearly full.
+    if (line.isNotEmpty()) lines += FlowingLine(line, minOf(setting.size * 0.3f, if (line.size > 1) (setting.width - filled) / (line.size - 1) else Float.MAX_VALUE))
     return lines
 }
 
@@ -264,7 +270,8 @@ internal fun LineRow(
     val colors = Daura.colors
     val context = LocalContext.current
     val pens = remember(setting) { FlowingPens(setting.font.typeface(context.assets), setting) }
-    val shapes = remember(line, letters, look) { if (letters == null) null else line.words.map { word -> letters.word(word.id, setting.font)?.let { letters.pieces(it, look) } } }
+    val indoPak = remember { ArabicFont.IndoPak.typeface(context.assets) }
+    val shapes = remember(line, letters, look) { if (letters == null) null else line.words.map { word -> letters.word(word.id, setting.font)?.let { letters.pieces(if (word.ruku == null) it else it.withoutRuku(), look) } } }
     val brush = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val mark = LocalReadingMark.current
     // Each line looks only for itself, so that a new word touches one line or two.
@@ -291,6 +298,7 @@ internal fun LineRow(
                 .then(if (onTap == null) Modifier else Modifier.pointerInput(line) { detectTapGestures(onLongPress = { hold.value?.invoke(verseAt(it.x)) }) { tap.value?.invoke(verseAt(it.x)) } })
                 .semantics {
                     contentDescription = line.words.joinToString(" ") { it.text }
+                    line.words.mapNotNull { it.ruku?.label }.let { if (it.isNotEmpty()) stateDescription = it.joinToString() }
                     if (onTap != null) { onClick("Choose") { onTap(line.verse); true }; onLongClick("More for this ayah") { onHold?.invoke(line.verse); true } }
                 },
         ) {
@@ -330,6 +338,10 @@ internal fun LineRow(
                         val pen = pens.of(word.text, word.isSign)
                         pen.color = when { isMarked -> colors.gold; word.isSign && setting.script == Script.Uthmani -> colors.goldDeep; else -> colors.ink }.toArgb()
                         native.drawText(fromTheRight(word.text), left, baseline, pen)
+                    }
+                    if (word.ruku != null) {
+                        val above = RukuSign.above(word.text, pens.of(word.text, true), setting.script == Script.IndoPak)
+                        if (above != null) RukuSign.drawAbove(native, word.ruku, above, indoPak, left, baseline, setting.size, colors.goldDeep.toArgb())
                     }
                     right -= word.width + line.gap
                 }

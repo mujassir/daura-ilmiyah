@@ -141,6 +141,27 @@ class QuranTextTest {
         assertEquals(listOf(1), search.surahs("الفاتحه").map { it.id })
     }
 
+    @Test fun `the rukus are those of Indo-Pak mushafs`() {
+        val rukus = text.verses.mapNotNull { verse -> text.rukuEndingAt(verse)?.let { verse to it } }
+        assertEquals(558, rukus.size)
+        // Every surah ends with one, and the ayat of its rukus are all of its own.
+        for (chapter in text.chapters) {
+            val own = rukus.filter { text.surahOf(it.first) == chapter.id }.map { it.second }
+            assertEquals(chapter.name, (1..own.size).toList(), own.map { it.inSurah })
+            assertEquals(chapter.name, chapter.ayat, own.sumOf { it.ayat })
+        }
+        fun at(surah: Int, ayah: Int) = text.rukuEndingAt(text.verse(surah, ayah)!!)
+        assertEquals(Ruku(1, 7, 1), at(1, 7))
+        assertEquals(Ruku(1, 7, 2), at(2, 7))
+        assertEquals(Ruku(40, 3, 8), at(2, 286))
+        // Their ع is drawn as one with a pause or a sajdah.
+        assertEquals(listOf(17, 24, 6), listOf(at(3, 171), at(7, 206), at(16, 50)).map { it!!.inSurah })
+        assertEquals(null, at(2, 6))
+        // As the parahs of Indo-Pak mushafs have them.
+        val counts = text.parahs(indoPak = true).map { it.verse }.let { starts -> rukus.groupingBy { (verse, _) -> starts.count { it <= verse } }.eachCount() }
+        assertEquals(listOf(17, 16, 17, 14, 39), listOf(1, 2, 3, 4, 30).map { counts[it] })
+    }
+
     @Test fun `the parahs start as in the mushaf of the font`() {
         val madinah = text.parahs(indoPak = false)
         val indoPak = text.parahs(indoPak = true)

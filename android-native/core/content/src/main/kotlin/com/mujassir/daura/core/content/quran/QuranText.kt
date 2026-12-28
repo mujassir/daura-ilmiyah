@@ -48,6 +48,24 @@ data class Juz(val number: Int, val surah: Int, val ayah: Int, /** Where it star
     }
 }
 
+/** A ruku, told by its three numbers: its place in its surah, how many ayat it has, and its place in its parah. */
+data class Ruku(val inSurah: Int, val ayat: Int, val inParah: Int) {
+    val label get() = "End of ruku $inSurah, $ayat ${if (ayat == 1) "ayah" else "ayat"}, ruku $inParah of the parah"
+
+    companion object {
+        /**
+         * The signs of the Indo-Pak text that have the small ع of a ruku: a mark of its own, or drawn as one with a sajdah or
+         * a pause. There are 558.
+         */
+        internal fun ends(sign: String) = LETTER in sign || hasOwnLetter(sign)
+        /** The font draws the ع as one with the rest of the sign, and it cannot be taken away. There are six. */
+        fun hasOwnLetter(sign: String) = sign.any { it in "\uF63C\uF683\uF688\uF68A\uF68C\uF68E" }
+        /** The sign without the font's small black ع. */
+        fun withoutLetter(sign: String) = sign.replace(LETTER.toString(), "")
+        private const val LETTER = '\u06E0'
+    }
+}
+
 /** Three ways the same ayat are written. They count the words of four ayat differently: see [QuranText.wordAt]. */
 enum class Script { IndoPak, Uthmani, Madinah }
 
@@ -94,6 +112,23 @@ class QuranText internal constructor(
     fun parahs(indoPak: Boolean): List<Juz> = if (!indoPak) juz else juz.map { item ->
         indoPakStarts[item.number]?.let { (surah, ayah) -> Juz(item.number, surah, ayah, verse(surah, ayah)!!) } ?: item
     }
+
+    /** By the ayah that ends each. A ruku counts in the parah it ends in, as Indo-Pak mushafs divide them. */
+    private val rukus: Map<Int, Ruku> by lazy {
+        val starts = parahs(indoPak = true).map { it.verse }.toSet()
+        var (inSurah, inParah, first) = Triple(0, 0, 0)
+        buildMap {
+            for (verse in verses) {
+                if (ayat[verse] == 1) { inSurah = 0; first = verse }
+                if (verse in starts) inParah = 0
+                if (!Ruku.ends(words[lastWord(verse)])) continue
+                put(verse, Ruku(++inSurah, verse - first + 1, ++inParah))
+                first = verse + 1
+            }
+        }
+    }
+    /** The ruku that an ayah ends. */
+    fun rukuEndingAt(verse: Int): Ruku? = rukus[verse]
 
     /** The ayah's Indo-Pak words, the last being its end sign. */
     fun words(verse: Int): List<String> = (firstWord(verse)..lastWord(verse)).map(::word)

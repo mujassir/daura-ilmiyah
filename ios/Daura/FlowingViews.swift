@@ -1147,19 +1147,26 @@ struct FlowingArabic: View {
     private var colouring: Bool { tajweed && TajweedLetters.covers(face) }
     private func spacing(_ base: CGFloat? = nil) -> CGFloat { FlowingLook.lineSpacing(lineHeight, face: face, size: arabicSize, base: base) }
 
-    @ViewBuilder
+    /// The ruku that ends with the ayah.
+    private var ruku: Ruku? { MushafModel.shared.text.flatMap { text in text.verseIndex(surah: surah, ayah: verse.ayah).flatMap { text.ruku(endingAt: $0) } } }
+
     var body: some View {
+        ayah.accessibilityValue(ruku?.label ?? "")
+    }
+
+    @ViewBuilder
+    private var ayah: some View {
         if colouring, let text = MushafModel.shared.text, let index = text.verseIndex(surah: surah, ayah: verse.ayah),
            TajweedLetters.shared.word(text.verseFirst[index], face: face) != nil {
             // The Madinah pages' own lettering draws a word in one piece, so the ordinary Madinah font stands in for it.
             TajweedVerseText(words: text.wordRange(index), face: face, size: arabicSize, current: current,
-                             look: TajweedLook(profile: tajweedProfile), spacing: spacing())
+                             look: TajweedLook(profile: tajweedProfile), ruku: ruku, spacing: spacing())
                 .accessibilityLabel(verse.arabic)
         } else if face == .madinah {
-            MadinahVerseText(verse: verse, size: arabicSize, current: current, spacing: spacing(arabicSize * 0.4))
+            MadinahVerseText(verse: verse, size: arabicSize, current: current, ruku: ruku, spacing: spacing(arabicSize * 0.4))
         } else if face == .indopak, let text = MushafModel.shared.text, let index = text.verseIndex(surah: surah, ayah: verse.ayah) {
             // The Indo-Pak mushafs' own spelling, which comes with the app.
-            joined(text.verseWords(index), current: current, face: face).accessibilityLabel(verse.arabic)
+            joined(ruku == nil ? text.verseWords(index) : text.verseWords(index).map(Ruku.withoutLetter), current: current, face: face).accessibilityLabel(verse.arabic)
         } else {
             joined(verse.words, current: current, face: face, endSign: true).accessibilityLabel(verse.arabic)
         }
@@ -1187,10 +1194,14 @@ struct FlowingArabic: View {
             sign.foregroundColor = Palette.goldDeep
             line += sign
         }
+        // Above the ayah's sign: the font's own, or the one put after it.
+        let letter = ruku.flatMap { endSign
+            ? RukuLetter($0, over: FlowingLook.endSign(verse.ayah), in: FlowingLook.endSignFont(arabicSize), isIndoPak: false, size: arabicSize)
+            : RukuLetter($0, over: words.last ?? "", in: face.uiFont(size: arabicSize), isIndoPak: true, size: arabicSize) }
         return Text(before: before, reading: read, after: line)
             .font(face.font(size: arabicSize))
             .foregroundStyle(Palette.ink)
-            .arabicLineSpacing(spacing(), face: face, size: arabicSize)
+            .arabicLineSpacing(spacing(), face: face, size: arabicSize, ruku: letter)
             .readStarts(isReadingAloud ? words : [])
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
