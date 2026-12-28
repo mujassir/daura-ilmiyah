@@ -401,8 +401,13 @@ enum QuizMoment: Equatable {
             }
         }
         if let target, isRegistered { return .registered(target, enrolled: isEnrolled) }
-        if let last = last(now, next), last.id != memory.seen, now - last.startsAt < news { return .finished(results: last.id, next: target) }
+        if let last = results(now, next, memory), last.id != memory.seen, now - last.startsAt < news { return .finished(results: last.id, next: target) }
         return target.map(QuizMoment.open) ?? .unplanned
+    }
+
+    /// The last results, if this device may see them: the server shows them to a registered player, and to someone who joined that round.
+    static func results(_ now: Int64, _ next: QuizNext, _ memory: QuizMemory) -> (id: String, startsAt: Int64)? {
+        last(now, next).flatMap { next.me != nil || memory.joined.contains($0.id) ? $0 : nil }
     }
 
     /// The last round that is over: as the server told, or the one that ended since it was asked.

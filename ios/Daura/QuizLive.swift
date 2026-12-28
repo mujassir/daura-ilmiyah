@@ -41,7 +41,7 @@ struct QuizPlay: Equatable {
         case .none: closed != nil || now >= question.closesAt ? "Time is up" : "Tap once. You cannot change it after."
         case .sending: "Sending your answer…"
         case .sent: "Answer sent"
-        case .late: "Too late. This answer does not count."
+        case .late: "Too late"
         }
         return closed == nil ? [state] : [state, question.index + 1 == question.total ? "Working out the results…" : "Next question"]
     }
@@ -122,6 +122,7 @@ final class QuizLive {
     @ObservationIgnored private var heard: Int64 = 0
     @ObservationIgnored private var asked: Int64?
     @ObservationIgnored private var sent: Int64 = 0
+    @ObservationIgnored private var tapped: Int64 = 0
     @ObservationIgnored private var lostAt: Int64?
     @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var retry: Task<Void, Never>?
@@ -143,7 +144,7 @@ final class QuizLive {
         connect()
         watch = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(0.5))
                 self?.look()
             }
         }
@@ -160,6 +161,7 @@ final class QuizLive {
 
     func tap(_ option: String) {
         guard play.tap(option, now: now()) else { return }
+        tapped = QuizClock.ticks()
         sendAnswer()
     }
 
@@ -255,7 +257,7 @@ final class QuizLive {
         }
     }
 
-    /// Once a second: is the connection still alive?
+    /// Twice a second: is the connection still alive?
     private func look() {
         guard isOn else { return }
         let ticks = QuizClock.ticks()
@@ -267,7 +269,11 @@ final class QuizLive {
             asked = ticks
             socket?.send(.string("ping")) { _ in }
         }
-        if play.answer == .sending, ticks - sent > 3000, age > 3000 { return reconnect() }
+        // No word about the answer: the same one again, until the question closes. The server keeps the first it got.
+        if play.answer == .sending, play.closed == nil {
+            if ticks - tapped > 5000, age > 5000 { return reconnect() }
+            if ticks - sent > 1500 { sendAnswer() }
+        }
         if play.isOverdue(now: now()), age > 5000 { reconnect() }
     }
 

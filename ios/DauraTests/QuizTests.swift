@@ -19,6 +19,15 @@ final class QuizTests: XCTestCase {
     }
 
     private func next(_ text: String) throws -> QuizNext { try JSONDecoder().decode(QuizNext.self, from: Data(text.utf8)) }
+    /// The server shows results only to a registered player and to who joined that round.
+    func testResultsAreOfferedOnlyToWhoMaySeeThem() throws {
+        let last = json(last: #""r0""#, lastAt: start, round: false), registered = json(me: me(false), last: #""r0""#, lastAt: start, round: false)
+        XCTAssertEqual(try moment(start + minute, last), .unplanned)
+        XCTAssertNil(QuizMoment.results(start, try next(last), QuizMemory()))
+        XCTAssertEqual(try moment(start + minute, last, joined: ["r0"]), .finished(results: "r0", next: nil))
+        XCTAssertEqual(try moment(start + minute, registered), .finished(results: "r0", next: nil))
+    }
+
     private func me(_ registered: Bool, _ enrolled: Bool = false, following: Bool = false) -> String {
         #"{"name":"Bilal","email":"bilal@example.com","registered":\#(registered),"enrolled":\#(enrolled),"followingRegistered":\#(following)}"#
     }
@@ -114,7 +123,7 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(try moment(start, json(round: false)), .unplanned)
         XCTAssertEqual(try moment(start, json(me: me(false), round: false)), .unplanned)
         let week: Int64 = 7 * 86_400_000, text = json(last: #""r0""#, lastAt: start, round: false)
-        XCTAssertEqual(try moment(start + week - 1, text), .finished(results: "r0", next: nil))
+        XCTAssertEqual(try moment(start + week - 1, text, joined: ["r0"]), .finished(results: "r0", next: nil))
         XCTAssertEqual(try moment(start + week, text), .unplanned)
         XCTAssertEqual(try moment(start + minute, text, seen: "r0"), .unplanned)
         XCTAssertNil(QuizMoment.change(after: start, next: try next(text)))
@@ -130,9 +139,9 @@ final class QuizTests: XCTestCase {
 
     func testCardWithEarlierResults() throws {
         let before = start - 86_400_000, round = try XCTUnwrap(next(json()).target)
-        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000)), .finished(results: "r0", next: round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000), joined: ["r0"]), .finished(results: "r0", next: round))
         XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 86_400_000), seen: "r0"), .open(round))
-        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 6 * 86_400_000)), .finished(results: "r0", next: round))
+        XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 6 * 86_400_000), joined: ["r0"]), .finished(results: "r0", next: round))
         XCTAssertEqual(try moment(before, json(last: #""r0""#, lastAt: before - 7 * 86_400_000)), .open(round)) // no longer news
         XCTAssertEqual(try moment(start - minute, json(last: #""r0""#, lastAt: before)), .joining(round, registered: false, joined: 128))
         XCTAssertEqual(try moment(before, json(me: me(true), last: #""r0""#)), .registered(round, enrolled: false))
@@ -150,10 +159,10 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(try moment(start + 6 * 24_000 + 5, text, joined: ["r1"]), .playing(round: "r1", question: 7, total: 25))
         XCTAssertEqual(try moment(start + 6 * 24_000 + 5, text, joined: ["r1"], question: 6), .playing(round: "r1", question: 6, total: 25))
         XCTAssertEqual(try moment(start + 600_000, text, joined: ["r1"]), .playing(round: "r1", question: 25, total: 25))
-        XCTAssertEqual(try moment(start + 660_000, text), .finished(results: "r1", next: after))
+        XCTAssertEqual(try moment(start + 660_000, text, joined: ["r1"]), .finished(results: "r1", next: after))
         XCTAssertEqual(try moment(start + 660_000, text, seen: "r1"), .open(try XCTUnwrap(after)))
         XCTAssertEqual(try moment(start + 660_000, json(me: me(true, following: true))), .registered(try XCTUnwrap(after), enrolled: false))
-        XCTAssertEqual(try moment(start + 1, json(state: "finished")), .finished(results: "r1", next: after))
+        XCTAssertEqual(try moment(start + 1, json(state: "finished"), joined: ["r1"]), .finished(results: "r1", next: after))
         XCTAssertEqual(try moment(start - minute, json(state: "cancelled")), .cancelled(next: after, registered: false))
     }
 

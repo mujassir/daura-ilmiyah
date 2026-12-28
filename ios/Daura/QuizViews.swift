@@ -95,7 +95,7 @@ struct QuizCard: View {
 
     static let noDate = "The next date will be announced here"
 
-    private var last: String? { store.next.flatMap { QuizMoment.last(store.now, $0)?.id } }
+    private var last: String? { store.next.flatMap { QuizMoment.results(store.now, $0, store.memory)?.id } }
 
     private func isRegistered(_ round: QuizTarget) -> Bool {
         round.id == store.next?.round?.id ? store.next?.me?.registered ?? false : store.next?.me?.followingRegistered ?? false
@@ -504,14 +504,21 @@ struct QuizLanguageChoice: View {
 }
 
 /// "This quiz is in English.", once, to someone who chose another language before.
-private struct QuizLanguageNews: View {
+private struct QuizLanguageNews<Content: View>: View {
     var round: QuizTarget
+    /// What stands under it.
+    @ViewBuilder var content: Content
     @State private var news: String?
 
     var body: some View {
-        // Always a view, so that it comes to look.
-        VStack(spacing: 0) { if let news { Label(news, systemImage: "globe").font(.subheadline).foregroundStyle(Palette.goldDeep) } }
-            .onAppear { if news == nil { news = QuizStore.shared.languageNews(round) } }
+        VStack(alignment: .leading, spacing: 16) {
+            if let news { Label(news, systemImage: "globe").font(.subheadline).foregroundStyle(Palette.goldDeep) }
+            content
+        }
+            // The round known from before may give way to another while the page is open.
+            .onChange(of: round, initial: true) { old, now in
+                if let new = QuizStore.shared.languageNews(now) { news = new } else if old.id != now.id { news = nil }
+            }
     }
 }
 
@@ -623,9 +630,10 @@ struct QuizChooseView: View {
             QuizPage(title: store.title) {
                 QuizHeading(title: "How do you want to play?",
                             text: "\(QuizDate.full(round.startsAt)) your time. Everyone gets the same \(store.next?.round?.questions ?? 0) questions.")
-                QuizLanguageNews(round: round)
-                if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
-                prize(isClosed)
+                QuizLanguageNews(round: round) {
+                    if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
+                    prize(isClosed)
+                }
                 justPlay(now)
                 Label("Questions in \(QuizLanguages.read(round.languages).map(QuizLanguages.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))).", systemImage: "globe")
                     .font(.subheadline).foregroundStyle(Palette.ink).padding(.horizontal, 4)
@@ -898,8 +906,7 @@ struct QuizRegisteredView: View {
                 .frame(maxWidth: .infinity)
             }
             next
-            QuizLanguageNews(round: round)
-            QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
+            QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Registered as").font(.footnote).foregroundStyle(Palette.muted)
                 HStack(alignment: .firstTextBaseline) {
@@ -995,13 +1002,12 @@ struct QuizJoinView: View {
                 }
             }
             QuizNameCard(name: $name, note: "First name or nickname only.")
-            QuizLanguageNews(round: round)
-            QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
+            QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() }
             VStack(alignment: .leading, spacing: 12) {
                 Text("You’re joining just to play").font(.headline).foregroundStyle(Palette.ink)
-                QuizPoint(text: "All \(store.next?.round?.questions ?? 0) questions and your own report card")
+                QuizPoint(text: "Every question, and your own report card")
                 QuizPoint(text: "You cannot win a place this time", isYes: false)
-                Text("To be considered for the prize next time, register with your email after the quiz.").font(.footnote).foregroundStyle(Palette.muted)
+                Text("To be considered for the prize in a later quiz, register with your email after this one.").font(.footnote).foregroundStyle(Palette.muted)
             }
             .card()
             Text("Your name and answers are sent to Daura.").font(.footnote).foregroundStyle(Palette.muted).padding(.horizontal, 4)

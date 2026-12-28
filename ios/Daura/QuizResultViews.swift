@@ -158,7 +158,7 @@ struct QuizResultsView: View {
         if let place = me.place { return place <= 3 ? "Well done! The organiser writes to the winners at their registered email." : nil }
         if me.enrolled { return nil }
         return me.registered ? "You were not chosen for the prize round this time, so this score has no place."
-            : "You joined just to play, so this score has no place. Register with your email to be considered for the prize next time."
+            : "You joined just to play, so this score has no place. Register with your email to be considered for the prize in a later quiz."
     }
 
     private func tell(_ name: String) {

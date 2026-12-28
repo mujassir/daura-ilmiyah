@@ -263,7 +263,7 @@ private struct QuizQuestionView: View {
             await speakTime()
         }
         .onChange(of: play.answer) { _, now in
-            if now == .sent, play.closed == nil { say("Answer sent") } else if now == .late { say("Too late. This answer does not count.") }
+            if now == .sent, play.closed == nil { say("Answer sent") } else if now == .late { say("Too late") }
         }
         .onChange(of: play.closed) { _, now in if now != nil, play.choice == nil { say("Time is up") } }
     }
@@ -316,7 +316,7 @@ private struct QuizTimer: View {
                     .overlay(alignment: .leading) {
                         GeometryReader { Capsule().fill(left <= 5 ? QuizLook.red : Palette.gold).frame(width: share > 0 ? max(10, $0.size.width * share) : 0) }
                     }
-                Text(left.quizDigits(isUrdu)).font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink).frame(minWidth: 34, alignment: .trailing)
+                Text(left.quizDigits(isUrdu)).font((isUrdu ? Font.title : .title3).weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink).frame(minWidth: 34, alignment: .trailing)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Time left")
