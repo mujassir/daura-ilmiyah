@@ -32,6 +32,27 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="mujassir.com" android:pathPrefix="/daura-ilmiyah/arabic" />
             </intent-filter>
+            <!-- What a long press on the app's icon offers. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- "Find Ayah" for text: in the share sheet, and in the menu of text that is selected in another app. -->
+        <activity
+            android:name=".FindAyahActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/find_ayah"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <!-- Reports, sounds and videos made for sharing. -->
         <provider

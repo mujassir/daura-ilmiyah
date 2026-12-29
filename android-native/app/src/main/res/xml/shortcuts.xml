@@ -1,0 +1,12 @@
+<!-- A long press on the app's icon. Each opens a `daura://` link, which ShellViewModel.open reads. Launchers show four at most. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="read" android:enabled="true" android:icon="@drawable/shortcut_read" android:shortcutShortLabel="@string/shortcut_read" android:shortcutLongLabel="@string/shortcut_read_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mujassir.daura" android:targetClass="com.mujassir.daura.MainActivity" android:data="daura://read" />
+    </shortcut>
+    <shortcut android:shortcutId="prayer" android:enabled="true" android:icon="@drawable/shortcut_prayer" android:shortcutShortLabel="@string/shortcut_prayer" android:shortcutLongLabel="@string/shortcut_prayer_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mujassir.daura" android:targetClass="com.mujassir.daura.MainActivity" android:data="daura://prayer" />
+    </shortcut>
+    <shortcut android:shortcutId="tracker" android:enabled="true" android:icon="@drawable/shortcut_tracker" android:shortcutShortLabel="@string/shortcut_tracker" android:shortcutLongLabel="@string/shortcut_tracker_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.mujassir.daura" android:targetClass="com.mujassir.daura.MainActivity" android:data="daura://tracker" />
+    </shortcut>
+</shortcuts>

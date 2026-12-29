@@ -17,7 +17,7 @@ How the iPhone app does it today, and how to build the same on Android. Read [th
 | [4](#4-mushaf-reader) | Mushaf reader: 15-line, 16-line, Madinah |
 | [5](#5-arabic-fonts) | Arabic fonts |
 | [6](#6-index-bookmarks-and-resume) | Index, bookmarks and resume |
-| [7](#7-search) | Search: in the reader, and by meaning |
+| [7](#7-search) | Search: in the reader, by meaning, and from a page or shared words |
 | [8](#8-reciters) | Reciters |
 | [9](#9-playback-and-word-highlighting) | Playback and word highlighting |
 | [10](#10-written-translations) | Written translations |
@@ -570,6 +570,38 @@ The "Search" shortcut on Today. Placeholder "Words from the Qur'an". Runs when S
 - The server can be slow to wake, so a failed request is tried once more. Then: "Search could not be reached. Check your connection and try again."
 - Empty start: "Search the Qur'an", "Find an ayah by its words, in English or Arabic."
 
+### C. From a page, or from shared words (Find Ayah)
+
+Words of the Qur'an that come from outside the app, such as a line a camera read off a mushaf, and the ayah they are from. Such words are never exact: letters are misread, words are missing, an ayah's number is in the middle.
+
+**The finder** ([AyahFinder.swift](../../../ios/Daura/AyahFinder.swift), [AyahFinder.kt](../../core/content/src/main/kotlin/com/mujassir/daura/core/content/quran/AyahFinder.kt); the same rules and the same tests, change both together):
+
+1. Each word is cut to its skeleton: folded as the reader search folds it, then only the letters ء to ي are kept, without ء ا و ي. So the Indo-Pak, the Uthmani and the everyday spelling of a word are the same.
+2. It goes by pairs of neighbouring words. A pair counts 1 divided by the number of ayat that have it, so a rare pair says more than a common one.
+3. At least 3 words and 2 different pairs are needed. An ayah counts with 2 pairs, or a score of 0.5.
+4. Ayat that count and are at most 3 apart are one run, as a page is. A run needs 2 pairs and 30% of the pairs that were given.
+5. A run's place is its first ayah that has a quarter of the best ayah's score and half of its own pairs. When one ayah has 80% of the known pairs, the place is that ayah.
+6. Runs with at least half the best score are given, the best first, five at most. One run, or a best that is twice the next, is **clear**.
+
+**On screen:** "Find Ayah", in the Qur'an tab. "Looking for the ayah…", then:
+
+- Clear: the flowing reader opens at the ayah at once. Back shows the place as a card.
+- Several places, such as a repeated ayah: "These words are in more than one place", and a card for each with its reference and how it begins. A tap opens the flowing reader there.
+- None: "No ayah found", "Share at least three words of the Qur'an in Arabic, as they are written on the page."
+
+**How the words arrive:**
+
+| | iPhone and iPad | Android |
+|---|---|---|
+| Camera in the app | "Scan a Page" on the Qur'an tab | None. Google's ML Kit does not read Arabic script, and Tesseract with its Arabic models placed 4 of 20 clean test pages and none that was tilted or blurred (tried 2026-12-30) |
+| Text shared from another app | "Find Ayah" in the share sheet | "Find Ayah" in the share sheet (`ACTION_SEND`, `text/plain`) |
+| Text selected in another app | Share, then "Find Ayah" | "Find Ayah" in the selection menu (`ACTION_PROCESS_TEXT`) |
+| From outside the app | A control for the Lock Screen and Control Center opens the scanner | None, as there is no scanner |
+
+On Android a page is read with Google Lens or Circle to Search: select the text, Share, "Find Ayah". `FindAyahActivity` shows nothing: it hands the words to `MainActivity` and closes, so the app opens in its own window. At most 4,000 letters are taken.
+
+**App shortcuts:** iOS gives Siri, Spotlight and Shortcuts ten ([SiriIntents.swift](../../../ios/Daura/SiriIntents.swift)). Android has three, on a long press of the app's icon, and none by voice: Continue Reading (`daura://read`: the mushaf or the flowing text, whichever was read last), Prayer Times (`daura://prayer`) and Prayer Tracker (`daura://tracker`). Voice waits for AppFunctions, which in December 2026 is a preview for listed testers.
+
 ### Android (suggestion)
 
 - Reader search: build the folded index at compile time. A plain scan of 6,236 strings is fast enough off the main thread. Also try matches with ا ignored, to fix the "العالمين" case.
@@ -580,8 +612,9 @@ The "Search" shortcut on Today. Placeholder "Words from the Qur'an". Runs when S
 - "الرحمن" finds 1:1 in the reader search, offline.
 - `2:300` gives no ayah jump, because Al-Baqarah has 286 ayat.
 - `700` offers no page.
+- Find Ayah: Ayat al-Kursi typed without vowels finds 2:255; six ayat from 18:10 find 18:10 and are clear; the refrain of Ash-Shu'ara finds several places in surah 26 and is not clear; an Arabic sentence that is not the Qur'an finds nothing.
 
-**Source:** [MushafViews.swift](../../../ios/Daura/MushafViews.swift): `MushafSearchSheet`, `MushafText.normalize`, `MushafModel.verseSearchIndex` · [QuranViews.swift](../../../ios/Daura/QuranViews.swift): `LibrarySearchView`
+**Source:** [MushafViews.swift](../../../ios/Daura/MushafViews.swift): `MushafSearchSheet`, `MushafText.normalize`, `MushafModel.verseSearchIndex` · [QuranViews.swift](../../../ios/Daura/QuranViews.swift): `LibrarySearchView` · [AyahScanViews.swift](../../../ios/Daura/AyahScanViews.swift) · [FindAyah.kt](../../feature/quran/src/main/kotlin/com/mujassir/daura/feature/quran/FindAyah.kt)
 
 ---
 
