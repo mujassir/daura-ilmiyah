@@ -748,6 +748,61 @@ final class QuizTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(QuizReminderChoice.self, from: Data(#"{"hour":true,"tenMinutes":true,"joining":true,"sound":true}"#.utf8)).play)
     }
 
+    /// Enrolled with a name only, that comes first on the page, and the way to just play is not offered again.
+    @MainActor func testNameOnlyEnrollmentIsOnTop() {
+        XCTAssertEqual(QuizChooseView.parts(isNamed: true), [.enrollment, .prize])
+        XCTAssertEqual(QuizChooseView.parts(isNamed: false), [.heading, .prize, .justPlay])
+    }
+
+    /// A store that finds "Bilal" enrolled for `names`, with reminders for r1 and r2. What was saved before comes back after the test.
+    @MainActor private func nameOnly(_ names: [String]) throws -> () -> QuizStore {
+        let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded"]
+        let before = keys.map { ($0, defaults.object(forKey: $0)) }
+        addTeardownBlock {
+            for (key, value) in before { UserDefaults.standard.set(value, forKey: key) }
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(QuizReminder.prefix) }
+            center.removePendingNotificationRequests(withIdentifiers: ids)
+        }
+        func play(_ time: Int64) -> QuizReminderChoice { QuizReminderChoice(play: .init(title: "Daura Live Quiz", startsAt: time, joinOpensAt: time - minute)) }
+        defaults.set(try JSONEncoder().encode(next(json())), forKey: "quiz.next")
+        defaults.set("Bilal", forKey: "quiz.name")
+        defaults.set(Dictionary(uniqueKeysWithValues: names.map { ($0, "Bilal") }), forKey: "quiz.named")
+        defaults.set(try JSONEncoder().encode(["r1": play(start), "r2": play(start + 604_800_000)]), forKey: "quiz.reminded")
+        return { QuizStore() }
+    }
+
+    @MainActor func testDeletingANameOnlyEnrollment() async throws {
+        let open = try nameOnly(["r1", "over"]), store = open()
+        XCTAssertEqual(store.named["r1"], "Bilal")
+        await store.deleteNameOnly(for: "r1")
+        // The same after the app is opened again.
+        for store in [store, open()] {
+            XCTAssertEqual(store.named, [:])
+            XCTAssertEqual(store.name, "")
+            XCTAssertEqual(Set(store.reminded.keys), ["r2"])
+        }
+    }
+
+    /// The enrollment for the other quiz is not touched, nor the name it needs.
+    @MainActor func testDeletingOneOfTwoNameOnlyEnrollments() async throws {
+        let store = try nameOnly(["r1", "r2"])()
+        await store.deleteNameOnly(for: "r2")
+        XCTAssertEqual(store.named, ["r1": "Bilal"])
+        XCTAssertEqual(store.name, "Bilal")
+        XCTAssertEqual(Set(store.reminded.keys), ["r1"])
+    }
+
+    @MainActor func testDeletingOnlyTheReminders() async throws {
+        let open = try nameOnly(["r1"]), store = open()
+        await store.stopReminders(for: "r1")
+        for store in [store, open()] {
+            XCTAssertEqual(store.named, ["r1": "Bilal"])
+            XCTAssertEqual(store.name, "Bilal")
+            XCTAssertEqual(Set(store.reminded.keys), ["r2"])
+        }
+    }
+
     /// Running and not joined, but registered for a later one: Details, not Register.
     func testRunningAndRegisteredForALaterOne() throws {
         let later = start + 5 * 86_400_000, text = json(me: entries(("a", later))).replacingOccurrences(of: #""following":{"id":"r2","startsAt":\#(start + 604_800_000)}"#, with: #""following":null"#)

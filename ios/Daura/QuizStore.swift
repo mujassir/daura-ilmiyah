@@ -57,7 +57,8 @@ final class QuizStore {
         return new
     }()
 
-    private init() {
+    /// The app has one, `shared`; the tests make their own, which read what is saved.
+    init() {
         let defaults = UserDefaults.standard
         func saved<T: Decodable>(_ key: String) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         next = saved("quiz.next")
@@ -237,6 +238,16 @@ final class QuizStore {
         named = named.filter { current.contains($0.key) }
         named[round.id] = name
         UserDefaults.standard.set(named, forKey: "quiz.named")
+    }
+
+    /// Takes back an enrollment with a name only, and its reminders. The service was never told of it.
+    func deleteNameOnly(for round: String) async {
+        let current = [next?.round?.id, next?.following?.id]
+        named = named.filter { $0.key != round && current.contains($0.key) }
+        UserDefaults.standard.set(named, forKey: "quiz.named")
+        // The name stays only where it is also that of a confirmed email, or of the other quiz.
+        if !hasToken, named.isEmpty { remember(name: "") }
+        await stopReminders(for: round)
     }
 
     private func keepSecrets() {
@@ -434,7 +445,7 @@ final class QuizStore {
     }
 
     /// For one quiz, or for all.
-    private func stopReminders(for round: String? = nil) async {
+    func stopReminders(for round: String? = nil) async {
         keepReminded(round.map { id in reminded.filter { $0.key != id } } ?? [:])
         await planReminders()
     }

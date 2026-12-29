@@ -191,5 +191,16 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
 58. The admin's Players page has a filter "Enrolled for quiz": the quizzes still to come, and past ones for as long as their list of
     people is kept (30 days). The list of a past quiz can be read but not changed. (Asked by the user on 29 December.)
 
+59. Someone enrolled with a name only finds that first when they open the quiz again: a card "Enrolled as {name}" with the day, when
+    to join, the reminders, and "Change". It takes the place of "How do you want to play?" and of the "Just play" card; "Play for the
+    prize" stays below it. The card also has "Delete reminders", while there are any to come, and "Delete enrollment". Both ask first.
+    Deleting the enrollment takes its reminders with it, as cancelling does; deleting the reminders leaves the enrollment. It all
+    happens on the phone: the service was never told of the name (point 54), so there is no call for it. The name is forgotten too,
+    unless it belongs to a confirmed email or to an enrollment for the other quiz. An entry in the phone's own calendar stays, and the
+    question says so. In the last minute the join page is as before, with nothing to delete. Whoever has joined has given the name and
+    answers to the service, and there is no delete button during the round. While one quiz runs, or after it is cancelled, the card
+    can be about the next one: the line on the quiz of now stands above it, and deleting changes nothing in that quiz.
+    This changes where point 54 shows "Enrolled as {name}". (Asked by the user on 29 December.)
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

@@ -382,8 +382,8 @@ struct QuizScreen: View {
                 }
             case .missed(let next?, true), .cancelled(let next?, true):
                 QuizRegisteredView(round: next, isEnrolled: store.next?.me?.rounds?.first { $0.id == next.id }?.enrolled ?? false, isJoining: false, path: $path)
-            case .missed(let next?, false): QuizChooseView(round: next, notice: "The quiz is on now, and joining has closed. You can enroll for the next one.", path: $path)
-            case .cancelled(let next?, false): QuizChooseView(round: next, notice: "This quiz is cancelled. You can enroll for the next one.", path: $path)
+            case .missed(let next?, false): QuizChooseView(round: next, notice: "The quiz is on now, and joining has closed. \(ofNext(next))", path: $path)
+            case .cancelled(let next?, false): QuizChooseView(round: next, notice: "This quiz is cancelled. \(ofNext(next))", path: $path)
             case .missed: QuizMessageView(symbol: "clock", title: "The quiz is on", text: "Joining has closed. The next date will be announced in Learn.")
             case .cancelled: QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "The next date will be announced in Learn.")
             case .unplanned: QuizUnplannedView(path: $path)
@@ -397,6 +397,8 @@ struct QuizScreen: View {
             }
         }
     }
+
+    private func ofNext(_ round: QuizTarget) -> String { store.named[round.id] == nil ? "You can enroll for the next one." : "You are enrolled for the next one." }
 
     @ViewBuilder private func step(_ step: QuizStep) -> some View {
         switch step {
@@ -764,6 +766,10 @@ struct QuizRulesView: View {
 // MARK: - How do you want to play?
 
 struct QuizChooseView: View {
+    enum Part { case enrollment, heading, prize, justPlay }
+    /// Someone enrolled with a name only finds that first, in place of the question and of the way to just play.
+    static func parts(isNamed: Bool) -> [Part] { isNamed ? [.enrollment, .prize] : [.heading, .prize, .justPlay] }
+
     var round: QuizTarget
     var notice: String?
     @Binding var path: [QuizStep]
@@ -773,15 +779,22 @@ struct QuizChooseView: View {
 
     var body: some View {
         QuizTicking(every: 5) { now in
-            let isClosed = now >= round.registerClosesAt
+            let isClosed = now >= round.registerClosesAt, name = store.named[round.id]
             QuizPage(title: store.title) {
-                QuizHeading(title: "How do you want to play?",
-                            text: "\(QuizDate.coming(round.startsAt)) your time. Everyone gets the same \(store.next?.round?.questions ?? 0) questions.")
-                QuizLanguageNews(round: round) {
-                    if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
-                    prize(isClosed)
+                // About the quiz of now, which is another one.
+                if name != nil { noticeLine }
+                ForEach(Self.parts(isNamed: name != nil), id: \.self) { part in
+                    switch part {
+                    case .enrollment: QuizNameOnlyCard(round: round, name: name ?? "", path: $path).id(round.id)
+                    case .heading: QuizHeading(title: "How do you want to play?", text: QuizNameOnlyCard.when(round))
+                    case .prize:
+                        QuizLanguageNews(round: round) {
+                            if name == nil { noticeLine }
+                            prize(isClosed)
+                        }
+                    case .justPlay: justPlay
+                    }
                 }
-                justPlay(now)
                 Label("Questions in \(QuizLanguages.read(round.languages).map(QuizLanguages.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))).", systemImage: "globe")
                     .font(.subheadline).foregroundStyle(Palette.ink).padding(.horizontal, 4)
                 // Not at the foot, where it would cover a button.
@@ -793,6 +806,10 @@ struct QuizChooseView: View {
                 if store.hasToken { QuizDeleteButton() }
             } foot: { EmptyView() }
         }
+    }
+
+    @ViewBuilder private var noticeLine: some View {
+        if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
     }
 
     /// The email was confirmed for an earlier round, so nothing has to be typed.
@@ -821,32 +838,18 @@ struct QuizChooseView: View {
         .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.green, lineWidth: 2) }
     }
 
-    private func justPlay(_ now: Int64) -> some View {
+    private var justPlay: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label { Text("Just play") } icon: { Image(systemName: "person.2").foregroundStyle(Palette.green) }
                 .font(.title3.weight(.bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             QuizPoint(text: "No email needed")
             QuizPoint(text: "Same questions, and your own report card")
             QuizPoint(text: "You cannot win a place", isYes: false)
-            if let name = store.named[round.id] {
+            QuizSoftButton("Enroll with name only") { path.append(.name(round)) }
+            // Set before there was a name to give.
+            if !store.reminders(for: round).isEmpty {
                 Divider()
-                HStack(spacing: 14) {
-                    Image(systemName: "person.crop.circle.badge.checkmark").font(.title3).foregroundStyle(Palette.green).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Enrolled as \(name)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                        Text("Join \(QuizDate.comingShort(round.joinOpensAt))").font(.footnote).foregroundStyle(Palette.muted)
-                    }
-                    Spacer(minLength: 0)
-                    Button("Change") { path.append(.name(round)) }.font(.subheadline.weight(.semibold)).accessibilityLabel("Change name or language")
-                }
                 QuizReminderLine(round: round, path: $path)
-            } else {
-                QuizSoftButton("Enroll with name only") { path.append(.name(round)) }
-                // Set before there was a name to give.
-                if !store.reminders(for: round).isEmpty {
-                    Divider()
-                    QuizReminderLine(round: round, path: $path)
-                }
             }
         }
         .card(padding: 18)
@@ -862,6 +865,71 @@ struct QuizChooseView: View {
             // A token that is no longer good: the email is confirmed again.
             if (error as? QuizError)?.code == "unauthorized" { path.append(.register(round)) } else { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// An enrollment with a name only: what it is, its reminders, and the way to delete either.
+private struct QuizNameOnlyCard: View {
+    var round: QuizTarget
+    var name: String
+    @Binding var path: [QuizStep]
+    @Environment(QuizDraft.self) private var draft
+    @State private var store = QuizStore.shared
+    @State private var asksEnrollment = false
+    @State private var asksReminders = false
+
+    static func when(_ round: QuizTarget) -> String {
+        "\(QuizDate.coming(round.startsAt)) your time. Everyone gets the same \(QuizStore.shared.next?.round?.questions ?? 0) questions."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Image(systemName: "person.crop.circle.badge.checkmark").font(.title2).foregroundStyle(Palette.green).accessibilityHidden(true)
+                Text("Enrolled as \(name)").font(.title3.weight(.bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button("Change") { path.append(.name(round)) }.font(.subheadline.weight(.semibold)).accessibilityLabel("Change name or language")
+            }
+            Text(Self.when(round)).font(.subheadline).foregroundStyle(Palette.muted)
+            QuizPoint(text: "Join \(QuizDate.comingShort(round.joinOpensAt)), just to play")
+            QuizPoint(text: "You cannot win a place", isYes: false)
+            Divider()
+            QuizReminderLine(round: round, path: $path)
+            Divider()
+            VStack(spacing: 0) {
+                if !store.reminders(for: round).isEmpty {
+                    delete("Delete reminders") { asksReminders = true }
+                        .confirmationDialog("Delete your reminders?", isPresented: $asksReminders, titleVisibility: .visible) {
+                            Button("Delete reminders", role: .destructive) { Task { await store.stopReminders(for: round.id) } }
+                            Button("Keep them", role: .cancel) {}
+                        } message: { Text("You stay enrolled, but no reminder comes for this quiz. \(Self.calendar)") }
+                }
+                delete("Delete enrollment") { asksEnrollment = true }
+                    .confirmationDialog("Delete your enrollment?", isPresented: $asksEnrollment, titleVisibility: .visible) {
+                        Button("Delete enrollment", role: .destructive) {
+                            Task {
+                                await store.deleteNameOnly(for: round.id)
+                                // As for someone who opens the quiz anew.
+                                draft.name = QuizDraft().name
+                            }
+                        }
+                        Button("Keep it", role: .cancel) {}
+                    } message: {
+                        Text((store.hasToken ? "Your enrollment and reminders for this quiz are removed. Your confirmed email stays." : "Your name and your reminders for this quiz are removed from this \(Device.name).")
+                            + " This cannot be undone. \(Self.calendar)")
+                    }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .card(padding: 18)
+        .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.green, lineWidth: 2) }
+    }
+
+    /// Daura has no access to the calendar.
+    private static let calendar = "If you added the quiz to your calendar, delete it there."
+
+    private func delete(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).font(.subheadline).foregroundStyle(QuizLook.red).frame(maxWidth: .infinity, minHeight: 44)
     }
 }
 

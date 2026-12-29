@@ -26,9 +26,11 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,12 +112,15 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
                     if (next.me != null) Leaving(model, target?.takeIf { it.registered }, next)
                     OrganiserNote(next.rules != null) { onOpen(QuizRules) }
                 }) {
-                    if (!isOpen) Notice(phase, state.joined == round.id, target != null) { onOpen(PlayQuiz(round.id)) }
+                    val named = target?.takeIf { !it.registered }?.let { state.named[it.id] }
+                    if (!isOpen) Notice(phase, state.joined == round.id, target != null, named != null) { onOpen(PlayQuiz(round.id)) }
+                    // A question asked about one quiz is never answered about another.
+                    if (target != null && named != null) key(target.id) { EnrolledByNameCard(model, target, named, isKnown = state.token != null, onOpen) }
                     AlsoRegistered(next, rememberTimes(model.quiz.clock))
                     if (target != null) LanguageNews(model, target.id, target.languages)
                     if (target == null) { if (!isOpen) Note("$ANNOUNCED.") }
                     else if (target.registered) Registered(model, next, target, onOpen)
-                    else Choose(model, next, target, now.value, onOpen)
+                    else Choose(model, next, target, named != null, now.value, onOpen)
                     Problem(model.problem?.message?.takeIf { model.problem?.isOffline != true || model.busy == null })
                 }
             }
@@ -142,7 +148,7 @@ private fun LanguageNews(model: QuizModel, round: String, allowed: List<SalahLan
 }
 
 @Composable
-private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, onReturn: () -> Unit) = HeroCard {
+private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, isInNext: Boolean, onReturn: () -> Unit) = HeroCard {
     val isReturn = phase == QuizPhase.Running && hasJoined
     Text(
         when (phase) { QuizPhase.Running -> "Quiz is on"; QuizPhase.Cancelled -> "This quiz is cancelled"; else -> "The quiz is over" }, Modifier.semantics { heading() },
@@ -151,7 +157,7 @@ private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, onRe
     Text(
         listOfNotNull(
             when { isReturn -> "Questions missed meanwhile score 0."; phase == QuizPhase.Running -> "Joining has closed. Nobody can join after the start."; phase == QuizPhase.Cancelled -> "The organiser cancelled it."; else -> "Thank you to everyone who played." },
-            if (hasNext && !isReturn) "You can enroll for the next one." else null,
+            if (!hasNext || isReturn) null else if (isInNext) "You are enrolled for the next one." else "You can enroll for the next one.",
         ).joinToString(" "),
         Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge,
     )
@@ -161,14 +167,14 @@ private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, onRe
 // How do you want to play?
 
 @Composable
-private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target, now: Long, onOpen: (Any) -> Unit) {
+private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target, /** With a name only: [EnrolledByNameCard] is there in place of the question and of the way to just play. */ isNamed: Boolean, now: Long, onOpen: (Any) -> Unit) {
     val times = rememberTimes(model.quiz.clock)
     val me = next.me
     val reminded by model.reminders.rounds.collectAsStateWithLifecycle()
-    val state by model.state.collectAsStateWithLifecycle()
-    val named = state.named[target.id]
-    BigTitle("How do you want to play?")
-    Note("${times.coming(target.startsAt)} your time." + if (target.questions > 0) " Everyone gets the same ${count(target.questions, "question")}." else "", Modifier)
+    if (!isNamed) {
+        BigTitle("How do you want to play?")
+        Note(whenAndWhat(target, times))
+    }
     val canRegister = now < target.registerClosesAt
     if (canRegister) DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
         Way("Play for the prize", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep) {
@@ -181,21 +187,16 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
         if (me == null) MainButton("Enroll with email", Modifier.padding(top = 12.dp)) { onOpen(RegisterForQuiz(target.id)) }
         else MainButton(if (model.busy == "again") "Enrolling…" else "Enroll as ${me.name}", Modifier.padding(top = 12.dp), model.busy != "again") { model.run("again") { model.quiz.registerAgain(target.id, me.name) } }
     }
-    DauraCard(padding = 18.dp) {
+    if (!isNamed) DauraCard(padding = 18.dp) {
         Way("Just play", Icons.Rounded.Group, Daura.colors.green) {
             Point("No email needed")
             Point("Same questions, and your own report card")
             Point("You cannot win a place", isGiven = false)
         }
         val isReminded = reminded.any { it.id == target.id }
-        if (named == null) SecondButton("Enroll with name only", Modifier.padding(top = 16.dp)) { onOpen(EnrollByName(target.id)) }
-        else {
-            CardTitle("Enrolled as $named", Modifier.padding(top = 16.dp))
-            Note("Join ${times.comingShort(target.joinOpensAt)}", Modifier.padding(top = 2.dp))
-            SecondButton("Change name or language", Modifier.padding(top = 12.dp)) { onOpen(EnrollByName(target.id)) }
-        }
-        // Also for reminders set before there was a name to give.
-        if (named != null || isReminded) SecondButton(if (isReminded) "Change my reminders" else "Set reminders", Modifier.padding(top = 8.dp)) { onOpen(QuizReminding(target.id)) }
+        SecondButton("Enroll with name only", Modifier.padding(top = 16.dp)) { onOpen(EnrollByName(target.id)) }
+        // Set before there was a name to give.
+        if (isReminded) SecondButton("Change my reminders", Modifier.padding(top = 8.dp)) { onOpen(QuizReminding(target.id)) }
     }
     Note(
         if (canRegister) "Enrolling closes at ${times.time(target.registerClosesAt)} ${times.comingOn(target.registerClosesAt)}. After that you can still join and just play."
@@ -203,6 +204,50 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
         Modifier.fillMaxWidth(), TextAlign.Center,
     )
     DemoButton(onOpen)
+}
+
+private fun whenAndWhat(target: Target, times: QuizTimes) = "${times.coming(target.startsAt)} your time." + if (target.questions > 0) " Everyone gets the same ${count(target.questions, "question")}." else ""
+
+/** An enrollment with a name only: what it is, its reminders, and the way to delete either. [isKnown]: this phone also has a confirmed email. */
+@Composable
+private fun EnrolledByNameCard(model: QuizModel, target: Target, name: String, isKnown: Boolean, onOpen: (Any) -> Unit) = DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
+    val times = rememberTimes(model.quiz.clock)
+    val moments = rememberMoments(model, target)
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.HowToReg, null, Modifier.size(28.dp), tint = Daura.colors.green)
+        Text("Enrolled as $name", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
+        TextButton({ onOpen(EnrollByName(target.id)) }, Modifier.semantics { contentDescription = "Change name or language" }) { Text("Change") }
+    }
+    Column(Modifier.padding(top = 8.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
+        Note(whenAndWhat(target, times))
+        Point("Join ${times.comingShort(target.joinOpensAt)}, just to play")
+        Point("You cannot win a place", isGiven = false)
+    }
+    HorizontalDivider(Modifier.padding(bottom = 10.dp), color = Daura.colors.line)
+    RemindersLine(model, moments) { onOpen(QuizReminding(target.id)) }
+    HorizontalDivider(Modifier.padding(top = 10.dp), color = Daura.colors.line)
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The app cannot change the calendar.
+        val calendar = "If you added the quiz to your calendar, delete it there."
+        if (moments.isNotEmpty()) Deleting("Delete reminders", "Delete your reminders?", "You stay enrolled, but no reminder comes for this quiz. $calendar", "Keep them") { model.deleteReminders(target.id) }
+        Deleting(
+            "Delete enrollment", "Delete your enrollment?",
+            (if (isKnown) "Your enrollment and reminders for this quiz are removed. Your confirmed email stays." else "Your name and your reminders for this quiz are removed from this phone.") + " This cannot be undone. $calendar",
+            "Keep it",
+        ) { model.deleteNamed(target.id) }
+    }
+}
+
+/** A red button that asks first. */
+@Composable
+private fun Deleting(action: String, title: String, text: String, keep: String, onDelete: () -> Unit) {
+    var asks by rememberSaveable { mutableStateOf(false) }
+    TextButton({ asks = true }) { Text(action, color = Daura.colors.red, textAlign = TextAlign.Center) }
+    if (asks) AlertDialog(
+        { asks = false }, title = { Text(title) }, text = { Text(text) },
+        confirmButton = { TextButton({ asks = false; onDelete() }, colors = ButtonDefaults.textButtonColors(contentColor = Daura.colors.red)) { Text(action) } },
+        dismissButton = { TextButton({ asks = false }) { Text(keep) } },
+    )
 }
 
 /** Three practice questions on this phone alone, for whoever wants to see what a round is like. */
@@ -287,14 +332,22 @@ private fun Step(state: StepState, title: String, text: String, isLast: Boolean 
     }
 }
 
-/** How many reminders are set, and when they come. */
 @Composable
-private fun RemindersCard(model: QuizModel, target: Target, onChange: () -> Unit) = DauraCard {
+private fun RemindersCard(model: QuizModel, target: Target, onChange: () -> Unit) = DauraCard { RemindersLine(model, rememberMoments(model, target), onChange) }
+
+/** The reminders of a quiz that are still to come. */
+@Composable
+private fun rememberMoments(model: QuizModel, target: Target): List<Long> {
     val reminded by model.reminders.rounds.collectAsStateWithLifecycle()
     val choices by model.reminders.choices.collectAsStateWithLifecycle()
-    val times = rememberTimes(model.quiz.clock)
     val now by rememberQuizNow(model.quiz.clock)
-    val moments = reminded.firstOrNull { it.id == target.id }?.moments(choices).orEmpty().filter { it > now }
+    return reminded.firstOrNull { it.id == target.id }?.moments(choices).orEmpty().filter { it > now }
+}
+
+/** How many reminders are set, and when they come. */
+@Composable
+private fun ColumnScope.RemindersLine(model: QuizModel, moments: List<Long>, onChange: () -> Unit) {
+    val times = rememberTimes(model.quiz.clock)
     val may = rememberMayRemind(model.reminders)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Notifications, null, tint = Daura.colors.green)
@@ -302,7 +355,7 @@ private fun RemindersCard(model: QuizModel, target: Target, onChange: () -> Unit
             Text(if (moments.isEmpty()) "No reminders set" else "${count(moments.size, "reminder")} set", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
             if (moments.isNotEmpty()) Note(moments.map(times::time).let { if (it.size == 1) it[0] else it.dropLast(1).joinToString(", ") + " and " + it.last() })
         }
-        TextButton(onChange) { Text(if (moments.isEmpty()) "Set" else "Change") }
+        TextButton(onChange, Modifier.semantics { contentDescription = if (moments.isEmpty()) "Set reminders" else "Change reminders" }) { Text(if (moments.isEmpty()) "Set" else "Change") }
     }
     if (moments.isNotEmpty()) MayRemindNote(may)
 }
