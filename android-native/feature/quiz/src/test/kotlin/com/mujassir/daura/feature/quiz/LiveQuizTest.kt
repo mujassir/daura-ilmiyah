@@ -277,7 +277,7 @@ class LiveQuizTest {
             wait { it.question?.index == index }
             live.choose(index, "a")
             shut("a", index, more)
-            wait { it.question!!.isClosed }.let { it.copy(question = it.question!!.copy(index = 0, text = QuizText(), options = emptyList(), opensAt = 0, closesAt = 0)) }
+            wait { it.question!!.isClosed }.let { it.copy(question = it.question!!.copy(index = 0, text = QuizText(), options = emptyList(), opensAt = 0, closesAt = 0, pauseUntil = 0)) }
         }
         assertEquals(ends[0], ends[1])
     }

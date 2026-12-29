@@ -230,6 +230,7 @@ struct QuizQuestionView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @AccessibilityFocusState private var isOnQuestion: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flash = 0.0
 
     private var isUrdu: Bool { question.text.shown(language).isUrdu }
     private var options: [QuizOption] { QuizShuffle.order(question.options, device: store.device, round: round, index: question.index) }
@@ -247,7 +248,7 @@ struct QuizQuestionView: View {
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($isOnQuestion)
                     ForEach(Array(options.enumerated()), id: \.element.id) { place, option in
-                        QuizOptionRow(option: option, mark: mark(place), isUrdu: isUrdu, state: state(option)) { tap(option.id) }
+                        QuizOptionRow(option: option, mark: mark(place), isUrdu: isUrdu, state: state(option), isOver: play.closed != nil) { tap(option.id) }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 12)
@@ -257,21 +258,40 @@ struct QuizQuestionView: View {
             .readableWidth(QuizLook.width)
             .id(question.index) // a new question starts at its top
             VStack(spacing: 2) {
-                QuizStatus(question: question, play: play)
+                // In the pause the lines give way to a card that says what happened and what comes.
+                if let pause = play.pause, let words = play.pauseWords, let closed = play.closed {
+                    QuizPauseCard(kind: pause, words: words, from: question.closesAt, until: closed.until)
+                        // It comes up, and goes at once: the next question should not open under a card that is leaving.
+                        .transition(.asymmetric(insertion: reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity), removal: .identity))
+                } else {
+                    QuizStatus(question: question, play: play)
+                }
                 Button("Leave", action: leave).font(.footnote.weight(.semibold)).frame(minWidth: 88, minHeight: 44)
             }
+            .animation(.spring(duration: 0.35), value: play.pause)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, 16)
             .readableBar(QuizLook.width)
         }
         .background(Palette.canvas.ignoresSafeArea())
+        // A miss is not to be overlooked: the edge of the screen lights up once, in gold.
+        .overlay { Rectangle().strokeBorder(Palette.gold, lineWidth: 6).opacity(flash).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
         .sensoryFeedback(.selection, trigger: play.choice) { _, new in new != nil }
+        .sensoryFeedback(.warning, trigger: play.pause) { _, new in new == .missed }
+        .onChange(of: play.pause) { _, now in
+            if let words = play.pauseWords { say("\(words.title). \(words.text)") }
+            guard now == .missed, !reduceMotion else { return }
+            flash = 1
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                withAnimation(.easeOut(duration: 0.8)) { flash = 0 }
+            }
+        }
         .task(id: question.index) { isOnQuestion = true }
         .task(id: question.closesAt) { await speakTime() } // its times can still change
         .onChange(of: play.answer) { _, now in
             if now == .sent, play.closed == nil { say("Answer sent") } else if now == .late { say("Too late") }
         }
-        .onChange(of: play.closed) { _, now in if now != nil, play.choice == nil { say("Time is up") } }
     }
 
     private var heading: some View {
@@ -354,6 +374,8 @@ private struct QuizOptionRow: View {
     var mark: String
     var isUrdu: Bool
     var state: State
+    /// The question's time is over.
+    var isOver = false
     var tap: () -> Void
 
     @Environment(\.quizLanguage) private var language
@@ -378,6 +400,7 @@ private struct QuizOptionRow: View {
             .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+        .opacity(isOver && !isMine ? 0.45 : 1)
         .allowsHitTesting(state == .open)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(mark). \(option.text[language])")
@@ -392,7 +415,7 @@ private struct QuizOptionRow: View {
     /// Words beside the colour and the sign.
     private var note: String? {
         switch state {
-        case .sending, .sent: "Your answer"
+        case .sending, .sent: isOver ? "Submitted" : "Your answer"
         case .late: "Too late"
         default: nil
         }
@@ -410,10 +433,70 @@ private struct QuizOptionRow: View {
     @ViewBuilder private var sign: some View {
         switch state {
         case .sending: ProgressView()
-        case .sent: Image(systemName: "paperplane.fill").foregroundStyle(Palette.muted)
+        case .sent: Image(systemName: isOver ? "lock.fill" : "paperplane.fill").foregroundStyle(Palette.muted)
         case .late: Image(systemName: "clock").foregroundStyle(Palette.muted)
         default: EmptyView()
         }
+    }
+}
+
+/// The pause between two questions: that the answer is in, or that the question was missed, and that the next one is coming.
+/// Neither green nor red, and neither tick nor cross: nothing here may look like right or wrong.
+private struct QuizPauseCard: View {
+    var kind: QuizPlay.Pause
+    var words: (title: String, text: String, next: String)
+    /// The pause, by the time the screen counts by.
+    var from: Int64
+    var until: Int64
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shakes = 0
+
+    private var isMiss: Bool { kind == .missed }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: isMiss ? "hourglass" : "lock.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.canvas)
+                    .symbolEffect(.wiggle, value: shakes)
+                    .frame(width: 40, height: 40).background(isMiss ? Palette.goldDeep : Palette.ink, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(words.title).font(.headline).foregroundStyle(Palette.ink)
+                    Text(words.text).font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 8) {
+                Text(words.next).font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
+                dots
+            }
+            QuizTicking(every: reduceMotion ? 0.5 : 0.05) { now in
+                let done = 1 - QuizClock.share(from: from, to: until, now: now)
+                Capsule().fill(Palette.line).frame(height: 8)
+                    .overlay(alignment: .leading) { GeometryReader { Capsule().fill(Palette.gold).frame(width: $0.size.width * done) } }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isMiss ? Palette.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(isMiss ? Palette.gold.opacity(0.7) : Palette.line, lineWidth: 1.5) }
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(words.title). \(words.text) \(words.next).")
+        .onAppear { if isMiss, !reduceMotion { shakes += 1 } }
+    }
+
+    /// Three dots that take turns, for as long as something is on its way.
+    private var dots: some View {
+        TimelineView(.animation(minimumInterval: 0.05, paused: reduceMotion)) { time in
+            let turn = time.date.timeIntervalSinceReferenceDate * 2
+            HStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { place in
+                    let up = reduceMotion ? 0 : max(0, sin((turn - Double(place) * 0.3) * .pi))
+                    Circle().fill(Palette.ink).frame(width: 6, height: 6).opacity(0.35 + 0.65 * up).offset(y: -3 * up)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

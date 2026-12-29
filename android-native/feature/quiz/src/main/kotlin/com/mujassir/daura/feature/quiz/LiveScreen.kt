@@ -30,6 +30,23 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -240,7 +257,14 @@ internal fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sa
     val isUrdu = language == SalahLanguage.Urdu
     // The server says so a little later than the time is up.
     val isOver by remember(question) { derivedStateOf { question.isClosed || now.value >= question.closesAt } }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Daura.colors.canvas).safeDrawingPadding().semantics { paneTitle = "Question ${question.index + 1} of ${question.total}" }, Alignment.TopCenter) {
+    // A miss is not to be overlooked: the edge of the screen lights up once, in gold.
+    val still = rememberStill()
+    val flash = remember { Animatable(0f) }
+    val gold = Daura.colors.gold
+    LaunchedEffect(question.index, isOver && question.isMissed) {
+        if (isOver && question.isMissed && !still) { flash.snapTo(1f); delay(150); flash.animateTo(0f, tween(800)) }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Daura.colors.canvas).drawWithContent { drawContent(); if (flash.value > 0f) drawRect(gold.copy(alpha = flash.value), style = Stroke(12.dp.toPx())) }.safeDrawingPadding().semantics { paneTitle = "Question ${question.index + 1} of ${question.total}" }, Alignment.TopCenter) {
         // A phone on its side: the question beside its answers, so that both are seen at once.
         val isLow = maxHeight < 480.dp && maxWidth > maxHeight
         val height = maxHeight
@@ -258,18 +282,20 @@ internal fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sa
             }
             val asked: @Composable (Modifier) -> Unit = { modifier -> QuizWords(question.text, language, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier.fillMaxWidth().semantics { heading() }, Daura.colors.ink) }
             val answers: @Composable ColumnScope.() -> Unit = {
-                question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, question.choice == null && !isOver, isLow) { onChoose(question.index, option.id) } }
+                question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, question.choice == null && !isOver, isLow, isOver) { onChoose(question.index, option.id) } }
             }
             if (isLow) Row(Modifier.weight(1f).padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.ink); asked(Modifier); Below(question, isOver) }
+                Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.ink); asked(Modifier); if (isOver) PauseCard(question, now, time) else Below(question) }
                 Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), content = answers)
             } else {
                 val scroll = remember(question.index) { androidx.compose.foundation.ScrollState(0) }
                 Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
                     asked(Modifier.padding(top = if (height < 600.dp) 0.dp else 4.dp, bottom = if (height < 600.dp) 6.dp else 14.dp))
                     answers()
-                    Below(question, isOver)
+                    if (!isOver) Below(question)
                 }
+                // In the pause: what happened and what comes, in a card that comes up from below. The answers stay where they are.
+                AnimatedVisibility(isOver, enter = slideInVertically { it / 2 } + fadeIn(), exit = ExitTransition.None) { PauseCard(question, now, time, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) }
             }
         }
     }
@@ -324,12 +350,12 @@ private fun Timer(question: LiveQuestion, now: State<Long>, time: () -> Long, he
 
 /** One answer to choose from. The chosen one is marked in no colour that speaks of right or wrong, and without a sign. */
 @Composable
-private fun Option(question: LiveQuestion, option: QuizOption, letter: String, language: SalahLanguage, isOpen: Boolean, isLow: Boolean, onChoose: () -> Unit) {
+private fun Option(question: LiveQuestion, option: QuizOption, letter: String, language: SalahLanguage, isOpen: Boolean, isLow: Boolean, isOver: Boolean, onChoose: () -> Unit) {
     val haptics = rememberHaptics()
     val isMine = question.choice == option.id
     val shape = RoundedCornerShape(20.dp)
     Row(
-        Modifier.fillMaxWidth().alpha(if (isMine || question.choice == null) 1f else 0.6f).clip(shape).background(Daura.colors.card).background(if (isMine) Daura.colors.ink.copy(alpha = 0.08f) else Color.Transparent)
+        Modifier.fillMaxWidth().alpha(if (isMine) 1f else if (isOver) 0.45f else if (question.choice == null) 1f else 0.6f).clip(shape).background(Daura.colors.card).background(if (isMine) Daura.colors.ink.copy(alpha = 0.08f) else Color.Transparent)
             .border(if (isMine) 2.dp else 1.5.dp, if (isMine) Daura.colors.ink else Daura.colors.line, shape)
             .clickable(isOpen, role = Role.Button) { haptics.tick(); onChoose() }
             .semantics(mergeDescendants = true) { selected = isMine; if (isMine) stateDescription = MINE }.heightIn(min = if (isLow) 52.dp else 64.dp).padding(horizontal = 16.dp, vertical = if (isLow) 4.dp else 10.dp),
@@ -341,27 +367,99 @@ private fun Option(question: LiveQuestion, option: QuizOption, letter: String, l
         }
         Column(Modifier.weight(1f)) {
             QuizWords(option.text, language, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), Modifier.fillMaxWidth(), Daura.colors.ink)
-            if (isMine) Text(MINE, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = Daura.colors.ink)
+            if (isMine) Text(if (isOver && !question.isLate) "Submitted" else MINE, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = Daura.colors.ink)
         }
+        // Locked, which says nothing of right or wrong.
+        if (isMine && isOver && !question.isLate) Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp), tint = Daura.colors.muted)
     }
 }
 private const val MINE = "Your answer"
 
-/** Under the answers: what became of the tap, and what comes next. English, like every word that is not a question's own. */
+/** Under the answers while the question is open: what became of the tap. English, like every word that is not a question's own. */
 @Composable
-private fun Below(question: LiveQuestion, isOver: Boolean) = InDirection(SalahLanguage.English) {
+private fun Below(question: LiveQuestion) = InDirection(SalahLanguage.English) {
     val tap = when {
         question.isLate -> "Too late"
         question.isSent -> "Answer sent"
         question.choice != null -> "Sending…"
-        isOver -> "Time is up"
         else -> "Tap once. You cannot change it after."
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Text(
-            tap, Modifier.semantics { if (question.choice != null || isOver) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge, fontWeight = if (question.choice != null || isOver) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (question.choice != null || isOver) Daura.colors.ink else Daura.colors.muted, textAlign = TextAlign.Center,
+            tap, Modifier.semantics { if (question.choice != null) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyLarge, fontWeight = if (question.choice != null) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (question.choice != null) Daura.colors.ink else Daura.colors.muted, textAlign = TextAlign.Center,
         )
-        if (isOver) Text(if (question.index + 1 >= question.total) WORKING_OUT else "Next question", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * The pause between two questions: that the answer is in, or that the question was missed, and that the next one is coming.
+ * Neither green nor red, and neither tick nor cross: nothing here may look like right or wrong. A miss is gold, and the phone buzzes.
+ */
+@Composable
+private fun PauseCard(question: LiveQuestion, now: State<Long>, time: () -> Long, modifier: Modifier = Modifier) = InDirection(SalahLanguage.English) {
+    val isMiss = question.isMissed
+    val isLast = question.index + 1 >= question.total
+    val title = if (isMiss) "You missed this one" else "Answer submitted"
+    val text = if (!isMiss) "Locked in. The right answers come at the end." else if (isLast) "No worries. Your results are on their way." else "No worries, the quiz is still on. Get ready for the next one."
+    val next = if (isLast) "Working out the results" else "Loading the next question"
+    val still = rememberStill()
+    val haptics = rememberHaptics()
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(question.index, isMiss) {
+        if (!isMiss) return@LaunchedEffect
+        haptics.reject()
+        if (!still) for (to in listOf(-14f, 12f, -8f, 5f, 0f)) shake.animateTo(to, tween(90))
+    }
+    // The bar fills while the pause lasts. Before the server has said how long, by what it always is.
+    val until = question.pauseUntil.takeIf { it > question.closesAt } ?: (question.closesAt + PAUSE)
+    fun done(at: Long) = ((at - question.closesAt).toFloat() / (until - question.closesAt)).coerceIn(0f, 1f)
+    val bar = remember(question.index) { Animatable(done(time())) }
+    LaunchedEffect(question.index, until, still) {
+        bar.snapTo(done(time()))
+        if (!still) bar.animateTo(1f, tween((until - time()).coerceIn(0, 10_000).toInt(), easing = LinearEasing))
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(Daura.colors.card).background(if (isMiss) Daura.colors.gold.copy(alpha = 0.16f) else Color.Transparent)
+            .border(1.5.dp, if (isMiss) Daura.colors.gold.copy(alpha = 0.7f) else Daura.colors.line, shape).padding(16.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(if (isMiss) Daura.colors.goldDeep else Daura.colors.ink, CircleShape), Alignment.Center) {
+                Icon(if (isMiss) Icons.Rounded.HourglassBottom else Icons.Rounded.Lock, null, Modifier.size(20.dp).rotate(shake.value), tint = Daura.colors.canvas)
+            }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(next, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
+            if (!still) Dots(Daura.colors.ink)
+        }
+        val full = Daura.colors.gold
+        val rest = Daura.colors.line
+        Box(Modifier.fillMaxWidth().height(8.dp).drawBehind {
+            val round = CornerRadius(size.height / 2)
+            drawRoundRect(rest, cornerRadius = round)
+            val wide = size.width * if (still) done(now.value) else bar.value
+            if (wide > 0) drawRoundRect(full, size = Size(wide, size.height), cornerRadius = round)
+        })
+    }
+}
+/** The server's pause after a question, with the moment it takes to close one. */
+private const val PAUSE = 2_500L
+
+/** Three dots that take turns, for as long as something is on its way. */
+@Composable
+private fun Dots(color: Color) {
+    val turn by rememberInfiniteTransition(label = "dots").animateFloat(0f, 1f, infiniteRepeatable(tween(1_000, easing = LinearEasing)), label = "turn")
+    Row(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        repeat(3) { place ->
+            val up = kotlin.math.sin(((turn - place * 0.15f + 1f) % 1f).coerceAtMost(0.5f) * 2 * Math.PI).toFloat().coerceAtLeast(0f)
+            Box(Modifier.size(6.dp).graphicsLayer { translationY = -3.dp.toPx() * up; alpha = 0.35f + 0.65f * up }.background(color, CircleShape))
+        }
     }
 }
