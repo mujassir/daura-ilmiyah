@@ -231,13 +231,18 @@ internal fun ReviewScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Un
     DauraScreen("All answers", onBack) { padding ->
         val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding))
             else MessageState("The questions could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
-        ReviewPage(padding, shown, state.device, book, wish.of(allowed(shown.languages)), onOpen)
+        ReviewPage(padding, shown, state.device, book, wish.of(allowed(shown.languages)), onOpen = onOpen)
     }
 }
 
 @Composable
-internal fun ReviewPage(padding: PaddingValues, results: QuizResults, device: String, book: SalahBook?, language: SalahLanguage, onOpen: (Any) -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+internal fun ReviewPage(
+    padding: PaddingValues, results: QuizResults, device: String, book: SalahBook?, language: SalahLanguage,
+    /** Above and below the questions. The demo has its score and its buttons there. */
+    head: (@Composable () -> Unit)? = null, foot: (@Composable () -> Unit)? = null, onOpen: (Any) -> Unit,
+) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
     LazyColumn(Modifier.widthIn(max = QuizWidth), contentPadding = PaddingValues(16.dp, padding.calculateTopPadding() + 4.dp, 16.dp, padding.calculateBottomPadding() + 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (head != null) item("head") { head() }
         items(results.review, { it.index }) { one ->
             DauraCard {
                 val isRight = one.yourChoice == one.correct
@@ -262,6 +267,7 @@ internal fun ReviewPage(padding: PaddingValues, results: QuizResults, device: St
                 }
             }
         }
+        if (foot != null) item("foot") { foot() }
     }
 }
 

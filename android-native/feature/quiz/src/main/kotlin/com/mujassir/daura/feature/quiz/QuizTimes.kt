@@ -74,13 +74,17 @@ internal fun rememberTimes(clock: QuizClock): QuizTimes {
 
 /** The server's time, at each of its full seconds while the screen shows. Read it where it is drawn. */
 @Composable
-internal fun rememberQuizNow(clock: QuizClock): State<Long> {
-    val now = remember { mutableLongStateOf(clock.now()) }
+internal fun rememberQuizNow(clock: QuizClock): State<Long> = rememberQuizNow(clock::now)
+
+/** The same by another time: the demo counts by the phone's own. */
+@Composable
+internal fun rememberQuizNow(time: () -> Long): State<Long> {
+    val now = remember { mutableLongStateOf(time()) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                now.longValue = clock.now()
+                now.longValue = time()
                 delay(1000L - Math.floorMod(now.longValue, 1000L))
             }
         }

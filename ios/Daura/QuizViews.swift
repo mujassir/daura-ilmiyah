@@ -15,7 +15,8 @@ enum QuizLook {
 struct QuizTicking<Content: View>: View {
     var every = 1.0
     @ViewBuilder var content: (Int64) -> Content
-    var body: some View { TimelineView(.periodic(from: .now, by: every)) { _ in content(QuizStore.shared.now) } }
+    @Environment(\.quizNow) private var now
+    var body: some View { TimelineView(.periodic(from: .now, by: every)) { _ in content(now()) } }
 }
 
 // MARK: - The card
@@ -605,6 +606,8 @@ struct QuizMessageView: View {
 extension EnvironmentValues {
     /// The language of the questions on this screen.
     @Entry var quizLanguage = SalahLanguage.english
+    /// The time the screen counts by: the server's, and in the demo the device's own.
+    @Entry var quizNow: @MainActor () -> Int64 = { QuizStore.shared.now }
 }
 
 /// The language of the questions: a choice, or plain words where only one is allowed.
@@ -704,6 +707,7 @@ private struct QuizUnplannedView: View {
                 .card()
                 QuizDeleteButton()
             }
+            QuizDemoButton()
             QuizRulesLink()
         } foot: { EmptyView() }
     }
@@ -771,6 +775,7 @@ struct QuizChooseView: View {
                 Text(isClosed ? "Enrolling has closed. You can still join on \(QuizDate.short(round.joinOpensAt)) and just play."
                     : "Enrolling closes at \(QuizDate.clock(round.registerClosesAt)) on \(QuizDate.weekday(round.registerClosesAt)). After that you can still join and just play.")
                     .font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+                QuizDemoButton()
                 QuizRulesLink()
                 if store.hasToken { QuizDeleteButton() }
             } foot: { EmptyView() }
@@ -1053,6 +1058,7 @@ struct QuizRegisteredView: View {
             }
             .card()
             QuizReminderLine(round: round, path: $path).card()
+            QuizDemoButton()
             QuizRulesLink()
             Button("Cancel or delete my enrollment") { asks = true }
                 .font(.subheadline).foregroundStyle(QuizLook.red).frame(maxWidth: .infinity, minHeight: 44).disabled(isBusy)

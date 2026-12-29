@@ -96,6 +96,7 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
                 if (next.me != null) Leaving(model, null, next)
             }) {
                 MessageState(if (next.on) next.name else "No quiz at the moment", if (next.on) ANNOUNCED else "When there is one, it shows at the end of Learn Salah.", Modifier.heightIn(max = 320.dp), Icons.Rounded.EmojiEvents)
+                if (next.on) DemoButton(onOpen)
                 Problem(model.problem?.message?.takeIf { model.problem?.isOffline != true })
             }
             phase == QuizPhase.Joining -> JoinPage(padding, model, next, round, now, onOpen)
@@ -191,7 +192,12 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
         else "Enrolling is closed. Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)} and just play.",
         Modifier.fillMaxWidth(), TextAlign.Center,
     )
+    DemoButton(onOpen)
 }
+
+/** Three practice questions on this phone alone, for whoever wants to see what a round is like. */
+@Composable
+private fun DemoButton(onOpen: (Any) -> Unit) = SecondButton("Try a demo") { onOpen(PlayDemo) }
 
 @Composable
 private fun Way(title: String, icon: ImageVector, tint: Color, points: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -248,6 +254,7 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
     val wish by model.wish.collectAsStateWithLifecycle()
     LanguageCard(target.languages, wish, model.quiz::speak)
     RemindersCard(model, target) { onOpen(QuizReminding(target.id)) }
+    DemoButton(onOpen)
 }
 
 private enum class StepState(val said: String) { Done("Done"), Next("Next"), Later("Later") }

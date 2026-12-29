@@ -141,7 +141,8 @@ class QuizScreensTest {
         miss("Prize rules") // none are written yet
         save("choose")
         compose.onNodeWithText("Remind me to join").performScrollTo().performClick()
-        assertEquals(listOf<Any>(QuizReminding("r1")), opened)
+        compose.onNodeWithText("Try a demo").performScrollTo().performClick()
+        assertEquals(listOf<Any>(QuizReminding("r1"), PlayDemo), opened)
     }
 
     @Test fun `registering, with a wrong code first`() {
@@ -698,5 +699,54 @@ class QuizScreensTest {
             }
             assertEquals("$pass", (1..11).map { Routes.SalahChapter(it) } + Routes.SalahLesson(lesson) + Routes.SalahChapter(9), opened)
         }
+    }
+
+    // The demo
+
+    @Test fun `the demo says what it is before it starts`() {
+        show { DemoIntro(PaddingValues(), allowed(QuizDemo.LANGUAGES), LanguageWish(SalahLanguage.English), { opened += it }) { opened += "start" } }
+        see("Try the quiz", "3 practice questions, 20 seconds each. Nothing is saved.", "These questions are never in the real quiz", "Quiz language")
+        compose.onNodeWithText("Start").performScrollTo().performClick()
+        assertEquals(listOf<Any>("start"), opened)
+        save("demo")
+    }
+
+    @Test fun `the demo counts down to its first question`() {
+        val demo = QuizDemo.start(1_000, "device")
+        show { DemoPlay(demo.state, SalahLanguage.English, { 3_500L }, { opened += "leave" }) { index, option -> chosen += index to option } }
+        see("The demo starts in", "3 questions, 20 seconds each")
+        assertEquals(1, said("Starts in 3 seconds"))
+        compose.onNodeWithText("Leave").performClick()
+        assertEquals(listOf<Any>("leave"), opened)
+        save("demo-countdown")
+    }
+
+    @Test fun `a question of the demo is marked as one`() {
+        val demo = QuizDemo.start(1_000, "device").pass(6_000)
+        show { DemoPlay(demo.state, SalahLanguage.English, { 7_000L }, { opened += "leave" }) { index, option -> chosen += index to option } }
+        see("Question 1 of 3", "Demo", "How many prayers are obligatory each day?", "Tap once. You cannot change it after.")
+        miss("Connection lost")
+        compose.onNodeWithText("Five").performScrollTo().performClick()
+        assertEquals(listOf(0 to "c"), chosen)
+        save("demo-question")
+    }
+
+    @Test fun `a question of a round is not marked as a demo`() {
+        show { Live(state(Stage.Question, question())) }
+        see("Question 2 of 5")
+        miss("Demo")
+    }
+
+    @Test fun `the demo ends with its answers and no winners`() {
+        val played = QuizDemo.start(1_000, "device").pass(6_000).choose(0, "c", 7_000).pass(100_000)
+        show { DemoResult(PaddingValues(), played.results, played.device, SalahLanguage.English, { opened += "again" }) { opened += "done" } }
+        see("1 of 3 right", "This was a demo. Nothing was saved.", "Your answer, right")
+        miss("Chapter", "place")
+        save("demo-result")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
+        see("Missed")
+        compose.onNodeWithText("Play again").performClick()
+        compose.onNodeWithText("Done").performClick()
+        assertEquals(listOf<Any>("again", "done"), opened)
     }
 }

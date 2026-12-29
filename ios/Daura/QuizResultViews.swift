@@ -220,17 +220,23 @@ private struct QuizPodium: View {
 struct QuizReviewView: View {
     var results: QuizResults
     @Binding var path: [QuizStep]
+    var title = "All answers"
+    /// Above the questions. The demo has its score there.
+    var head: AnyView?
     private var language: SalahLanguage { QuizStore.shared.language(results.languages) }
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 14) { ForEach(results.review) { question($0) } }
+            LazyVStack(spacing: 14) {
+                if let head { head }
+                ForEach(results.review) { question($0) }
+            }
                 .padding(.horizontal, 16).padding(.vertical, 8)
         }
         .environment(\.quizLanguage, language)
         .readableWidth(QuizLook.width)
         .dauraScreen(readable: false)
-        .navigationTitle("All answers")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
 

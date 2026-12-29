@@ -29,6 +29,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal data class QuizResult(val round: String)
 @Serializable internal data class QuizReview(val round: String)
 @Serializable internal data object QuizRules
+@Serializable internal data object PlayDemo
 
 fun NavGraphBuilder.quizGraph(nav: NavController) {
     val back: () -> Unit = { nav.popBackStack() }
@@ -54,6 +55,7 @@ fun NavGraphBuilder.quizGraph(nav: NavController) {
     composable<QuizResult> { entry -> ForGrownUps(back) { ResultsScreen(entry.toRoute<QuizResult>().round, back, open) } }
     composable<QuizReview> { entry -> ForGrownUps(back) { ReviewScreen(entry.toRoute<QuizReview>().round, back, open) } }
     composable<QuizRules> { ForGrownUps(back) { RulesScreen(back) } }
+    composable<PlayDemo> { ForGrownUps(back) { DemoScreen(back) } }
 }
 
 /** Nothing of the quiz shows to a child, however it was opened. */
