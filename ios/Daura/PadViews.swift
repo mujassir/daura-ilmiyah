@@ -316,11 +316,17 @@ struct PadQuranLibraryView: View {
         .dauraScreen(readable: false)
         .navigationTitle("Qur'an")
         .searchable(text: $query, prompt: tab.prompt)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Scan a Page", systemImage: "text.viewfinder") { AyahScan.shared.asked = .camera }
+            }
+        }
         .onChange(of: query.isEmpty) { _, empty in if empty { _tab.searchEnded() } else { _tab.searchStarted() } }
         .task { await MushafModel.shared.loadText() }
         .navigationDestination(item: $mushaf) { opening in
             MushafReaderView(kind: opening.kind, startSurah: opening.surah)
         }
+        .navigationDestination(item: Bindable(SiriRoute.shared).surah) { FlowingReaderView(startSurah: $0) }
         .task { if chapters.isEmpty { await load() } }
         .refreshable { await load() }
     }

@@ -32,7 +32,6 @@ struct TogglePrayerIntent: AppIntent {
 struct PlayQuranIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play or Pause the Qur'an"
     static let description = IntentDescription("Plays the Qur'an from where you stopped reading, or pauses it.")
-    static let isDiscoverable = false
 
     init() {}
 
@@ -83,5 +82,37 @@ final class DailyShare {
     }
 
     static let shared = DailyShare()
+    var asked: Request?
+}
+
+/// Opens the camera on a page of the Qur'an, to find its ayah: from the Lock Screen, Control Center, the Action button
+/// or a shortcut.
+struct ScanQuranPageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Scan a Qur'an Page"
+    static let description = IntentDescription("Opens Daura's camera to find the ayah on a page of the Qur'an.")
+    static let openAppWhenRun = true
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AyahScan.shared.asked = .camera
+        return .result()
+    }
+}
+
+/// What the app was asked to find an ayah from, until it is closed.
+@MainActor @Observable
+final class AyahScan {
+    enum Request: Hashable, Identifiable {
+        /// A page in front of the camera.
+        case camera
+        /// Words that were shared with the app.
+        case words(String)
+
+        var id: Self { self }
+    }
+
+    static let shared = AyahScan()
     var asked: Request?
 }

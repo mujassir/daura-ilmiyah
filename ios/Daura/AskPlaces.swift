@@ -238,12 +238,7 @@ final class AskLibrary: @unchecked Sendable {
     }
 
     /// Arabic words without vowels, and without the letters that are written in one spelling and left out in another.
-    private static func skeleton(_ text: String) -> [String] {
-        MushafText.normalize(text).split { !$0.isLetter }.compactMap { word in
-            let left = word.unicodeScalars.filter { (0x621...0x64A).contains($0.value) && ![0x621, 0x627, 0x648, 0x64A].contains($0.value) }
-            return left.isEmpty ? nil : String(String.UnicodeScalarView(left))
-        }
-    }
+    private static func skeleton(_ text: String) -> [String] { AyahFinder.skeleton(text) }
 
     private static let quran = Set(["quran", "قرآن", "القرآن", "ayah", "ayat", "verse", "verses", "آیت", "آية"].flatMap(words))
 
