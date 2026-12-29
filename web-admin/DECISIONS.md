@@ -191,7 +191,7 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
 58. The admin's Players page has a filter "Enrolled for quiz": the quizzes still to come, and past ones for as long as their list of
     people is kept (30 days). The list of a past quiz can be read but not changed. (Asked by the user on 29 December.)
 
-57. Someone enrolled with a name only finds that first when they open the quiz again: a card "Enrolled as {name}" with the day, when
+59. Someone enrolled with a name only finds that first when they open the quiz again: a card "Enrolled as {name}" with the day, when
     to join, the reminders, and "Change". It takes the place of "How do you want to play?" and of the "Just play" card; "Play for the
     prize" stays below it. The card also has "Delete reminders", while there are any to come, and "Delete enrollment". Both ask first.
     Deleting the enrollment takes its reminders with it, as cancelling does; deleting the reminders leaves the enrollment. It all
