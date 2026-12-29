@@ -274,7 +274,7 @@ export async function questions(box, _argument, current) {
   };
   const list = browser({
     of: "Question bank", label: "Find a question", placeholder: "Words of the question or an answer",
-    filters: [["all", () => `All ${all.length}`], ["waiting", () => `Needs approval ${count("waiting")}`], ["off", () => `Off ${count("off")}`]],
+    filters: [["all", () => `All ${all.length}`], ["approved", () => `Approved ${count("approved")}`], ["waiting", () => `Needs approval ${count("waiting")}`]],
     extra: (update) => {
       chapter.onchange = update;
       return [field("Chapter", chapter, null, ".narrow"), segments("Read the list in", LANGUAGES, readIn, (key) => { read(key); list.refresh(); })];
