@@ -5,6 +5,7 @@ import com.mujassir.daura.core.audio.mic.MicrophoneUnavailable
 import com.mujassir.daura.core.audio.mic.PhoneEnd
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.feature.arabic.Practice.Phase
 import com.mujassir.daura.reciteengine.Ear
 import com.mujassir.daura.reciteengine.Heard
@@ -92,9 +93,14 @@ class PracticeTest {
     private fun line(part: ArabicPart?) = ArabicLine("هٰذا كِتابٌ", "This is a book", "Yeh kitaab hai", who = part?.name, part = part)
     private val dialogue = listOf(ArabicPart.Male, ArabicPart.Female, ArabicPart.Male, ArabicPart.Everyone)
 
-    private fun TestScope.practice(way: PracticeWay, parts: List<ArabicPart?> = dialogue): Practice {
+    private val male = ArabicSide(ArabicPart.Male)
+    private val female = ArabicSide(ArabicPart.Female)
+    private val asFemale = PracticeWay.Side(female)
+
+    private fun TestScope.practice(way: PracticeWay, parts: List<ArabicPart?> = dialogue) = practiceOf(way, parts.map(::line))
+    private fun TestScope.practiceOf(way: PracticeWay, lines: List<ArabicLine>): Practice {
         stage.clock = { testScheduler.currentTime * 1_000_000 }
-        return Practice(way, parts.mapIndexed { index, part -> ArabicPlayer.Item("$index", line(part)) }, stage, backgroundScope, StandardTestDispatcher(testScheduler))
+        return Practice(way, lines.mapIndexed { index, line -> ArabicPlayer.Item("$index", line) }, stage, backgroundScope, StandardTestDispatcher(testScheduler))
     }
     private val Practice.now get() = state.value
     private val Practice.place get() = now.index to now.phase
@@ -108,7 +114,7 @@ class PracticeTest {
     }
 
     @Test fun `the app says the other part, and the words are followed`() = runTest {
-        val practice = practice(PracticeWay.Female)
+        val practice = practice(asFemale)
         practice.begin()
         runCurrent()
         assertEquals(Phase.Speaking, practice.now.phase)
@@ -237,7 +243,7 @@ class PracticeTest {
     @Test fun `each partner has their own end of the phone`() = runTest {
         val practice = practice(PracticeWay.FaceToFace)
         // Whoever begins holds the near end.
-        assertEquals(ArabicPart.Female, practice.now.far)
+        assertEquals(listOf(female, male), listOf(practice.now.far, practice.near(practice.now)))
         practice.begin()
         runCurrent()
         repeat(2) { say(practice); advanceTimeBy(1310) }
@@ -247,10 +253,44 @@ class PracticeTest {
         practice.swap()
         runCurrent()
         assertEquals(PhoneEnd.Top, stage.ends.last())
-        assertEquals(listOf("Female", "Male"), listOf(practice.line(ArabicPart.Female, 2), practice.line(ArabicPart.Male, 2)).map { it!!.part!!.name.replace("Everyone", "Female") })
-        assertEquals("Listen to your partner", turnText(practice, practice.now, ArabicPart.Female))
-        assertEquals("Your turn: say it out loud", turnText(practice, practice.now, ArabicPart.Male))
+        assertEquals(listOf("Female", "Male"), listOf(practice.line(female, 2), practice.line(male, 2)).map { it!!.part!!.name.replace("Everyone", "Female") })
+        assertEquals("Listen to your partner", turnText(practice, practice.now, female))
+        assertEquals("Your turn: say it out loud", turnText(practice, practice.now, male))
         assertTrue(stage.said.isEmpty())
+    }
+
+    @Test fun `two women by name, and three of them`() = runTest {
+        fun women(vararg names: String) = names.map { ArabicLine("هٰذا كِتابٌ", "This is a book", "Yeh kitaab hai", who = it, part = ArabicPart.Female) }
+        val lines = women("نورة", "طيبة", "نورة", "هدى")
+        val (nora, others) = ArabicSide.both(lines)
+        assertEquals(listOf("نورة", "طيبة، هدى"), listOf(nora.who, others.who))
+        val practice = practiceOf(PracticeWay.SideBySide, lines)
+        // Whoever begins is on the left, or holds the near end.
+        assertEquals(listOf(nora, others), listOf(practice.near(practice.now), practice.now.far))
+        practice.begin()
+        runCurrent()
+        sound(0.2, false)
+        assertEquals(listOf(nora, "نورة", "Your turn, نورة"), listOf(practice.speaker(practice.now), practice.character(practice.now), turnText(practice, practice.now)))
+        // A partner with two speakers is shown as the one who speaks next.
+        assertEquals(listOf("طيبة", "هدى"), listOf(1, 3).map { practice.line(others, it)!!.who })
+        practice.skip()
+        runCurrent()
+        sound(0.2, false)
+        assertEquals("Your turn, طيبة", turnText(practice, practice.now))
+        practice.swap()
+        assertEquals(listOf(others, nora), listOf(practice.near(practice.now), practice.now.far))
+        practice.close()
+        // One of the three alone: the app says the rest.
+        val huda = ArabicSide.alone(lines)[2]
+        val alone = practiceOf(PracticeWay.Side(huda), lines)
+        assertEquals(listOf(null, null, null, huda), lines.map(alone::speaker))
+        assertNull(alone.character(alone.now))
+        // The way to the practice screen names a side by its place.
+        assertEquals("Side2", PracticeWay.Side(huda).name(lines))
+        for (way in listOf(PracticeWay.Myself, PracticeWay.Side(nora.copy(names = listOf("نورة"))), PracticeWay.Side(huda), PracticeWay.SideBySide, PracticeWay.FaceToFace)) assertEquals(way, PracticeWay.of(way.name(lines), lines))
+        assertEquals(asFemale, PracticeWay.of("Side1", dialogue.map(::line)))
+        // A dialogue with one speaker is never shared.
+        assertEquals(List(4) { PracticeWay.Myself }, listOf("FaceToFace", "Side0", "Male", null).map { PracticeWay.of(it, women("نورة", "نورة")) })
     }
 
     @Test fun `paused, back, skipped and said first`() = runTest {
@@ -299,7 +339,7 @@ class PracticeTest {
 
     @Test fun `a line that cannot be said pauses, and so does a call`() = runTest {
         stage.works = false
-        val practice = practice(PracticeWay.Female)
+        val practice = practice(asFemale)
         practice.begin()
         advanceTimeBy(5000)
         assertEquals(0 to Phase.Paused, practice.place)

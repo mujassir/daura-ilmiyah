@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.withClip
 import com.mujassir.daura.core.audio.mic.Wave
 import com.mujassir.daura.core.content.arabic.ArabicLine
-import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.media.PaperColors
 import com.mujassir.daura.core.media.PaperText
@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 internal val SaidWord.paper get() = when (this) { SaidWord.Right -> PaperColors.green; SaidWord.Doubtful -> PaperColors.goldDeep; SaidWord.Wrong -> PaperColors.red }
 internal val SaidWord.title get() = when (this) { SaidWord.Right -> "Right"; SaidWord.Doubtful -> "Not sure"; SaidWord.Wrong -> "Different" }
 /** The seats' colours in the light theme. */
-private fun paper(part: ArabicPart?) = when (part) { ArabicPart.Female -> PaperColors.goldDeep; else -> PaperColors.green }
+private fun paper(side: ArabicSide) = if (side.isOther) PaperColors.goldDeep else PaperColors.green
 
 /** Makes the files of one report. [clip]: the app's own recording of a line as 16 kHz sound. */
 internal class ReportFiles(private val context: Context, private val report: DialogueReport, private val meaning: Meaning, private val font: ArabicFont, private val clip: suspend (ArabicLine) -> FloatArray?) {
@@ -137,7 +137,7 @@ internal class ReportFiles(private val context: Context, private val report: Dia
         val right = line.count(SaidWord.Right)
         val how = if (!line.isMine) "Daura" else if (line.voice == null) "Not said" else if (line.checked > 0) "$right of ${line.checked} right" else "Said"
         val note = PaperText(how, 11f, width / 2, if (line.checked == 0) PaperColors.soft else if (right == line.checked) PaperColors.green else PaperColors.goldDeep, bold = true)
-        val who = line.line.who?.let { PaperText(colored(listOf(it to paper(line.line.part)), font, context.assets, ""), 15f, width / 2, align = Layout.Alignment.ALIGN_NORMAL, face = face, rightToLeft = true) }
+        val who = line.line.who?.let { PaperText(colored(listOf(it to paper(line.side)), font, context.assets, ""), 15f, width / 2, align = Layout.Alignment.ALIGN_NORMAL, face = face, rightToLeft = true) }
         val texts = listOf(words(line, 21f, width)) + meanings(line.line, 12f, width)
         val top = 10 + max(note.height, who?.height ?: 0f) + 2
         val high = top + texts.sumOf { it.height + 4.0 }.toFloat() + 8
@@ -236,7 +236,7 @@ internal class ReportFiles(private val context: Context, private val report: Dia
     private inner class Page(private val index: Int) {
         private inner class Bubble(val line: DialogueReport.Line, said: Int) {
             val isNow = line.id == index
-            val who = line.line.who?.let { PaperText(colored(listOf(it to paper(line.line.part)), font, context.assets, ""), 14f, 262f, face = face, rightToLeft = true) }
+            val who = line.line.who?.let { PaperText(colored(listOf(it to paper(line.side)), font, context.assets, ""), 14f, 262f, face = face, rightToLeft = true) }
             val texts = listOfNotNull(who, words(line, 21f, 262f, if (isNow) said else Int.MAX_VALUE)) + meanings(line.line, 11f, 262f, short = true)
             val height = 14 + texts.sumOf { it.height + 3.0 }.toFloat()
         }
@@ -255,7 +255,7 @@ internal class ReportFiles(private val context: Context, private val report: Dia
                     // The first voice of the dialogue is on the right.
                     val x = if (bubble.line.line.who == report.lines.first().line.who) width - 18 - 286 else 18f
                     val area = RectF(x, y, x + 286, y + bubble.height)
-                    val tint = paper(bubble.line.line.part)
+                    val tint = paper(bubble.line.side)
                     canvas.box(area, 16f, Color.White)
                     if (!bubble.line.isMine) canvas.box(area, 16f, tint.copy(alpha = 0.1f))
                     if (bubble.isNow) canvas.frame(area, 16f, tint.copy(alpha = 0.8f), 1.5f)

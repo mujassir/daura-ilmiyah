@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal data class QuizRoute(val unit: String, val lesson: Int)
 /** [unit] empty: the whole book. */
 @Serializable internal data class WordsRoute(val book: Int, val unit: String = "")
-/** [way]: a [PracticeWay] by name. */
+/** [way]: a [PracticeWay] by its name for this dialogue. */
 @Serializable internal data class PracticeRoute(val unit: String, val lesson: Int, val way: String)
 
 /** Learn Arabic: the course, a unit, a lesson, its quiz, practice and word cards. Nothing is locked. */

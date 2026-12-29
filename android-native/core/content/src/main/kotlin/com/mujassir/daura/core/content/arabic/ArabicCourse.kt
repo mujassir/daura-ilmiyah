@@ -19,8 +19,7 @@ import kotlinx.serialization.Serializable
 
 /** Whose part a line is in a dialogue. */
 @Serializable enum class ArabicPart(val title: String) {
-    @SerialName("m") Male("Male"), @SerialName("f") Female("Female"), @SerialName("all") Everyone("Everyone");
-    val other get() = if (this == Male) Female else Male
+    @SerialName("m") Male("Male"), @SerialName("f") Female("Female"), @SerialName("all") Everyone("Everyone")
 }
 
 /** Words quoted from the Qur'an, from one word of an ayah to another. Each place is an ayah and a word in it, from 1. */
@@ -168,25 +167,67 @@ data class ArabicProgress(
     }
 }
 
+/** What one person says in a dialogue: the male or the female part, or speakers by name if all are men or all are women. */
+data class ArabicSide(
+    val part: ArabicPart,
+    /** Only if the part alone does not tell them apart. One partner can have several, if there are more than two speakers. */
+    val names: List<String> = emptyList(),
+    /** Of two partners by name, the one who does not begin: shown in the other colour. */
+    val isSecond: Boolean = false,
+) {
+    val who get() = names.takeIf { it.isNotEmpty() }?.joinToString("، ")
+    val title get() = who ?: part.title
+    /** In the second of the two colours: the female part, or of two sides by name the one who does not begin. */
+    val isOther get() = if (names.isEmpty()) part == ArabicPart.Female else isSecond
+
+    fun says(line: ArabicLine) = line.part == ArabicPart.Everyone || line.part == part && (names.isEmpty() || line.who in names)
+
+    companion object {
+        /** What both say together, or everything when someone practises alone. */
+        val Everyone = ArabicSide(ArabicPart.Everyone)
+
+        /** The two sides of a dialogue: male and female, or else its speakers by name, shared out between two. None if only one speaks. */
+        fun both(lines: List<ArabicLine>): List<ArabicSide> {
+            val people = lines.filter { it.part == ArabicPart.Male || it.part == ArabicPart.Female }
+            val parts = people.mapNotNull { it.part }.distinct()
+            if (parts.size == 2) return listOf(ArabicSide(ArabicPart.Male), ArabicSide(ArabicPart.Female))
+            val turns = people.mapNotNull { it.who }
+            val names = turns.distinct()
+            val part = parts.firstOrNull() ?: return emptyList()
+            if (names.size !in 2..10) return emptyList()
+            // Of all the ways to share them out, the one where the partners answer each other most, and then the most even one.
+            // The first speaker is always on the first side; a bit says who is on the second.
+            val order = turns.map(names::indexOf)
+            fun isSecond(shared: Int, name: Int) = (shared shr name) and 1 == 1
+            fun repeats(shared: Int) = order.zipWithNext().count { (one, next) -> isSecond(shared, one) == isSecond(shared, next) }
+            fun uneven(shared: Int) = kotlin.math.abs(order.size - 2 * order.count { isSecond(shared, it) })
+            val best = (2 until (1 shl names.size) step 2).minWith(compareBy(::repeats, ::uneven))
+            return listOf(false, true).map { second -> ArabicSide(part, names.filterIndexed { name, _ -> isSecond(best, name) == second }, second) }
+        }
+
+        /** What one person can take while the app says the rest: a side, or any speaker of a side with several, in the colour of that side. */
+        fun alone(lines: List<ArabicLine>): List<ArabicSide> {
+            val sides = both(lines)
+            if (sides.none { it.names.size > 1 }) return sides
+            return lines.mapNotNull { it.who }.distinct().mapNotNull { who -> sides.firstOrNull { who in it.names }?.let { ArabicSide(it.part, listOf(who), it.isSecond) } }
+        }
+    }
+}
+
 /** Who says which line when a dialogue is practised. */
 sealed interface ArabicRoles {
     /** One person says every line. */
     data object Myself : ArabicRoles
-    /** One person takes a part, and the app says the rest. */
-    data class Part(val mine: ArabicPart) : ArabicRoles
-    /** Two people, each with a part. */
+    /** One person takes a side, and the app says the rest. */
+    data class Side(val mine: ArabicSide) : ArabicRoles
+    /** Two people, each with a side. */
     data object Partners : ArabicRoles
 
-    /** Who says a line: a part, or null for the app. */
-    fun speaker(line: ArabicLine): ArabicPart? = when (this) {
-        Myself -> ArabicPart.Everyone
-        is Part -> mine.takeIf { line.part == mine || line.part == ArabicPart.Everyone }
-        Partners -> line.part
-    }
-
-    companion object {
-        /** A dialogue between male and female speakers can be shared out. Any other is for one person. */
-        fun canShare(lines: List<ArabicLine>) = lines.any { it.part == ArabicPart.Male } && lines.any { it.part == ArabicPart.Female }
+    /** Who says a line: one of the two [sides], everyone, or null for the app. */
+    fun speaker(line: ArabicLine, sides: List<ArabicSide>): ArabicSide? = when (this) {
+        Myself -> ArabicSide.Everyone
+        is Side -> mine.takeIf { it.says(line) }
+        Partners -> if (line.part == ArabicPart.Everyone) ArabicSide.Everyone else sides.firstOrNull { it.says(line) }
     }
 }
 

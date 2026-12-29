@@ -79,14 +79,60 @@ class ArabicCourseTest {
         assertEquals(listOf("Fine", "بخير", "ٹھیک", null, null), listOf(question.english(0), question.english(1), question.urdu(0), question.urdu(1), question.urdu(9)))
     }
 
+    private fun line(part: ArabicPart?, who: String? = null) = ArabicLine("", "", "", who = who, part = part)
+    private fun men(names: String) = names.map { line(ArabicPart.Male, "$it") }
+    private fun names(sides: List<ArabicSide>) = sides.map { it.names.joinToString("") }
+
     @Test fun `who says which line`() {
-        val all = lessons.values.flatten().map { it.dialogue }.filter { it.isNotEmpty() }
-        assertEquals(32, all.count(ArabicRoles::canShare))
-        fun line(part: ArabicPart?) = ArabicLine("", "", "", part = part)
+        val male = ArabicSide(ArabicPart.Male)
+        val female = ArabicSide(ArabicPart.Female)
         val parts = listOf(ArabicPart.Male, ArabicPart.Female, ArabicPart.Everyone, null).map(::line)
-        assertEquals(List(4) { ArabicPart.Everyone }, parts.map(ArabicRoles.Myself::speaker))
-        assertEquals(listOf(null, ArabicPart.Female, ArabicPart.Female, null), parts.map(ArabicRoles.Part(ArabicPart.Female)::speaker))
-        assertEquals(parts.map { it.part }, parts.map(ArabicRoles.Partners::speaker))
+        assertEquals(listOf(male, female), ArabicSide.both(parts))
+        assertEquals(listOf(male, female), ArabicSide.alone(parts))
+        assertEquals(listOf(null, null, false, true), listOf(male.who, female.who, male.isOther, female.isOther))
+        assertEquals(List(4) { ArabicSide.Everyone }, parts.map { ArabicRoles.Myself.speaker(it, emptyList()) })
+        assertEquals(listOf(null, female, female, null), parts.map { ArabicRoles.Side(female).speaker(it, listOf(male, female)) })
+        assertEquals(listOf(male, female, ArabicSide.Everyone, null), parts.map { ArabicRoles.Partners.speaker(it, listOf(male, female)) })
+    }
+
+    @Test fun `a dialogue of men only, or of women only, is shared out by name`() {
+        // Two women: whoever begins is on the first side, and each has a colour.
+        val women = listOf("نورة", "طيبة", "نورة").map { line(ArabicPart.Female, it) } + line(ArabicPart.Everyone)
+        val (nora, taiba) = ArabicSide.both(women)
+        assertEquals(listOf(ArabicSide(ArabicPart.Female, listOf("نورة")), ArabicSide(ArabicPart.Female, listOf("طيبة"), isSecond = true)), listOf(nora, taiba))
+        assertEquals(listOf(nora, taiba), ArabicSide.alone(women))
+        assertEquals(listOf("نورة", "نورة", false, true), listOf(nora.who, nora.title, nora.isOther, taiba.isOther))
+        assertEquals(listOf(true, false, true, true), women.map(nora::says))
+        assertEquals(listOf(nora, taiba, nora, ArabicSide.Everyone), women.map { ArabicRoles.Partners.speaker(it, listOf(nora, taiba)) })
+        assertEquals(listOf(null, taiba, null, taiba), women.map { ArabicRoles.Side(taiba).speaker(it, listOf(nora, taiba)) })
+        // One speaker, or more than ten, or nobody by name: for one person.
+        assertEquals(listOf(0, 0, 0, 2), listOf(men("aaa"), men("abcdefghijk"), listOf(line(ArabicPart.Male), line(null)), men("abcdefghij")).map { ArabicSide.both(it).size })
+        // Three or more: so that the partners answer each other most.
+        assertEquals(listOf("a", "bc"), names(ArabicSide.both(men("abaca"))))
+        assertEquals(listOf("ac", "b"), names(ArabicSide.both(men("abcb"))))
+        // Then as even as can be, by the lines each has. The first speaker stays on the first side.
+        assertEquals(listOf("ac", "bd"), names(ArabicSide.both(men("abcd"))))
+        assertEquals(listOf("a", "bc"), names(ArabicSide.both(men("abca"))))
+        assertEquals(listOf("ac", "b"), names(ArabicSide.both(men("abbc"))))
+        // One of several partners' speakers can be taken alone, in the colour of their side, in the order they speak.
+        val shared = ArabicSide.both(men("abaca"))
+        assertEquals("b، c", shared[1].who)
+        assertEquals(listOf("a" to false, "b" to true, "c" to true), ArabicSide.alone(men("abaca")).map { it.names.single() to it.isSecond })
+        assertEquals(listOf(false, true, false, false, false), men("abaca").map(ArabicSide.alone(men("abaca"))[1]::says))
+    }
+
+    @Test fun `the dialogues of the course that can be shared`() {
+        val all = lessons.values.flatten().map { it.dialogue }.filter { it.isNotEmpty() }
+        val shared = all.map { it to ArabicSide.both(it) }.filter { it.second.isNotEmpty() }
+        assertEquals(listOf(32, 79), shared.partition { (_, sides) -> sides.all { it.who == null } }.toList().map { it.size })
+        // The largest has seven speakers.
+        assertEquals(listOf(2, 7), all.map { ArabicSide.alone(it).size }.filter { it > 0 }.let { listOf(it.min(), it.max()) })
+        for ((lines, sides) in shared) {
+            // Everyone's line belongs to one side, and both sides have some.
+            assertTrue(lines.filter { it.part != ArabicPart.Everyone && it.part != null }.all { line -> sides.count { it.says(line) } == 1 })
+            assertTrue(sides.all { side -> lines.any { it.part != ArabicPart.Everyone && side.says(it) } })
+            assertEquals(sides.flatMap { it.names }.toSet(), ArabicSide.alone(lines).flatMap { it.names }.toSet())
+        }
     }
 
     @Test fun scores() {

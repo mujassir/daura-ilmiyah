@@ -5,6 +5,7 @@ import com.mujassir.daura.core.audio.mic.Microphone
 import com.mujassir.daura.core.audio.mic.PhoneEnd
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.content.arabic.ArabicRoles
 import com.mujassir.daura.reciteengine.LineProgress
 import com.mujassir.daura.reciteengine.LineTurn
@@ -29,14 +30,29 @@ import kotlinx.coroutines.withContext
 // only made when they share it.
 
 /** How a dialogue is practised. */
-internal enum class PracticeWay(val roles: ArabicRoles) {
-    Myself(ArabicRoles.Myself), Male(ArabicRoles.Part(ArabicPart.Male)), Female(ArabicRoles.Part(ArabicPart.Female)),
+internal sealed interface PracticeWay {
+    data object Myself : PracticeWay
+    /** One side of the dialogue, or one of its speakers; the app says the rest. */
+    data class Side(val mine: ArabicSide) : PracticeWay
     /** Next to each other, with one microphone for both. */
-    SideBySide(ArabicRoles.Partners),
+    data object SideBySide : PracticeWay
     /** Opposite each other: each has half of the screen, turned to them, and the microphone nearest to them. */
-    FaceToFace(ArabicRoles.Partners);
+    data object FaceToFace : PracticeWay
 
+    val roles get() = when (this) { Myself -> ArabicRoles.Myself; is Side -> ArabicRoles.Side(mine); SideBySide, FaceToFace -> ArabicRoles.Partners }
     val isShared get() = roles == ArabicRoles.Partners
+
+    /** As the way to the practice screen carries it: a side is its place among those of the dialogue. */
+    fun name(lines: List<ArabicLine>) = if (this is Side) "$SIDE${ArabicSide.alone(lines).indexOf(mine)}" else toString()
+
+    companion object {
+        private const val SIDE = "Side"
+        fun of(name: String?, lines: List<ArabicLine>): PracticeWay = when (name) {
+            "$SideBySide" -> SideBySide.takeIf { ArabicSide.both(lines).isNotEmpty() }
+            "$FaceToFace" -> FaceToFace.takeIf { ArabicSide.both(lines).isNotEmpty() }
+            else -> name?.takeIf { it.startsWith(SIDE) }?.drop(SIDE.length)?.toIntOrNull()?.let(ArabicSide.alone(lines)::getOrNull)?.let(::Side)
+        } ?: Myself
+    }
 }
 
 /** What practice needs from the phone. */
@@ -104,15 +120,17 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
         val voices: Map<Int, Voice> = emptyMap(),
         /** How long the practice took, once it is finished. */
         val seconds: Double = 0.0,
-        /** The part of the partner at the top of the phone, or on the right. */
-        val far: ArabicPart = ArabicPart.Female,
+        /** The side of the partner at the top of the phone, or on the right. */
+        val far: ArabicSide = ArabicSide.Everyone,
     ) {
         /** The word they are saying, or say next; null without a speech checker to follow them. */
         val word: Int? get() = progress.said.takeIf { phase == Phase.Listening && follows }
     }
 
+    /** The two sides of the dialogue, if it has them. */
+    val sides = ArabicSide.both(items.map { it.line })
     // Whoever speaks first holds the near end of the phone.
-    private val _state = MutableStateFlow(State(far = items.firstNotNullOfOrNull { it.line.part.takeIf { part -> part != ArabicPart.Everyone } }?.other ?: ArabicPart.Female))
+    private val _state = MutableStateFlow(State(far = items.firstNotNullOfOrNull { item -> sides.firstOrNull { item.line.part != ArabicPart.Everyone && it.says(item.line) } }.let { first -> sides.firstOrNull { it != first } } ?: ArabicSide.Everyone))
     val state: StateFlow<State> = _state
     private val _levels = MutableStateFlow<List<Float>>(emptyList())
     /** How loud the voice was over the last moments, from 0 to 1. Apart from the state, as it changes 25 times a second. */
@@ -138,11 +156,16 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
 
     fun line(state: State) = items[state.index].line
     /** Whose turn it is; null for the app. */
-    fun speaker(state: State) = way.roles.speaker(line(state))
+    fun speaker(state: State) = speaker(line(state))
+    fun speaker(line: ArabicLine) = way.roles.speaker(line, sides)
+    /** The name of who speaks now, where the sides go by name. A partner can have several. */
+    fun character(state: State) = speaker(state)?.who?.let { line(state).who }
+    /** The side of the partner at the near end of the phone, or on the left. */
+    fun near(state: State) = sides.firstOrNull { it != state.far } ?: ArabicSide.Everyone
 
     /** The line a seat says now, or else its next one, or its last. For its character's name. */
-    fun line(part: ArabicPart?, index: Int): ArabicLine? {
-        val isTheirs = { item: ArabicPlayer.Item -> way.roles.speaker(item.line).let { it == part || part != null && it == ArabicPart.Everyone } }
+    fun line(side: ArabicSide?, index: Int): ArabicLine? {
+        val isTheirs = { item: ArabicPlayer.Item -> speaker(item.line).let { it == side || side != null && it == ArabicSide.Everyone } }
         return (items.drop(index).firstOrNull(isTheirs) ?: items.take(index).lastOrNull(isTheirs))?.line
     }
 
@@ -195,7 +218,7 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
 
     /** The partners sit the other way round. */
     fun swap() {
-        _state.update { it.copy(far = it.far.other) }
+        _state.update { it.copy(far = near(it)) }
         // The other microphone.
         if (way == PracticeWay.FaceToFace && _state.value.phase == Phase.Listening) go(_state.value.index)
     }
@@ -228,7 +251,7 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
                 if (!stage.playsFirst) listen(afterApp) else if (say()) listen(afterApp = true)
             } else if (say()) {
                 // Whoever answers may do so at once.
-                if (items.getOrNull(index + 1)?.let { way.roles.speaker(it.line) } == null) delay(250)
+                if (items.getOrNull(index + 1)?.let { speaker(it.line) } == null) delay(250)
                 go(index + 1, afterApp = true)
             }
         }
