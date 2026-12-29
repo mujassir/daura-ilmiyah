@@ -140,9 +140,41 @@ class QuizScreensTest {
         see("Confirm your email with a code. If you win, we contact you there.", "An admin then approves you for the prize round", "Once approved, you can win 1st, 2nd or 3rd place", "Enrolling alone does not put you in the prize round.", "Enroll with email")
         miss("Prize rules") // none are written yet
         save("choose")
-        compose.onNodeWithText("Remind me to join").performScrollTo().performClick()
+        compose.onNodeWithText("Enroll with name only").performScrollTo().performClick()
         compose.onNodeWithText("Try a demo").performScrollTo().performClick()
-        assertEquals(listOf<Any>(QuizReminding("r1"), PlayDemo), opened)
+        assertEquals(listOf<Any>(EnrollByName("r1"), PlayDemo), opened)
+    }
+
+    @Test fun `enrolling with a name only keeps the name on the phone, and then the reminders come`() {
+        var asked = 0
+        runBlocking { phone.answer = { json(DauraJson.encodeToString(next())) }; phone.quiz.refresh() }
+        phone.answer = { asked++; json(DauraJson.encodeToString(next())) }
+        val model = phone.model()
+        var done = 0
+        show { NameScreen("r1", {}, model) { done++ } }
+        wait("Your name and language")
+        see("Enroll with name only", "You cannot win a place", "Your name stays on this phone until you join.")
+        compose.onNodeWithContentDescription("Your name in the quiz").performTextInput(" Bilal ")
+        save("name-only")
+        compose.onNodeWithText("Continue").performClick()
+        compose.waitUntil(20_000) { idle(); done == 1 }
+        assertEquals(listOf(mapOf("r1" to "Bilal"), "Bilal", 0), listOf(phone.quiz.now.named, phone.quiz.now.name, asked))
+    }
+
+    @Test fun `enrolled with a name only, the page says so and the name can be changed`() {
+        runBlocking { phone.answer = { json(DauraJson.encodeToString(next())) }; phone.quiz.refresh(); phone.quiz.enroll("r1", "Bilal") }
+        show { QuizScreen({}, { opened += it }, phone.model()) }
+        wait("Enrolled as Bilal")
+        miss("Enroll with name only")
+        compose.onNodeWithText("Change name or language").performScrollTo().performClick()
+        compose.onNodeWithText("Set reminders").performScrollTo().performClick()
+        assertEquals(listOf<Any>(EnrollByName("r1"), QuizReminding("r1")), opened)
+    }
+
+    @Test fun `the card of someone enrolled with a name only`() {
+        show { QuizCardView(QuizCard.of(next(), null, "", START - 2 * DAY)!!, START - 2 * DAY, times, named = mapOf("r1" to "Bilal")) { opened += it } }
+        see("Enrolled as Bilal, to just play.", "Details")
+        miss("Not enrolling?", "Enroll for Quiz")
     }
 
     @Test fun `registering, with a wrong code first`() {
@@ -207,7 +239,7 @@ class QuizScreensTest {
         val model = phone.model()
         show { LearnCard(Modifier, { opened += it }, model) }
         wait("You’re invited to the prize round")
-        see("Daura Live Quiz, ${times.dayAndTime(START)}", "Bilal", "bilal@example.com", "Not this time")
+        see("Daura Live Quiz, ${times.coming(START, inSentence = true)}", "Bilal", "bilal@example.com", "Not this time")
         save("card-invited")
         compose.onNodeWithText("Change").performClick()
         assertEquals(listOf<Any>(RegisterForQuiz("r1")), opened)
@@ -656,6 +688,21 @@ class QuizScreensTest {
         players = 1
         see("Nobody won this time: no prize player had a right answer.")
         miss("no prize players")
+    }
+
+    @Test fun `spots left by the prize players show others, marked as just playing`() {
+        var winners by mutableStateOf(listOf(QuizResults.Winner(1, "Maryam", 20), QuizResults.Winner(2, "Omar", 40, prize = false), QuizResults.Winner(3, "Sara", 30, prize = false)))
+        show { ResultsPage(PaddingValues(), results(null).copy(winners = winners, prizePlayers = 1), false, null, times, true, {}, {}, {}, {}) }
+        see("Winners", "Maryam", "Omar", "Sara", "Report a winner’s name")
+        assertEquals(2, compose.onAllNodesWithText("Just playing").fetchSemanticsNodes().size)
+        miss("Top players", "Nobody won")
+        save("results-filled")
+        // No prize player had a point: nobody won, and the best of the others are shown.
+        winners = winners.drop(1)
+        see("Top players", "Nobody won this time: no prize player had a right answer.", "Omar", "Sara")
+        miss("Winners", "Maryam")
+        // An older server says nothing, and then everyone shown is a winner.
+        assertTrue(DauraJson.decodeFromString<QuizResults.Winner>("""{"place":1,"name":"Maryam","points":20}""").prize)
     }
 
     @Test fun `nobody takes a place with 0 points`() {

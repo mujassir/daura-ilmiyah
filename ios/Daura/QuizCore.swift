@@ -177,7 +177,12 @@ struct QuizRegistered: Decodable {
 
 /// `GET /v1/rounds/{id}/results`
 struct QuizResults: Codable, Equatable {
-    struct Winner: Codable, Hashable { var place: Int; var name: String; var points: Int }
+    struct Winner: Codable, Hashable {
+        var place: Int; var name: String; var points: Int
+        /// False: not in the prize round, and only shown because fewer than three prize players had a point. An older server says nothing.
+        var prize: Bool?
+        var isPrize: Bool { prize ?? true }
+    }
     struct Me: Codable, Equatable {
         var name: String
         var registered: Bool
@@ -374,6 +379,36 @@ enum QuizDate {
     static func full(_ time: Int64) -> String { "\(day(time)), \(clock(time))" }
     /// Friday at 8:59 PM
     static func short(_ time: Int64) -> String { "\(weekday(time)) at \(clock(time))" }
+
+    // A quiz still to come is "Today" or "Tomorrow" on those two days, by the player's own calendar, and its date before that.
+    // Not for what is read later: results, the PDF, notifications and emails keep the date.
+
+    /// "Today" or "Tomorrow", or nil for any other day.
+    static func near(_ time: Int64, now: Int64, zone: TimeZone = .current) -> String? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        switch calendar.dateComponents([.day], from: calendar.startOfDay(for: date(now)), to: calendar.startOfDay(for: date(time))).day {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        default: return nil
+        }
+    }
+    /// Today, or Friday 8 January. `inSentence`: today.
+    static func comingDay(_ time: Int64, now: Int64, inSentence: Bool = false, zone: TimeZone = .current) -> String {
+        near(time, now: now, zone: zone).map { inSentence ? $0.lowercased() : $0 } ?? day(time, zone: zone)
+    }
+    /// Today, 9:00 PM, or Friday 8 January, 9:00 PM
+    static func coming(_ time: Int64, now: Int64, inSentence: Bool = false, zone: TimeZone = .current) -> String {
+        "\(comingDay(time, now: now, inSentence: inSentence, zone: zone)), \(clock(time, zone: zone))"
+    }
+    /// After "Join": today at 8:59 PM, or on Friday at 8:59 PM
+    static func comingShort(_ time: Int64, now: Int64, zone: TimeZone = .current) -> String {
+        "\(comingOn(time, now: now, zone: zone)) at \(clock(time, zone: zone))"
+    }
+    /// After a time: today, or on Friday
+    static func comingOn(_ time: Int64, now: Int64, zone: TimeZone = .current) -> String {
+        near(time, now: now, zone: zone)?.lowercased() ?? "on \(weekday(time, zone: zone))"
+    }
 
     /// 2 days, 5 hours, 12 minutes: the largest unit that fits.
     static func wait(until time: Int64, now: Int64) -> String {

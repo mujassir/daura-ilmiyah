@@ -424,7 +424,7 @@ test("with 0 points nobody has a place: for the player, on the Results page and 
   assert.deepEqual(await play(false), { winners: [], prize: 2, places: [[true, 0, null], [true, 0, null]], listed: [["Idris", null], ["Salma", null]], file: [["", "Idris"], ["", "Salma"]] });
   const { points, ...won } = await play(true).then((all) => ({ ...all, points: all.places[0][1] }));
   assert.ok(points > 0);
-  assert.deepEqual(won, { winners: [{ place: 1, name: "Idris", points }], prize: 2, places: [[true, points, 1], [true, 0, null]], listed: [["Idris", 1], ["Salma", null]], file: [["", "Salma"], ["1", "Idris"]] });
+  assert.deepEqual(won, { winners: [{ place: 1, name: "Idris", points, prize: true }], prize: 2, places: [[true, points, 1], [true, 0, null]], listed: [["Idris", 1], ["Salma", null]], file: [["", "Salma"], ["1", "Idris"]] });
 });
 
 test("signing out ends the session", async () => {

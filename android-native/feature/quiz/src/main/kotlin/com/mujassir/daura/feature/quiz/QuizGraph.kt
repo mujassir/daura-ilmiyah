@@ -23,6 +23,8 @@ import javax.inject.Inject
 import kotlinx.serialization.Serializable
 
 @Serializable internal data class RegisterForQuiz(val round: String)
+/** Enrolling with a name only, or changing that name. */
+@Serializable internal data class EnrollByName(val round: String)
 /** [isStep]: the last of the three steps of registering. */
 @Serializable internal data class QuizReminding(val round: String, val isStep: Boolean = false)
 @Serializable internal data class PlayQuiz(val round: String)
@@ -38,10 +40,14 @@ fun NavGraphBuilder.quizGraph(nav: NavController) {
     composable<RegisterForQuiz> { entry ->
         val round = entry.toRoute<RegisterForQuiz>().round
         ForGrownUps(back) {
-            RegisterScreen(round, back, onJustPlay = { nav.navigate(QuizReminding(round)) { popUpTo<RegisterForQuiz> { inclusive = true } } }) {
+            RegisterScreen(round, back, onJustPlay = { nav.navigate(EnrollByName(round)) { popUpTo<RegisterForQuiz> { inclusive = true } } }) {
                 nav.navigate(QuizReminding(round, isStep = true)) { popUpTo<RegisterForQuiz> { inclusive = true } }
             }
         }
+    }
+    composable<EnrollByName> { entry ->
+        val round = entry.toRoute<EnrollByName>().round
+        ForGrownUps(back) { NameScreen(round, back) { nav.navigate(QuizReminding(round)) { popUpTo<EnrollByName> { inclusive = true } } } }
     }
     composable<QuizReminding> { entry -> entry.toRoute<QuizReminding>().let { ForGrownUps(back) { RemindersScreen(it.round, it.isStep, back) } } }
     composable<PlayQuiz> { entry ->

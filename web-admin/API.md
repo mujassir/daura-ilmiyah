@@ -49,7 +49,7 @@ Notes on version 8:
   only set while a cancelled round is still shown and a new one is planned.
 - `me.rounds` is every quiz the player is registered for that has not ended and is not cancelled, earliest first, `round`
   included. The apps set, move and remove a registered player's reminders by this list. Reminders someone set without
-  registering ("Remind me to join") stay on the phone, follow that quiz by its `id` in `round` or `following`, and go when it is
+  registering ("Enroll with name only") stay on the phone, follow that quiz by its `id` in `round` or `following`, and go when it is
   cancelled or over.
   With `on: false` it is empty.
 - `on: false` hides the card. A token that is no longer known gives `me: null`, not an error.
@@ -70,12 +70,15 @@ Errors: `invalid` 400, `too_many` 429, `email_failed` 502, `not_configured` 503.
 ### `GET /v1/rounds/{id}/results` (Bearer player token, or the `key` from `welcome`)
 ```
 { roundId, title, startsAt, questions, prizePlayers, languages,
-  winners: [{ place, name, points }],
+  winners: [{ place, name, points, prize }],
   me: { name, registered, enrolled, points, right, total, averageMs|null, place|null } | null,
   review: [{ index, text:{en,ur,roman}, options:[{id, text:{en,ur,roman}}],
              correct, yourChoice|null, chapter, lesson|null }] }
 ```
-`prizePlayers` is how many enrolled players took part, for "5th place of 42". `averageMs` is over right answers. `place` is null unless enrolled with at least one point. `chapter` is 1 to 11; `lesson` is the lesson id in the
+`winners` is the top three as everyone sees it. `prize: true` is a prize player with that place. When fewer than three of them
+have a point, the spots that are left hold the best of the other players with `prize: false`: shown after the prize players and
+marked "Just playing", with the spot as `place`, but their own `me.place` stays null. A missing `prize` (an older server) means
+true. `prizePlayers` is how many enrolled players took part, for "5th place of 42". `averageMs` is over right answers. `place` is null unless enrolled with at least one point. `chapter` is 1 to 11; `lesson` is the lesson id in the
 app's Learn Salah book file. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
 
 ### `POST /v1/report` `{roundId, name, device}` -> 204
