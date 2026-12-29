@@ -47,6 +47,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** A page of the Qur'an has fewer letters than this. What is shared may be anything. */
+private const val FIND_AYAH_MOST = 4000
+
 /** Something to open: a tab, and a screen on top of it. */
 data class Place(val tab: Tab, val route: Any? = null)
 
@@ -119,8 +122,21 @@ class ShellViewModel @Inject constructor(
     fun open(link: String) {
         val place = place(link)
         if (place != null) _asked.value = place
+        else if (host(link) == Links.READ) viewModelScope.launch { continueReading() }
         else if (host(link) == Links.SHARE_VERSE || host(link) == Links.SHARE_HADITH) viewModelScope.launch { shareDaily(link) }
         else if (host(link) == "pair" || host(link) == "result" || host(link) == Links.QUIZ || ArabicPlace.isLink(link)) messages.openForParent(link)
+    }
+
+    /** Words shared with the app, or chosen in another app's text: the ayah they are from, in the Qur'an tab. With no words, it says so. */
+    fun findAyah(words: String) {
+        _asked.value = Place(Tab.Quran, Routes.FindAyah(words.trim().take(FIND_AYAH_MOST)))
+    }
+
+    /** The launcher's Continue Reading: the mushaf or the flowing text, whichever was read last, where it stopped. */
+    private suspend fun continueReading() {
+        people.ready.first { it }
+        people.who.first { !it.isChoosing }
+        _asked.value = Place(Tab.Quran, places.now()?.mushaf?.let { Routes.Mushaf(it.key) } ?: Routes.FlowingReader())
     }
 
     /** The share icon of the verse and the hadith widget. Once somebody is chosen, over Today. */

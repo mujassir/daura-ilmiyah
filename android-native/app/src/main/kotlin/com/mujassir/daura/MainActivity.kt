@@ -54,5 +54,8 @@ class MainActivity : FragmentActivity() {
         open(intent)
     }
 
-    private fun open(intent: Intent) { intent.data?.toString()?.let(model::open) }
+    private fun open(intent: Intent) {
+        if (intent.action == FindAyahActivity.ACTION) intent.getStringExtra(Intent.EXTRA_TEXT)?.let(model::findAyah)
+        else intent.data?.toString()?.let(model::open)
+    }
 }

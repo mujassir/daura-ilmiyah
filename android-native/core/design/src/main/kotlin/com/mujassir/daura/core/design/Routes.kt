@@ -22,6 +22,8 @@ object Routes {
     /** [kind]: `15`, `16` or `madinah`. [page] 0: the last page read. [verse]: a verse index from 0, or -1. */
     @Serializable data class Mushaf(val kind: String, val page: Int = 0, val verse: Int = -1, val listening: Boolean = false, val reading: Boolean = false)
     @Serializable data object OfflineRecitations
+    /** Finds the ayah that [words] are from, such as text shared from another app, and opens the Qur'an there. */
+    @Serializable data class FindAyah(val words: String)
     /** The switch for tajweed colours, whose colours, and what each means. */
     @Serializable data object TajweedColours
 
@@ -94,5 +96,7 @@ object Links {
     const val SHARE_VERSE = "share-verse"
     const val SHARE_HADITH = "share-hadith"
     const val QUIZ = "quiz"
+    /** The Qur'an where reading stopped: the launcher's Continue Reading. */
+    const val READ = "read"
     fun to(place: String) = "$SCHEME://$place"
 }

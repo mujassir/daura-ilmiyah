@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name" translatable="false">Daura</string>
+    <!-- In the share sheet and the menu of selected text. -->
+    <string name="find_ayah">Find Ayah</string>
+    <!-- A long press on the app's icon. -->
+    <string name="shortcut_read">Continue Reading</string>
+    <string name="shortcut_read_long">Continue reading the Qur\'an</string>
+    <string name="shortcut_prayer">Prayer Times</string>
+    <string name="shortcut_prayer_long">Today\'s prayer times</string>
+    <string name="shortcut_tracker">Prayer Tracker</string>
+    <string name="shortcut_tracker_long">Mark a prayer as prayed</string>
 </resources>
