@@ -12,6 +12,7 @@ Start here, then open the document for the part you are building. The order of w
 | [05 Recitation engine](05-recitation-engine.md) | Sound input, model, following, judging, limits, tests to port |
 | [06 Children, profiles, family](06-children-profiles-family.md) | Children, shared device, lock, sign-in, pairing, sync, service contract |
 | [07 Learn Arabic](07-learn-arabic.md) | The four-book course: lessons, sound, practice, quizzes, word cards, progress |
+| [08 Self Tazkiyah](08-self-tazkiyah.md) | Private self-review: levels, evidence, questions, plans, good deeds, daily review, lock, reminder |
 
 **How to read them.** iOS facts come from the code. Anything marked as an Android suggestion is advice and can change.
 The [agreed Android rules](#7-agreed-android-rules) come before both.
