@@ -2,6 +2,7 @@ package com.mujassir.daura.feature.arabic
 
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.reciteengine.SaidWord
 import com.mujassir.daura.reciteengine.SaidWord.Doubtful
 import com.mujassir.daura.reciteengine.SaidWord.Right
@@ -14,8 +15,9 @@ import org.junit.Test
 class ReportTest {
     private val voice = Voice(FloatArray(48000) { if (it in 16000..32000) 0.3f else 0.001f }, listOf(1.5, 2.0), 1.0..2.0)
     private fun line(id: Int, text: String, part: ArabicPart?, marks: List<SaidWord?>? = null, voice: Voice? = this.voice.takeIf { part != null }) =
-        DialogueReport.Line(id, ArabicLine(text, "", ""), part, marks, voice)
-    private fun report(vararg lines: DialogueReport.Line, together: Boolean = false, seconds: Double = 125.0) = DialogueReport("Lesson 1", "Book 1 · Unit 1 · Lesson 1", null, seconds, together, lines.toList())
+        DialogueReport.Line(id, ArabicLine(text, "", ""), part?.let(::ArabicSide), marks, voice)
+    private fun report(vararg lines: DialogueReport.Line, together: Boolean = false, seconds: Double = 125.0) =
+        DialogueReport("Lesson 1", "Book 1 · Unit 1 · Lesson 1", null, seconds, if (together) listOf(ArabicSide(ArabicPart.Male), ArabicSide(ArabicPart.Female)) else emptyList(), lines.toList())
 
     @Test fun `what is counted`() {
         val report = report(
@@ -28,6 +30,21 @@ class ReportTest {
         // Different ones first, each once, without the dot or question mark.
         assertEquals(listOf("القَلَمُ" to 2, "كِتَابٌ" to 1), report.focus.map { it.text to it.place })
         assertEquals("Arabic practice – Book 1, Unit 1, Lesson 1", report.fileName)
+    }
+
+    @Test fun `two partners by name`() {
+        val lines = listOf("نورة", "طيبة", "نورة", "هدى").map { ArabicLine("هٰذَا كِتَابٌ", "", "", who = it, part = ArabicPart.Female) }
+        val sides = ArabicSide.both(lines)
+        val report = DialogueReport("Lesson 1", "Book 1 · Unit 1 · Lesson 1", null, 60.0, sides, lines.mapIndexed { index, line ->
+            DialogueReport.Line(index, line, sides.first { it.says(line) }, listOf(Right, if (index == 1) Wrong else Right), voice, DialogueReport.sideOf(line, sides))
+        })
+        assertTrue(report.isTogether)
+        // The name comes last: at the start it would turn the line around.
+        assertEquals(listOf("7 of 8 words right", "4 of 4 lines said · 1 min", "4 of 4 words right · نورة", "3 of 4 words right · طيبة، هدى"), report.details)
+        // Each line in the colour of its side.
+        assertEquals(listOf(false, true, false, true), report.lines.map { it.side.isOther })
+        // Where one speaks alone, by their part.
+        assertEquals(listOf(true, false, false), listOf(ArabicPart.Female, ArabicPart.Male, null).map { DialogueReport.sideOf(ArabicLine("", "", "", part = it), emptyList()).isOther })
     }
 
     @Test fun `what it says`() {

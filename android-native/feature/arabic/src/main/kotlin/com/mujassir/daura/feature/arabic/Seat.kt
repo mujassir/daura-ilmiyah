@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.feature.arabic.Practice.Phase
@@ -52,24 +53,24 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Someone in the dialogue; [part] null is the app. Rings follow their voice while the microphone is open; waves go out
+ * Someone in the dialogue; [side] null is the app. Rings follow their voice while the microphone is open; waves go out
  * while the app speaks. Hidden from TalkBack, as the words under it say the same.
  */
 @Composable
-internal fun Seat(practice: Practice, state: Practice.State, part: ArabicPart?, isAlone: Boolean, size: Dp = 64.dp, named: Boolean = true) {
+internal fun Seat(practice: Practice, state: Practice.State, side: ArabicSide?, isAlone: Boolean, size: Dp = 64.dp, named: Boolean = true) {
     val speaker = practice.speaker(state)
-    val isTheirs = part != null && (speaker == part || speaker == ArabicPart.Everyone)
+    val isTheirs = side != null && (speaker == side || speaker == ArabicSide.Everyone)
     val isListening = state.phase == Phase.Listening && isTheirs && (state.isHearing || !state.hasMicrophone)
     // The app says this one's line, for them to hear first, or its own.
-    val isSpeaking = state.phase == Phase.Speaking && speaker == part
+    val isSpeaking = state.phase == Phase.Speaking && speaker == side
     val isHeard = state.phase == Phase.Heard && isTheirs
     val isActive = isListening || isSpeaking || isHeard
-    val tint = Daura.colors.of(part)
+    val tint = Daura.colors.of(side)
     val levels = practice.levels.collectAsStateWithLifecycle()
     val still = isStill()
     val seconds = if ((isListening || isSpeaking) && !still) rememberInfiniteTransition(label = "seat").animateFloat(0f, LOOP, infiniteRepeatable(tween((LOOP * 1000).toInt(), easing = LinearEasing)), label = "time")
     else remember { mutableFloatStateOf(0f) }
-    val character = practice.line(part, state.index)
+    val character = practice.line(side, state.index)
     Column(Modifier.scale(if (isActive || isAlone) 1f else 0.88f).clearAndSetSemantics {}, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
         // Drawn from the levels, so that nothing is laid out again 25 times a second.
         Box(Modifier.size(if (named) size + BARS * 2 else size, size * 1.3f).drawBehind {
@@ -92,14 +93,15 @@ internal fun Seat(practice: Practice, state: Practice.State, part: ArabicPart?, 
         }, Alignment.Center) {
             Box(Modifier.size(size).background(if (isActive) tint else Daura.colors.muted.copy(alpha = 0.55f), CircleShape), Alignment.Center) {
                 val icon = if (isHeard) Icons.Rounded.Check else if (isListening) Icons.Rounded.Mic else if (isSpeaking) Icons.AutoMirrored.Rounded.VolumeUp
-                    else when (part ?: character?.part) { ArabicPart.Male -> Icons.Rounded.Man; ArabicPart.Female -> Icons.Rounded.Woman; else -> Icons.Rounded.Person }
+                    else when (side?.part ?: character?.part) { ArabicPart.Male -> Icons.Rounded.Man; ArabicPart.Female -> Icons.Rounded.Woman; else -> Icons.Rounded.Person }
                 Icon(icon, null, Modifier.size(size * 0.55f), tint = Daura.colors.onTint)
             }
         }
         if (named) {
             val color = if (isActive) tint else Daura.colors.muted
             if (practice.way != PracticeWay.Myself) character?.who?.let { ArabicLabel(it, size = 18.sp, color = color) }
-            val role = if (practice.way.isShared) part?.title else if (part == null) null else "Me"
+            // A partner by name has it above already.
+            val role = if (practice.way.isShared) side?.title.takeIf { side?.who == null } else if (side == null) null else "Me"
             if (role != null) Text(role, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.Center)
         }
     }

@@ -94,7 +94,7 @@ internal class PracticeModel @Inject constructor(saved: SavedStateHandle, privat
     private val audio: WordAudio, private val clips: ArabicClips, @ApplicationContext private val context: Context,
 ) : ViewModel(), VoiceSource {
     private val place = ArabicPlace(saved["unit"] ?: "", saved["lesson"] ?: 1)
-    private val way = PracticeWay.entries.firstOrNull { it.name == saved.get<String>("way") } ?: PracticeWay.Myself
+    private val way = saved.get<String>("way")
     val title = "Lesson ${place.lesson}"
     private val _practice = MutableStateFlow<Practice?>(null)
     val mayListen get() = stage.mayListen
@@ -110,8 +110,8 @@ internal class PracticeModel @Inject constructor(saved: SavedStateHandle, privat
 
     /** How the practice went, by now. */
     fun report(practice: Practice): DialogueReport = practice.state.value.let { state ->
-        DialogueReport(title, position, topic, state.seconds, practice.way.isShared, practice.items.mapIndexed { index, item ->
-            DialogueReport.Line(index, item.line, practice.way.roles.speaker(item.line), state.said[index], state.voices[index])
+        DialogueReport(title, position, topic, state.seconds, if (practice.way.isShared) practice.sides else emptyList(), practice.items.mapIndexed { index, item ->
+            DialogueReport.Line(index, item.line, practice.speaker(item.line), state.said[index], state.voices[index], DialogueReport.sideOf(item.line, practice.sides))
         })
     }
 
@@ -126,7 +126,7 @@ internal class PracticeModel @Inject constructor(saved: SavedStateHandle, privat
             position = position(place, course)
             topic = course.lesson(place)?.title
             val lines = content.lesson(place)?.dialogue.orEmpty()
-            if (lines.isNotEmpty()) _practice.value = Practice(way, items(place, lines, "d"), stage, viewModelScope)
+            if (lines.isNotEmpty()) _practice.value = Practice(PracticeWay.of(way, lines), items(place, lines, "d"), stage, viewModelScope)
         }
         viewModelScope.launch { stage.trouble.collect { _practice.value?.pause() } }
         viewModelScope.launch { stage.prepare() }

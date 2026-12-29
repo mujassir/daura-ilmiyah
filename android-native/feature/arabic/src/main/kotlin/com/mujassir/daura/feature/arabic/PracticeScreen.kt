@@ -76,7 +76,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.content.arabic.ArabicLine
-import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.ArabicText
 import com.mujassir.daura.core.design.Daura
@@ -146,16 +146,15 @@ private fun Together(practice: Practice, state: Practice.State, title: String, o
         if (practice.way == PracticeWay.SideBySide) Control("Swap places", Icons.Rounded.SwapHoriz, onClick = practice::swap)
         PronunciationMenu(options.pronunciation, filled = true, onPronunciation)
     }
-    val seats: List<ArabicPart?> = when (practice.way) {
-        PracticeWay.Myself -> listOf(ArabicPart.Everyone)
-        PracticeWay.Male -> listOf(ArabicPart.Male, null)
-        PracticeWay.Female -> listOf(ArabicPart.Female, null)
-        else -> listOf(state.far.other, state.far)
+    val seats: List<ArabicSide?> = when (val way = practice.way) {
+        PracticeWay.Myself -> listOf(ArabicSide.Everyone)
+        is PracticeWay.Side -> listOf(way.mine, null)
+        else -> listOf(practice.near(state), state.far)
     }
     val lines: @Composable (Modifier) -> Unit = { Centered(it) { Lines(practice, state, options) } }
     val controls: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.padding(16.dp).widthIn(max = 620.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth()) { for (part in seats) Box(Modifier.weight(1f), Alignment.TopCenter) { Seat(practice, state, part, seats.size == 1) } }
+            Row(Modifier.fillMaxWidth()) { for (side in seats) Box(Modifier.weight(1f), Alignment.TopCenter) { Seat(practice, state, side, seats.size == 1) } }
             TurnLabel(practice, state, speaks = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Control("Back", Icons.Rounded.SkipPrevious, state.index > 0, practice::back)
@@ -191,7 +190,7 @@ private fun Lines(practice: Practice, state: Practice.State, options: ArabicOpti
     state.said.keys.filter { it < state.index }.maxOrNull()?.let { last -> SaidText(practice.items[last].line, state.said[last], 20.sp, Modifier.padding(horizontal = 16.dp)) }
     AnimatedContent(state.index, transitionSpec = { slideInVertically { it / 2 } + fadeIn() togetherWith fadeOut() }, label = "line") { index ->
         val line = practice.items[index].line
-        LineCard(line, Daura.colors.of(practice.way.roles.speaker(line)), if (index == state.index) practice.marks(state) else state.said[index], options, word = state.word.takeIf { index == state.index })
+        LineCard(line, Daura.colors.of(practice.speaker(line)), if (index == state.index) practice.marks(state) else state.said[index], options, word = state.word.takeIf { index == state.index })
     }
     practice.items.getOrNull(state.index + 1)?.let { next ->
         Column(Modifier.padding(horizontal = 16.dp).clearAndSetSemantics {}) {
@@ -249,8 +248,8 @@ private fun WithoutMicrophone(onSettings: () -> Unit) = Column(horizontalAlignme
     TextButton(onSettings) { Text("Open Settings") }
 }
 
-/** Whose turn it is. [part]: said to this partner only. */
-internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPart? = null): String = when (state.phase) {
+/** Whose turn it is. [side]: said to this partner only. */
+internal fun turnText(practice: Practice, state: Practice.State, side: ArabicSide? = null): String = when (state.phase) {
     Phase.Ready, Phase.Finished -> ""
     Phase.Paused -> "Paused"
     Phase.Speaking -> if (practice.speaker(state) == null) "Listen" else if (state.repeats > 0) "Listen, then try again" else "Listen, then say it"
@@ -259,12 +258,13 @@ internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPar
         val speaker = practice.speaker(state)
         when {
             speaker == null -> ""
-            part != null && speaker != part && speaker != ArabicPart.Everyone -> "Listen to your partner"
+            side != null && speaker != side && speaker != ArabicSide.Everyone -> "Listen to your partner"
             state.hasMicrophone && !state.isHearing -> "One moment…"
             state.hasStarted -> "Listening…"
             state.repeats > 0 -> "Try again: say the whole line"
-            speaker == ArabicPart.Everyone && practice.way != PracticeWay.Myself -> "Say it together"
-            practice.way == PracticeWay.SideBySide -> "${speaker.title}: say it out loud"
+            speaker == ArabicSide.Everyone && practice.way != PracticeWay.Myself -> "Say it together"
+            // An Arabic name at the start would turn the sentence around.
+            practice.way == PracticeWay.SideBySide -> practice.character(state)?.let { "Your turn, $it" } ?: "${speaker.title}: say it out loud"
             else -> "Your turn: say it out loud"
         }
     }
@@ -272,14 +272,14 @@ internal fun turnText(practice: Practice, state: Practice.State, part: ArabicPar
 
 /** [speaks]: TalkBack says whose turn it is, once for each line, as the microphone would hear it say more. */
 @Composable
-private fun TurnLabel(practice: Practice, state: Practice.State, part: ArabicPart? = null, speaks: Boolean = false) {
+private fun TurnLabel(practice: Practice, state: Practice.State, side: ArabicSide? = null, speaks: Boolean = false) {
     val speaker = practice.speaker(state)
-    val turn = "Line ${state.index + 1}: " + if (speaker == null) "the app speaks" else if (speaker == ArabicPart.Everyone || !practice.way.isShared) "your turn" else "${speaker.title}, your turn"
+    val turn = "Line ${state.index + 1}: " + if (speaker == null) "the app speaks" else if (speaker == ArabicSide.Everyone || !practice.way.isShared) "your turn" else "${practice.character(state) ?: speaker.title}, your turn"
     val again = if (state.repeats > 0) ", once more" else ""
     Text(
-        turnText(practice, state, part), if (!speaks) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (state.phase != Phase.Paused) contentDescription = turn + again },
+        turnText(practice, state, side), if (!speaks) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (state.phase != Phase.Paused) contentDescription = turn + again },
         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (state.phase == Phase.Heard) Daura.colors.green else Daura.colors.ink,
-        textAlign = if (part == null) TextAlign.Center else TextAlign.Start, minLines = 1,
+        textAlign = if (side == null) TextAlign.Center else TextAlign.Start, minLines = 1,
     )
 }
 
@@ -302,22 +302,22 @@ private fun FaceToFace(practice: Practice, state: Practice.State, options: Arabi
         }
         if (!state.hasMicrophone) WithoutMicrophone(onSettings)
     }
-    Half(practice, state, state.far.other, options, Modifier.weight(1f), speaks = true)
+    Half(practice, state, practice.near(state), options, Modifier.weight(1f), speaks = true)
 }
 
 /** What one partner sees: the line, bright when it is theirs. */
 @Composable
-private fun Half(practice: Practice, state: Practice.State, part: ArabicPart, options: ArabicOptions, modifier: Modifier, speaks: Boolean = false) {
+private fun Half(practice: Practice, state: Practice.State, side: ArabicSide, options: ArabicOptions, modifier: Modifier, speaks: Boolean = false) {
     val speaker = practice.speaker(state)
-    val isMine = speaker == part || speaker == ArabicPart.Everyone
-    val tint = Daura.colors.of(part)
+    val isMine = speaker == side || speaker == ArabicSide.Everyone
+    val tint = Daura.colors.of(side)
     Column(modifier.fillMaxWidth().background(if (isMine) tint.copy(alpha = 0.12f) else Color.Transparent).padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Centered(Modifier.weight(1f).widthIn(max = 620.dp).alpha(if (isMine) 1f else 0.45f)) { LineCard(practice.line(state), Daura.colors.of(speaker), practice.marks(state), options, compact = true, word = state.word) }
         Row(Modifier.widthIn(max = 620.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Seat(practice, state, part, isAlone = false, size = 44.dp, named = false)
+            Seat(practice, state, side, isAlone = false, size = 44.dp, named = false)
             Column(Modifier.weight(1f)) {
-                practice.line(part, state.index)?.who?.let { ArabicLabel(it, size = 17.sp, color = tint) }
-                TurnLabel(practice, state, part, speaks)
+                practice.line(side, state.index)?.who?.let { ArabicLabel(it, size = 17.sp, color = tint) }
+                TurnLabel(practice, state, side, speaks)
             }
             if (isMine) PlayLine(practice, state)
         }
