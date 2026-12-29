@@ -301,6 +301,9 @@ struct ReadingEarHelp: View {
     /// Something else opened the app: a link, a widget or a notification. It may come before `start` or after it.
     func skip() { (isShown, isSkipped) = (false, true) }
 
+    /// Siri was asked to go on reading: the reader opens, whatever was open before.
+    func open() { isShown = true }
+
     func start() {
         guard !isSkipped, ReadingAyah.isOpen, ReadingAyah.marked != nil || UserDefaults.standard.bool(forKey: ReadingEar.key) else { return }
         var still = Transaction()

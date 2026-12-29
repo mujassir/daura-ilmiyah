@@ -59,6 +59,11 @@ struct QuranListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if !searching {
+                    Button("Scan a Page", systemImage: "text.viewfinder") { AyahScan.shared.asked = .camera }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if !searching {
                     Button("Search", systemImage: "magnifyingglass") {
                         _tab.searchStarted()
                         searching = true
@@ -69,6 +74,7 @@ struct QuranListView: View {
         .modifier(SearchWhenAsked(query: $query, isSearching: $searching, prompt: tab.prompt))
         .onChange(of: searching) { _, isOn in if !isOn { _tab.searchEnded() } }
         .task { await MushafModel.shared.loadText() }
+        .navigationDestination(item: Bindable(SiriRoute.shared).surah) { FlowingReaderView(startSurah: $0) }
         .task { if chapters.isEmpty { await load() } }
         .refreshable { await load() }
     }

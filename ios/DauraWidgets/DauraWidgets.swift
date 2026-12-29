@@ -11,6 +11,7 @@ struct DauraWidgets: WidgetBundle {
         HadithWidget()
         QiblaWidget()
         SalahActivityWidget()
+        ScanQuranPageControl()
     }
 }
 

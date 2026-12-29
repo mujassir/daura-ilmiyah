@@ -35,6 +35,17 @@
 	<string>$(FAMILY_API_URL)</string>
 	<key>GoogleClientID</key>
 	<string>$(GOOGLE_CLIENT_ID)</string>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Dawra</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Daura Ilmiyah</string>
+		</dict>
+	</array>
 	<key>QuizAPIURL</key>
 	<string>$(QUIZ_API_URL)</string>
 	<key>UIBackgroundModes</key>

@@ -13,6 +13,8 @@ struct DauraApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         WidgetSync.start(model)
+        // Siri learns the surahs' names, for "Play Surah Yasin in Daura".
+        DauraShortcuts.updateAppShortcutParameters()
         FamilyDevice.start()
         Profiles.shared.start(model)
     }
@@ -132,6 +134,13 @@ struct RootView: View {
         }
     }
 
+    /// Looks for the ayah of words that were shared with the app.
+    private func takeSharedText() {
+        guard let words = SharedText.take() else { return }
+        ReadingAgain.shared.skip()
+        AyahScan.shared.asked = .words(words)
+    }
+
     /// Closes what is open over the app first: joining is open for a short time only.
     private func openQuiz() {
         guard !quiz.isShown else { return quiz.openAgain() }
@@ -222,6 +231,20 @@ struct RootView: View {
         }
         // Somebody else uses the app now, or Myself was locked. The round goes on, and the card leads back to it.
         .onChange(of: profiles.isMyself) { _, isMyself in if !isMyself { quiz.close() } }
+        .modifier(AyahScanCover(waits: profiles.isChoosing))
+        // Siri: "Open Surah Yasin", and "Continue reading". The Qur'an tab opens the surah itself.
+        .onChange(of: SiriRoute.shared.surah, initial: true) { _, surah in
+            guard surah != nil else { return }
+            ReadingAgain.shared.skip()
+            (tab, section) = (.quran, .quran)
+        }
+        .onChange(of: SiriRoute.shared.continues, initial: true) { _, asked in
+            guard asked > 0 else { return }
+            (tab, section) = (.today, .today)
+            ReadingAgain.shared.open()
+        }
+        // The share sheet could not open the app, so the words waited for it.
+        .onChange(of: phase, initial: true) { _, now in if now == .active { takeSharedText() } }
         .onOpenURL { url in
             // The link says where to go.
             ReadingAgain.shared.skip()
@@ -232,6 +255,9 @@ struct RootView: View {
             }
             if QuizLink.isLink(url) { return quiz.asked += 1 }
             if ArabicPlace.isLink(url) { return open(.arabic(ArabicPlace(link: url))) }
+            // Words from the share sheet, to find their ayah; or the camera, on a page of the Qur'an.
+            if SharedText.isLink(url) { return takeSharedText() }
+            if SharedText.isScanLink(url) { return AyahScan.shared.asked = .camera }
             guard let link = DauraLink(url: url) else { return }
             tab = AppTab(link)
             showPrayer = [.prayer, .tracker, .qibla].contains(link)
