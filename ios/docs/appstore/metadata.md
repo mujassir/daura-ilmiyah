@@ -83,6 +83,21 @@ quran,qaida,noorani,hifz,nazra,tajweed,tilawat,recitation,memorize,prayer times,
 • Translations are now two in English and two in Urdu.
 ```
 
+## Version 1.1.9
+
+**What's New in This Version** (4,000)
+
+```
+New in Daura 1.1.9
+
+• Tasbeeh: count your dhikr with a tap. The tasbeeh after salah with its 33, 33 and 34, three more with a target of 100, or a free counter. See the last two weeks. On Today and on the Prayer screen.
+• Self Tazkiyah: a private self-review in Learn, with ayat and hadith, questions to ask yourself, your own plans and a daily review. You can lock it, and what you write stays on your device.
+• Scan a Page: point the camera at a page of the Qur'an and Daura opens the ayah it reads. Find Ayah in the share sheet does the same for text you share.
+• Ask Siri for the next prayer or today's times, to mark a prayer, play a surah or read on. In Shortcuts and Spotlight too.
+• Daura Live Quiz: try a demo with three practice questions, and see between questions that your answer is in.
+• Bug fixes and improvements.
+```
+
 ## App Privacy
 
 **Without the Family feature in the build** (`FAMILY_API_URL` empty): Data Not Collected.
