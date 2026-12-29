@@ -57,3 +57,52 @@ The app works fully without an account. Settings > Account Setup lets a parent s
 
 A fixed review code needs a reviewer account on the service; set one up before submitting, or give Sign in with Apple as the way in.
 
+
+## Version 1.1.9 (as submitted on 30 December 2026)
+
+This is the text in App Store Connect for 1.1.9 (19), 3970 characters. It replaces the 1.0 block above, which is kept only for its history. For the next version, change the "NEW IN" part and keep the rest true to the code.
+
+```
+NEW IN 1.1.9
+- Tasbeeh (Today card, and Prayer > Tasbeeh): a dhikr counter. Counts stay on the device.
+- Self Tazkiyah (Learn > Self Tazkiyah): a private self-review with ayat and hadith. What a person writes is one file on the device, left out of backups and never sent anywhere. Optional Face ID lock and an optional local reminder. Its pages carry a note that a scholar's review of the texts is still under way. Child profiles do not see it.
+- Scan a Page (Qur'an tab > Scan a Page): the camera reads Arabic text on the device with VisionKit and opens the matching ayah. No picture is kept or sent. Needs a physical device. "Find Ayah" in the share sheet does the same for shared text.
+- Siri, Spotlight and Shortcuts (App Intents): next prayer, prayer times, mark a prayer, play or open a surah, continue reading, verse and hadith of the day.
+- Daura Live Quiz: "Try a demo" (Learn > Daura Live Quiz) shows three practice questions at any time. A live quiz only runs at its scheduled time.
+
+DAURA LIVE QUIZ
+A free quiz on Learn Salah that everyone plays at the same time. A player can enroll with a name only (kept on the device), or, to be considered for the prize round, with a name and an email and the code we send there; our team approves players. Winners are decided by score, not chance. Entry is free and nothing can be bought. We run the quiz and give the prizes; Apple is not a sponsor or involved. An enrollment can be deleted in the quiz. The quiz keeps name, email, answers and a device id.
+
+ASK AI
+Type or speak a question, e.g. "dua for travelling". Before the first question a sheet explains that it goes through our Cloudflare service to Claude (Anthropic) and asks Allow or Search Without AI. The AI only finds places in the app and writes no answers. Questions are not stored by us. A child's profile or device never uses the AI.
+
+OPTIONAL FAMILY ACCOUNT
+The app works fully without an account.
+- To review: Settings > Account Setup > Sign In > Sign in with Apple (or Google). Any Apple Account works; no demo account is needed.
+- Before anything about a child is sent, the parent reads what is kept and must agree.
+- Add Child, then plan lessons under Learn. Profiles on one device need no account: Account Setup > Share With My Children.
+- Deletion: Account Setup > Account and Data > Delete My Account, or Delete My Family's Data.
+- Voice recordings and camera clips are sent only if the parent turns on Sync Voice Recording / Sync Video Recording. Both are off by default; clips are deleted from the server after 30 days.
+- Camera: films the child in a quiz or a Qaida lesson when the parent turns that on, scans the connection code, and reads a page in Scan a Page.
+
+1. PURPOSE AND AUDIENCE
+A free Qur'an learning app for Muslim students of any age, their parents and teachers. No ads or purchases.
+
+2. MAIN FEATURES
+a) Today: next prayer, tracker, verse of the day; Prayer has times, Qibla (physical device) and optional reminders.
+b) Qur'an tab: read with translation; Play for a reciter (background audio); page-by-page mushafs.
+c) Learn > Noorani Qaida: tap a letter to hear it.
+d) Learn > Nazra Quran: tap "Download (41 MB)" once (speech model), then Start. It plays an ayah, listens while you recite and marks each word.
+
+3. EXTERNAL SERVICES
+No third-party SDKs, analytics, ads or payments.
+- daura-search.mujassir.com (ours, Cloudflare): Ask AI, using Anthropic's Claude.
+- daura-family.mujassir.com, daura-quiz.mujassir.com (ours, Cloudflare): family account, live quiz.
+- Sign in with Apple; Google sign-in in a web session.
+- api.quran.com, api.qurancdn.com, audio.qurancdn.com, static.qurancdn.com, quran.com, everyayah.com, quranenc.com: Qur'an text, translations, audio, fonts.
+- audio.mujassir.com, content.mujassir.com (ours): lesson audio, hadith text, speech model (data only).
+- duare-shariye.fly.dev (ours): Qur'an search.
+- itunes.apple.com: Check for Updates.
+
+Privacy policy: https://mujassir.com/daura-ilmiyah/privacy/
+```
