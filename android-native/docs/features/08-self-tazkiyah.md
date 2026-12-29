@@ -30,7 +30,7 @@ It opens from Learn, and from the sidebar on a tablet. A child's profile or devi
 - **No verdict on a person.** Matters of creed, and what is not a sin, have nothing to tick. "Unsure" decides nothing.
 - **No score,** and no comparison with others.
 - **Suicide:** the page opens with where to get help, shows no level, and asks nothing.
-- **Reminders** are off at first and only say "Time for your review." There is at most one regular and one for the next review.
+- **Reminders** are off at first and only say "Time for your review." There is at most one regular and one for each review day. Android plans the next whenever one rings; iOS cannot while it is closed, so it keeps the three soonest review days waiting and plans them again when the app opens.
 - **A file that cannot be read is never written over.** The person can try again or delete it.
 - An entry's `id` is kept with what a person writes, so it never changes.
 

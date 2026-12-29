@@ -44,10 +44,10 @@ final class TazkiyahStore {
 
     func change(_ edit: (inout TazkiyahRecord) -> Void) {
         guard isOpen else { return }
-        let review = record.nextReview(from: TazkiyahDay.of(.now))
+        let reviews = TazkiyahReminder.reviewDays(record, from: TazkiyahDay.of(.now))
         edit(&record)
         save()
-        if record.nextReview(from: TazkiyahDay.of(.now)) != review { Task { await TazkiyahReminder.renew(record) } }
+        if TazkiyahReminder.reviewDays(record, from: TazkiyahDay.of(.now)) != reviews { Task { await TazkiyahReminder.renew(record) } }
     }
 
     private func save() {
@@ -104,11 +104,16 @@ enum TazkiyahReminder {
         var time = 21 * 60
     }
 
-    /// `SalahAlertPlan.most` leaves room for these.
-    static let most = 2
+    /// How many review days wait at once. Each rings once, so a later plan's day must already wait when an earlier one rings:
+    /// iOS does not let Daura plan the next while it is closed.
+    static let reviews = 3
+    /// `SalahAlertPlan.most` leaves room for these: the regular one and the review days.
+    static let most = 1 + reviews
     static let title = "Daura"
     static let body = "Time for your review."
     private static let regular = "tazkiyah-regular", review = "tazkiyah-review"
+    /// The first keeps the name it had when there was only one, so that one is taken away too.
+    private static let reviewIDs = (0..<reviews).map { $0 == 0 ? review : "\(review)-\($0 + 1)" }
     private static let oftenKey = "tazkiyah.reminder", timeKey = "tazkiyah.reminder.time"
 
     static var choice: Choice {
@@ -137,18 +142,35 @@ enum TazkiyahReminder {
         return parts
     }
 
-    /// On the day of the next review, today's included until its time has passed.
-    static func reviewTime(_ record: TazkiyahRecord, _ choice: Choice, now: Date) -> DateComponents? {
+    /// The review days that get a reminder: the soonest `reviews` of them.
+    static func reviewDays(_ record: TazkiyahRecord, from day: String) -> [String] { Array(record.reviews(from: day).prefix(reviews)) }
+
+    /// On the days of the next reviews, today's included until its time has passed.
+    static func reviewTimes(_ record: TazkiyahRecord, _ choice: Choice, now: Date) -> [DateComponents] {
         let today = TazkiyahDay.of(now), clock = Calendar.current.dateComponents([.hour, .minute], from: now)
         let isOver = (clock.hour ?? 0) * 60 + (clock.minute ?? 0) >= choice.time
-        guard let parts = record.nextReview(from: isOver ? TazkiyahDay.add(1, to: today) : today)?.split(separator: "-").compactMap({ Int($0) }), parts.count == 3 else { return nil }
-        return DateComponents(calendar: Calendar(identifier: .gregorian), year: parts[0], month: parts[1], day: parts[2], hour: choice.time / 60, minute: choice.time % 60)
+        return reviewDays(record, from: isOver ? TazkiyahDay.add(1, to: today) : today).compactMap { day in
+            let parts = day.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3 else { return nil }
+            return DateComponents(calendar: Calendar(identifier: .gregorian), year: parts[0], month: parts[1], day: parts[2], hour: choice.time / 60, minute: choice.time % 60)
+        }
+    }
+
+    /// The soonest of `reviewTimes`.
+    static func reviewTime(_ record: TazkiyahRecord, _ choice: Choice, now: Date) -> DateComponents? { reviewTimes(record, choice, now: now).first }
+
+    /// When Daura opens: the review days that came into reach since it last planned them. Not for a child, who has no Self Tazkiyah.
+    @MainActor static func renewOnOpen() async {
+        guard !Family.isChildDevice else { return }
+        let store = TazkiyahStore.shared
+        store.open()
+        if store.isOpen { await renew(store.record) }
     }
 
     static func renew(_ record: TazkiyahRecord) async {
         let center = UNUserNotificationCenter.current(), choice = Self.choice
-        center.removePendingNotificationRequests(withIdentifiers: [regular, review])
-        let times = [(regular, regularTime(choice), true), (review, reviewTime(record, choice, now: .now), false)]
+        center.removePendingNotificationRequests(withIdentifiers: [regular] + reviewIDs)
+        let times = [(regular, regularTime(choice), true)] + zip(reviewIDs, reviewTimes(record, choice, now: .now)).map { ($0, Optional($1), false) }
         for (id, time, repeats) in times {
             guard let time else { continue }
             let content = UNMutableNotificationContent()
