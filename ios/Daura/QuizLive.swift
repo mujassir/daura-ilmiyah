@@ -38,6 +38,26 @@ struct QuizPlay: Equatable {
         }
     }
 
+    /// What the pause after a question is about. Never whether the answer was right: nobody here knows.
+    enum Pause: Equatable { case answered, missed }
+
+    /// In the pause between two questions: was this one answered in time?
+    var pause: Pause? {
+        guard closed != nil, question != nil else { return nil }
+        return choice != nil && answer != .late ? .answered : .missed
+    }
+
+    /// What the pause says: its title, a line under it, and what comes.
+    var pauseWords: (title: String, text: String, next: String)? {
+        guard let pause, let question else { return nil }
+        let isLast = question.index + 1 == question.total
+        let next = isLast ? "Working out the results" : "Loading the next question"
+        switch pause {
+        case .answered: return ("Answer submitted", "Locked in. The right answers come at the end.", next)
+        case .missed: return ("You missed this one", isLast ? "No worries. Your results are on their way." : "No worries, the quiz is still on. Get ready for the next one.", next)
+        }
+    }
+
     /// What stands under the options: how the answer stands, and in the pause what comes. Never whether it was right: nobody here knows.
     func lines(now: Int64) -> [String] {
         guard let question else { return [] }

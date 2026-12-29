@@ -359,7 +359,7 @@ class QuizScreensTest {
         var state by mutableStateOf(state(Stage.Question, question()))
         show { Live(state) }
         see("Question 2 of 5", "A made-up question?", "Tap once.", "Leave")
-        miss(*telling.toTypedArray(), "Next question")
+        miss(*telling.toTypedArray(), "Loading the next question")
         compose.onNodeWithText("Five").assertIsEnabled().performClick()
         assertEquals(listOf(1 to "o2"), chosen)
         fun top() = compose.onNodeWithText("Five").fetchSemanticsNode().boundsInRoot.top
@@ -375,26 +375,31 @@ class QuizScreensTest {
         save("sent")
 
         state = state(Stage.Question, question(choice = "o2", isSent = true, isClosed = true, gone = 20_600))
-        see("Answer sent", "Next question")
-        miss(*telling.toTypedArray(), "Time is up")
+        // The pause: that the answer is in, and that the next question is coming. Nothing of right or wrong.
+        see("Answer submitted", "Loading the next question")
+        miss("wrong", "Wrong", "Right", "point", "in 2", "You missed this one", "Answer sent")
         assertEquals(1, said("0 seconds left"))
         assertEquals(before, top())
         save("pause")
         state = state(Stage.Question, question(choice = "o2", isSent = true, isClosed = true, gone = 20_600).copy(index = 4))
-        see("Working out the results…")
-        miss("Next question")
+        see("Answer submitted", "Working out the results")
+        miss("Loading the next question")
     }
 
     @Test fun `a missed question, closed by its own time`() {
         var state by mutableStateOf(state(Stage.Question, question(gone = 20_000)))
         show { Live(state) }
         // The server has not said "closed" yet.
-        see("Time is up", "Next question")
+        see("You missed this one", "No worries, the quiz is still on. Get ready for the next one.", "Loading the next question")
+        miss(*telling.toTypedArray(), "Answer submitted")
         for (option in options) compose.onNodeWithText(option.text.en).assertIsNotEnabled()
-        state = state(Stage.Question, question(isLate = true, isClosed = true, gone = 20_600))
-        see("Too late")
-        miss(*telling.toTypedArray())
         save("missed")
+        // Tapped, but the server did not take it any more: a miss as well.
+        state = state(Stage.Question, question(choice = "o2", isLate = true, isClosed = true, gone = 20_600))
+        see("You missed this one")
+        miss(*telling.toTypedArray(), "Answer submitted")
+        state = state(Stage.Question, question(isClosed = true, gone = 20_600).copy(index = 4))
+        see("You missed this one", "No worries. Your results are on their way.", "Working out the results")
     }
 
     @Test fun `the timer goes by the question's own times`() {

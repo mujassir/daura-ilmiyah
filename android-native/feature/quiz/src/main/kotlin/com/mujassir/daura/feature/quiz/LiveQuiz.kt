@@ -53,7 +53,12 @@ data class LiveQuestion(
     val isClosed: Boolean = false,
     /** Shown by the server's time from what was sent ahead. The server has not opened it itself yet, as far as this phone knows. */
     val isAhead: Boolean = false,
-)
+    /** When the next question comes, once the server has said so. */
+    val pauseUntil: Long = 0,
+) {
+    /** Not answered in time. Whether an answer was right is known to nobody here. */
+    val isMissed get() = choice == null || isLate
+}
 
 /**
  * The live round: joins, comes back after a lost connection, and keeps what the server said. It belongs to the app and not
@@ -228,7 +233,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             is LiveMessage.Closed -> {
                 clock.heard(message.serverTime)
                 // The server's word on what was answered is the one that counts.
-                change(message.index) { it.copy(choice = message.yourChoice, isSent = message.yourChoice != null, isLate = message.yourChoice == null && (it.isLate || it.choice != null), isClosed = true) }
+                change(message.index) { it.copy(choice = message.yourChoice, isSent = message.yourChoice != null, isLate = message.yourChoice == null && (it.isLate || it.choice != null), isClosed = true, pauseUntil = message.until) }
             }
             is LiveMessage.Finished -> { finish(); return End.Over }
             LiveMessage.Cancelled -> { _state.update { it.copy(stage = LiveState.Stage.Cancelled) }; return End.Over }

@@ -35,7 +35,7 @@ internal data class QuizDemo(
                 one.done % 2 == 0 -> items[index].let {
                     one.state.copy(stage = LiveState.Stage.Question, question = LiveQuestion(index, items.size, it.text, it.options.shuffledFor(device, ROUND, index), time, time + ANSWER))
                 }
-                else -> one.state.copy(question = one.state.question?.copy(isClosed = true))
+                else -> one.state.copy(question = one.state.question?.copy(isClosed = true, pauseUntil = time + PAUSE))
             }
             one = one.copy(state = next, done = one.done + 1)
         }

@@ -549,6 +549,46 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(last.lines(now: 21_500), ["Time is up", "Working out the results…"])
     }
 
+    /// In the pause: that the answer is in or that the question was missed, and never whether it was right.
+    func testThePauseSaysWhatHappenedAndWhatComes() {
+        var answered = QuizPlay(), missed = QuizPlay(), late = QuizPlay(), last = QuizPlay()
+        for index in [0, 4] {
+            var play = QuizPlay()
+            play.hear(question(index))
+            XCTAssertNil(play.pause)
+            XCTAssertNil(play.pauseWords)
+            if index == 0 { (answered, missed, late) = (play, play, play) } else { last = play }
+        }
+        XCTAssertTrue(answered.tap("a", now: 5000))
+        answered.hear(.accepted(index: 0, choice: "a"))
+        XCTAssertNil(answered.pause) // not before the time is over
+        answered.hear(.closed(QuizClosed(index: 0, yourChoice: "a", until: 23_000)))
+        XCTAssertEqual(answered.pause, .answered)
+        XCTAssertEqual(answered.pauseWords?.title, "Answer submitted")
+        XCTAssertEqual(answered.pauseWords?.next, "Loading the next question")
+
+        missed.hear(.closed(QuizClosed(index: 0, yourChoice: nil, until: 23_000)))
+        XCTAssertEqual(missed.pause, .missed)
+        XCTAssertEqual(missed.pauseWords?.title, "You missed this one")
+        XCTAssertEqual(missed.pauseWords?.text, "No worries, the quiz is still on. Get ready for the next one.")
+
+        // Tapped, but the server did not take it any more.
+        XCTAssertTrue(late.tap("a", now: 20_900))
+        late.hear(.closed(QuizClosed(index: 0, yourChoice: nil, until: 23_000)))
+        XCTAssertEqual(late.pause, .missed)
+
+        last.hear(.closed(QuizClosed(index: 4, yourChoice: nil, until: 23_000)))
+        XCTAssertEqual(last.pauseWords?.text, "No worries. Your results are on their way.")
+        XCTAssertEqual(last.pauseWords?.next, "Working out the results")
+        for words in [answered.pauseWords, missed.pauseWords, last.pauseWords] {
+            let all = [words?.title, words?.text, words?.next].compactMap { $0 }.joined(separator: " ").lowercased()
+            XCTAssertFalse(all.contains("correct") || all.contains("wrong") || all.contains("right answer is"))
+        }
+        // The next question ends the pause.
+        answered.hear(question(1))
+        XCTAssertNil(answered.pause)
+    }
+
     /// The server keeps the first answer it got, which may be another than the one sent again, and may say so after the question closed.
     func testAcceptedCountsWhateverItHoldsAndWhenever() {
         var other = QuizPlay(), after = QuizPlay()
