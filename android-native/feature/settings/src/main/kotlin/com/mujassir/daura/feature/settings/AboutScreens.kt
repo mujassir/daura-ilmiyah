@@ -90,6 +90,7 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
         News("Self Tazkiyah", "A private self-review, in Learn: 40 practices with their ayat and hadith, questions to ask yourself, your own plans and a daily review. You can lock it, and what you write stays on this device.", Icons.Rounded.Spa, Tints.pink),
         News("Try a Quiz demo", "Three practice questions, 15 seconds each, on your phone alone. Nothing is saved, and these questions are never in the real quiz. Find it on the Daura Live Quiz page.", Icons.Rounded.EmojiEvents, gold),
         News("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this device until you join, and you can delete the enrollment at any time.", Icons.Rounded.PersonAdd, Tints.blue),
+        News("Practise as any speaker", "In Learn Arabic, a dialogue between men only or women only can now be practised as one of its speakers by name, or with a partner, Side by Side or Face to Face.", Icons.Rounded.Group, Tints.indigo),
         News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", Icons.Rounded.AutoAwesome, Tints.teal),
     )
     News(
