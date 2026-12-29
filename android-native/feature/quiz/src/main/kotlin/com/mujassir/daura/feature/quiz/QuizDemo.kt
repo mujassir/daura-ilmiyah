@@ -61,7 +61,7 @@ internal data class QuizDemo(
         const val ROUND = "demo"
         /** The countdown before the first question. */
         const val LEAD = 5_000L
-        const val ANSWER = 20_000L
+        const val ANSWER = 15_000L
         /** As long as the server's own, between two questions. */
         const val PAUSE = 2_000L
         val LANGUAGES = listOf("en", "ur", "roman")

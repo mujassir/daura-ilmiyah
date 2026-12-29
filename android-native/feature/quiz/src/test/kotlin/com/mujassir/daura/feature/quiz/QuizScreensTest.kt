@@ -705,7 +705,7 @@ class QuizScreensTest {
 
     @Test fun `the demo says what it is before it starts`() {
         show { DemoIntro(PaddingValues(), allowed(QuizDemo.LANGUAGES), LanguageWish(SalahLanguage.English), { opened += it }) { opened += "start" } }
-        see("Try the quiz", "3 practice questions, 20 seconds each. Nothing is saved.", "These questions are never in the real quiz", "Quiz language")
+        see("Try the quiz", "3 practice questions, 15 seconds each. Nothing is saved.", "These questions are never in the real quiz", "Quiz language")
         compose.onNodeWithText("Start").performScrollTo().performClick()
         assertEquals(listOf<Any>("start"), opened)
         save("demo")
@@ -714,7 +714,7 @@ class QuizScreensTest {
     @Test fun `the demo counts down to its first question`() {
         val demo = QuizDemo.start(1_000, "device")
         show { DemoPlay(demo.state, SalahLanguage.English, { 3_500L }, { opened += "leave" }) { index, option -> chosen += index to option } }
-        see("The demo starts in", "3 questions, 20 seconds each")
+        see("The demo starts in", "3 questions, 15 seconds each")
         assertEquals(1, said("Starts in 3 seconds"))
         compose.onNodeWithText("Leave").performClick()
         assertEquals(listOf<Any>("leave"), opened)
