@@ -28,6 +28,7 @@
 		2182B5C980141BD4A13D6624 /* WordCompare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF4F3B57076A783D8ACE656 /* WordCompare.swift */; };
 		21F87280E1D0FC8A2D300FF9 /* p34_x2115.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C1EB4B3DC79AB49F08579DEE /* p34_x2115.jpg */; };
 		23E139924637FD7308252859 /* QuizCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54649C1145CF499150EAC221 /* QuizCore.swift */; };
+		2408AF765174DCB89FD427B4 /* QuizDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398E24590E5D6F5A6063B69A /* QuizDemo.swift */; };
 		2489EF9264BEB9D9CDBA4839 /* learn-duas.json in Resources */ = {isa = PBXBuildFile; fileRef = F737AB0ED092851CDE180A44 /* learn-duas.json */; };
 		24A1EBE2740F6E5E026870F7 /* SalahProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6709E8DD742D246E5988E8BB /* SalahProgress.swift */; };
 		24C7A4530A516AC7B31738F0 /* QuizLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC2B6471FF3E9E91B8FC7DB4 /* QuizLive.swift */; };
@@ -137,6 +138,7 @@
 		8C72012D9C8D917739A7A895 /* 16.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2AC220474316D00EED56DA68 /* 16.webp */; };
 		8E9128DCD970FB51218A64E0 /* islam-basics-license.txt in Resources */ = {isa = PBXBuildFile; fileRef = E59E75C083296A3D1BCDC9F8 /* islam-basics-license.txt */; };
 		8E97D73CA0B23BF49AD59064 /* SalahViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B601A21568987534FCD1E4D /* SalahViews.swift */; };
+		8FD12CDF2C339953B85ACB33 /* QuizDemoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398B2A55528724C460B60743 /* QuizDemoTests.swift */; };
 		9118802A72E87CFBE290BEA4 /* ProfileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77D21DACFA603AC9EB5D22C /* ProfileViews.swift */; };
 		9224819983DF93B218171012 /* duas.json in Resources */ = {isa = PBXBuildFile; fileRef = 26DC99170AB94E8B9B0D4CE8 /* duas.json */; };
 		93B74DFAB7432B371BF7D216 /* 33.webp in Resources */ = {isa = PBXBuildFile; fileRef = E5D6804411995829ACB7AF7F /* 33.webp */; };
@@ -144,6 +146,7 @@
 		96535A9EDCAD07CABD50803B /* 27.webp in Resources */ = {isa = PBXBuildFile; fileRef = E50CF44CBAD586F4E6B7460B /* 27.webp */; };
 		966CFDA5FE77E1540790A9E1 /* uthmanic-hafs-license.txt in Resources */ = {isa = PBXBuildFile; fileRef = 795F72FA9E8C0E5A5E34C12A /* uthmanic-hafs-license.txt */; };
 		97CDB3F3882B0D2E21320464 /* recite-sounds in Resources */ = {isa = PBXBuildFile; fileRef = 5650BE5297F4699EFDB462C4 /* recite-sounds */; };
+		98FF1F409EEBF0C1D0B14D0E /* QuizDemoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78501595CC5E3C5B394305EE /* QuizDemoViews.swift */; };
 		99063ACAA7E8B3C7B8C4A8B6 /* 36.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8EE7FE129ADD179CB15A0A2F /* 36.webp */; };
 		9AAE5526973E0A0C766CE162 /* 11.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6CAABB55D4B9B634C20C51AC /* 11.webp */; };
 		9B26DE40F0144F626B607B7E /* share-photos in Resources */ = {isa = PBXBuildFile; fileRef = DEBE1D6E2632EE69A724F05C /* share-photos */; };
@@ -332,6 +335,8 @@
 		3632EED4C59B38F0206FD0FF /* recite-license.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "recite-license.txt"; sourceTree = "<group>"; };
 		370C38EC04A238042DAA0566 /* QaidaMyselfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QaidaMyselfView.swift; sourceTree = "<group>"; };
 		3721E44BF0CB7F7C62984714 /* FamilySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilySync.swift; sourceTree = "<group>"; };
+		398B2A55528724C460B60743 /* QuizDemoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizDemoTests.swift; sourceTree = "<group>"; };
+		398E24590E5D6F5A6063B69A /* QuizDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizDemo.swift; sourceTree = "<group>"; };
 		3A262367EC6B02C340AEAC24 /* ReciteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReciteModel.swift; sourceTree = "<group>"; };
 		3C2E3A64064E07D867389CAC /* 04.webp */ = {isa = PBXFileReference; path = 04.webp; sourceTree = "<group>"; };
 		3DA24445870C7128A318DC65 /* mushaf-15.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "mushaf-15.json"; sourceTree = "<group>"; };
@@ -390,6 +395,7 @@
 		6F6678BA79E507658FECFC9F /* salah-en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "salah-en.json"; sourceTree = "<group>"; };
 		74CE3CFBF32C12CD91D10B99 /* mushaf-16.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "mushaf-16.json"; sourceTree = "<group>"; };
 		755BE24E4E6477D3150393E8 /* SalahAnimationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalahAnimationView.swift; sourceTree = "<group>"; };
+		78501595CC5E3C5B394305EE /* QuizDemoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizDemoViews.swift; sourceTree = "<group>"; };
 		78F1E6E7803190179C50491A /* Follower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Follower.swift; sourceTree = "<group>"; };
 		791E3DC567C2ED257835F3C5 /* PrayerTrackerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerTrackerViews.swift; sourceTree = "<group>"; };
 		794E301624C35D1A960E24A8 /* Daura.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Daura.entitlements; sourceTree = "<group>"; };
@@ -563,6 +569,7 @@
 		290DA180480FC42E21BD5C00 /* DauraTests */ = {
 			isa = PBXGroup;
 			children = (
+				398B2A55528724C460B60743 /* QuizDemoTests.swift */,
 				1B3F8859C0DE819FFCC75DA3 /* QuizTests.swift */,
 			);
 			path = DauraTests;
@@ -686,6 +693,8 @@
 				98EC795E5B6C8324542EF948 /* QaidaView.swift */,
 				7CE5494D47284F3158A21417 /* QuizAPI.swift */,
 				54649C1145CF499150EAC221 /* QuizCore.swift */,
+				398E24590E5D6F5A6063B69A /* QuizDemo.swift */,
+				78501595CC5E3C5B394305EE /* QuizDemoViews.swift */,
 				EC2B6471FF3E9E91B8FC7DB4 /* QuizLive.swift */,
 				27AB995647D5F8A939096CF3 /* QuizLiveViews.swift */,
 				2D3887FC0FD77E3C10C13740 /* QuizReminderViews.swift */,
@@ -1191,6 +1200,8 @@
 				770F8599FCAC3DE685564D07 /* QaidaView.swift in Sources */,
 				B51AECE3490DABDE7002B460 /* QuizAPI.swift in Sources */,
 				23E139924637FD7308252859 /* QuizCore.swift in Sources */,
+				2408AF765174DCB89FD427B4 /* QuizDemo.swift in Sources */,
+				98FF1F409EEBF0C1D0B14D0E /* QuizDemoViews.swift in Sources */,
 				24C7A4530A516AC7B31738F0 /* QuizLive.swift in Sources */,
 				47C82ADAD3DFAF0E88282CB9 /* QuizLiveViews.swift in Sources */,
 				1949FA83C0F4134A0C888758 /* QuizReminderViews.swift in Sources */,
@@ -1260,6 +1271,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8FD12CDF2C339953B85ACB33 /* QuizDemoTests.swift in Sources */,
 				5B176CFC2699C163B3C8482B /* QuizTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

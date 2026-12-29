@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -119,7 +120,7 @@ internal fun LivePage(
             OutlinedButton(onBack) { Text("Leave") }
         }
         LiveState.Stage.Waiting -> WaitingRoom(state, round, title, languages, wish.of(languages), clock, onSpeak, onBack)
-        LiveState.Stage.Question -> state.question?.let { QuestionPage(state, it, wish.of(languages), clock, { asks = true }, onChoose) }
+        LiveState.Stage.Question -> state.question?.let { QuestionPage(state, it, wish.of(languages), clock::now, { asks = true }, onChoose) }
         LiveState.Stage.Finished -> LoadingState(WORKING_OUT)
         LiveState.Stage.Cancelled -> Stopped("This quiz is cancelled", "The organiser cancelled it.", "About the quiz", onNext, onBack)
         LiveState.Stage.Refused -> when (state.problem?.code) {
@@ -198,7 +199,7 @@ private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, lang
 
 /** The clock and signs at the top of the phone, on a page that is dark in the light look too. */
 @Composable
-private fun WhiteStatusBar() {
+internal fun WhiteStatusBar() {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         val bars = WindowCompat.getInsetsController(window, window.decorView)
@@ -232,10 +233,10 @@ private fun urdu(number: Int) = number.toString().map { '۰' + (it - '0') }.join
 
 private const val WORKING_OUT = "Working out the results…"
 
-/** The same page from the moment a question opens until the next one, whatever was tapped and whether or not it was right. */
+/** The same page from the moment a question opens until the next one, whatever was tapped and whether or not it was right. [time]: the server's, and in the demo the phone's own. */
 @Composable
-private fun QuestionPage(state: LiveState, question: LiveQuestion, language: SalahLanguage, clock: QuizClock, onLeave: () -> Unit, onChoose: (Int, String) -> Unit) = InDirection(language) {
-    val now = rememberQuizNow(clock)
+internal fun QuestionPage(state: LiveState, question: LiveQuestion, language: SalahLanguage, time: () -> Long, onLeave: () -> Unit, onChoose: (Int, String) -> Unit, isDemo: Boolean = false) = InDirection(language) {
+    val now = rememberQuizNow(time)
     val isUrdu = language == SalahLanguage.Urdu
     // The server says so a little later than the time is up.
     val isOver by remember(question) { derivedStateOf { question.isClosed || now.value >= question.closesAt } }
@@ -245,13 +246,13 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sal
         val height = maxHeight
         Column(Modifier.widthIn(max = if (isLow) 1000.dp else QuizWidth).fillMaxSize()) {
             if (isLow) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-                Number(question, isUrdu)
-                Box(Modifier.weight(1f)) { Timer(question, now, clock) }
+                Number(question, isUrdu, isDemo)
+                Box(Modifier.weight(1f)) { Timer(question, now, time) }
                 TextButton(onLeave) { Text("Leave") }
             } else Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
-                val head = @Composable { FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) { Number(question, isUrdu); TextButton(onLeave) { Text("Leave") } } }
+                val head = @Composable { FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) { Number(question, isUrdu, isDemo); TextButton(onLeave) { Text("Leave") } } }
                 // In Urdu the seconds are in the centre of the top line, between the counter and Leave, where there is room for them.
-                if (isUrdu && (LocalDensity.current.fontScale <= 1.3f || this@BoxWithConstraints.maxWidth >= 480.dp)) Timer(question, now, clock, head) else { head(); Timer(question, now, clock) }
+                if (isUrdu && (LocalDensity.current.fontScale <= 1.3f || this@BoxWithConstraints.maxWidth >= 480.dp)) Timer(question, now, time, head) else { head(); Timer(question, now, time) }
                 // Its room is always kept: answers that move under the finger would be tapped by mistake.
                 if (state.isConnected) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { Lost(Daura.colors.ink) } else Lost(Daura.colors.ink)
             }
@@ -275,7 +276,7 @@ private fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sal
 }
 
 @Composable
-private fun Number(question: LiveQuestion, isUrdu: Boolean) {
+private fun Number(question: LiveQuestion, isUrdu: Boolean, isDemo: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
     val text = "Question ${question.index + 1} of ${question.total}"
     // In Urdu the word in Nastaliq, and on its left the numbers, which everyone reads the same way: from the left, also on a page that goes from the right.
     if (isUrdu) Row(Modifier.clearAndSetSemantics { contentDescription = text }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
@@ -283,19 +284,21 @@ private fun Number(question: LiveQuestion, isUrdu: Boolean) {
         Text("\u2066${question.index + 1}/${question.total}\u2069", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, color = Daura.colors.ink, maxLines = 1)
     }
     else Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
+    // Nobody should take the demo for the round.
+    if (isDemo) Text("Demo", Modifier.background(Daura.colors.gold.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Daura.colors.goldDeep, maxLines = 1)
 }
 
 /** The bar and the seconds that are left, by the server's time. It runs on after an answer, and its colours never change. */
 @Composable
-private fun Timer(question: LiveQuestion, now: State<Long>, clock: QuizClock, head: (@Composable () -> Unit)? = null) {
+private fun Timer(question: LiveQuestion, now: State<Long>, time: () -> Long, head: (@Composable () -> Unit)? = null) {
     val length = (question.closesAt - question.opensAt).coerceAtLeast(1)
     fun share(at: Long) = if (question.isClosed) 0f else ((question.closesAt - at).toFloat() / length).coerceIn(0f, 1f)
     val still = rememberStill()
-    val share = remember(question.index) { mutableFloatStateOf(share(clock.now())) }
+    val share = remember(question.index) { mutableFloatStateOf(share(time())) }
     LaunchedEffect(question.index, question.closesAt, question.isClosed, still) {
-        share.floatValue = share(clock.now())
+        share.floatValue = share(time())
         // With the animations off it goes down by whole seconds, below.
-        while (!still && share.floatValue > 0f) withFrameMillis { share.floatValue = share(clock.now()) }
+        while (!still && share.floatValue > 0f) withFrameMillis { share.floatValue = share(time()) }
     }
     val seconds = if (question.isClosed) 0 else ((question.closesAt - now.value).coerceAtLeast(0) + 999).div(1000).toInt().coerceAtMost(((length + 999) / 1000).toInt())
     // In ordinary digits in every language, as everyone reads them.

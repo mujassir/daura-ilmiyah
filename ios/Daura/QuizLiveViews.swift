@@ -46,7 +46,10 @@ struct QuizLiveView: View {
             switch play.phase {
             case .joining, .waiting: QuizWaitingView(play: play)
             case .question, .closed:
-                if let question = play.question { QuizQuestionView(question: question, play: play) { asksToLeave = true } }
+                if let question = play.question {
+                    QuizQuestionView(question: question, play: play, round: store.live.round ?? "", hasChosen: { store.live.play.choice != nil },
+                                     tap: { store.live.tap($0) }, leave: { asksToLeave = true })
+                }
             case .cancelled:
                 QuizMessageView(symbol: "calendar.badge.exclamationmark", title: "This quiz is cancelled", text: "No points are counted. See Learn for the next date.")
             case .refused(let code, let message): refused(code, message)
@@ -210,18 +213,26 @@ private struct QuizWaitingView: View {
 
 // MARK: - A question
 
-private struct QuizQuestionView: View {
+/// The page of a round's question, and of the demo's.
+struct QuizQuestionView: View {
     var question: QuizQuestion
     var play: QuizPlay
+    /// For the order of the options.
+    var round: String
+    var isDemo = false
+    /// As it is now, not as it was when this page was drawn.
+    var hasChosen: () -> Bool
+    var tap: (String) -> Void
     var leave: () -> Void
     @State private var store = QuizStore.shared
+    @Environment(\.quizNow) private var now
     @Environment(\.quizLanguage) private var language
     @Environment(\.dynamicTypeSize) private var textSize
     @AccessibilityFocusState private var isOnQuestion: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isUrdu: Bool { question.text.shown(language).isUrdu }
-    private var options: [QuizOption] { QuizShuffle.order(question.options, device: store.device, round: store.live.round ?? "", index: question.index) }
+    private var options: [QuizOption] { QuizShuffle.order(question.options, device: store.device, round: round, index: question.index) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -236,7 +247,7 @@ private struct QuizQuestionView: View {
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($isOnQuestion)
                     ForEach(Array(options.enumerated()), id: \.element.id) { place, option in
-                        QuizOptionRow(option: option, mark: mark(place), isUrdu: isUrdu, state: state(option)) { store.live.tap(option.id) }
+                        QuizOptionRow(option: option, mark: mark(place), isUrdu: isUrdu, state: state(option)) { tap(option.id) }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 12)
@@ -269,9 +280,14 @@ private struct QuizQuestionView: View {
             if isUrdu { UrduText("سوال", size: .small) }
             // The marks keep 1/4 from turning into 4/1 on the right-to-left page.
             Text(verbatim: isUrdu ? "\u{2066}\(question.index + 1)/\(question.total)\u{2069}" : words).font(.subheadline.weight(.semibold))
+            // Nobody should take the demo for the round.
+            if isDemo {
+                Text("Demo").font(.caption.weight(.bold)).foregroundStyle(Palette.goldDeep)
+                    .padding(.horizontal, 8).padding(.vertical, 3).background(Palette.gold.opacity(0.18), in: Capsule()).padding(.leading, 4)
+            }
         }
         .foregroundStyle(Palette.ink).fixedSize()
-        .accessibilityElement(children: .ignore).accessibilityLabel(words)
+        .accessibilityElement(children: .ignore).accessibilityLabel(isDemo ? "Demo. \(words)" : words)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -286,10 +302,10 @@ private struct QuizQuestionView: View {
     /// Twice in a question, and only if nothing was chosen: not every second.
     private func speakTime() async {
         for mark in [10, 5] {
-            let wait = question.closesAt - Int64(mark) * 1000 - store.now
+            let wait = question.closesAt - Int64(mark) * 1000 - now()
             guard wait > 1500 else { continue }
             try? await Task.sleep(for: .milliseconds(wait))
-            if Task.isCancelled || store.live.play.choice != nil { return }
+            if Task.isCancelled || hasChosen() { return }
             say("\(mark) seconds left")
         }
     }
