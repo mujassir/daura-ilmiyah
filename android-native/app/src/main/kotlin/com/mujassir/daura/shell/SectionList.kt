@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.BlurCircular
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Explore
@@ -85,6 +86,7 @@ enum class Section(val title: String, val group: String, val icon: ImageVector, 
     Salah("Learn Salah", "Learn", Icons.Rounded.Mosque, Tints.orange, null, Routes.LearnSalah, LearnSection.Salah),
     Prayer("Prayer Times", "Prayer", Icons.Rounded.Schedule, null, null, Routes.Prayer),
     Tracker("Prayer Tracker", "Prayer", Icons.Rounded.CheckCircle, Tints.teal, null, Routes.Tracker),
+    Tasbeeh("Tasbeeh", "Prayer", Icons.Rounded.BlurCircular, Tints.brown, null, Routes.Tasbeeh),
     Qibla("Qibla", "Prayer", Icons.Rounded.Explore, null, null, Routes.Qibla),
     Settings("Settings", " ", Icons.Rounded.Settings, Tints.gray, Tab.Settings);
 

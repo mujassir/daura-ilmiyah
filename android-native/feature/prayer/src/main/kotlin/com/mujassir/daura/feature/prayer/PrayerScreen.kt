@@ -70,17 +70,17 @@ import com.mujassir.daura.core.design.screenEdge
 import com.mujassir.daura.core.design.side
 import java.time.ZoneId
 
-/** Times for any day, the Salah alert, and the way to the Qibla and the tracker. */
+/** Times for any day, the Salah alert, and the way to the Qibla, the tracker and the tasbeeh. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, onAlert: () -> Unit, model: PrayerControls = hiltViewModel()) {
+fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, onTasbeeh: () -> Unit, onAlert: () -> Unit, model: PrayerControls = hiltViewModel()) {
     val place by model.place.collectAsStateWithLifecycle()
     val search by model.locator.state.collectAsStateWithLifecycle()
     val locate = rememberLocate(model.locator)
     LocationDialog(model.locator, place, locate)
     DauraScreen("Prayer", onBack, widest = CardsWidth) { padding ->
         PullToRefreshBox(search.searching, locate, Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            if (isWide) return@PullToRefreshBox Beside(place, search, model, locate, onQibla, onTracker, onAlert, padding)
+            if (isWide) return@PullToRefreshBox Beside(place, search, model, locate, onQibla, onTracker, onTasbeeh, onAlert, padding)
             LazyColumn(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, padding.calculateBottomPadding() + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -101,6 +101,8 @@ fun PrayerScreen(onBack: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit,
                         FeatureRow("Qibla", Icons.Rounded.Explore, Daura.colors.green, subtitle = "Face the Kaaba", onClick = onQibla) { Chevron() }
                         HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
                         FeatureRow("Prayer Tracker", Icons.Rounded.CheckCircle, Tints.teal, subtitle = "Tick off the five prayers and keep a streak", onClick = onTracker) { Chevron() }
+                        HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
+                        TasbeehRow(onTasbeeh)
                     }
                 }
                 if (here != null) item("update") {
@@ -129,7 +131,7 @@ private fun Update(here: Place, search: Locator.State, locate: () -> Unit) {
 
 /** In a wide window: the day's times beside the tracker, the Salah alert and the Qibla. */
 @Composable
-private fun Beside(place: Place?, search: Locator.State, model: PrayerControls, locate: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, onAlert: () -> Unit, padding: PaddingValues) = BoxWithConstraints {
+private fun Beside(place: Place?, search: Locator.State, model: PrayerControls, locate: () -> Unit, onQibla: () -> Unit, onTracker: () -> Unit, onTasbeeh: () -> Unit, onAlert: () -> Unit, padding: PaddingValues) = BoxWithConstraints {
     val times: @Composable ColumnScope.() -> Unit = {
         PrayerRingCard(place)
         val problem = search.problem
@@ -142,7 +144,11 @@ private fun Beside(place: Place?, search: Locator.State, model: PrayerControls, 
             PrayerTrackerCard(onTracker)
         }
         if (place != null && !place.isEstimate) ReminderGroup(model, onAlert)
-        SettingsGroup { FeatureRow("Qibla", Icons.Rounded.Explore, Daura.colors.green, subtitle = "Face the Kaaba", onClick = onQibla) { Chevron() } }
+        SettingsGroup {
+            FeatureRow("Qibla", Icons.Rounded.Explore, Daura.colors.green, subtitle = "Face the Kaaba", onClick = onQibla) { Chevron() }
+            HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
+            TasbeehRow(onTasbeeh)
+        }
         if (place != null) Update(place, search, locate)
     }
     val across = maxWidth - padding.side * 2
