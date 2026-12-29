@@ -65,6 +65,8 @@ object Routes {
     @Serializable data class SalahLesson(val id: String)
     /** The live quiz on Learn Salah: whatever there is to do now. Not for a child. */
     @Serializable data object Quiz
+    /** Self Tazkiyah: private notes on this phone. Not for a child. */
+    @Serializable data object Tazkiyah
     /** The course of four books. Only where `Who.hasArabicCourse`. */
     @Serializable data object LearnArabic
     @Serializable data class ArabicUnit(val unit: String)

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.HorizontalDivider
@@ -93,6 +94,9 @@ internal fun LearnList(who: Who, padding: PaddingValues, onOpen: (Any) -> Unit, 
             FeatureRow("Duas", Icons.Rounded.VolunteerActivism, Tints.teal, section = LearnSection.Duas, subtitle = "Daily duas with sound, meaning and source", onClick = { onOpen(Routes.LearnDuas) }) { Chevron() }
             HorizontalDivider(Modifier.padding(start = 64.dp), color = Daura.colors.line)
             FeatureRow("Learn Salah", Icons.Rounded.Mosque, Tints.orange, section = LearnSection.Salah, subtitle = "The prayer step by step", onClick = { onOpen(Routes.LearnSalah) }) { Chevron() }
+        }
+        if (!who.isChildView) SettingsGroup("Heart and character") {
+            FeatureRow("Self Tazkiyah", Icons.Rounded.Spa, Tints.pink, section = LearnSection.Tazkiyah, subtitle = "Private: look at yourself, repent and improve", onClick = { onOpen(Routes.Tazkiyah) }) { Chevron() }
         }
         // The card is not there by itself without a quiz or for a child. A child's page does not even ask for it.
         // A wide window has the list of sections in place of this page, so there the card is at the end of Learn Salah.
