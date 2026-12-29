@@ -7,7 +7,7 @@ import { type Env, room } from "./env";
 import { clientAddress, conflict, emailAddress, empty, type Fields, HttpError, invalid, isObject, json, notFound, readJson, text, unauthorized, whole } from "./http";
 import { DAY, limit, newCode, useCode } from "./limits";
 import { upcoming } from "./player";
-import { type Asked, clash, type Config, configOf, currentRounds, findRound, isLocked, lastPlan, lockLead, planned, type Round, type RoundState, rulesOf, savePlan, startOf, usableCount } from "./rounds";
+import { type Asked, clash, type Config, configOf, currentRounds, findRound, isLocked, lastPlan, lockLead, pastRounds, planned, type Round, type RoundState, rulesOf, savePlan, startOf, usableCount } from "./rounds";
 import { ANSWER_DAYS } from "./upkeep";
 import { checkPlan, checkShared, type Language, LANGUAGES, type Plan, readSettings, type Settings, type Texts, writeSettings, writtenIn } from "./settings";
 
@@ -47,7 +47,7 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
 
   if (on("GET", "quizzes")) return listQuizzes(env, now);
   if (on("POST", "quizzes")) return saveQuiz(request, env, me, now, null);
-  if (on("GET", "quizzes", "*")) return showQuiz(env, now, a!);
+  if (on("GET", "quizzes", "*")) return showQuiz(env, now, a!, a === "new" ? new URL(request.url).searchParams.get("from") : null);
   if (on("PUT", "quizzes", "*")) return saveQuiz(request, env, me, now, a!);
   if (on("POST", "quizzes", "*", "cancel")) return cancelQuiz(env, me, now, a!);
   if (on("PUT", "settings")) return saveShared(request, env, me, now);
@@ -183,11 +183,21 @@ function questionsOf(state: RoundState, config: string | null, plan: string | nu
   return Math.min(questions, approved.filter((one) => languages.every((key) => one.languages.includes(key))).reduce((sum, one) => sum + one.n, 0));
 }
 
-/** One quiz, or what a new one starts from. */
-async function showQuiz(env: Env, now: number, id: string): Promise<Response> {
+/** The settings of a quiz that was held or cancelled, to run it again as a new one. Those locked before quizzes had plans of their own have only their rules. */
+function planAgain(round: Round, last: Omit<Plan, "date">): Omit<Plan, "date"> {
+  if (round.plan) return round.plan;
+  if (!round.config) return last;
+  const { title, questions, answerSeconds, joinSeconds, points, maxPlayers, languages } = round.config;
+  return { ...last, title, maxQuestions: questions, answerSeconds, joinSeconds, points, maxPlayers, languages };
+}
+
+/** One quiz, or what a new one starts from: the quiz created last, or the one it runs again, always without its date. */
+async function showQuiz(env: Env, now: number, id: string, from: string | null = null): Promise<Response> {
   const settings = await readSettings(env), round = id === "new" ? null : await findRound(env, id);
-  if (id !== "new" && !round) throw notFound();
-  const plan = round?.plan ?? { ...(await lastPlan(env, settings)), date: null }, config = round ? rulesOf(round, settings) : configOf(plan);
+  const again = from === null ? null : await findRound(env, from);
+  if ((id !== "new" && !round) || (from !== null && !again)) throw notFound();
+  const last = await lastPlan(env, settings);
+  const plan = round?.plan ?? { ...(again ? planAgain(again, last) : last), date: null }, config = round ? rulesOf(round, settings) : configOf(plan);
   const [approved, ready, people] = await Promise.all([
     approvedByLanguage(env),
     usableCount(env, config.languages),
@@ -196,6 +206,7 @@ async function showQuiz(env: Env, now: number, id: string): Promise<Response> {
   return json({
     serverTime: now, on: settings.on, plan, email: canSend(env), rules: LANGUAGES.filter((key) => settings.rules?.[key]),
     approved,
+    again: again && { id: again.id, startsAt: again.starts_at },
     // Only one that is planned can be changed.
     locked: !!round && (round.state !== "open" || isLocked(round, settings, now)),
     round: round && {
@@ -270,14 +281,20 @@ const dayText = (at: number, zone: string) => new Intl.DateTimeFormat("en-GB", {
 
 async function listPlayers(request: Request, env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), all = await planned(env, settings, now), open = all.filter((one) => one.state !== "cancelled");
-  const wanted = new URL(request.url).searchParams.get("round"), round = all.find((one) => one.id === wanted) ?? open[0] ?? all[0] ?? null;
+  const wanted = new URL(request.url).searchParams.get("round"), past = await pastRounds(env);
+  // The next one, unless another is asked for. With none planned, the one held last.
+  const round = (wanted === null ? null : [...all, ...past].find((one) => one.id === wanted) ?? await findRound(env, wanted)) ?? open[0] ?? all[0] ?? past[0] ?? null;
+  const offered = [...open, ...past];
+  // Also one that nobody is on the list of, if that is the one shown.
+  if (round && !offered.some((one) => one.id === round.id)) offered.push(round);
   const [players, reports, last] = await Promise.all([
     env.DB.prepare("SELECT players.id, players.name, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id WHERE round_id = ?1 ORDER BY registered_at DESC").bind(round?.id ?? "").all(),
     env.DB.prepare("SELECT MIN(reports.id) AS id, reports.name, COUNT(*) AS count, MAX(reports.at) AS at, rounds.starts_at AS startsAt FROM reports JOIN rounds ON rounds.id = reports.round_id GROUP BY reports.round_id, reports.name ORDER BY at DESC").all(),
     round ? lastEnrolled(env, round) : { ids: [], keptOut: 0 },
   ]);
   return json({
-    round: round && { id: round.id, startsAt: round.starts_at, open: round.state !== "cancelled" && now < round.starts_at }, rounds: open.map((one) => ({ id: one.id, startsAt: one.starts_at, title: rulesOf(one, settings).title })),
+    round: round && { id: round.id, startsAt: round.starts_at, open: (round.state === "open" || round.state === "locked") && now < round.starts_at },
+    rounds: offered.map((one) => ({ id: one.id, startsAt: one.starts_at, title: rulesOf(one, settings).title, state: stateOf(one.state, one.starts_at, now) })),
     players: players.results.map((row) => ({ ...row, enrolled: !!row.enrolled })), reports: reports.results, last: last.ids.length, lastKeptOut: last.keptOut,
   });
 }

@@ -47,7 +47,7 @@ The apps are in [ios/](../ios/) and [android-native/](../android-native/).
 7. **Questions**, on the Questions page, in every language the quiz allows. There is no import. They are not in this
    repository, because it is public and they hold the right answers. A round draws only approved questions that are
    complete in all of its languages, and one with no such question is cancelled.
-8. **Quizzes**: "New quiz" creates each one, with its own date and settings. Write the prize rules there too, then turn quizzes on.
+8. **Quizzes**: "New quiz" creates each one, with its own date and settings. "Run again" starts a new one from a quiz that has ended. Write the prize rules there too, then turn quizzes on.
 
 Still to be decided by people, not by this code: who approves questions, the day, time and time zone, the prize, and who
 the first user is.
