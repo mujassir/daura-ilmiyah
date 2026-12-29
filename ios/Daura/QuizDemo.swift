@@ -14,7 +14,7 @@ struct QuizDemo: Equatable {
     static let round = "demo"
     /// The countdown before the first question.
     static let lead: Int64 = 5000
-    static let answer: Int64 = 20_000
+    static let answer: Int64 = 15_000
     /// As long as the server's own, between two questions.
     static let pause: Int64 = 2000
 

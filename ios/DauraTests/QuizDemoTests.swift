@@ -5,7 +5,7 @@ import XCTest
 final class QuizDemoTests: XCTestCase {
     func testQuestions() {
         XCTAssertEqual(QuizDemo.items.count, 3)
-        XCTAssertEqual(QuizDemo.answer, 20_000)
+        XCTAssertEqual(QuizDemo.answer, 15_000)
         for item in QuizDemo.items {
             XCTAssertEqual(item.options.map(\.id), ["a", "b", "c", "d"])
             XCTAssertTrue(item.options.contains { $0.id == item.correct })
@@ -27,31 +27,31 @@ final class QuizDemoTests: XCTestCase {
         XCTAssertEqual(demo.play.phase, .question)
         XCTAssertEqual(demo.play.question?.index, 0)
         XCTAssertEqual(demo.play.question?.total, 3)
-        XCTAssertEqual(demo.play.question?.closesAt, 26_000)
+        XCTAssertEqual(demo.play.question?.closesAt, 21_000)
         demo.tap("c", now: 7000)
         demo.tap("a", now: 7001) // the first tap is final
         XCTAssertEqual(demo.play.choice, "c")
         XCTAssertEqual(demo.play.answer, .sent)
         // Answered early, the question still stays for its whole time.
-        demo.pass(now: 25_999)
+        demo.pass(now: 20_999)
         XCTAssertEqual(demo.play.phase, .question)
-        demo.pass(now: 26_000)
+        demo.pass(now: 21_000)
         XCTAssertEqual(demo.play.phase, .closed)
-        XCTAssertEqual(demo.play.lines(now: 26_100), ["Answer sent", "Next question"])
+        XCTAssertEqual(demo.play.lines(now: 21_100), ["Answer sent", "Next question"])
 
-        demo.pass(now: 28_000)
+        demo.pass(now: 23_000)
         XCTAssertEqual(demo.play.question?.index, 1)
         XCTAssertNil(demo.play.choice)
-        demo.tap("a", now: 48_000) // too late
+        demo.tap("a", now: 38_000) // too late
         XCTAssertEqual(demo.play.phase, .closed)
-        XCTAssertEqual(demo.play.lines(now: 48_000), ["Time is up", "Next question"])
+        XCTAssertEqual(demo.play.lines(now: 38_000), ["Time is up", "Next question"])
 
-        demo.pass(now: 50_000)
-        demo.tap("a", now: 50_001)
-        demo.pass(now: 70_000)
-        XCTAssertEqual(demo.play.lines(now: 70_000), ["Answer sent", "Working out the results…"])
+        demo.pass(now: 40_000)
+        demo.tap("a", now: 40_001)
+        demo.pass(now: 55_000)
+        XCTAssertEqual(demo.play.lines(now: 55_000), ["Answer sent", "Working out the results…"])
         XCTAssertFalse(demo.play.isOver)
-        demo.pass(now: 72_000)
+        demo.pass(now: 57_000)
         XCTAssertEqual(demo.play.phase, .finished)
         XCTAssertNil(demo.wakes)
 

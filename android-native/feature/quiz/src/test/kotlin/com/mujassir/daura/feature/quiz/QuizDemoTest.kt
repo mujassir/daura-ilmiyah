@@ -11,7 +11,7 @@ import org.junit.Test
 class QuizDemoTest {
     @Test fun `the questions`() {
         assertEquals(3, QuizDemo.items.size)
-        assertEquals(20_000L, QuizDemo.ANSWER)
+        assertEquals(15_000L, QuizDemo.ANSWER)
         for (item in QuizDemo.items) {
             assertEquals(listOf("a", "b", "c", "d"), item.options.map { it.id })
             for (text in item.options.map { it.text } + item.text) assertFalse(text.en.isBlank() || text.ur.isBlank() || text.roman.isBlank())
@@ -32,30 +32,30 @@ class QuizDemoTest {
         assertEquals(Stage.Question, demo.state.stage)
         assertEquals(0, demo.state.question?.index)
         assertEquals(3, demo.state.question?.total)
-        assertEquals(26_000L, demo.state.question?.closesAt)
+        assertEquals(21_000L, demo.state.question?.closesAt)
         assertEquals(setOf("a", "b", "c", "d"), demo.state.question?.options?.map { it.id }?.toSet())
         // The first tap is final.
         demo = demo.choose(0, "c", 7_000).choose(0, "a", 7_001)
         assertEquals("c", demo.state.question?.choice)
         assertTrue(demo.state.question!!.isSent)
         // Answered early, the question still stays for its whole time.
-        demo = demo.pass(25_999)
+        demo = demo.pass(20_999)
         assertFalse(demo.state.question!!.isClosed)
-        demo = demo.pass(26_000)
+        demo = demo.pass(21_000)
         assertTrue(demo.state.question!!.isClosed)
         assertEquals(0, demo.state.question?.index)
 
-        demo = demo.pass(28_000)
+        demo = demo.pass(23_000)
         assertEquals(1, demo.state.question?.index)
         assertNull(demo.state.question?.choice)
         // Too late, and for a question that is not on.
-        demo = demo.choose(0, "a", 30_000).choose(1, "a", 48_000)
+        demo = demo.choose(0, "a", 25_000).choose(1, "a", 38_000)
         assertNull(demo.state.question?.choice)
         assertTrue(demo.state.question!!.isClosed)
 
-        demo = demo.pass(50_000).choose(2, "a", 50_001).pass(70_000)
+        demo = demo.pass(40_000).choose(2, "a", 40_001).pass(55_000)
         assertFalse(demo.isOver)
-        demo = demo.pass(72_000)
+        demo = demo.pass(57_000)
         assertTrue(demo.isOver)
         assertNull(demo.wakes)
 
