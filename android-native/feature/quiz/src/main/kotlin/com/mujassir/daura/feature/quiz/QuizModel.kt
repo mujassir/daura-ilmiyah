@@ -55,6 +55,10 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
         }
     }
 
+    /** Both are on this phone alone, so they never wait for what the server is asked. */
+    fun deleteNamed(round: String) { viewModelScope.launch { quiz.deleteNamed(round) } }
+    fun deleteReminders(round: String) { viewModelScope.launch { reminders.clear(round) } }
+
     private val _results = MutableStateFlow<QuizResults?>(null)
     val results: StateFlow<QuizResults?> = _results
     /** The results are not for this phone. There is nothing to show but the card, as it is without them. */

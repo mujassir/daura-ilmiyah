@@ -219,6 +219,19 @@ class Quiz @Inject constructor(
         lock.withLock { keep { state -> state.copy(name = name.trim(), named = state.named.filterKeys { it == state.next?.round?.id || it == state.next?.following?.id } + (round to name.trim())) } }
     }
 
+    /** Takes back an enrollment with a name only, and its reminders. The service was never told of it. */
+    suspend fun deleteNamed(round: String) {
+        load()
+        lock.withLock {
+            keep { state ->
+                val named = state.named.filterKeys { it != round && (it == state.next?.round?.id || it == state.next?.following?.id) }
+                // The name stays only where it is also that of a confirmed email, or of the other quiz.
+                state.copy(name = if (state.token == null && named.isEmpty()) "" else state.name, named = named)
+            }
+        }
+        reminders.clear(round)
+    }
+
     // For the live round.
     internal suspend fun named(name: String) { load(); lock.withLock { keep { it.copy(name = name.trim()) } } }
     internal suspend fun joined(round: String, key: String) = lock.withLock { keep { it.copy(joined = round, key = key) } }

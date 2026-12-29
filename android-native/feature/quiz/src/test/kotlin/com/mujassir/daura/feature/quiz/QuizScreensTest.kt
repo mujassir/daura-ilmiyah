@@ -165,10 +165,68 @@ class QuizScreensTest {
         runBlocking { phone.answer = { json(DauraJson.encodeToString(next())) }; phone.quiz.refresh(); phone.quiz.enroll("r1", "Bilal") }
         show { QuizScreen({}, { opened += it }, phone.model()) }
         wait("Enrolled as Bilal")
-        miss("Enroll with name only")
-        compose.onNodeWithText("Change name or language").performScrollTo().performClick()
-        compose.onNodeWithText("Set reminders").performScrollTo().performClick()
+        see("just to play", "You cannot win a place", "No reminders set", "Play for the prize")
+        miss("Enroll with name only", "How do you want to play?", "Delete reminders")
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("Enrolled as Bilal") < top("Play for the prize"))
+        compose.onNodeWithText("Enrolled as Bilal").assertIsDisplayed()
+        compose.onNodeWithText("Delete enrollment").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Change name or language").performClick()
+        compose.onNodeWithContentDescription("Set reminders").performClick()
         assertEquals(listOf<Any>(EnrollByName("r1"), QuizReminding("r1")), opened)
+    }
+
+    /** Enrolled with a name only for r1, with two reminders. */
+    private fun enrolledByName() {
+        phone.answer = { json(DauraJson.encodeToString(next())) }
+        runBlocking { phone.quiz.refresh(); phone.quiz.enroll("r1", "Bilal"); phone.reminders.set(phone.quiz.now.next!!.target("r1")!!.reminded("Daura Live Quiz"), ReminderChoices()) }
+        phone.requests.clear()
+        show { QuizScreen({}, { opened += it }, phone.model()) }
+        wait("2 reminders set")
+        save("enrolled-by-name")
+    }
+    private fun nothingDeletedOnTheServer() = assertTrue(phone.requests.all { it.method == "GET" })
+
+    @Test fun `an enrollment with a name only is deleted with its reminders, once that is confirmed`() {
+        enrolledByName()
+        compose.onNodeWithText("Delete enrollment").performClick()
+        see("Delete your enrollment?", "removed from this phone. This cannot be undone.")
+        compose.onNodeWithText("Keep it").performClick()
+        assertEquals(mapOf("r1" to "Bilal"), phone.quiz.now.named)
+        compose.onNodeWithText("Delete enrollment").performClick()
+        compose.onAllNodesWithText("Delete enrollment")[1].performClick()
+        wait("How do you want to play?")
+        see("Enroll with name only")
+        miss("Enrolled as", "Delete enrollment", "Change my reminders")
+        assertEquals(listOf(emptyMap<String, String>(), "", emptyList<RemindedRound>()), listOf(phone.quiz.now.named, phone.quiz.now.name, phone.reminders.rounds.value))
+        nothingDeletedOnTheServer()
+    }
+
+    @Test fun `only the reminders are deleted, and the enrollment stays`() {
+        enrolledByName()
+        compose.onNodeWithText("Delete reminders").performClick()
+        see("Delete your reminders?", "You stay enrolled")
+        compose.onNodeWithText("Keep them").performClick()
+        assertEquals(1, phone.reminders.rounds.value.size)
+        compose.onNodeWithText("Delete reminders").performClick()
+        compose.onAllNodesWithText("Delete reminders")[1].performClick()
+        wait("No reminders set")
+        see("Enrolled as Bilal")
+        miss("Delete reminders")
+        assertEquals(listOf(mapOf("r1" to "Bilal"), emptyList<RemindedRound>()), listOf(phone.quiz.now.named, phone.reminders.rounds.value))
+        nothingDeletedOnTheServer()
+    }
+
+    @Test fun `while a quiz runs, the enrollment that can be deleted is the one for the next quiz`() {
+        phone.answer = { json(DauraJson.encodeToString(next(round("running"), following = other).copy(serverTime = START + MINUTE))) }
+        runBlocking { phone.quiz.refresh(); phone.quiz.enroll("r1", "Bilal"); phone.quiz.enroll("r2", "Bilal") }
+        show { QuizScreen({}, { opened += it }, phone.model()) }
+        wait("Quiz is on")
+        see("You are enrolled for the next one.", "Enrolled as Bilal")
+        compose.onNodeWithText("Delete enrollment").performScrollTo().performClick()
+        compose.onAllNodesWithText("Delete enrollment")[1].performClick()
+        wait("How do you want to play?")
+        assertEquals(listOf(mapOf("r1" to "Bilal"), "Bilal"), listOf(phone.quiz.now.named, phone.quiz.now.name))
     }
 
     @Test fun `the card of someone enrolled with a name only`() {

@@ -114,6 +114,25 @@ class QuizTest {
         quiz.onBackground()
     }
 
+    @Test fun `an enrollment with a name only is deleted here, and a confirmed email stays`() = runBlocking {
+        val memory = Memory()
+        val phone = Phone(memory)
+        try {
+            phone.answer = { request -> if (request.url.encodedPath.endsWith("/next")) json(DauraJson.encodeToString(next(following = other, me = me(registered = false).takeIf { request.headers["Authorization"] != null }))) else json("""{"token":"t1","me":${DauraJson.encodeToString(me(registered = false))}}""") }
+            phone.quiz.refresh()
+            phone.quiz.enroll("r1", "Bilal")
+            phone.quiz.deleteNamed("r1")
+            assertEquals(listOf(emptyMap<String, String>(), ""), listOf(phone.quiz.now.named, phone.quiz.now.name))
+            // Also after a new start.
+            assertTrue("Bilal" !in memory.kept!!)
+            phone.quiz.register("r1", "Bilal", "bilal@example.com", "123456")
+            phone.quiz.enroll("r1", "Bilal")
+            phone.quiz.deleteNamed("r1")
+            assertEquals(listOf("t1", "Bilal", emptyMap<String, String>()), listOf(phone.quiz.now.token, phone.quiz.now.name, phone.quiz.now.named))
+            assertTrue(phone.requests.none { it.method == "DELETE" })
+        } finally { phone.close() }
+    }
+
     @Test fun `it is all there after a new start`() = runBlocking {
         says(next())
         quiz.refresh()
