@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
@@ -83,6 +84,7 @@ enum class Section(val title: String, val group: String, val icon: ImageVector, 
     Duas("Duas", "Learn", Icons.Rounded.VolunteerActivism, Tints.teal, null, Routes.LearnDuas, LearnSection.Duas),
     Hadith("Hadith", "Learn", Icons.Rounded.FormatQuote, Tints.sea, Tab.Hadith, learn = LearnSection.Hadith),
     Salah("Learn Salah", "Learn", Icons.Rounded.Mosque, Tints.orange, null, Routes.LearnSalah, LearnSection.Salah),
+    Tazkiyah("Self Tazkiyah", "Learn", Icons.Rounded.Spa, Tints.pink, null, Routes.Tazkiyah, LearnSection.Tazkiyah),
     Prayer("Prayer Times", "Prayer", Icons.Rounded.Schedule, null, null, Routes.Prayer),
     Tracker("Prayer Tracker", "Prayer", Icons.Rounded.CheckCircle, Tints.teal, null, Routes.Tracker),
     Qibla("Qibla", "Prayer", Icons.Rounded.Explore, null, null, Routes.Qibla),
@@ -98,7 +100,7 @@ enum class Section(val title: String, val group: String, val icon: ImageVector, 
         Nazra -> Stage.Nazra in who.places
         Hifz -> Stage.Hifz in who.places
         Arabic -> who.hasArabicCourse
-        Duas, Hadith, Salah -> !who.isChildView
+        Duas, Hadith, Salah, Tazkiyah -> !who.isChildView
         else -> true
     }
 
