@@ -49,6 +49,12 @@ export async function currentRounds(env: Env, now: number): Promise<Round[]> {
   return rows.results.map(read);
 }
 
+/** Rounds that ended and still have the people who registered for them, the latest first. Registrations are deleted after 30 days. */
+export async function pastRounds(env: Env): Promise<Round[]> {
+  const rows = await env.DB.prepare(`SELECT ${COLUMNS} FROM rounds WHERE state IN ('finished', 'cancelled', 'skipped') AND EXISTS (SELECT 1 FROM registrations WHERE round_id = rounds.id) ORDER BY starts_at DESC`).all<Raw>();
+  return rows.results.map(read);
+}
+
 /** Whether a round can no longer be changed: it is about to start, or running. */
 export const isLocked = (round: Round, settings: Settings, now: number) =>
   round.state === "locked" || (settings.on && round.state === "open" && !round.pinned && round.starts_at - lockLead(rulesOf(round, settings).joinSeconds) <= now);

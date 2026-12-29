@@ -185,6 +185,11 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     players", with the line from point 39 above them. Players equal in points and time share a spot, so there can be more than
     three. The name pages of someone who just plays now say "Other players see it if you are in the top three", and such a name
     can be reported like a winner's. This adds to points 35 and 39. (Asked by the user on 29 December.)
+57. A quiz that has ended (finished, cancelled or not held) has "Run again" in the admin's list of quizzes. It opens the form for a
+    new quiz with that quiz's settings, to edit, and an empty date. Saving makes a new quiz with an id of its own: questions are drawn
+    again, players enroll again, and the earlier quiz keeps its results and winners. (Asked by the user on 29 December.)
+58. The admin's Players page has a filter "Enrolled for quiz": the quizzes still to come, and past ones for as long as their list of
+    people is kept (30 days). The list of a past quiz can be read but not changed. (Asked by the user on 29 December.)
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.
