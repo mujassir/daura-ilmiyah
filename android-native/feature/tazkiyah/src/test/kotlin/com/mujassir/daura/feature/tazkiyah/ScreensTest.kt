@@ -42,6 +42,7 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -242,7 +243,9 @@ class ScreensTest {
         show { TazkiyahScreen({}, {}, model) }
         sees("Delete and Start Again")
         save("unreadable")
-        runBlocking { store.deleteAll() }
+        // Not runBlocking: the page may be reading the file again, and that read comes back on the main thread, which would wait here for ever.
+        val deleted = CoroutineScope(Dispatchers.IO).async { store.deleteAll() }
+        waitFor { deleted.isCompleted }
         assertTrue(store.state.value.isOpen && !file.exists())
     }
 
