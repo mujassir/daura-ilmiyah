@@ -172,7 +172,7 @@ test("several quizzes: each with its own settings, never two at once, and phones
   const ali = await app.register(early.id, "Aisha"), hamza = await app.register(middle.id, "Hamza");
   const names = async (round) => (await api("GET", `players${round ? `?round=${round}` : ""}`)).body;
   assert.deepEqual([(await names()).players.map((one) => one.name), (await names(middle.id)).players.map((one) => one.name)], [["Aisha"], ["Hamza"]]);
-  assert.deepEqual((await names()).rounds.map((one) => one.title), ["Early", "Same day", "Middle one", "Twice", "Late"]);
+  assert.deepEqual((await names()).rounds.filter((one) => one.state === "planned").map((one) => one.title), ["Early", "Same day", "Middle one", "Twice", "Late"]);
   assert.deepEqual([(await next(ali.token)).me.registered, (await next(hamza.token)).me.registered], [true, false]);
 
   // Cancelled: phones show it until its time, with the one after it. Another cannot take its time.
@@ -197,6 +197,33 @@ test("several quizzes: each with its own settings, never two at once, and phones
   assert.equal((await api("GET", "quizzes")).body.quizzes.find((one) => one.id === middle.id).state, "skipped");
   await share({ on: true });
   await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state = 'open'").run();
+});
+
+test("a quiz that has ended runs again as a new one, with its settings to edit, and keeps its own results", async () => {
+  const plan = { title: "Held before", date: "2026-01-02", time: "15:30", zone: "Asia/Riyadh", maxQuestions: 7, answerSeconds: 11, joinSeconds: 45, points: 3, maxPlayers: 12, languages: ["ur"] };
+  const add = (key, at, planned, config) => app.db.prepare("INSERT INTO rounds (id, starts_at, state, plan, config, questions, players, created_at) VALUES (?, ?, 'finished', ?, ?, '[]', 4, 0)").bind(key, at, planned && JSON.stringify(planned), JSON.stringify(config)).run();
+  const { date, maxQuestions, time, zone, ...rules } = plan;
+  // The quiz had fewer questions than its plan allowed: the plan is what counts.
+  await add("held", Date.parse("2026-01-02T12:30:00Z"), plan, { ...rules, questions: 5 });
+  await add("held-early", Date.parse("2025-12-26T12:30:00Z"), null, { ...rules, title: "No plan", questions: 6 });
+
+  const offered = (await api("GET", "quizzes/new?from=held")).body;
+  assert.deepEqual([offered.plan, offered.round, offered.locked, offered.again], [{ ...plan, date: null }, null, false, { id: "held", startsAt: Date.parse("2026-01-02T12:30:00Z") }]);
+  const early = (await api("GET", "quizzes/new?from=held-early")).body.plan;
+  assert.deepEqual([early.title, early.maxQuestions, early.points, early.languages, early.date], ["No plan", 6, 3, ["ur"], null]);
+  assert.equal((await api("GET", "quizzes/new?from=nothing")).status, 404);
+  assert.equal((await api("GET", "quizzes/new")).body.again, null);
+
+  const before = await app.db.prepare("SELECT * FROM rounds WHERE id = 'held'").first();
+  const made = await api("POST", "quizzes", { ...offered.plan, title: "Held again", date: day(40) });
+  assert.equal(made.status, 200);
+  assert.notEqual(made.body.round.id, "held");
+  assert.deepEqual([made.body.plan.title, made.body.plan.maxQuestions, made.body.round.registered], ["Held again", 7, 0]);
+  assert.deepEqual(await app.db.prepare("SELECT * FROM rounds WHERE id = 'held'").first(), before);
+  assert.equal((await change("held", { title: "Changed" })).body.error.code, "locked", "the one that was held never changes");
+
+  await api("POST", `quizzes/${made.body.round.id}/cancel`);
+  await app.db.prepare("DELETE FROM rounds WHERE id IN ('held', 'held-early', ?)").bind(made.body.round.id).run();
 });
 
 test("a player's list of quizzes follows what admins change: moved, cancelled, off, and players who leave", async () => {
@@ -403,6 +430,23 @@ test("players, results, the download and history", async () => {
   assert.deepEqual(quizzes.map((row) => row.startsAt), quizzes.map((row) => row.startsAt).sort((a, b) => b - a));
   assert.ok(past.changes.some((change) => change.text === "Approved a player for the prize round" && change.admin === "First Admin"));
   assert.ok(!JSON.stringify([past, quizzes]).includes("maryam@example.com"));
+});
+
+test("players: the list of any quiz, also one that has ended, for as long as it has people", async () => {
+  const past = await app.db.prepare("SELECT id FROM rounds WHERE state = 'finished' AND EXISTS (SELECT 1 FROM registrations WHERE round_id = rounds.id) ORDER BY starts_at DESC").first();
+  const quiz = (await create({ date: day(50), title: "Later quiz" })).body.round;
+  const shown = (await api("GET", `players?round=${past.id}`)).body;
+  assert.deepEqual([shown.round.id, shown.round.open], [past.id, false]);
+  assert.deepEqual(shown.players.map((one) => one.name), ["Yusuf"], "Maryam deleted the account");
+  assert.deepEqual(["finished", "planned"], [past.id, quiz.id].map((key) => shown.rounds.find((one) => one.id === key).state));
+  const next = (await api("GET", "players")).body;
+  const { id: soonest } = await app.db.prepare("SELECT id FROM rounds WHERE state IN ('open', 'locked') ORDER BY starts_at").first();
+  assert.deepEqual([next.round.id, next.rounds[0].id], [soonest, soonest], "without a choice, the next quiz");
+
+  await api("POST", `quizzes/${quiz.id}/cancel`);
+  const empty = (await api("GET", `players?round=${quiz.id}`)).body;
+  assert.deepEqual([empty.round.id, empty.round.open, empty.rounds.at(-1).id], [quiz.id, false, quiz.id], "one that nobody enrolled for can still be opened");
+  assert.ok(!(await api("GET", `players?round=${past.id}`)).body.rounds.some((one) => one.id === quiz.id));
 });
 
 test("with 0 points nobody has a place: for the player, on the Results page and in the download", async () => {

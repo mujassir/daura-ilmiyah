@@ -108,7 +108,9 @@ export async function round(box, id, current) {
       }),
     }, "Cancel this quiz");
     const back = h("a.btn", { href: "#quizzes" }, "All quizzes");
-    if (!here) return void box.replaceChildren(head("New quiz", "It starts with the settings of the quiz you created last. Choose its date and time.", back), ...notices.map(notice), form);
+    if (!here) return void box.replaceChildren(data.again
+      ? head("Run a quiz again", `It starts with the settings of the quiz of ${roundTime(data.again.startsAt, zone)}. Change what you like and choose a new date. This is a new quiz: its questions are drawn again, players enroll again, and the earlier quiz keeps its results.`, back)
+      : head("New quiz", "It starts with the settings of the quiz you created last. Choose its date and time.", back), ...notices.map(notice), form);
     box.replaceChildren(
       head(roundTime(here.startsAt, zone), `${city(zone)} time.${alsoHere(here.startsAt, zone)}`, back, h("a.btn", { href: `#players/${here.id}` }, "Players"), cancel),
       ...notices.map(notice),
@@ -158,7 +160,7 @@ export async function players(box, argument, current) {
       filters: [["all", () => `All ${all.length}`], ["yes", () => `Approved ${enrolled()}`], ["no", () => `Not approved ${all.length - enrolled()}`]],
       draw: (words, filter) => {
         const found = all.filter((one) => (filter === "all" || one.enrolled === (filter === "yes")) && (!words || `${one.email} ${one.name}`.toLowerCase().includes(words)));
-        if (!found.length) return h("div.card.empty", {}, all.length ? "No player matches." : "Nobody has enrolled for this round yet.");
+        if (!found.length) return h("div.card.empty", {}, all.length ? "No player matches." : here.open ? "Nobody has enrolled for this quiz yet." : "Nobody is on the list of this quiz.");
         return table("Enrolled players", [["Name", "strong"], ["Email"], ["Enrolled"], ["Phone"], ["Prize round"], ["Action", "actions"]], found.map((one) => [
           one.name, one.email, when(one.registeredAt), one.platform === "ios" ? "iPhone" : "Android", one.enrolled ? chip("Approved", "good") : chip("Not approved", "warn"),
           here.open ? [
@@ -172,7 +174,7 @@ export async function players(box, argument, current) {
       },
     });
     const refresh = () => {
-      summary.replaceChildren(h("strong", {}, `${all.length} enrolled, ${enrolled()} approved for the prize round. `), here.open ? "Everyone here confirmed their email with a code. Approve the ones who may win 1st, 2nd or 3rd place, before the quiz starts." : "This round has started or was cancelled, so the list can no longer change.");
+      summary.replaceChildren(h("strong", {}, `${all.length} enrolled, ${enrolled()} approved for the prize round. `), here.open ? "Everyone here confirmed their email with a code. Approve the ones who may win 1st, 2nd or 3rd place, before the quiz starts." : "This quiz has started, ended or was cancelled, so the list can no longer change.");
       list.refresh();
     };
     refresh();
@@ -192,10 +194,13 @@ export async function players(box, argument, current) {
   await load();
 }
 
-/** Which quiz the list of players is about, when several are planned. */
+/** Which quiz the list of players is about: one still to come, or a past one that people enrolled for. */
 function pickQuiz(rounds, here, zone) {
-  const pick = h("select", { onchange: () => { location.hash = `players/${pick.value}`; } }, rounds.map((one) => h("option", { value: one.id, selected: one.id === here.id }, `${roundTime(one.startsAt, zone)} · ${one.title}`)));
-  return field("Quiz", pick);
+  const pick = h("select", { onchange: () => { location.hash = `players/${pick.value}`; } }, [["Now and next", true], ["Past quizzes", false]].map(([label, ahead]) => {
+    const these = rounds.filter((one) => ["planned", "starting", "running"].includes(one.state) === ahead);
+    return these.length > 0 && h("optgroup", { label }, these.map((one) => h("option", { value: one.id, selected: one.id === here.id }, `${roundTime(one.startsAt, zone)} · ${one.title}${ahead ? "" : ` (${QUIZ_STATES[one.state][0].toLowerCase()})`}`)));
+  }).filter(Boolean));
+  return field("Enrolled for quiz", pick, "Past quizzes keep their list for 30 days");
 }
 
 // MARK: Auto-approve
@@ -506,7 +511,10 @@ export async function quizzes(box, _argument, current) {
         return [
           roundTime(one.startsAt, zone, true), one.title ?? none(), chip(name, kind), questionCount(one) ?? none(), one.registered === null ? none() : one.registered.toLocaleString("en"), one.state === "finished" ? one.players.toLocaleString("en") : none(),
           one.winners.length ? one.winners.map((winner) => `${ordinal(winner.place)} ${winner.name} (${winner.points})`).join(", ") : none(),
-          one.state === "finished" ? (one.players ? h("a.btn", { href: `#results/${one.id}` }, "Results") : "") : ["planned", "starting", "running"].includes(one.state) ? h("a.btn", { href: `#round/${one.id}` }, "Open") : "",
+          ["planned", "starting", "running"].includes(one.state) ? h("a.btn", { href: `#round/${one.id}` }, "Open") : [
+            one.state === "finished" && one.players > 0 && h("a.btn", { href: `#results/${one.id}` }, "Results"),
+            h("a.btn", { href: `#round/new?from=${one.id}` }, "Run again"),
+          ].filter(Boolean),
         ];
       })) : h("div.card.empty", {}, "No quiz has been created yet. Choose “New quiz” to create the first one."),
       h("p.after", {}, `${ahead > 1 ? "The app shows one quiz at a time: players see and enroll for the next one, and the one after it follows when that has ended. " : ""}${all.some((one) => one.state === "planned") ? "Questions are drawn from the approved ones about 5 minutes before a quiz starts; until then, the number is how many it would get now. " : ""}Not held means that quizzes were off when it should have started. Enrollments are deleted after 30 days.`));
