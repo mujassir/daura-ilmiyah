@@ -1,8 +1,11 @@
 package com.mujassir.daura.shell
 
+import com.mujassir.daura.core.data.people.Child
+import com.mujassir.daura.core.data.people.Profile
 import com.mujassir.daura.core.data.people.Who
 import com.mujassir.daura.core.design.Routes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,5 +25,11 @@ class SectionTest {
     @Test fun `every section opens something`() {
         for (section in Section.entries) assertTrue(section.name, (section.tab == null) != (section.route == null))
         assertEquals(Section.entries, Section.entries.filter { it.isFor(who) })
+    }
+
+    @Test fun `a child has no Self Tazkiyah`() {
+        assertEquals(Section.Tazkiyah, Section.of(Tab.Learn, Routes.Tazkiyah, who))
+        val child = Who(all = listOf(Child(name = "Sara")), sharing = true, profile = Profile.Choosing)
+        assertFalse(Section.Tazkiyah.isFor(child))
     }
 }

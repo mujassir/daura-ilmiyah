@@ -20,7 +20,7 @@ val LocalSupportLanguage = staticCompositionLocalOf { SupportLanguage.English }
 
 /** The sections of Learn, with their names in the supporting languages. */
 enum class LearnSection(private val urdu: String) {
-    Qaida("نورانی قاعدہ"), Nazra("ناظرہ قرآن"), Hifz("حفظ قرآن"), Arabic("عربی سیکھیں"), Duas("دعائیں"), Hadith("احادیث"), Salah("نماز سیکھیں");
+    Qaida("نورانی قاعدہ"), Nazra("ناظرہ قرآن"), Hifz("حفظ قرآن"), Arabic("عربی سیکھیں"), Duas("دعائیں"), Hadith("احادیث"), Salah("نماز سیکھیں"), Tazkiyah("تزکیۂ نفس");
     /** null in English, which the app has already. */
     fun title(language: SupportLanguage) = when (language) { SupportLanguage.English -> null; SupportLanguage.Urdu -> urdu }
 }

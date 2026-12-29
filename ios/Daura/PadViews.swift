@@ -8,8 +8,8 @@ import SwiftUI
 enum PadSection: String, CaseIterable, Identifiable {
     case today
     case quran, flowing, mushaf15, mushaf16, mushafMadinah, search
-    case qaida, nazra, hifz, arabic, duas, hadith, salah
-    case prayer, tracker, qibla
+    case qaida, nazra, hifz, arabic, duas, hadith, salah, tazkiyah
+    case prayer, tracker, tasbeeh, qibla
     case settings
 
     var id: String { rawValue }
@@ -29,10 +29,12 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .arabic: "Learn Arabic"
         case .prayer: "Prayer Times"
         case .tracker: "Prayer Tracker"
+        case .tasbeeh: "Tasbeeh"
         case .qibla: "Qibla"
         case .duas: "Duas"
         case .hadith: "Hadith"
         case .salah: "Learn Salah"
+        case .tazkiyah: "Self Tazkiyah"
         case .settings: "Settings"
         }
     }
@@ -52,10 +54,12 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .arabic: "character.bubble.fill"
         case .prayer: "clock.fill"
         case .tracker: "checkmark.circle.fill"
+        case .tasbeeh: "circle.hexagonpath.fill"
         case .qibla: "location.north.line.fill"
         case .duas: "hands.and.sparkles.fill"
         case .hadith: "quote.bubble.fill"
         case .salah: "figure.stand"
+        case .tazkiyah: "heart.text.square.fill"
         case .settings: "gearshape.fill"
         }
     }
@@ -74,10 +78,12 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .arabic: .indigo
         case .prayer: Palette.green
         case .tracker: .teal
+        case .tasbeeh: Palette.goldDeep
         case .qibla: Palette.green
         case .duas: .teal
         case .hadith: .blue
         case .salah: .orange
+        case .tazkiyah: .pink
         case .settings: .gray
         }
     }
@@ -92,6 +98,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .duas: .duas
         case .hadith: .hadith
         case .salah: .salah
+        case .tazkiyah: .tazkiyah
         default: nil
         }
     }
@@ -102,7 +109,7 @@ enum PadSection: String, CaseIterable, Identifiable {
     /// This, or where a child does not have it under Learn, the first place they learn in.
     @MainActor var allowed: PadSection {
         let places = ChildStore.shared.places
-        let hidden = place.map { !places.contains($0) } ?? (Family.isChildDevice && (self == .duas || self == .hadith || self == .salah || self == .arabic))
+        let hidden = place.map { !places.contains($0) } ?? (Family.isChildDevice && (self == .duas || self == .hadith || self == .salah || self == .tazkiyah || self == .arabic))
         guard hidden else { return self }
         return places.first == .nazra ? .nazra : places.first == .hifz ? .hifz : .qaida
     }
@@ -154,10 +161,12 @@ struct PadRootView: View {
         case .arabic: ArabicHomeView()
         case .prayer: PadPrayerView()
         case .tracker: PrayerHistoryView()
+        case .tasbeeh: TasbeehView()
         case .qibla: QiblaView()
         case .duas: LearnDuaView()
         case .hadith: LearnDuaView(book: .hadith)
         case .salah: SalahView(showsQuiz: true)
+        case .tazkiyah: TazkiyahView()
         case .settings: SettingsView(showsDone: false)
         }
     }
@@ -169,7 +178,7 @@ private struct PadSidebar: View {
     @Environment(AppModel.self) private var model
     @Binding var selection: PadSection?
 
-    private let learn: [PadSection] = [.qaida, .nazra, .hifz, .arabic, .duas, .hadith, .salah]
+    private let learn: [PadSection] = [.qaida, .nazra, .hifz, .arabic, .duas, .hadith, .salah, .tazkiyah]
 
     var body: some View {
         List(selection: $selection) {
@@ -185,7 +194,7 @@ private struct PadSidebar: View {
                 ForEach(learn.filter { $0.allowed == $0 }) { row($0) }
             }
             Section("Prayer") {
-                ForEach([PadSection.prayer, .tracker, .qibla]) { row($0) }
+                ForEach([PadSection.prayer, .tracker, .tasbeeh, .qibla]) { row($0) }
             }
             Section {
                 row(.settings)
@@ -414,6 +423,13 @@ struct PadPrayerView: View {
                         }
                         NavigationLink { QiblaView() } label: {
                             FeatureRow(title: "Qibla", subtitle: "Face the Kaaba", symbol: "location.north.line.fill", tint: Palette.green)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .overlay(alignment: .trailing) { Chevron() }
+                                .card(padding: 14)
+                        }
+                        .buttonStyle(.plain)
+                        NavigationLink { TasbeehView() } label: {
+                            TasbeehRow()
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .overlay(alignment: .trailing) { Chevron() }
                                 .card(padding: 14)

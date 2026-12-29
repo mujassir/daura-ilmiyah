@@ -52,6 +52,7 @@ import com.mujassir.daura.core.design.screenEdge
 import com.mujassir.daura.feature.prayer.NextPrayerCard
 import com.mujassir.daura.feature.prayer.PrayerCardSize
 import com.mujassir.daura.feature.prayer.PrayerTrackerCard
+import com.mujassir.daura.feature.prayer.TasbeehCard
 import com.mujassir.daura.feature.prayer.rememberTimeFormat
 import kotlinx.coroutines.launch
 
@@ -80,6 +81,7 @@ fun TodayScreen(onOpen: (Any) -> Unit, model: TodayViewModel = hiltViewModel()) 
                 NextPrayerCard(place, size = state.size, onOpen = { open(Routes.Prayer) })
             }
             TodayCard.Tracker -> Titled("Prayer tracker") { PrayerTrackerCard({ open(Routes.Tracker) }) }
+            TodayCard.Tasbeeh -> TasbeehCard({ open(Routes.Tasbeeh) })
             TodayCard.Quran -> Titled("Qur'an") { QuranCard(model, open) }
             TodayCard.Children -> Titled("Children") { ChildrenCard(model, format, open) }
             TodayCard.Qaida, TodayCard.Nazra, TodayCard.Hifz -> LearningRow(card, state.learning[card.stage]) {
@@ -174,7 +176,7 @@ internal object TodayColumns {
         TodayCard.Quran -> 1.8
         TodayCard.Children -> 0.5 + 0.9 * children
         TodayCard.Shortcuts -> 2.6
-        TodayCard.Qaida, TodayCard.Nazra, TodayCard.Hifz, TodayCard.Arabic -> 1.1
+        TodayCard.Tasbeeh, TodayCard.Qaida, TodayCard.Nazra, TodayCard.Hifz, TodayCard.Arabic -> 1.1
     }
 
     fun of(cards: List<TodayCard>, count: Int, size: PrayerCardSize, children: Int): List<List<TodayCard>> {

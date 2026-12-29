@@ -29,6 +29,7 @@ enum SupportLanguage: String, CaseIterable, Identifiable {
             case .duas: "دعائیں"
             case .hadith: "احادیث"
             case .salah: "نماز سیکھیں"
+            case .tazkiyah: "تزکیۂ نفس"
             }
         }
     }
@@ -67,7 +68,7 @@ final class SupportOffer {
     }
 }
 
-enum LearnSection { case qaida, nazra, hifz, arabic, duas, hadith, salah }
+enum LearnSection { case qaida, nazra, hifz, arabic, duas, hadith, salah, tazkiyah }
 
 /// A section's name in the supporting language, to stand after the English one. Nothing when that is English.
 struct SupportTitle: View {

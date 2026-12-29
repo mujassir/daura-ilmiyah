@@ -1,0 +1,2381 @@
+{
+ "version": "1.1",
+ "reviewed": false,
+ "review": {
+  "en": "Draft: these texts still wait for a scholar’s review. Do not take a ruling from here; ask a scholar you trust.",
+  "ur": "مسودہ: ان تحریروں کا عالم سے جائزہ ابھی باقی ہے۔ یہاں سے فتویٰ نہ لیں؛ کسی قابلِ اعتماد عالم سے پوچھیں۔",
+  "ro": "Musawwada: in tehreeron ka aalim se jaiza abhi baaqi hai. Yahan se fatwa na lein; kisi qabil-e-aitmaad aalim se poochein."
+ },
+ "about": {
+  "en": "A private place to look at yourself honestly, repent and build good habits. It is not a fatwa, it never judges a person, and it gives no score.",
+  "ur": "اپنا سچائی سے جائزہ لینے، توبہ کرنے اور اچھی عادتیں بنانے کی نجی جگہ۔ یہ فتویٰ نہیں، کسی شخص پر حکم نہیں لگاتی اور کوئی نمبر نہیں دیتی۔",
+  "ro": "Apna sachai se jaiza lene, tawbah karne aur achhi aadatein banane ki niji jagah. Yeh fatwa nahi, kisi shakhs par hukm nahi lagati aur koi number nahi deti."
+ },
+ "restitution": {
+  "en": "If another person’s right is involved, give back what is theirs, correct what was said, or ask their pardon where that is safe and does not cause more harm. Ask a scholar when you are not sure how.",
+  "ur": "اگر کسی کا حق ہو تو اس کی چیز لوٹائیں، کہی ہوئی بات درست کریں، یا جہاں محفوظ ہو اور مزید نقصان نہ ہو وہاں معافی مانگیں۔ طریقہ واضح نہ ہو تو عالم سے پوچھیں۔",
+  "ro": "Agar kisi ka haq ho to us ki cheez lautayein, kahi hui baat durust karein, ya jahan mehfooz ho aur mazeed nuqsaan na ho wahan maafi maangein. Tareeqa wazeh na ho to aalim se poochein."
+ },
+ "support": {
+  "en": "If you are thinking about ending your life, you are not alone and this is not something to be ashamed of. Call your local emergency number now, or go to someone you trust and stay with them.",
+  "ur": "اگر آپ اپنی جان لینے کا سوچ رہے ہیں تو آپ اکیلے نہیں، اور یہ شرم کی بات نہیں۔ ابھی اپنے علاقے کے ہنگامی نمبر پر کال کریں، یا کسی قابلِ اعتماد شخص کے پاس جائیں اور اس کے ساتھ رہیں۔",
+  "ro": "Agar aap apni jaan lene ka soch rahe hain to aap akele nahi, aur yeh sharm ki baat nahi. Abhi apne ilaqe ke hangami number par call karein, ya kisi qabil-e-aitmaad shakhs ke paas jayein aur us ke saath rahein."
+ },
+ "mercy": {
+  "en": "Do not despair of Allah’s mercy. Renew your repentance and begin again.",
+  "ur": "اللہ کی رحمت سے مایوس نہ ہوں۔ دوبارہ توبہ کریں اور نئے سرے سے شروع کریں۔",
+  "ro": "Allah ki rehmat se mayoos na hon. Dobara tawbah karein aur naye sire se shuru karein."
+ },
+ "tawbahQuran": [
+  {
+   "surah": 39,
+   "from": 53,
+   "to": 53
+  },
+  {
+   "surah": 66,
+   "from": 8,
+   "to": 8
+  },
+  {
+   "surah": 2,
+   "from": 222,
+   "to": 222
+  }
+ ],
+ "categories": [
+  {
+   "id": "creed",
+   "name": {
+    "en": "Creed",
+    "ur": "عقیدہ",
+    "ro": "Aqeedah"
+   }
+  },
+  {
+   "id": "worship",
+   "name": {
+    "en": "Worship",
+    "ur": "عبادت",
+    "ro": "Ibadat"
+   }
+  },
+  {
+   "id": "heart",
+   "name": {
+    "en": "Heart and character",
+    "ur": "دل اور اخلاق",
+    "ro": "Dil aur akhlaaq"
+   }
+  },
+  {
+   "id": "tongue",
+   "name": {
+    "en": "Tongue",
+    "ur": "زبان",
+    "ro": "Zaban"
+   }
+  },
+  {
+   "id": "chastity",
+   "name": {
+    "en": "Eyes and chastity",
+    "ur": "نگاہ اور پاک دامنی",
+    "ro": "Nigah aur paak daamani"
+   }
+  },
+  {
+   "id": "family",
+   "name": {
+    "en": "Family",
+    "ur": "خاندان",
+    "ro": "Khandaan"
+   }
+  },
+  {
+   "id": "trust",
+   "name": {
+    "en": "Trust and promises",
+    "ur": "امانت اور وعدے",
+    "ro": "Amanat aur waade"
+   }
+  },
+  {
+   "id": "wealth",
+   "name": {
+    "en": "Money and property",
+    "ur": "مال اور جائیداد",
+    "ro": "Maal aur jaidaad"
+   }
+  },
+  {
+   "id": "society",
+   "name": {
+    "en": "Neighbours and society",
+    "ur": "پڑوسی اور معاشرہ",
+    "ro": "Parosi aur muashra"
+   }
+  },
+  {
+   "id": "life",
+   "name": {
+    "en": "Life and daily conduct",
+    "ur": "زندگی اور روزمرہ",
+    "ro": "Zindagi aur rozmarra"
+   }
+  }
+ ],
+ "levels": [
+  {
+   "id": "creed",
+   "rank": 5,
+   "name": {
+    "en": "Creed",
+    "ur": "عقیدہ",
+    "ro": "Aqeedah"
+   },
+   "about": {
+    "en": "The gravest matters, about worshipping Allah alone. They are here to read and learn from. The app never judges a person’s faith, and there is nothing to tick.",
+    "ur": "سب سے سنگین معاملات، جو صرف اللہ کی عبادت سے متعلق ہیں۔ یہ پڑھنے اور سیکھنے کے لیے ہیں۔ ایپ کسی کے ایمان کا فیصلہ نہیں کرتی اور یہاں نشان لگانے کو کچھ نہیں۔",
+    "ro": "Sab se sangeen mamlaat, jo sirf Allah ki ibadat se mutalliq hain. Yeh parhne aur seekhne ke liye hain. App kisi ke imaan ka faisla nahi karti aur yahan nishan lagane ko kuch nahi."
+   }
+  },
+  {
+   "id": "major",
+   "rank": 4,
+   "name": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "about": {
+    "en": "A sin that a text or documented scholarship calls major (kabirah). It calls for sincere repentance.",
+    "ur": "وہ گناہ جسے نص یا مستند علمی دلیل نے کبیرہ کہا ہو۔ اس پر سچی توبہ ضروری ہے۔",
+    "ro": "Woh gunah jise nas ya mustanad ilmi daleel ne kabeera kaha ho. Is par sachi tawbah zaroori hai."
+   }
+  },
+  {
+   "id": "serious",
+   "rank": 3,
+   "name": {
+    "en": "Very serious",
+    "ur": "نہایت سنگین",
+    "ro": "Nihayat sangeen"
+   },
+   "about": {
+    "en": "Strong warnings are reported. The exact classification has details that a scholar should explain.",
+    "ur": "اس پر سخت وعیدیں آئی ہیں۔ اصل درجے میں تفصیل ہے جو عالم سے سمجھنی چاہیے۔",
+    "ro": "Is par sakht waeedein aayi hain. Asal darje mein tafseel hai jo aalim se samajhni chahiye."
+   }
+  },
+  {
+   "id": "prohibited",
+   "rank": 2,
+   "name": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "about": {
+    "en": "An established prohibition (haram). How severe it is can depend on the act, the harm and persisting in it.",
+    "ur": "ثابت شدہ حرام۔ اس کی شدت عمل، نقصان اور اس پر اڑے رہنے کے لحاظ سے مختلف ہو سکتی ہے۔",
+    "ro": "Saabit shuda haram. Is ki shiddat amal, nuqsaan aur is par are rehne ke lihaaz se mukhtalif ho sakti hai."
+   }
+  },
+  {
+   "id": "blameworthy",
+   "rank": 1,
+   "name": {
+    "en": "Blameworthy",
+    "ur": "قابلِ مذمت",
+    "ro": "Qabil-e-mazammat"
+   },
+   "about": {
+    "en": "Wrong when done on purpose. The ruling depends on ability, excuse and circumstances.",
+    "ur": "جان بوجھ کر ہو تو غلط۔ حکم استطاعت، عذر اور حالات پر منحصر ہے۔",
+    "ro": "Jaan boojh kar ho to ghalat. Hukm istitaat, uzr aur halaat par munhasir hai."
+   }
+  },
+  {
+   "id": "permitted",
+   "rank": 0,
+   "name": {
+    "en": "Not a sin",
+    "ur": "گناہ نہیں",
+    "ro": "Gunah nahi"
+   },
+   "about": {
+    "en": "Here because it is often mistaken for a sin.",
+    "ur": "یہ یہاں اس لیے ہے کہ اکثر اسے غلطی سے گناہ سمجھ لیا جاتا ہے۔",
+    "ro": "Yeh yahan is liye hai ke aksar ise ghalti se gunah samajh liya jata hai."
+   }
+  }
+ ],
+ "steps": [
+  {
+   "id": "stop",
+   "name": {
+    "en": "Stop the sin",
+    "ur": "گناہ چھوڑ دیں",
+    "ro": "Gunah chhor dein"
+   }
+  },
+  {
+   "id": "regret",
+   "name": {
+    "en": "Regret it sincerely",
+    "ur": "سچے دل سے نادم ہوں",
+    "ro": "Sachay dil se nadim hon"
+   }
+  },
+  {
+   "id": "resolve",
+   "name": {
+    "en": "Resolve not to return",
+    "ur": "دوبارہ نہ کرنے کا پکا ارادہ کریں",
+    "ro": "Dobara na karne ka pakka irada karein"
+   }
+  },
+  {
+   "id": "restore",
+   "name": {
+    "en": "Restore the rights of others",
+    "ur": "دوسروں کے حقوق لوٹائیں",
+    "ro": "Doosron ke huqooq lautayein"
+   }
+  },
+  {
+   "id": "prevent",
+   "name": {
+    "en": "Remove triggers and plan ahead",
+    "ur": "اسباب دور کریں اور بچاؤ کی تدبیر کریں",
+    "ro": "Asbaab door karein aur bachao ki tadbeer karein"
+   }
+  },
+  {
+   "id": "renew",
+   "name": {
+    "en": "Renew repentance after a setback",
+    "ur": "پھر ہو جائے تو دوبارہ توبہ کریں",
+    "ro": "Phir ho jaye to dobara tawbah karein"
+   }
+  }
+ ],
+ "habits": [
+  {
+   "id": "salah",
+   "name": {
+    "en": "Pray the five prayers on time",
+    "ur": "پانچوں نمازیں وقت پر",
+    "ro": "Paanchon namazein waqt par"
+   }
+  },
+  {
+   "id": "quran",
+   "name": {
+    "en": "Read some Qur’an",
+    "ur": "کچھ قرآن پڑھیں",
+    "ro": "Kuch Quran parhein"
+   }
+  },
+  {
+   "id": "adhkar",
+   "name": {
+    "en": "Morning and evening adhkar",
+    "ur": "صبح و شام کے اذکار",
+    "ro": "Subah o shaam ke azkaar"
+   }
+  },
+  {
+   "id": "istighfar",
+   "name": {
+    "en": "Ask Allah for forgiveness",
+    "ur": "استغفار کریں",
+    "ro": "Istighfar karein"
+   }
+  },
+  {
+   "id": "good-word",
+   "name": {
+    "en": "Say something good, or stay silent",
+    "ur": "اچھی بات کہیں یا خاموش رہیں",
+    "ro": "Achhi baat kahein ya khamosh rahein"
+   }
+  },
+  {
+   "id": "kindness",
+   "name": {
+    "en": "Help someone at home or nearby",
+    "ur": "گھر یا آس پاس کسی کی مدد کریں",
+    "ro": "Ghar ya aas paas kisi ki madad karein"
+   }
+  },
+  {
+   "id": "relatives",
+   "name": {
+    "en": "Get in touch with a relative",
+    "ur": "کسی رشتہ دار سے رابطہ کریں",
+    "ro": "Kisi rishtedaar se raabta karein"
+   }
+  },
+  {
+   "id": "sadaqah",
+   "name": {
+    "en": "Give something in charity",
+    "ur": "کچھ صدقہ دیں",
+    "ro": "Kuch sadqa dein"
+   }
+  },
+  {
+   "id": "secret-deed",
+   "name": {
+    "en": "Do a good deed that nobody sees",
+    "ur": "ایسی نیکی کریں جو کوئی نہ دیکھے",
+    "ro": "Aisi neki karein jo koi na dekhe"
+   }
+  },
+  {
+   "id": "gaze",
+   "name": {
+    "en": "Lower the gaze",
+    "ur": "نگاہ نیچی رکھیں",
+    "ro": "Nigah neechi rakhein"
+   }
+  },
+  {
+   "id": "trust",
+   "name": {
+    "en": "Keep a promise or return a trust",
+    "ur": "وعدہ پورا کریں یا امانت لوٹائیں",
+    "ro": "Waada poora karein ya amanat lautayein"
+   }
+  }
+ ],
+ "prompts": [
+  {
+   "id": "well",
+   "name": {
+    "en": "What went well?",
+    "ur": "کیا اچھا رہا؟",
+    "ro": "Kya achha raha?"
+   }
+  },
+  {
+   "id": "correct",
+   "name": {
+    "en": "What needs correction?",
+    "ur": "کیا درست کرنا ہے؟",
+    "ro": "Kya durust karna hai?"
+   }
+  },
+  {
+   "id": "right",
+   "name": {
+    "en": "Whose right must I restore?",
+    "ur": "کس کا حق لوٹانا ہے؟",
+    "ro": "Kis ka haq lautana hai?"
+   }
+  },
+  {
+   "id": "tomorrow",
+   "name": {
+    "en": "What will I do tomorrow?",
+    "ur": "کل میں کیا کروں گا؟",
+    "ro": "Kal main kya karoon ga?"
+   }
+  }
+ ],
+ "entries": [
+  {
+   "id": "TZ-001",
+   "category": "creed",
+   "level": "creed",
+   "assess": false,
+   "rights": false,
+   "ar": "الشرك",
+   "title": {
+    "en": "Shirk in worship",
+    "ur": "عبادت میں شرک",
+    "ro": "Ibadat mein shirk"
+   },
+   "ruling": {
+    "en": "Major sin; major shirk may be a nullifier",
+    "ur": "کبیرہ گناہ؛ شرکِ اکبر اسلام کے منافی ہو سکتا ہے",
+    "ro": "Kabeera gunah; shirk-e-akbar Islam ke munafi ho sakta hai"
+   },
+   "question": {
+    "en": "What is the gravest sin?",
+    "ur": "سب سے بڑا گناہ کیا ہے؟",
+    "ro": "Sab se bara gunah kya hai?"
+   },
+   "answer": {
+    "en": "Shirk is to associate partners with Allah in what belongs uniquely to Him, including worship.",
+    "ur": "شرک یہ ہے کہ جو چیز صرف اللہ کا حق ہے، جیسے عبادت، اس میں کسی کو اس کا شریک ٹھہرایا جائے۔",
+    "ro": "Shirk yeh hai ke jo cheez sirf Allah ka haq hai, jaise ibadat, us mein kisi ko us ka shareek thehraya jaye."
+   },
+   "note": {
+    "en": "This is about the act, not a judgement on any person. Conditions, knowledge, intent, coercion and impediments need a qualified scholar.",
+    "ur": "یہ بات عمل کے بارے میں ہے، کسی شخص پر حکم نہیں۔ شرائط، علم، نیت، مجبوری اور رکاوٹوں کا فیصلہ مستند عالم ہی کر سکتا ہے۔",
+    "ro": "Yeh baat amal ke baare mein hai, kisi shakhs par hukm nahi. Sharait, ilm, niyyat, majboori aur rukawaton ka faisla mustanad aalim hi kar sakta hai."
+   },
+   "quran": [
+    {
+     "surah": 31,
+     "from": 13,
+     "to": 13
+    },
+    {
+     "surah": 4,
+     "from": 48,
+     "to": 48
+    },
+    {
+     "surah": 4,
+     "from": 116,
+     "to": 116
+    }
+   ],
+   "hadith": [
+    "Muslim 87",
+    "Muslim 89"
+   ],
+   "habits": [
+    "quran",
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-002",
+   "category": "creed",
+   "level": "creed",
+   "assess": false,
+   "rights": false,
+   "ar": "دعاء الأموات",
+   "title": {
+    "en": "Calling upon the dead in worship",
+    "ur": "عبادت کے طور پر مُردوں کو پکارنا",
+    "ro": "Ibadat ke taur par murdon ko pukarna"
+   },
+   "ruling": {
+    "en": "Major shirk if worship is directed to other than Allah",
+    "ur": "اگر عبادت اللہ کے سوا کسی اور کے لیے ہو تو شرکِ اکبر",
+    "ro": "Agar ibadat Allah ke siwa kisi aur ke liye ho to shirk-e-akbar"
+   },
+   "question": {
+    "en": "Is calling upon a deceased person for unseen help an act of shirk?",
+    "ur": "کیا غیبی مدد کے لیے کسی فوت شدہ شخص کو پکارنا شرک ہے؟",
+    "ro": "Kya ghaibi madad ke liye kisi faut shuda shakhs ko pukarna shirk hai?"
+   },
+   "answer": {
+    "en": "Directing supplication as worship to someone other than Allah is a major shirk issue in the creed framework. Asking Allah to forgive the deceased is different.",
+    "ur": "دعا بطور عبادت اللہ کے سوا کسی اور سے کرنا عقیدے میں شرکِ اکبر کا مسئلہ ہے۔ فوت شدہ کے لیے اللہ سے بخشش مانگنا اس سے الگ بات ہے۔",
+    "ro": "Dua bataur ibadat Allah ke siwa kisi aur se karna aqeede mein shirk-e-akbar ka masla hai. Faut shuda ke liye Allah se bakhshish maangna is se alag baat hai."
+   },
+   "note": {
+    "en": "Visiting a cemetery lawfully, remembering death and making du‘a for the deceased are not the same as directing worship to them.",
+    "ur": "جائز طریقے سے قبرستان جانا، موت کو یاد کرنا اور میت کے لیے دعا کرنا، میت کی عبادت کرنے جیسا نہیں۔",
+    "ro": "Jaiz tareeqe se qabristan jaana, maut ko yaad karna aur mayyit ke liye dua karna, mayyit ki ibadat karne jaisa nahi."
+   },
+   "quran": [
+    {
+     "surah": 10,
+     "from": 106,
+     "to": 106
+    },
+    {
+     "surah": 72,
+     "from": 18,
+     "to": 18
+    }
+   ],
+   "hadith": [],
+   "hadithNote": {
+    "en": "No separate hadith is attached; the Qur’an evidence is direct.",
+    "ur": "الگ سے کوئی حدیث نہیں دی گئی؛ قرآن کی دلیل واضح ہے۔",
+    "ro": "Alag se koi hadith nahi di gayi; Quran ki daleel wazeh hai."
+   },
+   "habits": [
+    "quran",
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-003",
+   "category": "worship",
+   "level": "permitted",
+   "assess": false,
+   "rights": false,
+   "ar": "زيارة القبور",
+   "title": {
+    "en": "Visiting graves",
+    "ur": "قبروں کی زیارت",
+    "ro": "Qabron ki ziyarat"
+   },
+   "ruling": {
+    "en": "Permissible when done according to the Sunnah; not itself a sin",
+    "ur": "سنت کے مطابق ہو تو جائز؛ یہ خود گناہ نہیں",
+    "ro": "Sunnat ke mutabiq ho to jaiz; yeh khud gunah nahi"
+   },
+   "question": {
+    "en": "Is visiting graves prohibited?",
+    "ur": "کیا قبروں کی زیارت منع ہے؟",
+    "ro": "Kya qabron ki ziyarat mana hai?"
+   },
+   "answer": {
+    "en": "No. The Prophet ﷺ permitted visiting graves because they remind people of the Hereafter. Prohibited acts at graves must be assessed separately.",
+    "ur": "نہیں۔ نبی ﷺ نے قبروں کی زیارت کی اجازت دی کیونکہ وہ آخرت یاد دلاتی ہیں۔ قبروں پر ہونے والے ممنوع کاموں کا حکم الگ ہے۔",
+    "ro": "Nahi. Nabi ﷺ ne qabron ki ziyarat ki ijazat di kyunke woh aakhirat yaad dilati hain. Qabron par hone wale mamnoo kaamon ka hukm alag hai."
+   },
+   "note": {
+    "en": "Ordinary grave visitation is not shirk.",
+    "ur": "قبروں کی عام زیارت شرک نہیں۔",
+    "ro": "Qabron ki aam ziyarat shirk nahi."
+   },
+   "quran": [
+    {
+     "surah": 9,
+     "from": 84,
+     "to": 84,
+     "note": {
+      "en": "About a specific funeral; not a general proof for visiting graves.",
+      "ur": "ایک خاص جنازے کے بارے میں؛ زیارتِ قبور کی عام دلیل نہیں۔",
+      "ro": "Ek khaas janaze ke baare mein; ziyarat-e-quboor ki aam daleel nahi."
+     }
+    }
+   ],
+   "hadith": [
+    "Muslim 976a"
+   ],
+   "habits": [
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-004",
+   "category": "creed",
+   "level": "creed",
+   "assess": false,
+   "rights": false,
+   "ar": "الذبح لغير الله",
+   "title": {
+    "en": "Sacrificing to other than Allah",
+    "ur": "اللہ کے سوا کسی کے لیے ذبح کرنا",
+    "ro": "Allah ke siwa kisi ke liye zibah karna"
+   },
+   "ruling": {
+    "en": "Major shirk when offered as worship to other than Allah",
+    "ur": "اللہ کے سوا کسی کی عبادت کے طور پر ہو تو شرکِ اکبر",
+    "ro": "Allah ke siwa kisi ki ibadat ke taur par ho to shirk-e-akbar"
+   },
+   "question": {
+    "en": "Can a sacrifice be offered as worship to anyone besides Allah?",
+    "ur": "کیا عبادت کے طور پر قربانی اللہ کے سوا کسی کے لیے ہو سکتی ہے؟",
+    "ro": "Kya ibadat ke taur par qurbani Allah ke siwa kisi ke liye ho sakti hai?"
+   },
+   "answer": {
+    "en": "Worshipful sacrifice is directed to Allah alone. Sahih Muslim reports a curse concerning sacrificing for other than Allah.",
+    "ur": "عبادت کی قربانی صرف اللہ کے لیے ہے۔ صحیح مسلم میں اللہ کے سوا کسی کے لیے ذبح کرنے پر لعنت آئی ہے۔",
+    "ro": "Ibadat ki qurbani sirf Allah ke liye hai. Sahih Muslim mein Allah ke siwa kisi ke liye zibah karne par laanat aayi hai."
+   },
+   "note": {
+    "en": "The exact act, the intention and the circumstances matter. No person is judged here.",
+    "ur": "اصل عمل، نیت اور حالات اہم ہیں۔ یہاں کسی شخص پر حکم نہیں لگایا جاتا۔",
+    "ro": "Asal amal, niyyat aur halaat ahem hain. Yahan kisi shakhs par hukm nahi lagaya jata."
+   },
+   "quran": [
+    {
+     "surah": 6,
+     "from": 162,
+     "to": 162
+    },
+    {
+     "surah": 108,
+     "from": 2,
+     "to": 2
+    }
+   ],
+   "hadith": [
+    "Muslim 1978a"
+   ],
+   "habits": [
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-005",
+   "category": "creed",
+   "level": "creed",
+   "assess": false,
+   "rights": false,
+   "ar": "السحر",
+   "title": {
+    "en": "Magic (sihr)",
+    "ur": "جادو",
+    "ro": "Jadu (sihr)"
+   },
+   "ruling": {
+    "en": "Major sin; some forms may constitute kufr",
+    "ur": "کبیرہ گناہ؛ بعض صورتیں کفر ہو سکتی ہیں",
+    "ro": "Kabeera gunah; baaz sooratein kufr ho sakti hain"
+   },
+   "question": {
+    "en": "Is practising magic prohibited?",
+    "ur": "کیا جادو کرنا حرام ہے؟",
+    "ro": "Kya jadu karna haram hai?"
+   },
+   "answer": {
+    "en": "The Qur’an condemns magic and Sahih Muslim includes it among the seven destructive sins.",
+    "ur": "قرآن جادو کی مذمت کرتا ہے اور صحیح مسلم میں یہ سات ہلاک کرنے والے گناہوں میں شامل ہے۔",
+    "ro": "Quran jadu ki mazammat karta hai aur Sahih Muslim mein yeh saat halaak karne wale gunahon mein shamil hai."
+   },
+   "note": {
+    "en": "Different forms and individual cases need a scholar’s assessment.",
+    "ur": "مختلف صورتوں اور انفرادی معاملات کے لیے عالم کی رائے ضروری ہے۔",
+    "ro": "Mukhtalif sooraton aur infiradi mamlaat ke liye aalim ki raaye zaroori hai."
+   },
+   "quran": [
+    {
+     "surah": 2,
+     "from": 102,
+     "to": 102
+    }
+   ],
+   "hadith": [
+    "Bukhari 5764",
+    "Muslim 89"
+   ],
+   "habits": [
+    "adhkar",
+    "quran"
+   ]
+  },
+  {
+   "id": "TZ-006",
+   "category": "creed",
+   "level": "creed",
+   "assess": false,
+   "rights": false,
+   "ar": "الاستهزاء بالدين",
+   "title": {
+    "en": "Mocking Allah, His verses or His Messenger ﷺ",
+    "ur": "اللہ، اس کی آیات یا اس کے رسول ﷺ کا مذاق اڑانا",
+    "ro": "Allah, us ki aayaat ya us ke Rasool ﷺ ka mazaaq urana"
+   },
+   "ruling": {
+    "en": "Extremely serious; may constitute kufr in the stated context",
+    "ur": "نہایت سنگین؛ مذکورہ صورت میں کفر ہو سکتا ہے",
+    "ro": "Nihayat sangeen; mazkoora soorat mein kufr ho sakta hai"
+   },
+   "question": {
+    "en": "What is the ruling on mocking the religion?",
+    "ur": "دین کا مذاق اڑانے کا کیا حکم ہے؟",
+    "ro": "Deen ka mazaaq urane ka kya hukm hai?"
+   },
+   "answer": {
+    "en": "At-Tawbah 9:65–66 gives a severe warning concerning mockery of Allah, His verses and His Messenger ﷺ.",
+    "ur": "سورۃ التوبہ 9:65–66 میں اللہ، اس کی آیات اور اس کے رسول ﷺ کا مذاق اڑانے پر سخت تنبیہ ہے۔",
+    "ro": "Surah At-Tawbah 9:65–66 mein Allah, us ki aayaat aur us ke Rasool ﷺ ka mazaaq urane par sakht tanbeeh hai."
+   },
+   "note": {
+    "en": "This is never a verdict on a person. Intent, knowledge, coercion and impediments are matters for qualified scholars.",
+    "ur": "یہ کسی شخص پر حکم نہیں۔ نیت، علم، مجبوری اور رکاوٹیں مستند علماء کے دیکھنے کی باتیں ہیں۔",
+    "ro": "Yeh kisi shakhs par hukm nahi. Niyyat, ilm, majboori aur rukawatein mustanad ulama ke dekhne ki baatein hain."
+   },
+   "quran": [
+    {
+     "surah": 9,
+     "from": 65,
+     "to": 66
+    }
+   ],
+   "hadith": [],
+   "hadithNote": {
+    "en": "No hadith is attached; the Qur’an passage is direct.",
+    "ur": "کوئی حدیث نہیں دی گئی؛ قرآن کی آیات واضح ہیں۔",
+    "ro": "Koi hadith nahi di gayi; Quran ki aayaat wazeh hain."
+   },
+   "habits": [
+    "quran",
+    "good-word"
+   ]
+  },
+  {
+   "id": "TZ-007",
+   "category": "life",
+   "level": "major",
+   "assess": false,
+   "rights": true,
+   "ar": "القتل بغير حق",
+   "title": {
+    "en": "Unlawful killing",
+    "ur": "ناحق قتل",
+    "ro": "Nahaq qatl"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "Is killing an innocent person a major sin?",
+    "ur": "کیا بے گناہ کو قتل کرنا کبیرہ گناہ ہے؟",
+    "ro": "Kya be-gunah ko qatl karna kabeera gunah hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an prohibits unjust killing and Sahih Muslim lists killing a soul Allah has forbidden among the seven destructive sins.",
+    "ur": "جی ہاں۔ قرآن ناحق قتل سے منع کرتا ہے اور صحیح مسلم میں یہ سات ہلاک کرنے والے گناہوں میں شمار ہے۔",
+    "ro": "Ji haan. Quran nahaq qatl se mana karta hai aur Sahih Muslim mein yeh saat halaak karne wale gunahon mein shumar hai."
+   },
+   "quran": [
+    {
+     "surah": 17,
+     "from": 33,
+     "to": 33
+    },
+    {
+     "surah": 4,
+     "from": 93,
+     "to": 93
+    }
+   ],
+   "hadith": [
+    "Muslim 89"
+   ],
+   "habits": [
+    "istighfar"
+   ]
+  },
+  {
+   "id": "TZ-008",
+   "category": "wealth",
+   "level": "major",
+   "assess": true,
+   "rights": true,
+   "ar": "أكل مال اليتيم",
+   "title": {
+    "en": "Consuming an orphan’s property unjustly",
+    "ur": "یتیم کا مال ناحق کھانا",
+    "ro": "Yateem ka maal nahaq khana"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "Is taking an orphan’s wealth unjustly a major sin?",
+    "ur": "کیا یتیم کا مال ناحق لینا کبیرہ گناہ ہے؟",
+    "ro": "Kya yateem ka maal nahaq lena kabeera gunah hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an gives a severe warning, and Sahih Muslim includes consuming an orphan’s property among the seven destructive sins.",
+    "ur": "جی ہاں۔ قرآن میں سخت وعید ہے اور صحیح مسلم میں یتیم کا مال کھانا سات ہلاک کرنے والے گناہوں میں شامل ہے۔",
+    "ro": "Ji haan. Quran mein sakht waeed hai aur Sahih Muslim mein yateem ka maal khana saat halaak karne wale gunahon mein shamil hai."
+   },
+   "note": {
+    "en": "Not every use of funds by a guardian is unlawful. Lawful expenses with clear accounts are different.",
+    "ur": "سرپرست کا ہر خرچ ناجائز نہیں۔ صاف حساب کے ساتھ جائز اخراجات الگ بات ہیں۔",
+    "ro": "Sarparast ka har kharch najaiz nahi. Saaf hisaab ke saath jaiz akhrajaat alag baat hain."
+   },
+   "quran": [
+    {
+     "surah": 4,
+     "from": 10,
+     "to": 10
+    }
+   ],
+   "hadith": [
+    "Muslim 89"
+   ],
+   "habits": [
+    "sadaqah",
+    "trust"
+   ]
+  },
+  {
+   "id": "TZ-009",
+   "category": "wealth",
+   "level": "major",
+   "assess": true,
+   "rights": false,
+   "ar": "أكل الربا",
+   "title": {
+    "en": "Consuming riba",
+    "ur": "سود کھانا",
+    "ro": "Sood khana"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "Is riba prohibited?",
+    "ur": "کیا سود حرام ہے؟",
+    "ro": "Kya sood haram hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an explicitly prohibits riba, and Sahih Muslim includes consuming usury among the seven destructive sins.",
+    "ur": "جی ہاں۔ قرآن سود کو صاف حرام قرار دیتا ہے اور صحیح مسلم میں یہ سات ہلاک کرنے والے گناہوں میں شامل ہے۔",
+    "ro": "Ji haan. Quran sood ko saaf haram qarar deta hai aur Sahih Muslim mein yeh saat halaak karne wale gunahon mein shamil hai."
+   },
+   "note": {
+    "en": "Modern financial products need a qualified scholar’s review case by case. This is not financial advice.",
+    "ur": "جدید مالی مصنوعات کا ہر معاملہ مستند عالم سے پوچھیں۔ یہ مالی مشورہ نہیں۔",
+    "ro": "Jadeed maali masnuaat ka har mamla mustanad aalim se poochein. Yeh maali mashwara nahi."
+   },
+   "quran": [
+    {
+     "surah": 2,
+     "from": 275,
+     "to": 279
+    },
+    {
+     "surah": 3,
+     "from": 130,
+     "to": 130
+    }
+   ],
+   "hadith": [
+    "Muslim 89"
+   ],
+   "habits": [
+    "sadaqah"
+   ]
+  },
+  {
+   "id": "TZ-010",
+   "category": "life",
+   "level": "major",
+   "assess": false,
+   "rights": false,
+   "ar": "التولي يوم الزحف",
+   "title": {
+    "en": "Fleeing from a legitimate battlefield",
+    "ur": "جائز میدانِ جنگ سے بھاگنا",
+    "ro": "Jaiz maidan-e-jang se bhaagna"
+   },
+   "ruling": {
+    "en": "Major sin in the specific textual context",
+    "ur": "نصوص کی خاص صورت میں کبیرہ گناہ",
+    "ro": "Nusoos ki khaas soorat mein kabeera gunah"
+   },
+   "question": {
+    "en": "Is fleeing from battle always a sin?",
+    "ur": "کیا جنگ سے بھاگنا ہمیشہ گناہ ہے؟",
+    "ro": "Kya jang se bhaagna hamesha gunah hai?"
+   },
+   "answer": {
+    "en": "The destructive-sins narration refers to turning away when the army advances, within its legal and textual context.",
+    "ur": "ہلاک کرنے والے گناہوں کی حدیث لشکر کے بڑھنے کے وقت پیٹھ پھیرنے کے بارے میں ہے، اپنی شرعی حدود کے اندر۔",
+    "ro": "Halaak karne wale gunahon ki hadith lashkar ke barhne ke waqt peeth pherne ke baare mein hai, apni shar‘i hudood ke andar."
+   },
+   "note": {
+    "en": "It is not about ordinary danger, self-defence, civilians or modern situations.",
+    "ur": "یہ عام خطرے، اپنے دفاع، عام شہریوں یا جدید حالات کے بارے میں نہیں۔",
+    "ro": "Yeh aam khatre, apne difa, aam shehriyon ya jadeed halaat ke baare mein nahi."
+   },
+   "quran": [
+    {
+     "surah": 8,
+     "from": 15,
+     "to": 16
+    }
+   ],
+   "hadith": [
+    "Muslim 89"
+   ],
+   "habits": [
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-011",
+   "category": "tongue",
+   "level": "major",
+   "assess": true,
+   "rights": true,
+   "ar": "قذف المحصنات",
+   "title": {
+    "en": "False accusation of chaste believing women",
+    "ur": "پاک دامن مومن عورتوں پر تہمت",
+    "ro": "Paak daaman momin auraton par tohmat"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "Is falsely accusing a chaste woman of adultery a major sin?",
+    "ur": "کیا پاک دامن عورت پر بدکاری کی جھوٹی تہمت لگانا کبیرہ گناہ ہے؟",
+    "ro": "Kya paak daaman aurat par badkaari ki jhooti tohmat lagana kabeera gunah hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an sets a serious warning and evidentiary rule; Sahih Muslim includes this accusation among the destructive sins.",
+    "ur": "جی ہاں۔ قرآن میں سخت وعید اور گواہی کا ضابطہ ہے؛ صحیح مسلم میں یہ ہلاک کرنے والے گناہوں میں شامل ہے۔",
+    "ro": "Ji haan. Quran mein sakht waeed aur gawahi ka zabta hai; Sahih Muslim mein yeh halaak karne wale gunahon mein shamil hai."
+   },
+   "note": {
+    "en": "Do not repeat an accusation in public. Legal thresholds and due process matter.",
+    "ur": "الزام کو لوگوں میں نہ دہرائیں۔ قانونی تقاضے اور انصاف کا طریقہ اہم ہے۔",
+    "ro": "Ilzaam ko logon mein na dohrayein. Qanooni taqaaze aur insaaf ka tareeqa ahem hai."
+   },
+   "quran": [
+    {
+     "surah": 24,
+     "from": 4,
+     "to": 4
+    },
+    {
+     "surah": 24,
+     "from": 23,
+     "to": 23
+    }
+   ],
+   "hadith": [
+    "Muslim 89"
+   ],
+   "habits": [
+    "good-word",
+    "istighfar"
+   ]
+  },
+  {
+   "id": "TZ-012",
+   "category": "tongue",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "الغيبة",
+   "title": {
+    "en": "Backbiting (gheebah)",
+    "ur": "غیبت",
+    "ro": "Gheebat"
+   },
+   "ruling": {
+    "en": "Prohibited; whether major or minor needs scholarly rationale",
+    "ur": "حرام؛ کبیرہ یا صغیرہ ہونے کے لیے علمی دلیل درکار ہے",
+    "ro": "Haram; kabeera ya sagheera hone ke liye ilmi daleel darkaar hai"
+   },
+   "question": {
+    "en": "What counts as backbiting?",
+    "ur": "غیبت کسے کہتے ہیں؟",
+    "ro": "Gheebat kise kehte hain?"
+   },
+   "answer": {
+    "en": "The Prophet ﷺ defined it as mentioning your brother in a way he dislikes. If the statement is false, it is slander (buhtan).",
+    "ur": "نبی ﷺ نے فرمایا کہ غیبت یہ ہے کہ تم اپنے بھائی کا ایسا ذکر کرو جو اسے ناپسند ہو۔ اگر بات جھوٹی ہو تو وہ بہتان ہے۔",
+    "ro": "Nabi ﷺ ne farmaya ke gheebat yeh hai ke tum apne bhai ka aisa zikr karo jo use napasand ho. Agar baat jhooti ho to woh buhtaan hai."
+   },
+   "note": {
+    "en": "Scholars discuss valid exceptions, such as seeking redress or warning against harm.",
+    "ur": "علماء نے جائز صورتیں بیان کی ہیں، جیسے انصاف مانگنا یا نقصان سے خبردار کرنا۔",
+    "ro": "Ulama ne jaiz sooratein bayan ki hain, jaise insaaf maangna ya nuqsaan se khabardaar karna."
+   },
+   "quran": [
+    {
+     "surah": 49,
+     "from": 12,
+     "to": 12
+    }
+   ],
+   "hadith": [
+    "Muslim 2589"
+   ],
+   "habits": [
+    "good-word",
+    "istighfar"
+   ]
+  },
+  {
+   "id": "TZ-013",
+   "category": "tongue",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "البهتان",
+   "title": {
+    "en": "Slander (buhtan)",
+    "ur": "بہتان",
+    "ro": "Buhtaan"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "What if the negative statement is untrue?",
+    "ur": "اگر بری بات سچ نہ ہو تو؟",
+    "ro": "Agar buri baat sach na ho to?"
+   },
+   "answer": {
+    "en": "The hadith distinguishes backbiting from slander: if the fault is not actually present, the speaker has slandered the person.",
+    "ur": "حدیث میں غیبت اور بہتان کا فرق ہے: اگر وہ عیب اس میں ہے ہی نہیں تو کہنے والے نے بہتان لگایا۔",
+    "ro": "Hadith mein gheebat aur buhtaan ka farq hai: agar woh aib us mein hai hi nahi to kehne wale ne buhtaan lagaya."
+   },
+   "note": {
+    "en": "Do not repeat the false allegation. Correct it and seek to repair the harm.",
+    "ur": "جھوٹی بات نہ دہرائیں۔ اسے درست کریں اور نقصان کی تلافی کی کوشش کریں۔",
+    "ro": "Jhooti baat na dohrayein. Use durust karein aur nuqsaan ki talaafi ki koshish karein."
+   },
+   "quran": [
+    {
+     "surah": 49,
+     "from": 12,
+     "to": 12,
+     "note": {
+      "en": "Read together with the distinction in the hadith.",
+      "ur": "حدیث میں بیان کردہ فرق کے ساتھ پڑھیں۔",
+      "ro": "Hadith mein bayan karda farq ke saath parhein."
+     }
+    }
+   ],
+   "hadith": [
+    "Muslim 2589"
+   ],
+   "habits": [
+    "good-word",
+    "istighfar"
+   ]
+  },
+  {
+   "id": "TZ-014",
+   "category": "tongue",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "الكذب",
+   "title": {
+    "en": "Lying",
+    "ur": "جھوٹ بولنا",
+    "ro": "Jhoot bolna"
+   },
+   "ruling": {
+    "en": "Prohibited; severity varies by context",
+    "ur": "حرام؛ شدت موقع کے لحاظ سے مختلف ہے",
+    "ro": "Haram; shiddat mauqe ke lihaaz se mukhtalif hai"
+   },
+   "question": {
+    "en": "Is lying a blameworthy trait?",
+    "ur": "کیا جھوٹ بری عادت ہے؟",
+    "ro": "Kya jhoot buri aadat hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an commands believers to be with the truthful, and Sahih al-Bukhari 33 lists lying among the signs of hypocrisy in action.",
+    "ur": "جی ہاں۔ قرآن مومنوں کو سچوں کے ساتھ ہونے کا حکم دیتا ہے اور صحیح بخاری 33 میں جھوٹ عملی نفاق کی نشانیوں میں ہے۔",
+    "ro": "Ji haan. Quran mominon ko sachon ke saath hone ka hukm deta hai aur Sahih Bukhari 33 mein jhoot amali nifaaq ki nishaniyon mein hai."
+   },
+   "note": {
+    "en": "The hadith describes a blameworthy trait. It does not make everyone who lies a hypocrite in creed.",
+    "ur": "حدیث ایک بری خصلت بتاتی ہے۔ اس سے ہر جھوٹ بولنے والا عقیدے کا منافق نہیں ہو جاتا۔",
+    "ro": "Hadith ek buri khaslat batati hai. Is se har jhoot bolne wala aqeede ka munafiq nahi ho jata."
+   },
+   "quran": [
+    {
+     "surah": 9,
+     "from": 119,
+     "to": 119
+    },
+    {
+     "surah": 16,
+     "from": 105,
+     "to": 105
+    }
+   ],
+   "hadith": [
+    "Bukhari 33"
+   ],
+   "habits": [
+    "good-word"
+   ]
+  },
+  {
+   "id": "TZ-015",
+   "category": "trust",
+   "level": "blameworthy",
+   "assess": true,
+   "rights": true,
+   "ar": "إخلاف الوعد",
+   "title": {
+    "en": "Breaking promises",
+    "ur": "وعدہ خلافی",
+    "ro": "Waada khilaafi"
+   },
+   "ruling": {
+    "en": "Blameworthy; the ruling depends on the promise, ability and excuse",
+    "ur": "قابلِ مذمت؛ حکم وعدے، استطاعت اور عذر پر منحصر ہے",
+    "ro": "Qabil-e-mazammat; hukm waade, istitaat aur uzr par munhasir hai"
+   },
+   "question": {
+    "en": "Is deliberately breaking a promise wrong?",
+    "ur": "کیا جان بوجھ کر وعدہ توڑنا غلط ہے؟",
+    "ro": "Kya jaan boojh kar waada torna ghalat hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an commands fulfilment of commitments and the hadith identifies habitual promise-breaking as a sign of hypocrisy in action.",
+    "ur": "جی ہاں۔ قرآن عہد پورا کرنے کا حکم دیتا ہے اور حدیث میں وعدہ خلافی کی عادت عملی نفاق کی نشانی ہے۔",
+    "ro": "Ji haan. Quran ahd poora karne ka hukm deta hai aur hadith mein waada khilaafi ki aadat amali nifaaq ki nishani hai."
+   },
+   "note": {
+    "en": "Inability, forgetfulness or a valid excuse is not deliberate betrayal.",
+    "ur": "بے بسی، بھول یا جائز عذر جان بوجھ کر دھوکا دینا نہیں۔",
+    "ro": "Be-basi, bhool ya jaiz uzr jaan boojh kar dhoka dena nahi."
+   },
+   "quran": [
+    {
+     "surah": 17,
+     "from": 34,
+     "to": 34
+    }
+   ],
+   "hadith": [
+    "Bukhari 33"
+   ],
+   "habits": [
+    "trust"
+   ]
+  },
+  {
+   "id": "TZ-016",
+   "category": "trust",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "خيانة الأمانة",
+   "title": {
+    "en": "Betraying trusts",
+    "ur": "امانت میں خیانت",
+    "ro": "Amanat mein khiyanat"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "Is betraying something entrusted to me prohibited?",
+    "ur": "کیا میرے سپرد کی گئی امانت میں خیانت حرام ہے؟",
+    "ro": "Kya mere supurd ki gayi amanat mein khiyanat haram hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an forbids betraying trusts, and the hadith warns against dishonesty when entrusted.",
+    "ur": "جی ہاں۔ قرآن امانتوں میں خیانت سے روکتا ہے اور حدیث امانت میں بددیانتی سے خبردار کرتی ہے۔",
+    "ro": "Ji haan. Quran amanaton mein khiyanat se rokta hai aur hadith amanat mein baddiyanati se khabardaar karti hai."
+   },
+   "note": {
+    "en": "Trusts include property, duties and confidences. Telling someone in order to prevent harm may be a separate matter.",
+    "ur": "امانت میں مال، ذمہ داریاں اور راز شامل ہیں۔ نقصان روکنے کے لیے کسی کو بتانا الگ مسئلہ ہو سکتا ہے۔",
+    "ro": "Amanat mein maal, zimmedariyan aur raaz shamil hain. Nuqsaan rokne ke liye kisi ko batana alag masla ho sakta hai."
+   },
+   "quran": [
+    {
+     "surah": 8,
+     "from": 27,
+     "to": 27
+    }
+   ],
+   "hadith": [
+    "Bukhari 33"
+   ],
+   "habits": [
+    "trust"
+   ]
+  },
+  {
+   "id": "TZ-017",
+   "category": "society",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "إيذاء الجار",
+   "title": {
+    "en": "Harming neighbours",
+    "ur": "پڑوسیوں کو تکلیف دینا",
+    "ro": "Parosiyon ko takleef dena"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "May a Muslim harm a neighbour?",
+    "ur": "کیا مسلمان پڑوسی کو تکلیف دے سکتا ہے؟",
+    "ro": "Kya Musalman parosi ko takleef de sakta hai?"
+   },
+   "answer": {
+    "en": "No. The Prophet ﷺ said a believer should not harm their neighbour and should speak good or remain silent.",
+    "ur": "نہیں۔ نبی ﷺ نے فرمایا کہ مومن اپنے پڑوسی کو تکلیف نہ دے اور اچھی بات کہے یا خاموش رہے۔",
+    "ro": "Nahi. Nabi ﷺ ne farmaya ke momin apne parosi ko takleef na de aur achhi baat kahe ya khamosh rahe."
+   },
+   "note": {
+    "en": "This includes harassment, threats, property damage and persistent nuisance.",
+    "ur": "اس میں تنگ کرنا، دھمکی، مال کا نقصان اور مسلسل پریشان کرنا شامل ہے۔",
+    "ro": "Is mein tang karna, dhamki, maal ka nuqsaan aur musalsal pareshan karna shamil hai."
+   },
+   "quran": [
+    {
+     "surah": 4,
+     "from": 36,
+     "to": 36
+    }
+   ],
+   "hadith": [
+    "Bukhari 6018"
+   ],
+   "habits": [
+    "kindness"
+   ]
+  },
+  {
+   "id": "TZ-018",
+   "category": "society",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "إيذاء الناس باللسان واليد",
+   "title": {
+    "en": "Harming others with tongue and hand",
+    "ur": "زبان اور ہاتھ سے لوگوں کو تکلیف دینا",
+    "ro": "Zaban aur haath se logon ko takleef dena"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "What defines good Muslim conduct towards others?",
+    "ur": "دوسروں کے ساتھ مسلمان کا اچھا رویہ کیا ہے؟",
+    "ro": "Doosron ke saath Musalman ka achha rawayya kya hai?"
+   },
+   "answer": {
+    "en": "The Prophet ﷺ described a Muslim as one from whose tongue and hand other Muslims are safe.",
+    "ur": "نبی ﷺ نے فرمایا کہ مسلمان وہ ہے جس کی زبان اور ہاتھ سے دوسرے مسلمان محفوظ رہیں۔",
+    "ro": "Nabi ﷺ ne farmaya ke Musalman woh hai jis ki zaban aur haath se doosre Musalman mehfooz rahein."
+   },
+   "note": {
+    "en": "This does not forbid a lawful complaint, testimony or seeking protection from abuse.",
+    "ur": "یہ جائز شکایت، گواہی یا ظلم سے بچاؤ مانگنے سے نہیں روکتا۔",
+    "ro": "Yeh jaiz shikayat, gawahi ya zulm se bachao maangne se nahi rokta."
+   },
+   "quran": [
+    {
+     "surah": 33,
+     "from": 58,
+     "to": 58
+    },
+    {
+     "surah": 104,
+     "from": 1,
+     "to": 1
+    }
+   ],
+   "hadith": [
+    "Bukhari 10"
+   ],
+   "habits": [
+    "good-word",
+    "kindness"
+   ]
+  },
+  {
+   "id": "TZ-019",
+   "category": "wealth",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "الغش",
+   "title": {
+    "en": "Cheating and deception",
+    "ur": "دھوکا دہی",
+    "ro": "Dhoka dahi"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "Is cheating in trade or dealings prohibited?",
+    "ur": "کیا تجارت یا معاملات میں دھوکا حرام ہے؟",
+    "ro": "Kya tijarat ya mamlaat mein dhoka haram hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an condemns fraudulent measurement and the Prophet ﷺ said whoever deceives is not of us.",
+    "ur": "جی ہاں۔ قرآن ناپ تول میں کمی کی مذمت کرتا ہے اور نبی ﷺ نے فرمایا جو دھوکا دے وہ ہم میں سے نہیں۔",
+    "ro": "Ji haan. Quran naap tol mein kami ki mazammat karta hai aur Nabi ﷺ ne farmaya jo dhoka de woh hum mein se nahi."
+   },
+   "note": {
+    "en": "This includes hidden defects, misleading claims, fake credentials and dishonest transactions.",
+    "ur": "اس میں چھپے ہوئے عیب، گمراہ کن دعوے، جعلی اسناد اور بددیانتی کے سودے شامل ہیں۔",
+    "ro": "Is mein chhupe hue aib, gumrah kun daawe, jaali asnaad aur baddiyanati ke saude shamil hain."
+   },
+   "quran": [
+    {
+     "surah": 83,
+     "from": 1,
+     "to": 3
+    },
+    {
+     "surah": 2,
+     "from": 188,
+     "to": 188
+    }
+   ],
+   "hadith": [
+    "Muslim 101"
+   ],
+   "habits": [
+    "trust"
+   ]
+  },
+  {
+   "id": "TZ-020",
+   "category": "wealth",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "أكل أموال الناس بالباطل",
+   "title": {
+    "en": "Unjustly consuming another’s wealth",
+    "ur": "دوسرے کا مال ناحق کھانا",
+    "ro": "Doosre ka maal nahaq khana"
+   },
+   "ruling": {
+    "en": "Prohibited; severity varies",
+    "ur": "حرام؛ شدت مختلف ہے",
+    "ro": "Haram; shiddat mukhtalif hai"
+   },
+   "question": {
+    "en": "Can I take another person’s wealth through deception?",
+    "ur": "کیا میں دھوکے سے کسی کا مال لے سکتا ہوں؟",
+    "ro": "Kya main dhoke se kisi ka maal le sakta hoon?"
+   },
+   "answer": {
+    "en": "No. The Qur’an prohibits consuming wealth unjustly and the hadith condemns deception.",
+    "ur": "نہیں۔ قرآن ناحق مال کھانے سے منع کرتا ہے اور حدیث دھوکے کی مذمت کرتی ہے۔",
+    "ro": "Nahi. Quran nahaq maal khane se mana karta hai aur hadith dhoke ki mazammat karti hai."
+   },
+   "note": {
+    "en": "Theft, fraud, coercion, breach of trust and disputed contracts are separate cases.",
+    "ur": "چوری، فراڈ، زبردستی، خیانت اور معاہدے کا جھگڑا الگ الگ معاملات ہیں۔",
+    "ro": "Chori, fraud, zabardasti, khiyanat aur muahide ka jhagra alag alag mamlaat hain."
+   },
+   "quran": [
+    {
+     "surah": 2,
+     "from": 188,
+     "to": 188
+    },
+    {
+     "surah": 4,
+     "from": 29,
+     "to": 29
+    }
+   ],
+   "hadith": [
+    "Muslim 101"
+   ],
+   "habits": [
+    "trust",
+    "sadaqah"
+   ]
+  },
+  {
+   "id": "TZ-021",
+   "category": "wealth",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "مطل الغني",
+   "title": {
+    "en": "Delaying repayment despite ability",
+    "ur": "استطاعت کے باوجود قرض میں ٹال مٹول",
+    "ro": "Istitaat ke bawajood qarz mein taal matol"
+   },
+   "ruling": {
+    "en": "Injustice",
+    "ur": "ظلم",
+    "ro": "Zulm"
+   },
+   "question": {
+    "en": "Is delaying repayment while able to pay unjust?",
+    "ur": "کیا ادا کر سکنے کے باوجود قرض میں دیر کرنا ظلم ہے؟",
+    "ro": "Kya ada kar sakne ke bawajood qarz mein der karna zulm hai?"
+   },
+   "answer": {
+    "en": "Yes. The Prophet ﷺ stated that delay in repayment by an able debtor is injustice.",
+    "ur": "جی ہاں۔ نبی ﷺ نے فرمایا کہ استطاعت رکھنے والے کا ٹال مٹول کرنا ظلم ہے۔",
+    "ro": "Ji haan. Nabi ﷺ ne farmaya ke istitaat rakhne wale ka taal matol karna zulm hai."
+   },
+   "note": {
+    "en": "This is not about someone who truly cannot pay. Speak honestly and agree on a plan.",
+    "ur": "یہ اس کے بارے میں نہیں جو واقعی ادا نہیں کر سکتا۔ سچائی سے بات کریں اور ادائیگی کا طریقہ طے کریں۔",
+    "ro": "Yeh us ke baare mein nahi jo waqai ada nahi kar sakta. Sachai se baat karein aur adaigi ka tareeqa tay karein."
+   },
+   "quran": [
+    {
+     "surah": 2,
+     "from": 282,
+     "to": 282,
+     "note": {
+      "en": "About writing down a debt.",
+      "ur": "قرض کو لکھنے کے بارے میں۔",
+      "ro": "Qarz ko likhne ke baare mein."
+     }
+    }
+   ],
+   "hadith": [
+    "Bukhari 2400"
+   ],
+   "habits": [
+    "trust"
+   ]
+  },
+  {
+   "id": "TZ-022",
+   "category": "wealth",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "الميسر",
+   "title": {
+    "en": "Gambling (maysir)",
+    "ur": "جوا",
+    "ro": "Jua (maysir)"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "Is gambling prohibited?",
+    "ur": "کیا جوا حرام ہے؟",
+    "ro": "Kya jua haram hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an commands believers to avoid gambling and describes its harms.",
+    "ur": "جی ہاں۔ قرآن مومنوں کو جوئے سے بچنے کا حکم دیتا ہے اور اس کے نقصانات بتاتا ہے۔",
+    "ro": "Ji haan. Quran mominon ko jue se bachne ka hukm deta hai aur us ke nuqsanaat batata hai."
+   },
+   "note": {
+    "en": "Modern competitions, prize schemes and financial products each need a scholar’s review.",
+    "ur": "جدید مقابلے، انعامی اسکیمیں اور مالی مصنوعات، ہر ایک کے لیے عالم کی رائے لیں۔",
+    "ro": "Jadeed muqable, inaami schemein aur maali masnuaat, har ek ke liye aalim ki raaye lein."
+   },
+   "quran": [
+    {
+     "surah": 5,
+     "from": 90,
+     "to": 91
+    }
+   ],
+   "hadith": [],
+   "hadithNote": {
+    "en": "The evidence here is from the Qur’an; a hadith has not been matched yet.",
+    "ur": "یہاں دلیل قرآن سے ہے؛ حدیث ابھی متعین نہیں کی گئی۔",
+    "ro": "Yahan daleel Quran se hai; hadith abhi mutayyan nahi ki gayi."
+   },
+   "habits": [
+    "sadaqah"
+   ]
+  },
+  {
+   "id": "TZ-023",
+   "category": "life",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "الخمر والمسكرات",
+   "title": {
+    "en": "Intoxicants",
+    "ur": "نشہ آور چیزیں",
+    "ro": "Nasha aawar cheezein"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "Are intoxicants prohibited?",
+    "ur": "کیا نشہ آور چیزیں حرام ہیں؟",
+    "ro": "Kya nasha aawar cheezein haram hain?"
+   },
+   "answer": {
+    "en": "The Qur’an commands believers to avoid intoxicants. An authentic hadith states that every intoxicant is khamr and every khamr is forbidden.",
+    "ur": "قرآن مومنوں کو نشہ آور چیزوں سے بچنے کا حکم دیتا ہے۔ صحیح حدیث میں ہے کہ ہر نشہ آور چیز خمر ہے اور ہر خمر حرام ہے۔",
+    "ro": "Quran mominon ko nasha aawar cheezon se bachne ka hukm deta hai. Sahih hadith mein hai ke har nasha aawar cheez khamr hai aur har khamr haram hai."
+   },
+   "note": {
+    "en": "Prescribed medicine is a separate question. Stopping suddenly can be dangerous for someone who is dependent, so ask a doctor for help.",
+    "ur": "ڈاکٹر کی دی ہوئی دوا الگ مسئلہ ہے۔ عادی شخص کے لیے اچانک چھوڑنا خطرناک ہو سکتا ہے، اس لیے ڈاکٹر سے مدد لیں۔",
+    "ro": "Doctor ki di hui dawa alag masla hai. Aadi shakhs ke liye achanak chhorna khatarnaak ho sakta hai, is liye doctor se madad lein."
+   },
+   "quran": [
+    {
+     "surah": 5,
+     "from": 90,
+     "to": 91
+    }
+   ],
+   "hadith": [
+    "Muslim 2003"
+   ],
+   "habits": [
+    "salah",
+    "quran"
+   ]
+  },
+  {
+   "id": "TZ-024",
+   "category": "chastity",
+   "level": "major",
+   "assess": true,
+   "rights": false,
+   "ar": "الزنا",
+   "title": {
+    "en": "Zina",
+    "ur": "زنا",
+    "ro": "Zina"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "Is zina prohibited?",
+    "ur": "کیا زنا حرام ہے؟",
+    "ro": "Kya zina haram hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an prohibits not only zina but approaching its pathways.",
+    "ur": "جی ہاں۔ قرآن صرف زنا ہی نہیں بلکہ اس کے راستوں کے قریب جانے سے بھی روکتا ہے۔",
+    "ro": "Ji haan. Quran sirf zina hi nahi balke us ke raaston ke qareeb jaane se bhi rokta hai."
+   },
+   "note": {
+    "en": "The door of repentance is open. Keep it between you and Allah.",
+    "ur": "توبہ کا دروازہ کھلا ہے۔ اسے اپنے اور اللہ کے درمیان رکھیں۔",
+    "ro": "Tawbah ka darwaza khula hai. Ise apne aur Allah ke darmiyan rakhein."
+   },
+   "quran": [
+    {
+     "surah": 17,
+     "from": 32,
+     "to": 32
+    },
+    {
+     "surah": 25,
+     "from": 68,
+     "to": 68
+    }
+   ],
+   "hadith": [],
+   "hadithNote": {
+    "en": "The hadith for this entry is still being checked.",
+    "ur": "اس اندراج کی حدیث کی ابھی جانچ ہو رہی ہے۔",
+    "ro": "Is indraaj ki hadith ki abhi jaanch ho rahi hai."
+   },
+   "habits": [
+    "gaze",
+    "salah"
+   ]
+  },
+  {
+   "id": "TZ-025",
+   "category": "chastity",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "إطلاق البصر",
+   "title": {
+    "en": "Deliberate unlawful gaze",
+    "ur": "جان بوجھ کر ناجائز نگاہ",
+    "ro": "Jaan boojh kar najaiz nigah"
+   },
+   "ruling": {
+    "en": "Prohibited gaze",
+    "ur": "حرام نگاہ",
+    "ro": "Haram nigah"
+   },
+   "question": {
+    "en": "What should a believer do with the gaze?",
+    "ur": "مومن اپنی نگاہ کا کیا کرے؟",
+    "ro": "Momin apni nigah ka kya kare?"
+   },
+   "answer": {
+    "en": "Believing men and women are commanded to lower their gaze and guard chastity.",
+    "ur": "مومن مردوں اور عورتوں کو حکم ہے کہ نگاہیں نیچی رکھیں اور پاک دامنی کی حفاظت کریں۔",
+    "ro": "Momin mardon aur auraton ko hukm hai ke nigahein neechi rakhein aur paak daamani ki hifazat karein."
+   },
+   "note": {
+    "en": "An accidental glance is not the same as deliberately continuing to look.",
+    "ur": "اچانک پڑ جانے والی نظر اور جان بوجھ کر دیکھتے رہنا ایک جیسا نہیں۔",
+    "ro": "Achanak par jaane wali nazar aur jaan boojh kar dekhte rehna ek jaisa nahi."
+   },
+   "quran": [
+    {
+     "surah": 24,
+     "from": 30,
+     "to": 31
+    }
+   ],
+   "hadith": [
+    "Muslim 2159"
+   ],
+   "habits": [
+    "gaze"
+   ]
+  },
+  {
+   "id": "TZ-026",
+   "category": "heart",
+   "level": "serious",
+   "assess": true,
+   "rights": false,
+   "ar": "الرياء",
+   "title": {
+    "en": "Riya: showing off in worship",
+    "ur": "ریا: عبادت میں دکھاوا",
+    "ro": "Riya: ibadat mein dikhawa"
+   },
+   "ruling": {
+    "en": "Grave spiritual danger; the classification needs scholarly nuance",
+    "ur": "بڑا روحانی خطرہ؛ درجہ بندی میں علمی تفصیل ہے",
+    "ro": "Bara roohani khatra; darja bandi mein ilmi tafseel hai"
+   },
+   "question": {
+    "en": "Is performing worship to impress people dangerous?",
+    "ur": "کیا لوگوں کو دکھانے کے لیے عبادت کرنا خطرناک ہے؟",
+    "ro": "Kya logon ko dikhane ke liye ibadat karna khatarnaak hai?"
+   },
+   "answer": {
+    "en": "The Qur’an warns of those who perform prayer while showing off. A hadith qudsi warns against associating others with Allah in worship.",
+    "ur": "قرآن دکھاوے کی نماز پڑھنے والوں کو خبردار کرتا ہے۔ حدیثِ قدسی عبادت میں اللہ کے ساتھ دوسروں کو شریک کرنے سے ڈراتی ہے۔",
+    "ro": "Quran dikhawe ki namaz parhne walon ko khabardaar karta hai. Hadith-e-qudsi ibadat mein Allah ke saath doosron ko shareek karne se darati hai."
+   },
+   "note": {
+    "en": "Intrusive thoughts and unwanted doubts are not deliberate riya.",
+    "ur": "بے اختیار خیالات اور وسوسے جان بوجھ کر کی گئی ریا نہیں۔",
+    "ro": "Be-ikhtiyar khayalaat aur waswase jaan boojh kar ki gayi riya nahi."
+   },
+   "quran": [
+    {
+     "surah": 107,
+     "from": 4,
+     "to": 6
+    }
+   ],
+   "hadith": [
+    "Muslim 2985",
+    "Muslim 2986"
+   ],
+   "habits": [
+    "secret-deed",
+    "istighfar"
+   ]
+  },
+  {
+   "id": "TZ-027",
+   "category": "heart",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "الكبر",
+   "title": {
+    "en": "Arrogance",
+    "ur": "تکبر",
+    "ro": "Takabbur"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "What is arrogance?",
+    "ur": "تکبر کیا ہے؟",
+    "ro": "Takabbur kya hai?"
+   },
+   "answer": {
+    "en": "The Prophet ﷺ explained that arrogance is rejecting truth and looking down on people.",
+    "ur": "نبی ﷺ نے فرمایا کہ تکبر حق کو ٹھکرانا اور لوگوں کو حقیر سمجھنا ہے۔",
+    "ro": "Nabi ﷺ ne farmaya ke takabbur haq ko thukrana aur logon ko haqeer samajhna hai."
+   },
+   "note": {
+    "en": "Dignity, neat clothing and confidence are not arrogance.",
+    "ur": "وقار، صاف ستھرا لباس اور خود اعتمادی تکبر نہیں۔",
+    "ro": "Waqar, saaf suthra libaas aur khud aitmaadi takabbur nahi."
+   },
+   "quran": [
+    {
+     "surah": 31,
+     "from": 18,
+     "to": 18
+    },
+    {
+     "surah": 17,
+     "from": 37,
+     "to": 37
+    }
+   ],
+   "hadith": [
+    "Muslim 91"
+   ],
+   "habits": [
+    "kindness",
+    "istighfar"
+   ]
+  },
+  {
+   "id": "TZ-028",
+   "category": "heart",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "الحسد",
+   "title": {
+    "en": "Envy",
+    "ur": "حسد",
+    "ro": "Hasad"
+   },
+   "ruling": {
+    "en": "Prohibited forms; details require context",
+    "ur": "اس کی حرام صورتیں؛ تفصیل موقع کے لحاظ سے ہے",
+    "ro": "Is ki haram sooratein; tafseel mauqe ke lihaaz se hai"
+   },
+   "question": {
+    "en": "Is destructive envy blameworthy?",
+    "ur": "کیا نقصان دہ حسد بری چیز ہے؟",
+    "ro": "Kya nuqsaan deh hasad buri cheez hai?"
+   },
+   "answer": {
+    "en": "The Qur’an teaches seeking refuge from the evil of the envier. The hadith prohibits mutual envy and rancour.",
+    "ur": "قرآن حاسد کے شر سے پناہ مانگنا سکھاتا ہے۔ حدیث آپس کے حسد اور بغض سے منع کرتی ہے۔",
+    "ro": "Quran haasid ke shar se panah maangna sikhata hai. Hadith aapas ke hasad aur bughz se mana karti hai."
+   },
+   "note": {
+    "en": "Wishing for a similar blessing without wanting it taken from someone (ghibtah) is different.",
+    "ur": "کسی سے نعمت چھن جانے کی خواہش کے بغیر ویسی نعمت چاہنا (غبطہ) الگ بات ہے۔",
+    "ro": "Kisi se nemat chhin jaane ki khwahish ke baghair waisi nemat chahna (ghibtah) alag baat hai."
+   },
+   "quran": [
+    {
+     "surah": 113,
+     "from": 5,
+     "to": 5
+    },
+    {
+     "surah": 4,
+     "from": 54,
+     "to": 54
+    }
+   ],
+   "hadith": [
+    "Bukhari 6065",
+    "Muslim 2563"
+   ],
+   "habits": [
+    "kindness",
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-029",
+   "category": "heart",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "الغضب المؤدي إلى الظلم",
+   "title": {
+    "en": "Anger leading to injustice",
+    "ur": "غصہ جو ظلم تک لے جائے",
+    "ro": "Ghussa jo zulm tak le jaye"
+   },
+   "ruling": {
+    "en": "Prohibited when it results in wrongdoing",
+    "ur": "جب زیادتی تک پہنچے تو حرام",
+    "ro": "Jab ziyadti tak pohanche to haram"
+   },
+   "question": {
+    "en": "How should a believer control anger?",
+    "ur": "مومن غصے پر قابو کیسے رکھے؟",
+    "ro": "Momin ghusse par qaboo kaise rakhe?"
+   },
+   "answer": {
+    "en": "The Qur’an praises those who restrain anger and pardon people. The Prophet ﷺ taught that true strength is controlling oneself when angry.",
+    "ur": "قرآن غصہ پینے اور لوگوں کو معاف کرنے والوں کی تعریف کرتا ہے۔ نبی ﷺ نے سکھایا کہ اصل طاقت غصے میں خود پر قابو رکھنا ہے۔",
+    "ro": "Quran ghussa peene aur logon ko maaf karne walon ki tareef karta hai. Nabi ﷺ ne sikhaya ke asal taaqat ghusse mein khud par qaboo rakhna hai."
+   },
+   "note": {
+    "en": "Anger itself is a feeling. What matters here is the wrong done in anger.",
+    "ur": "غصہ خود ایک احساس ہے۔ یہاں بات غصے میں کی گئی زیادتی کی ہے۔",
+    "ro": "Ghussa khud ek ehsaas hai. Yahan baat ghusse mein ki gayi ziyadti ki hai."
+   },
+   "quran": [
+    {
+     "surah": 3,
+     "from": 134,
+     "to": 134
+    },
+    {
+     "surah": 42,
+     "from": 37,
+     "to": 37
+    }
+   ],
+   "hadith": [
+    "Bukhari 6114"
+   ],
+   "habits": [
+    "adhkar",
+    "good-word"
+   ]
+  },
+  {
+   "id": "TZ-030",
+   "category": "heart",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "القنوط من رحمة الله",
+   "title": {
+    "en": "Despairing of Allah’s mercy",
+    "ur": "اللہ کی رحمت سے مایوسی",
+    "ro": "Allah ki rehmat se mayoosi"
+   },
+   "ruling": {
+    "en": "Prohibited despair; respond with compassion",
+    "ur": "ممنوع مایوسی؛ شفقت سے پیش آئیں",
+    "ro": "Mamnoo mayoosi; shafqat se pesh aayein"
+   },
+   "question": {
+    "en": "Should a sinner despair of Allah’s mercy?",
+    "ur": "کیا گناہ گار اللہ کی رحمت سے مایوس ہو؟",
+    "ro": "Kya gunahgaar Allah ki rehmat se mayoos ho?"
+   },
+   "answer": {
+    "en": "No. Allah commands people not to despair of His mercy and calls them to repentance.",
+    "ur": "نہیں۔ اللہ حکم دیتا ہے کہ اس کی رحمت سے مایوس نہ ہوں اور توبہ کی طرف بلاتا ہے۔",
+    "ro": "Nahi. Allah hukm deta hai ke us ki rehmat se mayoos na hon aur tawbah ki taraf bulata hai."
+   },
+   "note": {
+    "en": "Depression, distress and intrusive thoughts are not a sin. Ask someone you trust, or a doctor, for help.",
+    "ur": "ڈپریشن، پریشانی اور بے اختیار خیالات گناہ نہیں۔ کسی قابلِ اعتماد شخص یا ڈاکٹر سے مدد لیں۔",
+    "ro": "Depression, pareshani aur be-ikhtiyar khayalaat gunah nahi. Kisi qabil-e-aitmaad shakhs ya doctor se madad lein."
+   },
+   "quran": [
+    {
+     "surah": 39,
+     "from": 53,
+     "to": 53
+    },
+    {
+     "surah": 12,
+     "from": 87,
+     "to": 87
+    }
+   ],
+   "hadith": [
+    "Bukhari 7405",
+    "Muslim 2755"
+   ],
+   "habits": [
+    "istighfar",
+    "quran"
+   ]
+  },
+  {
+   "id": "TZ-031",
+   "category": "worship",
+   "level": "serious",
+   "assess": true,
+   "rights": false,
+   "ar": "ترك الصلاة",
+   "title": {
+    "en": "Neglecting obligatory salah",
+    "ur": "فرض نماز میں غفلت",
+    "ro": "Farz namaz mein ghaflat"
+   },
+   "ruling": {
+    "en": "Extremely serious; the classification and any individual ruling need a scholar",
+    "ur": "نہایت سنگین؛ درجہ اور انفرادی حکم کے لیے عالم ضروری ہے",
+    "ro": "Nihayat sangeen; darja aur infiradi hukm ke liye aalim zaroori hai"
+   },
+   "question": {
+    "en": "Is abandoning salah a serious matter?",
+    "ur": "کیا نماز چھوڑنا سنگین بات ہے؟",
+    "ro": "Kya namaz chhorna sangeen baat hai?"
+   },
+   "answer": {
+    "en": "Yes. The Qur’an warns about neglecting prayer and Sahih Muslim contains a severe warning concerning abandoning prayer.",
+    "ur": "جی ہاں۔ قرآن نماز سے غفلت پر خبردار کرتا ہے اور صحیح مسلم میں نماز چھوڑنے پر سخت وعید ہے۔",
+    "ro": "Ji haan. Quran namaz se ghaflat par khabardaar karta hai aur Sahih Muslim mein namaz chhorne par sakht waeed hai."
+   },
+   "note": {
+    "en": "Denial, deliberate abandonment, a missed prayer, sleep, forgetfulness and valid excuses are different cases. This is never a verdict on a person.",
+    "ur": "انکار، جان بوجھ کر چھوڑنا، نماز کا رہ جانا، نیند، بھول اور جائز عذر الگ الگ صورتیں ہیں۔ یہ کسی شخص پر حکم نہیں۔",
+    "ro": "Inkaar, jaan boojh kar chhorna, namaz ka reh jaana, neend, bhool aur jaiz uzr alag alag sooratein hain. Yeh kisi shakhs par hukm nahi."
+   },
+   "quran": [
+    {
+     "surah": 19,
+     "from": 59,
+     "to": 59
+    },
+    {
+     "surah": 107,
+     "from": 4,
+     "to": 5
+    }
+   ],
+   "hadith": [
+    "Muslim 82"
+   ],
+   "habits": [
+    "salah"
+   ]
+  },
+  {
+   "id": "TZ-032",
+   "category": "worship",
+   "level": "major",
+   "assess": true,
+   "rights": true,
+   "ar": "منع الزكاة",
+   "title": {
+    "en": "Neglecting obligatory zakah",
+    "ur": "فرض زکوٰۃ میں غفلت",
+    "ro": "Farz zakat mein ghaflat"
+   },
+   "ruling": {
+    "en": "Major sin when the obligation is established and withheld",
+    "ur": "جب فرض ہو اور روکی جائے تو کبیرہ گناہ",
+    "ro": "Jab farz ho aur roki jaye to kabeera gunah"
+   },
+   "question": {
+    "en": "Is withholding obligatory zakah wrong?",
+    "ur": "کیا فرض زکوٰۃ روکنا غلط ہے؟",
+    "ro": "Kya farz zakat rokna ghalat hai?"
+   },
+   "answer": {
+    "en": "The Qur’an warns those who hoard gold and silver and do not spend it in Allah’s cause. Zakah applies when its conditions are met.",
+    "ur": "قرآن ان لوگوں کو خبردار کرتا ہے جو سونا چاندی جمع کرتے ہیں اور اللہ کی راہ میں خرچ نہیں کرتے۔ زکوٰۃ اپنی شرائط پوری ہونے پر فرض ہوتی ہے۔",
+    "ro": "Quran un logon ko khabardaar karta hai jo sona chandi jama karte hain aur Allah ki raah mein kharch nahi karte. Zakat apni sharait poori hone par farz hoti hai."
+   },
+   "note": {
+    "en": "It depends on a minimum amount (nisab), a full year (hawl) and the kind of property. Ask a scholar about your case.",
+    "ur": "اس کا دارومدار نصاب، سال گزرنے اور مال کی قسم پر ہے۔ اپنے معاملے میں عالم سے پوچھیں۔",
+    "ro": "Is ka daromadaar nisab, saal guzarne aur maal ki qism par hai. Apne mamle mein aalim se poochein."
+   },
+   "quran": [
+    {
+     "surah": 9,
+     "from": 34,
+     "to": 35
+    }
+   ],
+   "hadith": [
+    "Bukhari 1403"
+   ],
+   "habits": [
+    "sadaqah"
+   ]
+  },
+  {
+   "id": "TZ-033",
+   "category": "family",
+   "level": "major",
+   "assess": true,
+   "rights": true,
+   "ar": "قطيعة الرحم",
+   "title": {
+    "en": "Breaking family ties",
+    "ur": "قطع رحمی",
+    "ro": "Qata rehmi"
+   },
+   "ruling": {
+    "en": "Major sin in authentic hadith",
+    "ur": "صحیح احادیث میں کبیرہ گناہ",
+    "ro": "Sahih ahadees mein kabeera gunah"
+   },
+   "question": {
+    "en": "Is cutting family ties blameworthy?",
+    "ur": "کیا رشتے توڑنا قابلِ مذمت ہے؟",
+    "ro": "Kya rishte torna qabil-e-mazammat hai?"
+   },
+   "answer": {
+    "en": "The Qur’an warns against severing kinship and authentic hadith strongly warn against cutting family ties.",
+    "ur": "قرآن رشتہ داری توڑنے سے خبردار کرتا ہے اور صحیح احادیث میں اس پر سخت وعید ہے۔",
+    "ro": "Quran rishtedari torne se khabardaar karta hai aur sahih ahadees mein is par sakht waeed hai."
+   },
+   "note": {
+    "en": "Abuse, safety, distance and ability matter. Keeping ties does not mean enduring harm.",
+    "ur": "ظلم، حفاظت، دوری اور استطاعت کا لحاظ ہے۔ رشتہ جوڑنے کا مطلب نقصان سہنا نہیں۔",
+    "ro": "Zulm, hifazat, doori aur istitaat ka lihaaz hai. Rishta jorne ka matlab nuqsaan sehna nahi."
+   },
+   "quran": [
+    {
+     "surah": 47,
+     "from": 22,
+     "to": 23
+    },
+    {
+     "surah": 4,
+     "from": 1,
+     "to": 1
+    }
+   ],
+   "hadith": [
+    "Bukhari 5984",
+    "Muslim 2556"
+   ],
+   "habits": [
+    "relatives"
+   ]
+  },
+  {
+   "id": "TZ-034",
+   "category": "family",
+   "level": "major",
+   "assess": true,
+   "rights": true,
+   "ar": "عقوق الوالدين",
+   "title": {
+    "en": "Disrespecting or abusing parents",
+    "ur": "والدین کی نافرمانی یا بدسلوکی",
+    "ro": "Walidain ki nafarmani ya badsulooki"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "What does Islam require towards parents?",
+    "ur": "اسلام والدین کے بارے میں کیا حکم دیتا ہے؟",
+    "ro": "Islam walidain ke baare mein kya hukm deta hai?"
+   },
+   "answer": {
+    "en": "The Qur’an commands excellent treatment of parents, while also clarifying that obedience is not due in disobedience to Allah.",
+    "ur": "قرآن والدین سے بہترین سلوک کا حکم دیتا ہے اور یہ بھی بتاتا ہے کہ اللہ کی نافرمانی میں ان کی اطاعت نہیں۔",
+    "ro": "Quran walidain se behtareen sulook ka hukm deta hai aur yeh bhi batata hai ke Allah ki nafarmani mein un ki itaat nahi."
+   },
+   "note": {
+    "en": "Respect and kindness do not mean obeying a sinful command or accepting abuse.",
+    "ur": "ادب اور نرمی کا مطلب گناہ کا حکم ماننا یا ظلم سہنا نہیں۔",
+    "ro": "Adab aur narmi ka matlab gunah ka hukm maanna ya zulm sehna nahi."
+   },
+   "quran": [
+    {
+     "surah": 17,
+     "from": 23,
+     "to": 24
+    },
+    {
+     "surah": 31,
+     "from": 14,
+     "to": 15
+    }
+   ],
+   "hadith": [
+    "Bukhari 5976"
+   ],
+   "habits": [
+    "relatives",
+    "kindness"
+   ]
+  },
+  {
+   "id": "TZ-035",
+   "category": "tongue",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "السخرية",
+   "title": {
+    "en": "Mocking or insulting people",
+    "ur": "لوگوں کا مذاق اڑانا یا توہین کرنا",
+    "ro": "Logon ka mazaaq urana ya tauheen karna"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "May I ridicule or give hurtful nicknames to people?",
+    "ur": "کیا میں لوگوں کا مذاق اڑا سکتا ہوں یا برے نام رکھ سکتا ہوں؟",
+    "ro": "Kya main logon ka mazaaq ura sakta hoon ya bure naam rakh sakta hoon?"
+   },
+   "answer": {
+    "en": "No. Al-Hujurat 49:11 prohibits ridicule, defamation and offensive nicknames.",
+    "ur": "نہیں۔ سورۃ الحجرات 49:11 مذاق اڑانے، عیب لگانے اور برے القاب سے منع کرتی ہے۔",
+    "ro": "Nahi. Surah Al-Hujurat 49:11 mazaaq urane, aib lagane aur bure alqaab se mana karti hai."
+   },
+   "note": {
+    "en": "This includes online comments, memes and group chats.",
+    "ur": "اس میں آن لائن تبصرے، میمز اور گروپ چیٹ بھی شامل ہیں۔",
+    "ro": "Is mein online tabsare, memes aur group chat bhi shamil hain."
+   },
+   "quran": [
+    {
+     "surah": 49,
+     "from": 11,
+     "to": 11
+    }
+   ],
+   "hadith": [
+    "Bukhari 6018"
+   ],
+   "habits": [
+    "good-word"
+   ]
+  },
+  {
+   "id": "TZ-036",
+   "category": "society",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "التجسس",
+   "title": {
+    "en": "Spying and searching for private faults",
+    "ur": "جاسوسی اور عیب تلاش کرنا",
+    "ro": "Jasoosi aur aib talash karna"
+   },
+   "ruling": {
+    "en": "Prohibited without a valid justification",
+    "ur": "جائز وجہ کے بغیر حرام",
+    "ro": "Jaiz wajah ke baghair haram"
+   },
+   "question": {
+    "en": "May I spy on people’s private matters?",
+    "ur": "کیا میں لوگوں کے ذاتی معاملات کی ٹوہ لگا سکتا ہوں؟",
+    "ro": "Kya main logon ke zaati mamlaat ki toh laga sakta hoon?"
+   },
+   "answer": {
+    "en": "The Qur’an prohibits spying and baseless suspicion.",
+    "ur": "قرآن جاسوسی اور بے بنیاد گمان سے منع کرتا ہے۔",
+    "ro": "Quran jasoosi aur be-bunyaad gumaan se mana karta hai."
+   },
+   "note": {
+    "en": "Proportionate safeguarding, lawful investigation and protecting someone from imminent harm are not spying.",
+    "ur": "مناسب حفاظت، قانونی تفتیش اور کسی کو فوری نقصان سے بچانا جاسوسی نہیں۔",
+    "ro": "Munasib hifazat, qanooni tafteesh aur kisi ko fauri nuqsaan se bachana jasoosi nahi."
+   },
+   "quran": [
+    {
+     "surah": 49,
+     "from": 12,
+     "to": 12
+    }
+   ],
+   "hadith": [
+    "Bukhari 6064"
+   ],
+   "habits": [
+    "good-word"
+   ]
+  },
+  {
+   "id": "TZ-037",
+   "category": "wealth",
+   "level": "prohibited",
+   "assess": true,
+   "rights": false,
+   "ar": "الإسراف والتبذير",
+   "title": {
+    "en": "Wastefulness and extravagance",
+    "ur": "اسراف اور فضول خرچی",
+    "ro": "Israaf aur fuzool kharchi"
+   },
+   "ruling": {
+    "en": "Prohibited excess; context-sensitive",
+    "ur": "ممنوع زیادتی؛ موقع کے لحاظ سے",
+    "ro": "Mamnoo ziyadti; mauqe ke lihaaz se"
+   },
+   "question": {
+    "en": "Is wastefulness discouraged?",
+    "ur": "کیا فضول خرچی ناپسندیدہ ہے؟",
+    "ro": "Kya fuzool kharchi napasandeeda hai?"
+   },
+   "answer": {
+    "en": "The Qur’an condemns wastefulness and extravagance.",
+    "ur": "قرآن فضول خرچی اور اسراف کی مذمت کرتا ہے۔",
+    "ro": "Quran fuzool kharchi aur israaf ki mazammat karta hai."
+   },
+   "note": {
+    "en": "Lawful enjoyment, generosity and reasonable spending are not waste.",
+    "ur": "جائز لطف، سخاوت اور مناسب خرچ فضول خرچی نہیں۔",
+    "ro": "Jaiz lutf, sakhawat aur munasib kharch fuzool kharchi nahi."
+   },
+   "quran": [
+    {
+     "surah": 17,
+     "from": 26,
+     "to": 27
+    },
+    {
+     "surah": 7,
+     "from": 31,
+     "to": 31
+    }
+   ],
+   "hadith": [
+    "Bukhari 2408"
+   ],
+   "habits": [
+    "sadaqah"
+   ]
+  },
+  {
+   "id": "TZ-038",
+   "category": "life",
+   "level": "major",
+   "assess": false,
+   "rights": false,
+   "ar": "قتل النفس",
+   "title": {
+    "en": "Suicide",
+    "ur": "خودکشی",
+    "ro": "Khudkushi"
+   },
+   "ruling": {
+    "en": "Major sin",
+    "ur": "کبیرہ گناہ",
+    "ro": "Kabeera gunah"
+   },
+   "question": {
+    "en": "Is taking one’s own life prohibited?",
+    "ur": "کیا اپنی جان لینا حرام ہے؟",
+    "ro": "Kya apni jaan lena haram hai?"
+   },
+   "answer": {
+    "en": "Your life is precious. The Qur’an forbids killing oneself, and authentic hadith give a warning about it.",
+    "ur": "آپ کی جان قیمتی ہے۔ قرآن اپنی جان لینے سے منع کرتا ہے اور صحیح احادیث میں اس سے خبردار کیا گیا ہے۔",
+    "ro": "Aap ki jaan qeemti hai. Quran apni jaan lene se mana karta hai aur sahih ahadees mein is se khabardaar kiya gaya hai."
+   },
+   "quran": [
+    {
+     "surah": 4,
+     "from": 29,
+     "to": 29
+    }
+   ],
+   "hadith": [
+    "Bukhari 5778"
+   ],
+   "habits": [
+    "adhkar"
+   ]
+  },
+  {
+   "id": "TZ-039",
+   "category": "wealth",
+   "level": "major",
+   "assess": true,
+   "rights": true,
+   "ar": "السرقة",
+   "title": {
+    "en": "Theft",
+    "ur": "چوری",
+    "ro": "Chori"
+   },
+   "ruling": {
+    "en": "Major sin when legal conditions are met",
+    "ur": "شرعی شرائط پوری ہوں تو کبیرہ گناہ",
+    "ro": "Shar‘i sharait poori hon to kabeera gunah"
+   },
+   "question": {
+    "en": "Is theft prohibited?",
+    "ur": "کیا چوری حرام ہے؟",
+    "ro": "Kya chori haram hai?"
+   },
+   "answer": {
+    "en": "The Qur’an prohibits theft and sets a legal ruling under defined conditions.",
+    "ur": "قرآن چوری سے منع کرتا ہے اور مقررہ شرائط کے ساتھ شرعی حکم بیان کرتا ہے۔",
+    "ro": "Quran chori se mana karta hai aur muqarrara sharait ke saath shar‘i hukm bayan karta hai."
+   },
+   "note": {
+    "en": "Legal rulings belong to a court with its conditions and process, not to individuals.",
+    "ur": "شرعی سزا عدالت، اس کی شرائط اور طریقے کا کام ہے، افراد کا نہیں۔",
+    "ro": "Shar‘i saza adalat, us ki sharait aur tareeqe ka kaam hai, afraad ka nahi."
+   },
+   "quran": [
+    {
+     "surah": 5,
+     "from": 38,
+     "to": 38
+    }
+   ],
+   "hadith": [
+    "Bukhari 6783"
+   ],
+   "habits": [
+    "trust",
+    "sadaqah"
+   ]
+  },
+  {
+   "id": "TZ-040",
+   "category": "society",
+   "level": "prohibited",
+   "assess": true,
+   "rights": true,
+   "ar": "الظلم",
+   "title": {
+    "en": "Withholding rights and injustice",
+    "ur": "حق تلفی اور ظلم",
+    "ro": "Haq talfi aur zulm"
+   },
+   "ruling": {
+    "en": "Prohibited",
+    "ur": "حرام",
+    "ro": "Haram"
+   },
+   "question": {
+    "en": "Is oppression prohibited?",
+    "ur": "کیا ظلم حرام ہے؟",
+    "ro": "Kya zulm haram hai?"
+   },
+   "answer": {
+    "en": "Allah commands returning trusts and judging with justice; the Qur’an also commands justice and excellence.",
+    "ur": "اللہ امانتیں لوٹانے اور انصاف سے فیصلہ کرنے کا حکم دیتا ہے؛ قرآن عدل اور احسان کا بھی حکم دیتا ہے۔",
+    "ro": "Allah amanatein lautane aur insaaf se faisla karne ka hukm deta hai; Quran adl aur ehsaan ka bhi hukm deta hai."
+   },
+   "note": {
+    "en": "This includes the rights of employees, dependants, customers, spouses and the public.",
+    "ur": "اس میں ملازمین، زیرِ کفالت افراد، گاہکوں، میاں بیوی اور عوام کے حقوق شامل ہیں۔",
+    "ro": "Is mein mulazimeen, zer-e-kafalat afraad, gaahakon, miyan biwi aur awaam ke huqooq shamil hain."
+   },
+   "quran": [
+    {
+     "surah": 4,
+     "from": 58,
+     "to": 58
+    },
+    {
+     "surah": 16,
+     "from": 90,
+     "to": 90
+    }
+   ],
+   "hadith": [
+    "Muslim 2577"
+   ],
+   "habits": [
+    "trust",
+    "kindness"
+   ]
+  }
+ ],
+ "supportFor": [
+  "TZ-038"
+ ]
+}

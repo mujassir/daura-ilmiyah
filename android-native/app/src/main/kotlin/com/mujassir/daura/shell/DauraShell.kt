@@ -90,6 +90,7 @@ import com.mujassir.daura.feature.quiz.quizGraph
 import com.mujassir.daura.feature.quran.quranGraph
 import com.mujassir.daura.feature.settings.NewsSplash
 import com.mujassir.daura.feature.settings.settingsGraph
+import com.mujassir.daura.feature.tazkiyah.tazkiyahGraph
 import com.mujassir.daura.feature.today.todayGraph
 import kotlin.reflect.KClass
 import kotlinx.coroutines.delay
@@ -288,6 +289,7 @@ private fun NavGraphBuilder.tab(tab: Tab, nav: NavHostController, onShowQuran: (
         practiceGraph(nav)
         prayerGraph(nav)
         arabicGraph(nav)
+        tazkiyahGraph(nav)
         quizGraph(nav)
         askGraph(nav, isFirst = tab == Tab.Ask)
         familyGraph(nav)

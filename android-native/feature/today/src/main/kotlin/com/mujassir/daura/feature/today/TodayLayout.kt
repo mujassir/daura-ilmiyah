@@ -3,6 +3,7 @@ package com.mujassir.daura.feature.today
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.BlurCircular
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -21,6 +22,7 @@ import com.mujassir.daura.core.design.Tints
 enum class TodayCard(val key: String, val title: String, val detail: String, val icon: ImageVector, val tint: Color, val stage: Stage? = null) {
     Prayer("prayer", "Next Prayer", "Hijri date, now and next prayer, and a timeline", Icons.Rounded.Schedule, Color(0xFF1F6438)),
     Tracker("tracker", "Prayer Tracker", "Tick off the five prayers and keep a streak", Icons.Rounded.CheckCircle, Tints.teal),
+    Tasbeeh("tasbeeh", "Tasbeeh", "Count your dhikr, and see today's count", Icons.Rounded.BlurCircular, Color(0xFF835D18)),
     Quran("quran", "Qur'an", "Now playing, and continue reading or listening", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF1F6438)),
     Children("children", "Children", "Each child's lesson, progress and practice today. Shows once you've added a child in Settings.", Icons.Rounded.FamilyRestroom, Tints.pink),
     Qaida("qaida", "Noorani Qaida", "Pick up your lesson. Shows once you've opened the Qaida.", Icons.Rounded.Translate, Color(0xFF835D18), Stage.Qaida),

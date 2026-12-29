@@ -59,7 +59,7 @@ account and no server.
   true and false for both, so `.parentOnly()` and the stores' own checks cover it. `Family.isPairedDevice` means
   only a device connected with a code, which never has profiles.
 - **A child sees only the places a parent chose for them** (`ChildStore.places`): in Learn, Today, the iPad sidebar and
-  the reader's menu. Duas, Hadith and Learn Salah are not in a child's Learn, the first and last only among Today's shortcuts. Opening a child's profile lands on Learn, and Myself on Today.
+  the reader's menu. Duas, Hadith, Learn Salah and Self Tazkiyah are not in a child's Learn, Duas and Learn Salah only among Today's shortcuts. Opening a child's profile lands on Learn, and Myself on Today.
 - **`ChildStore.children` is what is shown; `ChildStore.all` is what is kept.** Anything that must not lose a child
   when a profile is open reads `all`. The sync above all: a child it does not see counts as deleted for the family.
 - **The lock is off until a parent turns on "Use Face ID"** (`Profiles.isLocked`). Without it anyone opens any profile,
@@ -261,6 +261,12 @@ Hadith opens at Day to Day every time.
 - **Grades:** for Bukhari and Muslim that of the book; for the others Al-Albani's first, with the rest behind a tap.
 - To try another file in a debug build, set the default `hadith.source` to its address.
 - **The meanings, titles and pronunciation are our own. A scholar has not checked them, nor the clips.** They must before a release.
+
+## Self Tazkiyah
+
+Learn → Self Tazkiyah (`TazkiyahViews.swift`): private self-review. What a person writes is one file on the phone, outside the backup and
+the family sync. The texts are `Resources/tazkiyah.json`, shared with Android, and show a draft note until a scholar has approved them.
+What it does, its rules and what a scholar must check: `../android-native/docs/features/08-self-tazkiyah.md`.
 
 ## Noorani Qaida lessons
 

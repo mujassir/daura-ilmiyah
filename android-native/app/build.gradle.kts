@@ -57,7 +57,7 @@ android {
 dependencies {
     listOf(
         ":core:design", ":core:data", ":core:audio", ":core:content", ":core:media", ":core:share", ":recite-model", ":widgets",
-        ":feature:today", ":feature:quran", ":feature:qaida", ":feature:practice", ":feature:prayer", ":feature:arabic", ":feature:ask", ":feature:quiz", ":feature:family", ":feature:settings",
+        ":feature:today", ":feature:quran", ":feature:qaida", ":feature:practice", ":feature:prayer", ":feature:arabic", ":feature:tazkiyah", ":feature:ask", ":feature:quiz", ":feature:family", ":feature:settings",
     ).forEach { implementation(project(it)) }
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
