@@ -8,7 +8,7 @@ import type { Language, Plan, Settings, Texts } from "./settings";
 export type RoundState = "open" | "locked" | "finished" | "cancelled" | "skipped";
 
 /** The rules of one round, fixed when it is locked. */
-export interface Config { title: string; questions: number; answerSeconds: number; joinSeconds: number; points: number; maxPlayers: number; languages: Language[] }
+export interface Config { title: string; questions: number; answerSeconds: number; joinSeconds: number; points: number; maxPlayers: number; languages: Language[]; /** Every player has the questions in an order of their own. Missing in rounds locked before there was such a thing. */ mixed?: boolean }
 
 export interface Round { id: string; starts_at: number; state: RoundState; pinned: number; plan: Plan | null; config: Config | null; ends_at: number | null; players: number }
 

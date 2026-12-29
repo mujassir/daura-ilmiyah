@@ -1,6 +1,6 @@
 # Daura Live Quiz: API between the server and the apps
 
-Contract version 11. The server, the iOS app and the Android app are all built against this file.
+Contract version 12. The server, the iOS app and the Android app are all built against this file.
 A change is agreed with the coordinating session first, and then made here, before any code uses it.
 
 - Times are integer milliseconds since 1970 UTC. The apps count down with `serverTime`, never the phone's clock.
@@ -19,6 +19,11 @@ Notes on version 8:
 - `rules` holds every language an admin wrote, also ones the round does not allow, so that the prize rules never disappear.
 - `closed` arrives about half a second after `closesAt`, once late answers are in. `until` is always `closesAt` + 2 s.
 - `results` answers `not_ready` before the start too, not only while the round runs.
+
+Notes on version 12:
+- Every player has the round's questions in an order of their own (decision 53). No message or field changed, so an app built
+  for version 11 needs no change. `index` in `question`, `next`, `closed`, `answer`, `accepted`, `late` and `review` is the
+  position for that player: 0 is the first question they see, not the same question for everyone.
 
 ## HTTP
 
@@ -76,7 +81,7 @@ Errors: `invalid` 400, `too_many` 429, `email_failed` 502, `not_configured` 503.
              correct, yourChoice|null, chapter, lesson|null }] }
 ```
 `prizePlayers` is how many enrolled players took part, for "5th place of 42". `averageMs` is over right answers. `place` is null unless enrolled with at least one point. `chapter` is 1 to 11; `lesson` is the lesson id in the
-app's Learn Salah book file. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
+app's Learn Salah book file. `review` is in the order this player had the questions, and `index` is the position in it. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
 
 ### `POST /v1/report` `{roundId, name, device}` -> 204
 Reports a name others can see.
@@ -118,6 +123,9 @@ From the server:
 - If the server was held up, `question` can come with later times than `next` gave, even after the app's own timer ran out or the
   answer got `late`. The app then opens the question again with the new times, and any answer not yet `accepted` can be given again.
 - Apps follow `closed.until` and the next `question`, and never work the time out themselves.
+- A round has one set of questions for everyone, but each player gets them in an order of their own: at the same `index`, with
+  the same `opensAt` and `closesAt`, two phones show different questions. A player keeps their order through reconnects and on
+  another phone. The ids of a question's options are the same for everyone.
 - `index` starts at 0. `question` never holds the right answer, and is sent again after a reconnect.
 - After a reconnect in the pause after a question, the server sends that `question`, its `closed`, and then `next`.
 - Error codes: `not_open`, `closed`, `full`, `bad_name`, `unknown_player`.

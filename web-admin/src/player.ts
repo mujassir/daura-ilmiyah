@@ -7,6 +7,7 @@ import { approvals, type Env, isLocal, room } from "./env";
 import { bearer, clientAddress, conflict, deviceId, emailAddress, empty, type Fields, HttpError, json, notFound, platformName, readJson, unauthorized } from "./http";
 import { limit, newCode, useCode } from "./limits";
 import { playerName } from "./names";
+import { orderIn } from "./order";
 import { type Asked, type Config, currentRounds, findRound, planned, type Round, rulesOf, usableCount } from "./rounds";
 import { readSettings, type Settings } from "./settings";
 
@@ -209,7 +210,7 @@ export async function remove(request: Request, env: Env): Promise<Response> {
   return empty();
 }
 
-interface ResultRow { name: string; registered: number; enrolled: number; points: number; right_count: number; total_ms: number; place: number | null; answers: string | null }
+interface ResultRow { entry_id: string; name: string; registered: number; enrolled: number; points: number; right_count: number; total_ms: number; place: number | null; answers: string | null }
 
 export async function results(request: Request, env: Env, roundId: string): Promise<Response> {
   const given = bearer(request);
@@ -218,7 +219,7 @@ export async function results(request: Request, env: Env, roundId: string): Prom
   if (!round || round.state === "cancelled" || round.state === "skipped") throw notFound();
   if (round.state !== "finished") throw conflict("not_ready", "The results are not ready yet.");
   const { DB } = env, player = await playerOf(request, env);
-  const columns = "name, registered, enrolled, points, right_count, total_ms, place, answers";
+  const columns = "entry_id, name, registered, enrolled, points, right_count, total_ms, place, answers";
   const mine = player
     ? await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND player_id = ?2`).bind(roundId, player.id).first<ResultRow>()
     : await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND key_hash = ?2`).bind(roundId, await sha256(given)).first<ResultRow>();
@@ -236,7 +237,11 @@ export async function results(request: Request, env: Env, roundId: string): Prom
       name: mine.name, registered: !!mine.registered, enrolled: !!mine.enrolled, points: mine.points, right: mine.right_count, total: questions.length,
       averageMs: mine.right_count ? Math.round(mine.total_ms / mine.right_count) : null, place: mine.place,
     },
-    review: questions.map(({ text, options, correct, chapter, lesson }, index) => ({ index, text, options, correct, yourChoice: choices[index]?.[0] ?? null, chapter, lesson })),
+    // In the order this player had them. Someone who did not play has the round's order.
+    review: orderIn(mine ? round.config!.mixed : false, mine?.entry_id ?? "", questions.length).map((question, index) => {
+      const { text, options, correct, chapter, lesson } = questions[question]!;
+      return { index, text, options, correct, yourChoice: choices[question]?.[0] ?? null, chapter, lesson };
+    }),
   });
 }
 

@@ -153,5 +153,12 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     always exactly one card, in one place, also when the window changes size. Everything the card says and does stays as it is, and so do
     reminders and `daura://quiz`. Children do not see it.
 
+53. A quiz draws one set of questions, the same for every player, as many as the admin set. Each player gets them in a random order
+    of their own: on the first question one player sees one of them and the next player another, so nobody can copy from the phone
+    beside them. The clock is still one for everyone: every question opens and closes at the same moment on every phone. A player
+    keeps their order if they come back or move to another phone. "See all answers" and the PDF list the questions in the player's
+    own order. The admin's Results page and download keep one order for everyone (Q1, Q2, …), so answers to one question line up.
+    The server does all of it; the apps did not change. (Asked by the user on 29 December.)
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

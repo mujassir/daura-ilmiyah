@@ -353,8 +353,8 @@ test("players, results, the download and history", async () => {
   const phones = [await app.connect(round.id, { token: one.token, device: one.device }), await app.connect(round.id, { token: two.token, device: two.device }), await app.connect(round.id, { name: "=1+1 A" }), await app.connect(round.id, { name: "Nobody" })];
   for (const phone of phones) await phone.until("welcome");
   const asked = await phones[0].until("question");
-  for (const phone of phones.slice(0, 2)) phone.send({ type: "answer", index: 0, choice: right(asked) });
-  phones[2].send({ type: "answer", index: 0, choice: wrong(asked) });
+  for (const phone of phones.slice(0, 2)) phone.send({ type: "answer", index: 0, choice: right(await phone.until("question")) });
+  phones[2].send({ type: "answer", index: 0, choice: wrong(await phones[2].until("question")) });
   await Promise.all(phones.slice(0, 3).map((phone) => phone.until("accepted").catch(() => assert.fail(`an answer was not taken: ${JSON.stringify(phone.messages.slice(-3))}`))));
   assert.equal((await api("POST", "players/enroll", { roundId: round.id, playerId: find("Yusuf").id, enrolled: true })).body.error.code, "closed", "the list is fixed at the start");
   assert.equal((await api("POST", "players/enroll", { roundId: round.id, playerId: find("Maryam").id, enrolled: false })).body.error.code, "closed", "also for taking someone out");
@@ -414,7 +414,7 @@ test("with 0 points nobody has a place: for the player, on the Results page and 
     const phones = await Promise.all(players.map(({ token, device }) => app.connect(round.id, { token, device })));
     const asked = await phones[0].until("question"), key = await app.key(round.id);
     phones[0].send({ type: "answer", index: 0, choice: win ? key.right(asked) : key.wrong(asked) });
-    phones[1].send({ type: "answer", index: 0, choice: key.wrong(asked) });
+    phones[1].send({ type: "answer", index: 0, choice: key.wrong(await phones[1].until("question")) });
     await phones[0].until("finished");
     const seen = await Promise.all(players.map(async ({ token }) => (await app.call("GET", `/v1/rounds/${round.id}/results`, { token })).body));
     const listed = (await api("GET", `results?round=${round.id}`)).body.results.map((row) => [row.name, row.place]).sort();
