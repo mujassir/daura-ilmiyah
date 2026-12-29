@@ -61,7 +61,9 @@ export async function start({ vars = {}, migrate = true } = {}) {
     /** Which answers are right, from the server itself: phones are never told during a round. */
     async key(roundId) {
       const { answers } = (await app.call("GET", `/dev/answers?round=${roundId}`)).body;
-      return { right: (question) => answers[question.index].correct, wrong: (question) => question.options.find((option) => option.id !== answers[question.index].correct).id };
+      // By its words: a question's `index` is its position for that phone, and every phone has an order of its own.
+      const right = (question) => answers.find((one) => one.question.en === question.text.en && one.question.ur === question.text.ur).correct;
+      return { right, wrong: (question) => question.options.find((option) => option.id !== right(question)).id };
     },
 
     /** Registers a player with a code, each from an address of their own. */

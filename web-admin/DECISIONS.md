@@ -153,6 +153,12 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     always exactly one card, in one place, also when the window changes size. Everything the card says and does stays as it is, and so do
     reminders and `daura://quiz`. Children do not see it.
 
+53. A quiz draws one set of questions, the same for every player, as many as the admin set. Each player gets them in a random order
+    of their own: on the first question one player sees one of them and the next player another, so nobody can copy from the phone
+    beside them. The clock is still one for everyone: every question opens and closes at the same moment on every phone. A player
+    keeps their order if they come back or move to another phone. "See all answers" and the PDF list the questions in the player's
+    own order. The admin's Results page and download keep one order for everyone (Q1, Q2, …), so answers to one question line up.
+    The server does all of it; the apps did not change. (Asked by the user on 29 December.)
 54. "Remind me to join" on the "Just play" card is now "Enroll with name only". It opens a page that takes the name and the quiz
     language (as in points 9 to 11), and then the reminders page as before. The name and the language stay on the phone: nothing
     is sent until the player joins, so the server, the admin page and the places in a quiz do not change, and the name is only
@@ -160,7 +166,7 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     the reminders, the quiz card on Learn says "Enrolled as {name}, to just play. Join on …" with "Details", and the join page has
     the name filled in, so joining is one tap. "Just play, without email" on the email form opens the same page (Android), or goes
     back to the cards (iOS). This is the one place where "enroll" does not mean a confirmed email (point 45): the card keeps
-    "You cannot win a place" right above the button. (Asked by the user on 29 December; 53 is taken on another branch.)
+    "You cannot win a place" right above the button. (Asked by the user on 29 December.)
 
 55. A quiz still to come is "Today" or "Tomorrow" on those two days, and its date on any other day: "Today, 9:00 PM your time",
     "Tomorrow, 9:00 PM", and from the third day on "Friday 8 January, 9:00 PM" as before. By the calendar day on the player's own

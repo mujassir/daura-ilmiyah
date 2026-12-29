@@ -1,7 +1,7 @@
 # Daura Live Quiz service
 
 The server behind **Daura Live Quiz**, the live quiz on the Learn Salah book, in the Daura apps for iPhone and
-Android, and the admin page that runs it. Everyone gets the same questions at the same moment. Anyone may play; only
+Android, and the admin page that runs it. Everyone gets the same questions, one at a time and at the same moments, each player in an order of their own. Anyone may play; only
 players that an admin approved for the prize round can take 1st, 2nd or 3rd place.
 
 What the apps call is described in [API.md](API.md), and what was decided about the quiz in [DECISIONS.md](DECISIONS.md).

@@ -56,11 +56,11 @@ live("a whole round: enrolled players take the places, a better player who is no
   assert.equal((await app.call("GET", "/v1/next")).body.round.joined, 4);
   assert.equal((await app.call("GET", `/v1/rounds/${round.id}/results`, { token: maryam.token })).body.error.code, "not_ready");
 
-  // Everyone gets the same question at the same time, and it does not give the answer away.
+  // Everyone gets a question at the same time, each their own, and it does not give the answer away.
   const first = await phones.maryam.until("question");
   const same = await phones.omar.until("question");
-  assert.deepEqual(same.options, first.options);
-  assert.equal(same.closesAt, first.closesAt);
+  const mine = Object.fromEntries(await Promise.all(Object.entries(phones).map(async ([name, phone]) => [name, await phone.until("question")])));
+  assert.deepEqual([same.index, same.opensAt, same.closesAt], [first.index, first.opensAt, first.closesAt]);
   assert.equal(first.index, 0);
   assert.ok(first.opensAt >= round.startsAt);
   assert.deepEqual(Object.keys(first).sort(), ["at", "closesAt", "index", "opensAt", "options", "serverTime", "text", "total", "type", "yourChoice"]);
@@ -70,23 +70,23 @@ live("a whole round: enrolled players take the places, a better player who is no
   assert.equal(state.state, "running");
 
   // Bilal is the fastest; Maryam and Yusuf are right too, Maryam sooner. Omar is wrong.
-  phones.bilal.send({ type: "answer", index: 0, choice: right(first) });
+  phones.bilal.send({ type: "answer", index: 0, choice: right(mine.bilal) });
   await wait(100);
   phones.maryam.send({ type: "answer", index: 0, choice: right(first) });
   await wait(200);
-  phones.yusuf.send({ type: "answer", index: 0, choice: right(first) });
-  phones.omar.send({ type: "answer", index: 0, choice: wrong(first) });
-  assert.equal((await phones.omar.until("accepted")).choice, wrong(first));
+  phones.yusuf.send({ type: "answer", index: 0, choice: right(mine.yusuf) });
+  phones.omar.send({ type: "answer", index: 0, choice: wrong(same) });
+  assert.equal((await phones.omar.until("accepted")).choice, wrong(same));
   // The first answer is final.
-  phones.omar.send({ type: "answer", index: 0, choice: right(first) });
+  phones.omar.send({ type: "answer", index: 0, choice: right(same) });
   await wait(50);
-  assert.deepEqual(phones.omar.messages.filter((message) => message.type === "accepted").map((message) => message.choice), [wrong(first), wrong(first)]);
+  assert.deepEqual(phones.omar.messages.filter((message) => message.type === "accepted").map((message) => message.choice), [wrong(same), wrong(same)]);
   assert.ok(!phones.maryam.messages.some((message) => message.type === "closed"), "open for the whole time, although everyone has answered");
 
   const closed = await phones.maryam.until("closed");
   assert.ok(closed.serverTime >= first.closesAt);
   assert.deepEqual([closed.yourChoice, closed.until], [right(first), first.closesAt + 2000]);
-  assert.equal((await phones.omar.until("closed")).yourChoice, wrong(first));
+  assert.equal((await phones.omar.until("closed")).yourChoice, wrong(same));
 
   // Late for the first question, whatever is chosen.
   phones.maryam.send({ type: "answer", index: 0, choice: wrong(first) });
@@ -94,7 +94,7 @@ live("a whole round: enrolled players take the places, a better player who is no
   const second = await phones.bilal.until("question", (message) => message.index === 1);
   assert.equal(second.opensAt, closed.until);
   phones.bilal.send({ type: "answer", index: 1, choice: right(second) });
-  phones.maryam.send({ type: "answer", index: 1, choice: wrong(second) });
+  phones.maryam.send({ type: "answer", index: 1, choice: wrong(await phones.maryam.until("question", (message) => message.index === 1)) });
   const end = await phones.maryam.until("finished", (message) => message.roundId === round.id);
   assert.ok(end.at >= second.closesAt + 2000 && end.at < second.closesAt + 2500, "the end comes after the same 2 seconds");
 
@@ -125,6 +125,43 @@ live("a whole round: enrolled players take the places, a better player who is no
   assert.equal((await app.call("GET", `/v1/rounds/${round.id}/results`, { token: "k_other" })).status, 401);
   next = (await app.call("GET", "/v1/next")).body;
   assert.deepEqual([next.lastResults, next.lastResultsStartsAt], [round.id, round.startsAt]);
+});
+
+live("every player has the same questions in an order of their own, and is marked on the one they were shown", async (app) => {
+  const round = await app.round({ in: 2, join: 2, questions: 6 }), { right, wrong } = await app.key(round.id);
+  const phones = await Promise.all(["Ali", "Bilal", "Dawud", "Esa", "Faris"].map((name) => app.connect(round.id, { name })));
+  const keys = await Promise.all(phones.map(async (phone) => (await phone.until("welcome")).key));
+  // Each answers right at even positions and wrong at odd ones, whatever question is there.
+  const shown = phones.map(() => []);
+  for (let index = 0; index < 6; index++) {
+    await Promise.all(phones.map(async (phone, who) => {
+      const asked = await phone.until("question", (message) => message.index === index);
+      shown[who].push(asked);
+      phone.send({ type: "answer", index, choice: index % 2 ? wrong(asked) : right(asked) });
+    }));
+    const times = shown.map((list) => [list[index].opensAt, list[index].closesAt, list[index].total]);
+    assert.deepEqual(times, phones.map(() => times[0]), "the same moment for everyone");
+  }
+  const words = shown.map((list) => list.map((asked) => asked.text.en));
+  for (const list of words) assert.deepEqual([...list].sort(), [...words[0]].sort(), "the same six questions");
+  assert.ok(new Set(words.map((list) => list.join())).size > 1, "but not in the same order");
+  assert.ok(words.some((list) => list[0] !== words[0][0]), "and not the same first question");
+
+  await phones[0].until("finished");
+  const kept = (await app.call("GET", `/dev/answers?round=${round.id}`)).body.answers.map((one) => one.question.en);
+  for (const [who, phone] of phones.entries()) {
+    const { me, review } = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: keys[who] })).body;
+    assert.deepEqual([me.right, me.points, me.total], [3, 30, 6]);
+    assert.deepEqual(review.map((one) => [one.index, one.text.en, one.yourChoice]), shown[who].map((asked, index) => [index, asked.text.en, index % 2 ? wrong(asked) : right(asked)]), "See all answers is in their own order");
+    // Coming back, a phone gets its own question again.
+    assert.deepEqual(phone.messages.filter((message) => message.type === "next").map((message) => message.text.en), words[who]);
+  }
+  // Saved by question, so the admin page compares like with like.
+  const rows = (await app.db.prepare("SELECT answers FROM results WHERE round_id = ?").bind(round.id).all()).results.map((row) => JSON.parse(row.answers));
+  for (const [who, list] of words.entries()) {
+    const expected = kept.map((text) => { const index = list.indexOf(text); return index % 2 ? wrong(shown[who][index]) : right(shown[who][index]); });
+    assert.ok(rows.some((answers) => answers.map((one) => one[0]).join() === expected.join()));
+  }
 });
 
 live("with fewer than three prize players the top three is filled with others, and never with 0 points", async (app) => {
@@ -183,7 +220,7 @@ live("nothing tells the right answer, right or wrong, or points before the end",
   for (const index of [0, 1]) {
     const asked = await good.until("question", (message) => message.index === index);
     good.send({ type: "answer", index, choice: right(asked) });
-    now.send({ type: "answer", index, choice: wrong(asked) });
+    now.send({ type: "answer", index, choice: wrong(await now.until("question", (message) => message.index === index)) });
     await now.until("accepted", (message) => message.index === index);
     await look();
     await now.until("closed", (message) => message.index === index);

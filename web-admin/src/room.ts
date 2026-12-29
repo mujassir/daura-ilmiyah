@@ -8,6 +8,7 @@ import { draw } from "./draw";
 import type { Env } from "./env";
 import { HttpError, isObject, isUuid, type Fields } from "./http";
 import { playerName } from "./names";
+import { orderIn } from "./order";
 import { places } from "./places";
 import { type Asked, type Config, findRound, GRACE, lockLead, nextAt, PAUSE, plannedEnd, rulesOf } from "./rounds";
 import { readSettings } from "./settings";
@@ -44,6 +45,7 @@ export class Room extends DurableObject<Env> {
   private countWaiting = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> | null = null;
+  private readonly orders = new Map<string, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -58,10 +60,12 @@ export class Room extends DurableObject<Env> {
   private open(): void {
     this.sql.exec("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS entries (id TEXT PRIMARY KEY, key_hash TEXT NOT NULL, player_id TEXT, device TEXT NOT NULL, name TEXT NOT NULL, platform TEXT NOT NULL, registered INTEGER NOT NULL, enrolled INTEGER NOT NULL)");
+    // `question` is the position in the player's own order, not the place in the round's list.
     this.sql.exec("CREATE TABLE IF NOT EXISTS answers (question INTEGER NOT NULL, entry TEXT NOT NULL, choice TEXT NOT NULL, correct INTEGER NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (question, entry)) WITHOUT ROWID");
     const kept = this.sql.exec<{ value: string }>("SELECT value FROM state WHERE id = 1").toArray()[0];
     this.state = kept ? JSON.parse(kept.value) : null;
     this.entries.clear();
+    this.orders.clear();
     const rows = this.sql.exec<{ id: string; key_hash: string; player_id: string | null; device: string; name: string; platform: string; registered: number; enrolled: number }>("SELECT * FROM entries");
     for (const row of rows) {
       this.entries.set(row.id, { id: row.id, keyHash: row.key_hash, playerId: row.player_id, device: row.device, name: row.name, platform: row.platform, registered: !!row.registered, enrolled: !!row.enrolled });
@@ -80,6 +84,14 @@ export class Room extends DurableObject<Env> {
     this.sql.exec(`INSERT INTO entries (id, key_hash, player_id, device, name, platform, registered, enrolled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET key_hash = excluded.key_hash, player_id = excluded.player_id, device = excluded.device, name = excluded.name, platform = excluded.platform, registered = excluded.registered, enrolled = excluded.enrolled`,
       entry.id, entry.keyHash, entry.playerId, entry.device, entry.name, entry.platform, entry.registered ? 1 : 0, entry.enrolled ? 1 : 0);
+  }
+
+  /** Which of the round's questions this entry has at a position. Everywhere else `index` is a position, the same number for everyone. */
+  private at(entry: Entry, index: number): number {
+    const { config, questions } = this.state!;
+    let order = this.orders.get(entry.id);
+    if (order?.length !== questions.length) this.orders.set(entry.id, order = orderIn(config?.mixed, entry.id, questions.length));
+    return order[index] ?? -1;
   }
 
   // MARK: Called by the Worker
@@ -221,6 +233,7 @@ export class Room extends DurableObject<Env> {
       return this.cancel();
     }
     config.questions = questions.length;
+    config.mixed = true;
     const locked = await this.env.DB.prepare("UPDATE rounds SET state = 'locked', config = ?2, questions = ?3, ends_at = ?4 WHERE id = ?1 AND state IN ('open', 'locked') AND starts_at = ?5")
       .bind(id, JSON.stringify(config), JSON.stringify(questions), plannedEnd(round.starts_at, config), round.starts_at).run();
     // Cancelled while the questions were being drawn.
@@ -242,7 +255,7 @@ export class Room extends DurableObject<Env> {
     if (now < state.startsAt) {
       if (!state.opened || state.ahead || now < state.startsAt - PAUSE) return this.wait();
       this.keep({ ...state, ahead: true });
-      this.each(() => this.next());
+      this.each((entry) => this.next(entry));
       return void (await this.ctx.storage.setAlarm(state.startsAt));
     }
     // Nothing is asked of the database here, so that it cannot hold up the first question.
@@ -259,7 +272,7 @@ export class Room extends DurableObject<Env> {
   private show(index: number, opensAt: number): void {
     const state = this.state!;
     this.keep({ ...state, phase: "question", index, opensAt, closesAt: opensAt + state.config!.answerSeconds * 1000, until: 0 });
-    this.each(() => this.question(null));
+    this.each((entry) => this.question(entry, null));
   }
 
   /** The question that phones have been sent ahead, and when it opens. */
@@ -279,7 +292,7 @@ export class Room extends DurableObject<Env> {
     for (const row of this.sql.exec<{ entry: string; choice: string }>("SELECT entry, choice FROM answers WHERE question = ?", state.index)) choices.set(row.entry, row.choice);
     this.each((entry) => this.closed(choices.get(entry.id) ?? null));
     // The next one goes ahead only now, when nobody can answer this one any more.
-    if (this.coming()) this.each(() => this.next());
+    if (this.coming()) this.each((entry) => this.next(entry));
     await this.ctx.storage.setAlarm(until);
   }
 
@@ -303,11 +316,16 @@ export class Room extends DurableObject<Env> {
     const enrolled = new Set(list.results.map((row) => row.player_id));
     const answers = new Map<string, ([string, number] | null)[]>();
     const scores = new Map<string, { right: number; ms: number }>();
+    // Kept by position; saved by question, so that the results and the admin page see everyone's answers to one question together.
+    const rightOf = state.questions.map(() => 0);
     for (const row of this.sql.exec<{ question: number; entry: string; choice: string; correct: number; ms: number }>("SELECT question, entry, choice, correct, ms FROM answers")) {
+      const entry = this.entries.get(row.entry), question = entry ? this.at(entry, row.question) : -1;
+      if (question < 0) continue;
       const mine = answers.get(row.entry) ?? state.questions.map(() => null);
-      mine[row.question] = [row.choice, row.ms];
+      mine[question] = [row.choice, row.ms];
       answers.set(row.entry, mine);
       if (!row.correct) continue;
+      rightOf[question]!++;
       const score = scores.get(row.entry) ?? { right: 0, ms: 0 };
       scores.set(row.entry, { right: score.right + 1, ms: score.ms + row.ms });
     }
@@ -327,11 +345,9 @@ export class Room extends DurableObject<Env> {
         .bind(state.id, JSON.stringify(rows.slice(from, from + 250))));
     }
     if (rows.length) {
-      const right = state.questions.map(() => 0);
-      for (const row of this.sql.exec<{ question: number; n: number }>("SELECT question, SUM(correct) AS n FROM answers GROUP BY question")) right[row.question] = row.n;
       // Counted only the first time, in the same batch that marks the round as finished.
       state.questions.forEach((question, index) => statements.push(DB.prepare("UPDATE questions SET asked = asked + ?2, answered_right = answered_right + ?3, used_at = ?4 WHERE id = ?1 AND EXISTS (SELECT 1 FROM rounds WHERE id = ?5 AND state = 'locked')")
-        .bind(question.id, rows.length, right[index], state.startsAt, state.id)));
+        .bind(question.id, rows.length, rightOf[index], state.startsAt, state.id)));
     }
     statements.push(DB.prepare("UPDATE rounds SET state = 'finished', players = ?2, ends_at = ?3 WHERE id = ?1 AND state = 'locked'").bind(state.id, rows.length, Date.now()));
     await DB.batch(statements);
@@ -346,14 +362,14 @@ export class Room extends DurableObject<Env> {
 
   // Until `finished`, nothing here may tell the right answer, whether an answer was right, or anyone's points.
 
-  private question(yourChoice: string | null) {
-    const { index, questions, opensAt, closesAt } = this.state!, { text, options } = questions[index]!;
+  private question(entry: Entry, yourChoice: string | null) {
+    const { index, questions, opensAt, closesAt } = this.state!, { text, options } = questions[this.at(entry, index)]!;
     return { type: "question", serverTime: Date.now(), index, total: questions.length, text, options, opensAt, closesAt, yourChoice };
   }
 
   /** The coming question, sent ahead so that a slow connection costs nobody time. The phone keeps it hidden until it opens. */
-  private next() {
-    const { questions, config } = this.state!, { index, opensAt } = this.coming()!, { text, options } = questions[index]!;
+  private next(entry: Entry) {
+    const { questions, config } = this.state!, { index, opensAt } = this.coming()!, { text, options } = questions[this.at(entry, index)]!;
     return { type: "next", serverTime: Date.now(), index, total: questions.length, text, options, opensAt, closesAt: opensAt + config!.answerSeconds * 1000 };
   }
 
@@ -450,7 +466,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private take(socket: WebSocket, entry: Entry, index: number, choice: unknown, at: number): void {
-    const state = this.state!, open = state.phase === "question" && index === state.index && at <= state.closesAt + GRACE, question = state.questions[index];
+    const state = this.state!, open = state.phase === "question" && index === state.index && at <= state.closesAt + GRACE, question = state.questions[this.at(entry, index)];
     // Also for a question that has not opened, or a choice it does not have.
     if (!open || !question?.options.some((option) => option.id === choice)) return this.send(socket, { type: "late", index });
     const ms = Math.max(0, Math.min(at, state.closesAt) - state.opensAt);
@@ -560,10 +576,10 @@ export class Room extends DurableObject<Env> {
     this.send(socket, { type: "welcome", serverTime: Date.now(), startsAt: state.startsAt, key, joined: this.entries.size, total: state.questions.length, languages: state.config?.languages ?? [], me: { name: entry.name, registered: entry.registered, enrolled: entry.enrolled } });
     if (state.phase === "question" || state.phase === "pause") {
       const choice = this.sql.exec<{ choice: string }>("SELECT choice FROM answers WHERE question = ? AND entry = ?", state.index, entry.id).toArray()[0]?.choice ?? null;
-      this.send(socket, this.question(choice));
+      this.send(socket, this.question(entry, choice));
       if (state.phase === "pause") this.send(socket, this.closed(choice));
     }
-    if (this.coming()) this.send(socket, this.next());
+    if (this.coming()) this.send(socket, this.next(entry));
     if (state.phase === "done") this.send(socket, { type: "finished", roundId: state.id });
   }
 }

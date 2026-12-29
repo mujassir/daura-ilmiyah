@@ -50,7 +50,8 @@ async function playOne() {
     socket.onopen = () => socket.send(JSON.stringify({ type: "join", token, device, platform: "ios" }));
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data);
-      if (message.type === "question") socket.send(JSON.stringify({ type: "answer", index: message.index, choice: answers[message.index].correct }));
+      // Found by its words: every player has the questions in an order of their own.
+      if (message.type === "question") socket.send(JSON.stringify({ type: "answer", index: message.index, choice: answers.find((one) => JSON.stringify(one.question) === JSON.stringify(message.text)).correct }));
       if (message.type === "error") reject(new Error(data));
       if (message.type === "finished") { socket.close(); resolve(); }
     };
@@ -68,7 +69,8 @@ if (given.none) {
 } else if (given.answers) {
   const { roundId, answers } = await call("GET", "/dev/answers");
   console.log(answers.length ? `Round ${roundId}` : `Round ${roundId} has not drawn its questions yet.`);
-  for (const { index, question, answer } of answers) console.log(`${index + 1}. ${Object.values(question)[0]}  ->  ${Object.values(answer)[0]}`);
+  if (answers.length) console.log("Every phone has these in an order of its own, so find a question by its words.");
+  for (const { question, answer } of answers) console.log(`- ${Object.values(question)[0]}  ->  ${Object.values(answer)[0]}`);
 } else if (given.enroll) {
   const { enrolled } = await call("POST", "/dev/enroll", { email: given.enroll });
   console.log(enrolled ? `${given.enroll} is in the prize round.` : `${given.enroll} is not enrolled for the next round.`);
