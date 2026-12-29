@@ -70,6 +70,11 @@ struct LearnHubView: View {
                         FeatureRow(title: "Learn Salah", section: .salah, subtitle: "The prayer step by step", symbol: "figure.stand", tint: .orange)
                     }
                 }
+                Section("Heart and character") {
+                    NavigationLink { TazkiyahView() } label: {
+                        FeatureRow(title: "Self Tazkiyah", section: .tazkiyah, subtitle: "Private: look at yourself, repent and improve", symbol: "heart.text.square.fill", tint: .pink)
+                    }
+                }
             }
 
             // Without a quiz to tell of there is no empty row.

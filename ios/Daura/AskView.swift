@@ -698,8 +698,8 @@ private struct AskResultRow: View {
     }
 }
 
-/// The ayat of the results in the chosen translation: from a surah kept on the device, or fetched once for each surah.
-@MainActor private enum AskMeaning {
+/// The ayat of the results, and of Self Tazkiyah, in the chosen translation: from a surah kept on the device, or fetched once for each surah.
+@MainActor enum AskMeaning {
     private static var fetched: [String: Task<[String], Never>] = [:]
 
     static func of(surah: Int, ayah: Int, translation: Int) async -> String? {

@@ -8,7 +8,7 @@ import SwiftUI
 enum PadSection: String, CaseIterable, Identifiable {
     case today
     case quran, flowing, mushaf15, mushaf16, mushafMadinah, search
-    case qaida, nazra, hifz, arabic, duas, hadith, salah
+    case qaida, nazra, hifz, arabic, duas, hadith, salah, tazkiyah
     case prayer, tracker, qibla
     case settings
 
@@ -33,6 +33,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .duas: "Duas"
         case .hadith: "Hadith"
         case .salah: "Learn Salah"
+        case .tazkiyah: "Self Tazkiyah"
         case .settings: "Settings"
         }
     }
@@ -56,6 +57,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .duas: "hands.and.sparkles.fill"
         case .hadith: "quote.bubble.fill"
         case .salah: "figure.stand"
+        case .tazkiyah: "heart.text.square.fill"
         case .settings: "gearshape.fill"
         }
     }
@@ -78,6 +80,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .duas: .teal
         case .hadith: .blue
         case .salah: .orange
+        case .tazkiyah: .pink
         case .settings: .gray
         }
     }
@@ -92,6 +95,7 @@ enum PadSection: String, CaseIterable, Identifiable {
         case .duas: .duas
         case .hadith: .hadith
         case .salah: .salah
+        case .tazkiyah: .tazkiyah
         default: nil
         }
     }
@@ -102,7 +106,7 @@ enum PadSection: String, CaseIterable, Identifiable {
     /// This, or where a child does not have it under Learn, the first place they learn in.
     @MainActor var allowed: PadSection {
         let places = ChildStore.shared.places
-        let hidden = place.map { !places.contains($0) } ?? (Family.isChildDevice && (self == .duas || self == .hadith || self == .salah || self == .arabic))
+        let hidden = place.map { !places.contains($0) } ?? (Family.isChildDevice && (self == .duas || self == .hadith || self == .salah || self == .tazkiyah || self == .arabic))
         guard hidden else { return self }
         return places.first == .nazra ? .nazra : places.first == .hifz ? .hifz : .qaida
     }
@@ -158,6 +162,7 @@ struct PadRootView: View {
         case .duas: LearnDuaView()
         case .hadith: LearnDuaView(book: .hadith)
         case .salah: SalahView(showsQuiz: true)
+        case .tazkiyah: TazkiyahView()
         case .settings: SettingsView(showsDone: false)
         }
     }
@@ -169,7 +174,7 @@ private struct PadSidebar: View {
     @Environment(AppModel.self) private var model
     @Binding var selection: PadSection?
 
-    private let learn: [PadSection] = [.qaida, .nazra, .hifz, .arabic, .duas, .hadith, .salah]
+    private let learn: [PadSection] = [.qaida, .nazra, .hifz, .arabic, .duas, .hadith, .salah, .tazkiyah]
 
     var body: some View {
         List(selection: $selection) {
