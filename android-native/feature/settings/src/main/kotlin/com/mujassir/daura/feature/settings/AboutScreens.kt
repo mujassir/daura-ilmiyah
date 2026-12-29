@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -80,6 +81,11 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.9",
+        News("Try a Quiz demo", "Three practice questions, 15 seconds each, on your phone alone. Nothing is saved, and these questions are never in the real quiz. Find it on the Daura Live Quiz page.", Icons.Rounded.EmojiEvents, gold),
+        News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading.", Icons.Rounded.AutoAwesome, Tints.teal),
+    )
     News(
         "Version 1.1.8",
         News("Daura Live Quiz", "A live quiz on Learn Salah, in Learn. Everyone gets the same question at the same time, in English, Urdu or Roman Urdu. Enroll with your email to be considered for the prize round, or just play.", Icons.Rounded.EmojiEvents, gold),

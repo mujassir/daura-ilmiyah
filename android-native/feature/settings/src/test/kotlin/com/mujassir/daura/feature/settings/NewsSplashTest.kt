@@ -45,10 +45,10 @@ class NewsSplashTest {
     }
 
     @Test fun `it tells about this version`() = assertEquals(BuildConfig.VERSION_NAME, LatestNews.VERSION)
-    @Test fun `on a phone all of them fit`() = check("news-phone", "Daura Live Quiz", "Voice feedback", "Repeat up to 50 times", "Where each ruku ends")
-    @Test @Config(qualifiers = "w411dp-h891dp-night-420dpi") fun `on a phone in the dark`() = check("news-phone-dark", "Daura Live Quiz", "Repeat up to 50 times")
-    @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `on a tablet all of them fit`() = check("news-tablet", "Daura Live Quiz", "Repeat up to 50 times", "Where each ruku ends")
-    @Test @Config(qualifiers = "w320dp-h533dp-240dpi") fun `on a small phone fewer`() = check("news-small", "Daura Live Quiz")
+    @Test fun `on a phone all of them fit`() = check("news-phone", "Try a Quiz demo", "Bug fixes and improvements")
+    @Test @Config(qualifiers = "w411dp-h891dp-night-420dpi") fun `on a phone in the dark`() = check("news-phone-dark", "Try a Quiz demo")
+    @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `on a tablet all of them fit`() = check("news-tablet", "Try a Quiz demo", "Bug fixes and improvements")
+    @Test @Config(qualifiers = "w320dp-h533dp-240dpi") fun `on a small phone fewer`() = check("news-small", "Try a Quiz demo")
     @Test @Config(qualifiers = "w891dp-h411dp-420dpi") fun `on its side`() = check("news-side", "What’s New in Daura")
-    @Test @Config(fontScale = 2f) fun `with the largest text`() = check("news-large", "Daura Live Quiz")
+    @Test @Config(fontScale = 2f) fun `with the largest text`() = check("news-large", "Try a Quiz demo")
 }
