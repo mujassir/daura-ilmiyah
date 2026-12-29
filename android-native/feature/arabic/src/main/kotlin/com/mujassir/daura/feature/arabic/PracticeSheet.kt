@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
-import com.mujassir.daura.core.content.arabic.ArabicRoles
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.DauraCard
@@ -49,10 +49,10 @@ import com.mujassir.daura.core.design.IconTile
 import com.mujassir.daura.core.design.Tints
 import com.mujassir.daura.recitemodel.ReciteModel
 
-/** A colour for each part; null is the app. */
-internal fun DauraColors.of(part: ArabicPart?) = when (part) { null -> if (isDark) Color(0xFF9A98F0) else Tints.indigo; ArabicPart.Female -> goldDeep; else -> green }
+/** A colour for each side, also for two by name; null is the app. */
+internal fun DauraColors.of(side: ArabicSide?) = if (side == null) { if (isDark) Color(0xFF9A98F0) else Tints.indigo } else if (side.isOther) goldDeep else green
 
-/** How to practise a dialogue: alone, or with a partner where it has a male and a female part. */
+/** How to practise a dialogue: alone, or with a partner where it has two sides. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PracticeSheet(lines: List<ArabicLine>, model: ArabicModel, onClose: () -> Unit, onChoose: (PracticeWay) -> Unit) =
@@ -75,10 +75,19 @@ internal fun PracticeChoice(lines: List<ArabicLine>, model: ArabicModel, onChoos
             if (checks && !speech.ready) SpeechDownload(speech, model.speech.size, model.speech::download)
         }
         Heading("On My Own")
-        if (ArabicRoles.canShare(lines)) {
-            Way("Male", names(lines, ArabicPart.Male), "The app says the female part.", Icons.Rounded.Man, Daura.colors.of(ArabicPart.Male)) { onChoose(PracticeWay.Male) }
-            Way("Female", names(lines, ArabicPart.Female), "The app says the male part.", Icons.Rounded.Woman, Daura.colors.of(ArabicPart.Female)) { onChoose(PracticeWay.Female) }
+        val sides = ArabicSide.both(lines)
+        val alone = ArabicSide.alone(lines)
+        if (sides.isNotEmpty()) {
+            for (side in alone) {
+                val who = side.who
+                // With several speakers some have only a line or two, so that is said.
+                val detail = if (who == null) "The app says the ${if (side.part == ArabicPart.Male) "female" else "male"} part."
+                    else if (alone.size == 2) "The app says the other part."
+                    else lines.count(side::says).let { "$it ${if (it == 1) "line" else "lines"}. The app says the other parts." }
+                Way(side.title.takeIf { who == null }, who ?: names(lines, side.part), detail, side.part.icon, Daura.colors.of(side)) { onChoose(PracticeWay.Side(side)) }
+            }
             Heading("With a Partner")
+            if (alone.size > 2) Shared(sides)
             Way("Side by Side", null, "Sit together. One microphone hears you both.", Icons.Rounded.Groups, Tints.indigo) { onChoose(PracticeWay.SideBySide) }
             val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
             Way("Face to Face", null, "Lay the ${if (isTablet) "tablet" else "phone"} between you. Each of you gets half of the screen${if (isTablet) "" else " and the nearest microphone"}.",
@@ -92,14 +101,28 @@ private fun names(lines: List<ArabicLine>, part: ArabicPart) = lines.filter { it
 @Composable
 private fun Heading(text: String) = Text(text, Modifier.padding(top = 10.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
 
+private val ArabicPart.icon get() = if (this == ArabicPart.Female) Icons.Rounded.Woman else Icons.Rounded.Man
+
+/** Which speakers each of the partners has. */
 @Composable
-private fun Way(title: String, names: String?, detail: String, icon: ImageVector, tint: Color, onChoose: () -> Unit) = DauraCard(onClick = onChoose, padding = 14.dp) {
+private fun Shared(sides: List<ArabicSide>) = Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
+    Text("Each of you says these parts:", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
+    for (side in sides) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val tint = Daura.colors.of(side)
+        Icon(side.part.icon, null, tint = tint)
+        ArabicLabel(side.title, size = 18.sp, color = tint)
+    }
+}
+
+/** [title] null: the row goes by its [names] alone, which are larger then. */
+@Composable
+private fun Way(title: String?, names: String?, detail: String, icon: ImageVector, tint: Color, onChoose: () -> Unit) = DauraCard(onClick = onChoose, padding = 14.dp) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         IconTile(icon, tint, size = 48.dp)
         Column(Modifier.weight(1f)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (!names.isNullOrEmpty()) ArabicLabel(names, size = 16.sp, color = tint)
+                if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (!names.isNullOrEmpty()) ArabicLabel(names, size = if (title == null) 21.sp else 16.sp, color = tint)
             }
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
         }

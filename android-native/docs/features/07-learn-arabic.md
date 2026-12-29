@@ -101,15 +101,28 @@ Quiz answers are Arabic, or "Fine / Theek". With Urdu script chosen, the second 
 
 ## 7. Practice
 
-**Practice** beside Play All opens the choice of how. A dialogue with a male and a female part (32 of them, `part` in the course
-files) can be shared out; any other is for one person.
+**Practice** beside Play All opens the choice of how. A dialogue is shared out between two sides (`ArabicSide.both`, the same rule as the
+iPhone app's `ArabicSide` in `ArabicCourse.swift`: change both):
+
+- With a male and a female part (32 dialogues, `part` in the course files), the sides are Male and Female.
+- Where all speakers are men or all are women (79 dialogues), the sides go by the speakers' names, for 2 to 10 of them. With more than two,
+  they are shared out between two partners so that the partners answer each other most, and then most evenly by lines. Whoever speaks
+  first is on the first side. The first side is green, the second brown, on the screen and in the report.
+- A dialogue with one speaker, or with more than ten, or a text that nobody says, is for one person.
 
 | Way | Who says what |
 |---|---|
 | Myself | One person says every line. Only where it cannot be shared |
-| Male, Female | One person says that part and the lines for everyone; the app says the rest |
-| Side by Side | Two people, one microphone |
+| Male, Female, or a speaker's name | Under **On My Own**. One person says that part, or that one speaker's lines (`ArabicSide.alone`), and the lines for everyone; the app says the rest. With more than two speakers each row says how many lines it has |
+| Side by Side | Under **With a Partner**. Two people, one microphone |
 | Face to Face | Two people, the phone lying between them. Each has half of the screen, turned to them, and the nearest microphone. Whoever speaks first has the near end |
+
+With more than two speakers, "Each of you says these parts:" above Side by Side lists who each partner has. A partner with several
+speakers sees the name of the one who speaks now or next; Side by Side says "Your turn, " and that name. In the report, each partner's
+score names them after it ("4 of 4 words right · " and the names), as an Arabic name at the start would turn the line around.
+
+The way to the practice screen (`PracticeRoute.way`) carries Myself, SideBySide, FaceToFace, or Side and the place of the side in
+`ArabicSide.alone`.
 
 In a shared story, the app says the narrator's lines.
 
@@ -164,6 +177,7 @@ sent must go on working.
 - [ ] After the last lesson comes the unit test, and after the test the next unit.
 - [ ] With the largest text nothing is cut off, and TalkBack names every button.
 - [ ] Practice alone: the app says the other part, notices when yours is said, and goes on by itself.
+- [ ] A dialogue between two women, or three men: each can be practised by name, and Side by Side and Face to Face give each partner a colour.
 - [ ] A wrong word stays red while the app says the line, and turns green when it is said right. After two more tries practice goes on.
 - [ ] A shared link opens the lesson's dialogue: with the app closed, open, on the profile screen and in a child's profile.
 - [ ] Practice in a noisy room, and with a soft voice.

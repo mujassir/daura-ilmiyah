@@ -48,7 +48,7 @@ import com.mujassir.daura.core.content.arabic.ArabicContent
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
 import com.mujassir.daura.core.content.arabic.ArabicPlace
-import com.mujassir.daura.core.content.arabic.ArabicRoles
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.content.arabic.ArabicStore
 import com.mujassir.daura.core.content.quran.QuranContent
 import com.mujassir.daura.core.content.quran.ReadingPlaces
@@ -311,7 +311,10 @@ class ScreensTest {
     // Practice
 
     /** A dialogue between a man and a woman. */
-    private val shared = course.units.firstNotNullOf { unit -> runBlocking { content.lessons(unit.id) }.firstOrNull { ArabicRoles.canShare(it.dialogue) }?.let { ArabicPlace(unit.id, it.n) to it.dialogue } }
+    private val shared = course.units.firstNotNullOf { unit -> runBlocking { content.lessons(unit.id) }.firstOrNull { lesson -> ArabicSide.both(lesson.dialogue).any { it.who == null } }?.let { ArabicPlace(unit.id, it.n) to it.dialogue } }
+    private val asMale = PracticeWay.Side(ArabicSide(ArabicPart.Male))
+    private val asFemale = PracticeWay.Side(ArabicSide(ArabicPart.Female))
+    private val dialogues = course.units.flatMap { unit -> runBlocking { content.lessons(unit.id) }.map { it.dialogue } }
     private val stage = PracticeTest.Stage()
 
     private fun practice(way: PracticeWay) = Practice(way, items(shared.first, shared.second, "d"), stage, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
@@ -325,7 +328,7 @@ class ScreensTest {
         compose.onNodeWithText("Download (41 MB)").performScrollTo().assertIsDisplayed()
         save("practice-choice")
         for (way in listOf("Male", "Female", "Side by Side", "Face to Face")) compose.onNodeWithText(way).performScrollTo().performClick()
-        assertEquals(PracticeWay.entries - PracticeWay.Myself, chosen)
+        assertEquals(listOf(asMale, asFemale, PracticeWay.SideBySide, PracticeWay.FaceToFace), chosen)
         compose.onNodeWithText("Repeat Red Words").performScrollTo().performClick()
         compose.waitUntil { !settings[REPEAT_WRONG] }
         compose.onNodeWithText("Check My Words").performScrollTo().performClick()
@@ -339,9 +342,34 @@ class ScreensTest {
         assertEquals(PracticeWay.Myself, chosen.last())
     }
 
+    @Test fun `two women, or several men, are offered by name`() {
+        val chosen = mutableListOf<PracticeWay>()
+        var lines by mutableStateOf(dialogues.first { dialogue -> ArabicSide.alone(dialogue).let { it.size == 2 && it.all { side -> side.who != null && side.part == ArabicPart.Female } } })
+        show { Surface { PracticeChoice(lines, model) { chosen += it } } }
+        val women = ArabicSide.both(lines)
+        for (woman in women) compose.onNodeWithText(woman.who!!).performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("The app says the other part.").assertCountEquals(2)
+        for (none in listOf("Myself", "Male", "Female", "Each of you says these parts:")) compose.onNodeWithText(none).assertDoesNotExist()
+        save("practice-choice-names")
+        compose.onNodeWithText(women[1].who!!).performScrollTo().performClick()
+        compose.onNodeWithText("Face to Face").performScrollTo().performClick()
+        assertEquals(listOf(PracticeWay.Side(women[1]), PracticeWay.FaceToFace), chosen)
+        // With more than two, each can be taken alone, and the sheet says who the partners are.
+        lines = dialogues.first { ArabicSide.alone(it).size == 3 }
+        val sides = ArabicSide.both(lines)
+        val alone = ArabicSide.alone(lines)
+        compose.onNodeWithText("Each of you says these parts:").performScrollTo().assertIsDisplayed()
+        for (side in sides) compose.onAllNodesWithText(side.who!!).fetchSemanticsNodes().let { assertEquals(if (side.names.size > 1) 1 else 2, it.size) }
+        compose.onAllNodesWithText("The app says the other parts.", substring = true).assertCountEquals(3)
+        save("practice-choice-several")
+        compose.onNodeWithText(alone[2].who!!).performScrollTo().performClick()
+        compose.onNodeWithText("Side by Side").performScrollTo().performClick()
+        assertEquals(listOf(PracticeWay.Side(alone[2]), PracticeWay.SideBySide), chosen.takeLast(2))
+    }
+
     @Test fun `the menu of the practice hides the pronunciation`() {
-        var way by mutableStateOf(PracticeWay.SideBySide)
-        val practices = PracticeWay.entries.associateWith(::practice)
+        var way by mutableStateOf<PracticeWay>(PracticeWay.SideBySide)
+        val practices = listOf(PracticeWay.SideBySide, PracticeWay.FaceToFace).associateWith(::practice)
         val said = shared.second.first().tr!!
         show { PracticePage(practices.getValue(way), "Lesson 2", model.options.collectAsState().value, model::pronunciation, {}, {}) {} }
         for (one in listOf(PracticeWay.SideBySide, PracticeWay.FaceToFace)) {
@@ -383,8 +411,8 @@ class ScreensTest {
     }
 
     /** The report as the model makes it, with everything it would play. */
-    private fun report(practice: Practice, state: Practice.State = practice.state.value) = DialogueReport("Lesson 2", position(shared.first, course), course.lesson(shared.first)?.title, 83.0, practice.way.isShared,
-        practice.items.mapIndexed { index, item -> DialogueReport.Line(index, item.line, practice.way.roles.speaker(item.line), state.said[index], state.voices[index]) })
+    private fun report(practice: Practice, state: Practice.State = practice.state.value) = DialogueReport("Lesson 2", position(shared.first, course), course.lesson(shared.first)?.title, 83.0, if (practice.way.isShared) practice.sides else emptyList(),
+        practice.items.mapIndexed { index, item -> DialogueReport.Line(index, item.line, practice.speaker(item.line), state.said[index], state.voices[index], DialogueReport.sideOf(item.line, practice.sides)) })
     private val played = mutableListOf<File>()
     private val source = object : VoiceSource {
         override suspend fun hear(sound: FloatArray) = stage.hear(sound)
@@ -429,7 +457,7 @@ class ScreensTest {
 
     /** A practice as if all was said: the marks go round, and every third line was skipped. */
     private fun finished(way: PracticeWay): DialogueReport = practice(way).let { practice ->
-        val mine = practice.items.indices.filter { way.roles.speaker(practice.items[it].line) != null && it % 3 != 2 }
+        val mine = practice.items.indices.filter { practice.speaker(practice.items[it].line) != null && it % 3 != 2 }
         report(practice, Practice.State(
             said = mine.associateWith { line -> marks(line).mapIndexed { index, mark -> if (index % 4 == 0) mark else SaidWord.Right } },
             voices = mine.associateWith { line -> val words = practice.items[line].line.spokenWords.size; Voice(FloatArray(32000) { 0.2f * kotlin.math.sin(it * 0.09f) }, List(words) { (it + 1) * 1.5 / words }, 0.2..1.6) },
@@ -452,10 +480,10 @@ class ScreensTest {
     }
 
     @Test fun `the report in the dark with very large text, and nothing said`() {
-        var report by mutableStateOf(finished(PracticeWay.Female))
-        show(dark = true, fontScale = 2f) { ReportPage(practice(PracticeWay.Female), report, voices, { ReportFiles(context, report, Meaning.Both, ArabicFont.IndoPak) { null } }, {}) }
+        var report by mutableStateOf(finished(asFemale))
+        show(dark = true, fontScale = 2f) { ReportPage(practice(asFemale), report, voices, { ReportFiles(context, report, Meaning.Both, ArabicFont.IndoPak) { null } }, {}) }
         save("report-large")
-        report = report(practice(PracticeWay.Female))
+        report = report(practice(asFemale))
         compose.onNodeWithText("Nothing said this time").assertIsDisplayed()
         compose.onNodeWithText("Share PDF").assertDoesNotExist()
         compose.onNodeWithText("Your lines").assertDoesNotExist()
@@ -505,7 +533,7 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "w891dp-h411dp-420dpi") fun `a phone on its side, very large text, no microphone`() {
         stage.mayListen = false
-        val practice = practice(PracticeWay.Female)
+        val practice = practice(asFemale)
         show(dark = true, fontScale = 1.6f) { PracticePage(practice, "Lesson 2", ArabicOptions(), {}, {}, {}) {} }
         practice.begin()
         wait { practice.state.value.phase == Practice.Phase.Listening }
@@ -518,7 +546,7 @@ class ScreensTest {
     }
 
     @Test fun `alone with the app, in the dark with very large text`() {
-        val practice = practice(PracticeWay.Female)
+        val practice = practice(asFemale)
         show(dark = true, fontScale = 2f) { PracticePage(practice, "Lesson 2", ArabicOptions(Meaning.Urdu), {}, {}, {}) {} }
         practice.begin()
         wait { practice.state.value.phase == Practice.Phase.Listening }

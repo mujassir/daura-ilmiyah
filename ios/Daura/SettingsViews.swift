@@ -305,9 +305,18 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.9") {
+                whatsNew("Tasbeeh", "Count your dhikr with a tap: the tasbeeh after salah with its 33, 33 and 34, three more with a target of 100, or a free counter with no target. Earlier Days shows the last two weeks. On Today and on the Prayer screen.", "circle.hexagonpath.fill", .brown)
+                whatsNew("Self Tazkiyah", "A private self-review, in Learn: 40 practices with their ayat and hadith, questions to ask yourself, your own plans and a daily review. You can lock it, and what you write stays on this \(Device.name).", "heart.text.square.fill", .pink)
+                whatsNew("Try a Quiz demo", "Three practice questions, 15 seconds each, on your \(Device.name) alone. Nothing is saved, and these questions are never in the real quiz. Find it on the Daura Live Quiz page.", "play.circle.fill", .orange)
+                whatsNew("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", "doc.richtext.fill", .red)
+                whatsNew("Scan a Page", "Point the camera at a page of the Qur’an and Daura opens the ayah it reads. On the Qur’an tab. Find Ayah in the share sheet does the same for text you share.", "text.viewfinder", .blue)
+                whatsNew("Ask Siri", "Ask for the next prayer or today’s times, mark a prayer, play a surah, read on, or hear the verse or hadith of the day. In Shortcuts and Spotlight too.", "waveform.circle.fill", .purple)
+                whatsNew("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this \(Device.name) until you join, and you can delete the enrollment at any time.", "person.crop.circle.badge.plus", .blue)
+                whatsNew("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", "sparkles", .teal)
+            }
             Section("Version 1.1.8") {
                 whatsNew("Daura Live Quiz", "A live quiz on Learn Salah, in Learn. Everyone gets the same question at the same time, in English, Urdu or Roman Urdu. Enroll with your email to be considered for the prize round, or just play.", "trophy.fill", Palette.gold)
-                whatsNew("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", "doc.richtext.fill", .red)
                 whatsNew("Voice feedback", "A few kind words when you finish a Nazra or Hifz practice, a lesson or a quiz. Choose the voice and language, or turn it off, in Settings.", "speaker.wave.2.fill", .teal)
                 whatsNew("Repeat up to 50 times", "Turn the dial in Nazra and in the lesson setup. In Hifz practice the reciter can repeat your ayat too.", "repeat", .indigo)
                 whatsNew("Where each ruku ends", "The ruku sign stands at its last ayah, with its number in the surah, its ayat and its number in the parah. In the mushafs it is in the margin.", "flag.fill", Palette.green)

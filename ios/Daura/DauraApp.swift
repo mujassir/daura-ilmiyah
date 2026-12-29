@@ -282,6 +282,8 @@ struct RootView: View {
             // Clears a finished Live Activity and plans the next ones, which iOS allows only while Daura is open.
             if now == .active { Task { await model.renewAzan() } }
         }
+        // A review day rings once. Those further on get their places whenever Daura opens.
+        .onChange(of: phase, initial: true) { _, now in if now == .active { Task { await TazkiyahReminder.renewOnOpen() } } }
         .task(id: family.isPairedDevice) {
             // A child's device left open learns within half a minute that a parent removed it.
             while family.isPairedDevice, !Task.isCancelled {

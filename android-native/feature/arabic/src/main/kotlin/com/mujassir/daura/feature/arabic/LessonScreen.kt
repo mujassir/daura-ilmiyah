@@ -142,7 +142,7 @@ internal fun LessonScreen(place: ArabicPlace, asked: LessonPart?, onBack: () -> 
         }
     }
     if (showOptions) OptionsSheet(model) { showOptions = false }
-    if (choosing) PracticeSheet(lesson?.dialogue.orEmpty(), model, { choosing = false }) { onOpen(PracticeRoute(place.unit, place.lesson, it.name)) }
+    if (choosing) lesson?.dialogue.orEmpty().let { lines -> PracticeSheet(lines, model, { choosing = false }) { onOpen(PracticeRoute(place.unit, place.lesson, it.name(lines))) } }
 }
 
 /** Sends a link to the lesson's dialogue, with any app of the phone. */

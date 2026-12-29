@@ -3,6 +3,7 @@ package com.mujassir.daura.feature.arabic
 import com.mujassir.daura.core.audio.mic.Wave
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
+import com.mujassir.daura.core.content.arabic.ArabicSide
 import com.mujassir.daura.core.content.arabic.ArabicWords
 import com.mujassir.daura.core.content.quran.QuranText
 import com.mujassir.daura.reciteengine.SaidWord
@@ -13,11 +14,14 @@ import kotlin.math.roundToInt
 
 /** How a practice of a dialogue went, for the screen and for the files to share. */
 internal data class DialogueReport(
-    val title: String, val position: String, val topic: ArabicWords?, val seconds: Double, /** Two people said it to each other. */ val isTogether: Boolean, val lines: List<Line>,
+    val title: String, val position: String, val topic: ArabicWords?, val seconds: Double, /** The two who said it to each other; none if one person practised. */ val partners: List<ArabicSide>, val lines: List<Line>,
     val date: Instant = Instant.now(),
 ) {
-    /** [speaker]: which of the learners it belonged to; null for the app. [marks]: how its words were said; null if they were not checked. */
-    data class Line(val id: Int, val line: ArabicLine, val speaker: ArabicPart?, val marks: List<SaidWord?>?, val voice: Voice?) {
+    /**
+     * [speaker]: which of the learners it belonged to; null for the app. [marks]: how its words were said; null if they were not
+     * checked. [side]: whoever says it in the dialogue, for its colour.
+     */
+    data class Line(val id: Int, val line: ArabicLine, val speaker: ArabicSide?, val marks: List<SaidWord?>?, val voice: Voice?, val side: ArabicSide = sideOf(line, emptyList())) {
         val isMine get() = speaker != null
         val words get() = line.spokenWords
         fun count(mark: SaidWord) = marks?.count { it == mark } ?: 0
@@ -46,10 +50,13 @@ internal data class DialogueReport(
     val details: List<String> get() = buildList {
         if (checked > 0) add("${count(SaidWord.Right)} of $checked words right")
         add("$said of ${mine.size} ${if (mine.size == 1) "line" else "lines"} said · ${duration(seconds)}")
-        if (isTogether && checked > 0) for (part in listOf(ArabicPart.Male, ArabicPart.Female)) {
-            val own = mine.filter { it.speaker == part }
+        if (checked > 0) for (side in partners) {
+            val own = mine.filter { it.speaker == side }
             val words = own.sumOf { it.checked }
-            if (words > 0) add("${part.title}: ${own.sumOf { it.count(SaidWord.Right) }} of $words words right")
+            if (words == 0) continue
+            val score = "${own.sumOf { it.count(SaidWord.Right) }} of $words words right"
+            // An Arabic name at the start would turn the line around.
+            add(side.who?.let { "$score · $it" } ?: "${side.title}: $score")
         }
     }
 
@@ -60,7 +67,13 @@ internal data class DialogueReport(
 
     val fileName get() = "Arabic practice – $position".replace(" · ", ", ")
 
+    /** Two people said it to each other. */
+    val isTogether get() = partners.isNotEmpty()
+
     companion object {
+        /** Whoever says a line in a dialogue with these [sides]; where one speaks alone, their part. */
+        fun sideOf(line: ArabicLine, sides: List<ArabicSide>) = sides.firstOrNull { it.says(line) } ?: ArabicSide(line.part ?: ArabicPart.Everyone)
+
         fun duration(seconds: Double): String {
             val total = seconds.roundToInt()
             return if (total < 60) "$total s" else if (total % 60 == 0) "${total / 60} min" else "${total / 60} min ${total % 60} s"

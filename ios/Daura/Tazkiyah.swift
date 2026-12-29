@@ -203,7 +203,9 @@ struct TazkiyahRecord: Codable, Equatable {
     }
 
     /// The soonest day from this one on, itself included, on which something is to be looked at again.
-    func nextReview(from day: String) -> String? { plans.values.compactMap(\.review).filter { $0 >= day }.min() }
+    func nextReview(from day: String) -> String? { reviews(from: day).first }
+    /// The days still to come on which a plan is looked at again, the soonest first, each once.
+    func reviews(from day: String) -> [String] { Set(plans.values.compactMap(\.review).filter { $0 >= day }).sorted() }
 
     /// All of it as a text to keep or print.
     func exported(from book: TazkiyahBook) -> String {

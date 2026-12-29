@@ -170,4 +170,19 @@ final class TazkiyahTests: XCTestCase {
         XCTAssertEqual(TazkiyahReminder.reviewTime(record, .init(), now: noon)?.day, 29)
         XCTAssertEqual(TazkiyahReminder.reviewTime(record, .init(), now: late)?.day, 5)
     }
+
+    /// A review day rings once and iOS plans nothing while Daura is closed, so the days of later plans wait too.
+    func testLaterPlansWaitToo() {
+        var record = TazkiyahRecord()
+        let noon = TazkiyahDay.date(day)!
+        for (id, review) in [("TZ-012", "2027-01-10"), ("TZ-014", "2027-01-05"), ("TZ-015", "2027-01-05"), ("TZ-016", "2027-02-01"), ("TZ-017", "2027-03-01"), ("TZ-018", "2020-01-01")] {
+            record.plans[id] = .init(started: day, review: review)
+        }
+        // The soonest first, a day shared by two plans once, a past day never, and no more than there is room for.
+        let times = TazkiyahReminder.reviewTimes(record, .init(), now: noon)
+        XCTAssertEqual(times.map { [$0.month, $0.day] }, [[1, 5], [1, 10], [2, 1]])
+        XCTAssertEqual(times.count, TazkiyahReminder.reviews)
+        XCTAssertEqual(TazkiyahReminder.most, 1 + TazkiyahReminder.reviews)
+        XCTAssertLessThanOrEqual(SalahAlertPlan.most + QuizReminder.most + TazkiyahReminder.most, 63)
+    }
 }

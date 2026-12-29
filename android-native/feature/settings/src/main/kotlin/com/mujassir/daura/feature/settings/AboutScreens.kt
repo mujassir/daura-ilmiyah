@@ -44,6 +44,9 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -83,13 +86,17 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val gold = Daura.colors.goldDeep
     News(
         "Version 1.1.9",
+        News("Tasbeeh", "Count your dhikr with a tap: the tasbeeh after salah with its 33, 33 and 34, three more with a target of 100, or a free counter with no target. Earlier Days shows the last two weeks. On Today and on the Prayer screen.", Icons.Rounded.BlurCircular, Tints.brown),
+        News("Self Tazkiyah", "A private self-review, in Learn: 40 practices with their ayat and hadith, questions to ask yourself, your own plans and a daily review. You can lock it, and what you write stays on this device.", Icons.Rounded.Spa, Tints.pink),
         News("Try a Quiz demo", "Three practice questions, 15 seconds each, on your phone alone. Nothing is saved, and these questions are never in the real quiz. Find it on the Daura Live Quiz page.", Icons.Rounded.EmojiEvents, gold),
-        News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading.", Icons.Rounded.AutoAwesome, Tints.teal),
+        News("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", Icons.Rounded.PictureAsPdf, Tints.red),
+        News("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this device until you join, and you can delete the enrollment at any time.", Icons.Rounded.PersonAdd, Tints.blue),
+        News("Practise as any speaker", "In Learn Arabic, a dialogue between men only or women only can now be practised as one of its speakers by name, or with a partner, Side by Side or Face to Face.", Icons.Rounded.Group, Tints.indigo),
+        News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", Icons.Rounded.AutoAwesome, Tints.teal),
     )
     News(
         "Version 1.1.8",
         News("Daura Live Quiz", "A live quiz on Learn Salah, in Learn. Everyone gets the same question at the same time, in English, Urdu or Roman Urdu. Enroll with your email to be considered for the prize round, or just play.", Icons.Rounded.EmojiEvents, gold),
-        News("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", Icons.Rounded.PictureAsPdf, Tints.red),
         News("Voice feedback", "A few kind words when you finish a Nazra or Hifz practice, a lesson or a quiz. Choose the voice and language, or turn it off, in Settings.", Icons.Rounded.RecordVoiceOver, Tints.teal),
         News("Repeat up to 50 times", "Turn the dial in Nazra and in the lesson setup. In Hifz practice the reciter can repeat your ayat too.", Icons.Rounded.Repeat, Tints.indigo),
         News("Where each ruku ends", "The ruku sign stands at its last ayah, with its number in the surah, its ayat and its number in the parah. In the mushafs it is in the margin.", Icons.Rounded.Flag, green),
