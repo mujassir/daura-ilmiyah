@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -79,7 +82,10 @@ object LatestNews {
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
+        Item("Tasbeeh", "Count your dhikr, with a target or freely.", Icons.Rounded.BlurCircular, Tints.brown),
+        Item("Self Tazkiyah", "A private self-review that stays on your device.", Icons.Rounded.Spa, Tints.pink),
         Item("Try a Quiz demo", "Three practice questions, so you know the quiz before Friday.", Icons.Rounded.EmojiEvents, Daura.colors.gold),
+        Item("Enroll with name only", "Just your name and reminders, kept on your device.", Icons.Rounded.PersonAdd, Tints.blue),
         Item("Bug fixes and improvements", "The quiz now tells you between questions that your answer is in.", Icons.Rounded.AutoAwesome, Tints.teal),
     )
 }

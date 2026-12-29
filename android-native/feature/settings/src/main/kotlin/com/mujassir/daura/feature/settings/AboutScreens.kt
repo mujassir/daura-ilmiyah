@@ -44,6 +44,9 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -83,8 +86,11 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val gold = Daura.colors.goldDeep
     News(
         "Version 1.1.9",
+        News("Tasbeeh", "Count your dhikr with a tap: the tasbeeh after salah with its 33, 33 and 34, three more with a target of 100, or a free counter with no target. Earlier Days shows the last two weeks. On Today and on the Prayer screen.", Icons.Rounded.BlurCircular, Tints.brown),
+        News("Self Tazkiyah", "A private self-review, in Learn: 40 practices with their ayat and hadith, questions to ask yourself, your own plans and a daily review. You can lock it, and what you write stays on this device.", Icons.Rounded.Spa, Tints.pink),
         News("Try a Quiz demo", "Three practice questions, 15 seconds each, on your phone alone. Nothing is saved, and these questions are never in the real quiz. Find it on the Daura Live Quiz page.", Icons.Rounded.EmojiEvents, gold),
-        News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading.", Icons.Rounded.AutoAwesome, Tints.teal),
+        News("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this device until you join, and you can delete the enrollment at any time.", Icons.Rounded.PersonAdd, Tints.blue),
+        News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", Icons.Rounded.AutoAwesome, Tints.teal),
     )
     News(
         "Version 1.1.8",

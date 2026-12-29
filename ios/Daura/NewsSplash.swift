@@ -8,10 +8,11 @@ import SwiftUI
     static let version = "1.1.8"
     /// The most important of `WhatsNewView`. Five at most: they never scroll.
     static let items = [
-        Item(title: "Daura Live Quiz", text: "A live quiz on Learn Salah. Everyone plays at the same time.", symbol: "trophy.fill", tint: Palette.gold),
+        Item(title: "Daura Live Quiz", text: "A live quiz on Learn Salah. Try the demo first.", symbol: "trophy.fill", tint: Palette.gold),
+        Item(title: "Tasbeeh", text: "Count your dhikr, with a target or freely.", symbol: "circle.hexagonpath.fill", tint: .brown),
+        Item(title: "Self Tazkiyah", text: "A private self-review that stays on your device.", symbol: "heart.text.square.fill", tint: .pink),
+        Item(title: "Scan a Page", text: "The camera finds the ayah on a page of the Qur’an.", symbol: "text.viewfinder", tint: .blue),
         Item(title: "Voice feedback", text: "A few kind words when you finish a practice.", symbol: "speaker.wave.2.fill", tint: .teal),
-        Item(title: "Repeat up to 50 times", text: "Turn the dial in Nazra, Hifz and lessons.", symbol: "repeat", tint: .indigo),
-        Item(title: "Where each ruku ends", text: "The ruku sign with its numbers, in every font.", symbol: "flag.fill", tint: Palette.green),
     ]
 
     struct Item: Identifiable {
