@@ -50,6 +50,8 @@ data class QuizState(
     val token: String? = null,
     /** The name used last. */
     val name: String = "",
+    /** The quizzes someone enrolled for with a name only, and that name, by id. Only on this phone: the server learns the name when they join. */
+    val named: Map<String, String> = emptyMap(),
     /** The round joined last, and the key to come back to it and to see its results. */
     val joined: String? = null, val key: String? = null,
     /** The server's last answer. null: it was never reached. */
@@ -186,7 +188,7 @@ class Quiz @Inject constructor(
     suspend fun delete() {
         now.token?.let { token -> try { api.delete(token) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error } }
         forget()
-        lock.withLock { keep { it.copy(name = "") } }
+        lock.withLock { keep { it.copy(name = "", named = emptyMap()) } }
         reminders.clear()
     }
 
@@ -210,6 +212,12 @@ class Quiz @Inject constructor(
     fun sawResults(round: String) { settings[SEEN] = round }
 
     suspend fun report(round: String, name: String) = api.report(round, name, now.device)
+
+    /** Enrolls with a name only, to just play. Nothing is sent: the name waits here for the join page. Those of quizzes that are over are not kept. */
+    suspend fun enroll(round: String, name: String) {
+        load()
+        lock.withLock { keep { state -> state.copy(name = name.trim(), named = state.named.filterKeys { it == state.next?.round?.id || it == state.next?.following?.id } + (round to name.trim())) } }
+    }
 
     // For the live round.
     internal suspend fun named(name: String) { load(); lock.withLock { keep { it.copy(name = name.trim()) } } }

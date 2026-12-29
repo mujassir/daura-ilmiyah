@@ -165,8 +165,10 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
     val times = rememberTimes(model.quiz.clock)
     val me = next.me
     val reminded by model.reminders.rounds.collectAsStateWithLifecycle()
+    val state by model.state.collectAsStateWithLifecycle()
+    val named = state.named[target.id]
     BigTitle("How do you want to play?")
-    Note("${times.dayAndTime(target.startsAt)} your time." + if (target.questions > 0) " Everyone gets the same ${count(target.questions, "question")}." else "", Modifier)
+    Note("${times.coming(target.startsAt)} your time." + if (target.questions > 0) " Everyone gets the same ${count(target.questions, "question")}." else "", Modifier)
     val canRegister = now < target.registerClosesAt
     if (canRegister) DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
         Way("Play for the prize", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep) {
@@ -185,11 +187,19 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
             Point("Same questions, and your own report card")
             Point("You cannot win a place", isGiven = false)
         }
-        SecondButton(if (reminded.any { it.id == target.id }) "Change my reminders" else "Remind me to join", Modifier.padding(top = 16.dp)) { onOpen(QuizReminding(target.id)) }
+        val isReminded = reminded.any { it.id == target.id }
+        if (named == null) SecondButton("Enroll with name only", Modifier.padding(top = 16.dp)) { onOpen(EnrollByName(target.id)) }
+        else {
+            CardTitle("Enrolled as $named", Modifier.padding(top = 16.dp))
+            Note("Join ${times.comingShort(target.joinOpensAt)}", Modifier.padding(top = 2.dp))
+            SecondButton("Change name or language", Modifier.padding(top = 12.dp)) { onOpen(EnrollByName(target.id)) }
+        }
+        // Also for reminders set before there was a name to give.
+        if (named != null || isReminded) SecondButton(if (isReminded) "Change my reminders" else "Set reminders", Modifier.padding(top = 8.dp)) { onOpen(QuizReminding(target.id)) }
     }
     Note(
-        if (canRegister) "Enrolling closes at ${times.time(target.registerClosesAt)} on ${times.soon(target.registerClosesAt)}. After that you can still join and just play."
-        else "Enrolling is closed. Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)} and just play.",
+        if (canRegister) "Enrolling closes at ${times.time(target.registerClosesAt)} ${times.comingOn(target.registerClosesAt)}. After that you can still join and just play."
+        else "Enrolling is closed. Join ${times.comingShort(target.joinOpensAt)} and just play.",
         Modifier.fillMaxWidth(), TextAlign.Center,
     )
     DemoButton(onOpen)
@@ -213,7 +223,7 @@ private fun Way(title: String, icon: ImageVector, tint: Color, points: @Composab
 @Composable
 private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Target, onOpen: (Any) -> Unit) {
     val times = rememberTimes(model.quiz.clock)
-    val day = times.soon(target.startsAt)
+    val day = times.near(target.startsAt)?.lowercase() ?: times.soon(target.startsAt)
     val start = times.time(target.startsAt)
     val now by rememberQuizNow(model.quiz.clock)
     val isApproving = next.isApproving(target.id, now)
@@ -224,7 +234,7 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
     }
     DauraCard {
         CardTitle("What happens next", Modifier.padding(bottom = 12.dp))
-        val join = "Join on ${times.soon(target.joinOpensAt)} at ${times.time(target.joinOpensAt)}"
+        val join = "Join ${times.comingShort(target.joinOpensAt)}"
         Step(StepState.Done, "Email confirmed", "If you win, we contact you at this address.")
         if (target.chosen) {
             Step(StepState.Done, "Approved for the prize round", "You can win 1st, 2nd or 3rd place.")
@@ -233,7 +243,7 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
             Step(StepState.Next, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
             Step(StepState.Later, join, "Be on time. Nobody can join after $start.", isLast = true)
         } else {
-            Step(StepState.Next, "Waiting for approval", "You are not in the prize round yet. An admin approves players before $day $start. We email you when you are approved.")
+            Step(StepState.Next, "Waiting for approval", "You are not in the prize round yet. An admin approves players before $start ${times.comingOn(target.startsAt)}. We email you when you are approved.")
             Step(StepState.Later, join, "Not approved? You still play every question and get your report card.", isLast = true)
         }
     }
@@ -305,7 +315,7 @@ private fun Leaving(model: QuizModel, target: Target?, next: QuizNext) {
     TextButton({ asks = true }, enabled = model.busy != "leave") { Text(if (target == null) "Delete my enrollment" else "Cancel or delete my enrollment", color = Daura.colors.red, textAlign = TextAlign.Center) }
     if (asks) AlertDialog(
         { asks = false }, title = { Text(if (target == null) "Delete your enrollment?" else "Cancel or delete?") },
-        text = { Text(if (target == null) "Your name, email and answers are removed from Daura. This cannot be undone." else "Cancel for ${times.day(target.startsAt)} only, and ${next.me?.email ?: "your email"} stays confirmed for the next quiz.\n\nOr delete your enrollment: your name, email and answers are removed from Daura. This cannot be undone.") },
+        text = { Text(if (target == null) "Your name, email and answers are removed from Daura. This cannot be undone." else "Cancel for ${times.comingDay(target.startsAt, inSentence = true)} only, and ${next.me?.email ?: "your email"} stays confirmed for the next quiz.\n\nOr delete your enrollment: your name, email and answers are removed from Daura. This cannot be undone.") },
         // Below each other, as each needs a full sentence.
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
@@ -370,7 +380,7 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
             DauraCard {
                 CardTitle("Your name in the quiz", Modifier.padding(bottom = 10.dp))
                 NameField(name, onDone = join) { name = it }
-                Note("First name or nickname only.", Modifier.padding(top = 8.dp))
+                Note("First name or nickname only. Other players see it if you are in the top three.", Modifier.padding(top = 8.dp))
             }
             DauraCard {
                 CardTitle("You’re joining just to play", Modifier.padding(bottom = 10.dp))

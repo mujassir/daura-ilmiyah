@@ -68,6 +68,10 @@ final class QuizTests: XCTestCase {
         let results = try JSONDecoder().decode(QuizResults.self, from: Data(text.utf8))
         XCTAssertNil(results.me?.averageMs)
         XCTAssertEqual(results.winners.map(\.place), [1, 1])
+        XCTAssertEqual(results.winners.map(\.isPrize), [true, true], "an older server says nothing: everyone shown is a winner")
+        // A spot the prize players left shows somebody who just played.
+        let shown = try JSONDecoder().decode([QuizResults.Winner].self, from: Data(#"[{"place":1,"name":"A","points":10,"prize":true},{"place":2,"name":"B","points":30,"prize":false}]"#.utf8))
+        XCTAssertEqual(shown.map(\.isPrize), [true, false])
         XCTAssertEqual([results.me?.right, results.wrong, results.missed], [0, 0, 1])
         var answered = results
         answered.review[0].yourChoice = "b"
@@ -232,6 +236,19 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(QuizDate.wait(until: 61_000, now: 0), "2 minutes")
         XCTAssertEqual([1, 2, 3, 4, 11, 12, 13, 21, 112].map(quizOrdinal), ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "112th"])
         XCTAssertEqual(QuizDate.day(1_799_269_200_000, zone: .gmt), "Wednesday 6 January")
+        // A quiz still to come: "Today" and "Tomorrow" by the calendar day, the date for any other day.
+        let quiz: Int64 = 1_799_269_200_000, hour: Int64 = 3_600_000 // Wednesday 6 January 2027, 21:00 GMT
+        XCTAssertEqual(QuizDate.comingDay(quiz, now: quiz - 20 * hour, zone: .gmt), "Today")
+        XCTAssertEqual(QuizDate.comingDay(quiz, now: quiz - 22 * hour, zone: .gmt), "Tomorrow", "2 hours less than a day, but the day before")
+        XCTAssertEqual(QuizDate.comingDay(quiz, now: quiz - 22 * hour, inSentence: true, zone: .gmt), "tomorrow")
+        XCTAssertEqual(QuizDate.comingDay(quiz, now: quiz - 46 * hour, zone: .gmt), "Wednesday 6 January")
+        XCTAssertEqual(QuizDate.comingDay(quiz, now: quiz + 4 * hour, zone: .gmt), "Wednesday 6 January", "never for a day that has passed")
+        XCTAssertEqual(QuizDate.comingDay(quiz, now: quiz - 20 * hour, zone: TimeZone(secondsFromGMT: 5 * 3600)!), "Tomorrow", "by the player's own calendar: there the quiz is on the 7th")
+        XCTAssertEqual(QuizDate.comingOn(quiz, now: quiz - hour, zone: .gmt), "today")
+        XCTAssertEqual(QuizDate.comingOn(quiz, now: quiz - 72 * hour, zone: .gmt), "on Wednesday")
+        XCTAssertTrue(QuizDate.coming(quiz, now: quiz - hour, zone: .gmt).hasPrefix("Today, "))
+        XCTAssertTrue(QuizDate.comingShort(quiz, now: quiz - 30 * hour, zone: .gmt).hasPrefix("tomorrow at "))
+        XCTAssertTrue(QuizDate.comingShort(quiz, now: quiz - 72 * hour, zone: .gmt).hasPrefix("on Wednesday at "))
     }
 
     // MARK: Invited, and the prize place after a minute

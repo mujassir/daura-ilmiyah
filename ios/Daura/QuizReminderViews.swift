@@ -73,7 +73,7 @@ struct QuizRemindersView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(QuizDate.day(round.startsAt)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).padding(.bottom, 4)
+                Text(QuizDate.comingDay(round.startsAt)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).padding(.bottom, 4)
                 row(.hour, $choice.hour)
                 row(.tenMinutes, $choice.tenMinutes)
                 row(.joining, $choice.joining)

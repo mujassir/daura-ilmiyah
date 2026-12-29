@@ -153,5 +153,32 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     always exactly one card, in one place, also when the window changes size. Everything the card says and does stays as it is, and so do
     reminders and `daura://quiz`. Children do not see it.
 
+54. "Remind me to join" on the "Just play" card is now "Enroll with name only". It opens a page that takes the name and the quiz
+    language (as in points 9 to 11), and then the reminders page as before. The name and the language stay on the phone: nothing
+    is sent until the player joins, so the server, the admin page and the places in a quiz do not change, and the name is only
+    checked when joining. Afterwards the "Just play" card says "Enrolled as {name}" with a way to change the name or language and
+    the reminders, the quiz card on Learn says "Enrolled as {name}, to just play. Join on …" with "Details", and the join page has
+    the name filled in, so joining is one tap. "Just play, without email" on the email form opens the same page (Android), or goes
+    back to the cards (iOS). This is the one place where "enroll" does not mean a confirmed email (point 45): the card keeps
+    "You cannot win a place" right above the button. (Asked by the user on 29 December; 53 is taken on another branch.)
+
+55. A quiz still to come is "Today" or "Tomorrow" on those two days, and its date on any other day: "Today, 9:00 PM your time",
+    "Tomorrow, 9:00 PM", and from the third day on "Friday 8 January, 9:00 PM" as before. By the calendar day on the player's own
+    phone, not by 24 hours: at 11 PM, a quiz at 1 AM is tomorrow. Everywhere in the quiz that names a coming day, in both apps: the
+    card in Learn, "How do you want to play?", the name page, the enrolled page, the reminders page, and the lines "Join today at
+    8:59 PM" (no "on"), "Enrolling closes at 8:00 PM today", "Next one: tomorrow", "You are also enrolled for tomorrow", "Enroll for
+    tomorrow", "Cancel for today" and "An admin approves players before 9:00 PM today". Inside a sentence the word is in small
+    letters. What is read later keeps the date: results, the PDF, notifications, the calendar entry and emails. Always in English,
+    like the other wording (point 12). (Asked by the user on 29 December.)
+
+56. The top three after a quiz is filled up when fewer than three prize players have a point. The prize players with a place always
+    come first, whatever anyone else scored. The spots that are left show the best of everyone else, who just played or enrolled
+    and was not approved: by points, then by the lower time, and never with 0 points. They are marked "Just playing". They are shown
+    only: no prize, no place of their own on the report card, and nothing changes on the admin's Results page or in its download.
+    The apps still say that someone who just plays cannot win a place. With no prize player among the three, the heading is "Top
+    players", with the line from point 39 above them. Players equal in points and time share a spot, so there can be more than
+    three. The name pages of someone who just plays now say "Other players see it if you are in the top three", and such a name
+    can be reported like a winner's. This adds to points 35 and 39. (Asked by the user on 29 December.)
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

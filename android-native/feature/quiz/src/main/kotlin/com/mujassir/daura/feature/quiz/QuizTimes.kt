@@ -31,6 +31,19 @@ class QuizTimes(private val locale: Locale, private val is24: Boolean, private v
     fun weekday(time: Long): String = weekday.format(at(time))
     /** The weekday within the next days, and the whole date for a quiz that is further away. */
     fun soon(time: Long) = if (ChronoUnit.DAYS.between(at(now()).toLocalDate(), at(time).toLocalDate()) in 0..6) weekday(time) else day(time)
+    // A quiz still to come is "Today" or "Tomorrow" on those two days, by the player's own calendar, and its date before that.
+    // Not for what is read later: results, the PDF, notifications and emails keep the date.
+
+    /** "Today" or "Tomorrow", or null for any other day. */
+    fun near(time: Long): String? = when (ChronoUnit.DAYS.between(at(now()).toLocalDate(), at(time).toLocalDate())) { 0L -> "Today"; 1L -> "Tomorrow"; else -> null }
+    /** "Today", or such as "Friday, 8 January". [inSentence]: "today". */
+    fun comingDay(time: Long, inSentence: Boolean = false) = near(time)?.let { if (inSentence) it.lowercase() else it } ?: day(time)
+    /** "Today, 9:00 PM", or such as "Friday, 8 January, 9:00 PM". */
+    fun coming(time: Long, inSentence: Boolean = false) = "${comingDay(time, inSentence)}, ${time(time)}"
+    /** After a time: "today", or "on Friday". */
+    fun comingOn(time: Long) = near(time)?.lowercase() ?: "on ${soon(time)}"
+    /** After "Join": "today at 8:59 PM", or "on Friday at 8:59 PM". */
+    fun comingShort(time: Long) = "${comingOn(time)} at ${time(time)}"
     /** Such as "Friday, 8 January". */
     fun day(time: Long): String = long.format(at(time))
     /** With the year, for what is kept: such as "Friday, 8 January 2027, 9:00 PM". */

@@ -121,7 +121,7 @@ internal fun RemindersScreen(round: String, isStep: Boolean, onDone: () -> Unit,
             BigTitle("When should we remind you?")
             Note("Be here when joining opens. Nobody can join after the quiz starts.")
             DauraCard {
-                CardTitle(times.day(target.startsAt), Modifier.padding(bottom = 4.dp))
+                CardTitle(times.comingDay(target.startsAt), Modifier.padding(bottom = 4.dp))
                 Choice("1 hour before", target.startsAt - RemindedRound.HOUR, now, times, hour) { hour = it }
                 Line()
                 Choice("10 minutes before", target.startsAt - 10 * RemindedRound.MINUTE, now, times, ten) { ten = it }

@@ -28,6 +28,8 @@ final class QuizStore {
     /// The last name and confirmed email used, to fill in.
     private(set) var name = UserDefaults.standard.string(forKey: "quiz.name") ?? ""
     private(set) var email = UserDefaults.standard.string(forKey: "quiz.email") ?? ""
+    /// The quizzes someone enrolled for with a name only, and that name, by id. Only on this device: the server learns the name when they join.
+    private(set) var named = UserDefaults.standard.dictionary(forKey: "quiz.named") as? [String: String] ?? [:]
 
     /// The last one made, for the next quiz.
     private(set) var choice: QuizReminderChoice
@@ -227,6 +229,16 @@ final class QuizStore {
         UserDefaults.standard.set(new, forKey: "quiz.name")
     }
 
+    /// Enrolls with a name only, to just play. Nothing is sent: the name waits here for the join page.
+    func enroll(name: String, for round: QuizTarget) {
+        remember(name: name)
+        // Those of quizzes that are over are not kept.
+        let current = [next?.round?.id, next?.following?.id]
+        named = named.filter { current.contains($0.key) }
+        named[round.id] = name
+        UserDefaults.standard.set(named, forKey: "quiz.named")
+    }
+
     private func keepSecrets() {
         memory.joined = Set(secrets.rounds.map(\.id))
         secrets.save()
@@ -281,8 +293,8 @@ final class QuizStore {
         secrets = QuizSecrets()
         keepSecrets()
         next?.me = nil
-        (name, email) = ("", "")
-        for key in ["quiz.name", "quiz.email"] { UserDefaults.standard.removeObject(forKey: key) }
+        (name, email, named) = ("", "", [:])
+        for key in ["quiz.name", "quiz.email", "quiz.named"] { UserDefaults.standard.removeObject(forKey: key) }
         await stopReminders()
     }
 

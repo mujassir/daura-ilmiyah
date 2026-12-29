@@ -102,7 +102,8 @@ data class QuizResults(
     /** The questions this phone gave no answer to in time. */
     val missed: Int get() = review.count { it.yourChoice == null }
 
-    @Serializable data class Winner(val place: Int, val name: String, val points: Int)
+    /** [prize] false: not in the prize round, and only shown because fewer than three prize players had a point. An older server says nothing. */
+    @Serializable data class Winner(val place: Int, val name: String, val points: Int, val prize: Boolean = true)
     @Serializable data class Mine(val name: String = "", val registered: Boolean = false, val enrolled: Boolean = false, val points: Int = 0, val right: Int = 0, val total: Int = 0, val averageMs: Long? = null, val place: Int? = null)
     @Serializable data class Reviewed(val index: Int, val text: QuizText, val options: List<QuizOption>, val correct: String, val yourChoice: String? = null, val chapter: Int = 0, val lesson: String? = null)
 }
