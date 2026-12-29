@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The prayer day being tracked now, and which of its prayers have come in.
-private struct TrackedDay {
+/// The prayer day being tracked now, and which of its prayers have come in. The tasbeeh are counted by the same day.
+struct TrackedDay {
     var day: Date
     var opens: [PrayerKind: Date]
     var isLastNight: Bool

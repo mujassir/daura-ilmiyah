@@ -1,5 +1,6 @@
 package com.mujassir.daura.core.data.db
 
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -35,6 +36,10 @@ data class EditEntity(val type: String, val id: String, val at: Long)
 /** What one person ticked on one day. `prayers` is a list with commas; "excused" stands for an excused day. */
 @Entity(tableName = "prayer_log", primaryKeys = ["person", "day"])
 data class PrayerDayEntity(val person: String, val day: String, val prayers: String)
+
+/** How often one person said one dhikr on one day. `dhikr` is its id. */
+@Entity(tableName = "tasbeeh_log", primaryKeys = ["person", "day", "dhikr"])
+data class TasbeehEntity(val person: String, val day: String, val dhikr: String, val count: Int)
 
 /** What the sync knows about one record on the service. */
 @Entity(tableName = "sync_known", primaryKeys = ["type", "id"])
@@ -74,13 +79,27 @@ interface DocDao {
     }
 }
 
+/** What each person ticked and counted. Never synced. */
 @Dao
 interface PrayerDao {
     @Query("SELECT * FROM prayer_log WHERE person = :person") fun days(person: String): Flow<List<PrayerDayEntity>>
     @Query("SELECT * FROM prayer_log WHERE person = :person AND day = :day") suspend fun day(person: String, day: String): PrayerDayEntity?
     @Upsert suspend fun put(day: PrayerDayEntity)
     @Query("DELETE FROM prayer_log WHERE person = :person AND day = :day") suspend fun delete(person: String, day: String)
-    @Query("DELETE FROM prayer_log WHERE person = :person") suspend fun deleteAll(person: String)
+    @Query("DELETE FROM prayer_log WHERE person = :person") suspend fun deletePrayers(person: String)
+
+    @Query("SELECT * FROM tasbeeh_log WHERE person = :person") fun tasbeeh(person: String): Flow<List<TasbeehEntity>>
+    @Query("SELECT count FROM tasbeeh_log WHERE person = :person AND day = :day AND dhikr = :dhikr") suspend fun tasbeeh(person: String, day: String, dhikr: String): Int?
+    @Upsert suspend fun put(count: TasbeehEntity)
+    @Query("DELETE FROM tasbeeh_log WHERE person = :person AND day = :day AND dhikr = :dhikr") suspend fun deleteTasbeeh(person: String, day: String, dhikr: String)
+    @Query("DELETE FROM tasbeeh_log WHERE person = :person") suspend fun deleteTasbeeh(person: String)
+
+    /** Everything of a child who was removed. */
+    @Transaction
+    suspend fun deleteAll(person: String) {
+        deletePrayers(person)
+        deleteTasbeeh(person)
+    }
 }
 
 @Dao
@@ -100,8 +119,10 @@ interface SyncDao {
 }
 
 @Database(
-    entities = [DocEntity::class, EditEntity::class, PrayerDayEntity::class, SyncKnownEntity::class, StateEntity::class],
-    version = 1,
+    entities = [DocEntity::class, EditEntity::class, PrayerDayEntity::class, TasbeehEntity::class, SyncKnownEntity::class, StateEntity::class],
+    version = 2,
+    // 2: the tasbeeh.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class DauraDatabase : RoomDatabase() {
     abstract fun docs(): DocDao

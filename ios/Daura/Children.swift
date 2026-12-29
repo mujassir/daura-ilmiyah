@@ -126,6 +126,7 @@ final class ChildStore {
         write()
         QaidaLessonStore.shared.removed(child)
         QuranLessonStore.shared.removed(child)
+        TasbeehLog.shared.remove(child.id.uuidString)
         if selected == child.id { select(nil) }
         Profiles.shared.childrenChanged()
     }
@@ -157,6 +158,7 @@ final class ChildStore {
         for child in gone {
             QaidaLessonStore.shared.removed(child)
             QuranLessonStore.shared.removed(child)
+            TasbeehLog.shared.remove(child.id.uuidString)
             if selected == child.id { select(nil) }
         }
         Profiles.shared.childrenChanged()

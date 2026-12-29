@@ -211,6 +211,7 @@ struct PrayerTimesView: View {
                 NavigationLink { QiblaView() } label: {
                     FeatureRow(title: "Qibla", subtitle: "Face the Kaaba", symbol: "location.north.line.fill", tint: Palette.green)
                 }
+                NavigationLink { TasbeehView() } label: { TasbeehRow() }
             }
 
             Section {

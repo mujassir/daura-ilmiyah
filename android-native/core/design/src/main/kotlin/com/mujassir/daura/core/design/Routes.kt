@@ -44,6 +44,7 @@ object Routes {
     /** When to be alerted, and the iqamah of each salah. */
     @Serializable data object SalahAlert
     @Serializable data object Tracker
+    @Serializable data object Tasbeeh
     @Serializable data object Qibla
     /** [query]: a search already made, to show one dua. */
     @Serializable data class Duas(val query: String = "")

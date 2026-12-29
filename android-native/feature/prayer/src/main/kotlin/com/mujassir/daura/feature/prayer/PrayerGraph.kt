@@ -13,9 +13,10 @@ import com.mujassir.daura.core.design.rememberSlots
 
 fun NavGraphBuilder.prayerGraph(nav: NavController) {
     val back: () -> Unit = { nav.popBackStack() }
-    composable<Routes.Prayer> { PrayerScreen(back, { nav.navigate(Routes.Qibla) }, { nav.navigate(Routes.Tracker) }, { nav.navigate(Routes.SalahAlert) { launchSingleTop = true } }) }
+    composable<Routes.Prayer> { PrayerScreen(back, { nav.navigate(Routes.Qibla) }, { nav.navigate(Routes.Tracker) }, { nav.navigate(Routes.Tasbeeh) }, { nav.navigate(Routes.SalahAlert) { launchSingleTop = true } }) }
     composable<Routes.SalahAlert> { SalahAlertScreen(back) }
     composable<Routes.Tracker> { TrackerScreen(back) }
+    composable<Routes.Tasbeeh> { TasbeehScreen(back) }
     composable<Routes.Qibla> { QiblaScreen(back) }
     composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) { rememberSlots().quiz().Card(Modifier.padding(top = 8.dp)) { nav.navigate(it) { launchSingleTop = true } } } }
     composable<Routes.Duas> { DuasScreen(back, it.toRoute<Routes.Duas>().query) }
