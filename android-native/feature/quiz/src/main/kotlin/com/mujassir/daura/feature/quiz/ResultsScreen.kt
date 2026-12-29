@@ -115,17 +115,15 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
 @Composable
 internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit, isSharing: Boolean = false, onShare: () -> Unit = {}) = Page(padding, end = {
     if (results.review.isNotEmpty()) MainButton("See all answers", onClick = onReview)
-    if (next != null) SecondButton(if (next.registered) "You’re enrolled for ${times.day(next.startsAt)}" else "Enroll for ${times.day(next.startsAt)}", onClick = onNext)
+    if (next != null) SecondButton(if (next.registered) "You’re enrolled for ${times.comingDay(next.startsAt, inSentence = true)}" else "Enroll for ${times.comingDay(next.startsAt, inSentence = true)}", onClick = onNext)
     if (results.won.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
     OrganiserNote(hasRules, onRules)
 }) {
+    val hadPlayers = (results.prizePlayers ?: 0) > 0 || results.me?.enrolled == true
+    val nobody = if (hadPlayers) "Nobody won this time: no prize player had a right answer." else "There were no prize players in this quiz."
     if (results.won.isEmpty()) HeroCard {
-        val hadPlayers = (results.prizePlayers ?: 0) > 0 || results.me?.enrolled == true
-        Text(
-            if (hadPlayers) "Nobody won this time: no prize player had a right answer." else "There were no prize players in this quiz.",
-            Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-        )
-    } else Winners(results.won.sortedBy { it.place })
+        Text(nobody, Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    } else Winners(results.won.sortedBy { it.place }, nobody)
     results.me?.let { ReportCard(it, results, isSharing, onShare) }
     results.me?.takeIf { !it.enrolled }?.let { me ->
         Note(
@@ -146,23 +144,29 @@ private fun medal(place: Int) = when (place) { 1 -> Gold; 2 -> Silver; else -> B
 
 /** Three beside each other, the first in the middle and highest. In a list with large text, or when a shared place makes more of them. */
 @Composable
-private fun Winners(winners: List<QuizResults.Winner>) {
+private fun Winners(winners: List<QuizResults.Winner>, /** What to say when none of them is in the prize round. */ nobody: String) {
     val isList = winners.size > 3 || LocalDensity.current.fontScale > 1.3f
+    // Without a prize player among them nobody won: they just played.
+    val hasWinner = winners.any { it.prize }
+    val title = if (hasWinner) "Winners" else "Top players"
     if (isList) HeroCard {
-        Text("Winners", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (!hasWinner) Text(nobody, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
         for (one in winners) Row(Modifier.padding(top = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(30.dp), tint = medal(one.place))
-            Column { Text("${ordinal(one.place)}: ${one.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(count(one.points, "point"), style = MaterialTheme.typography.bodyMedium) }
+            Column { Text("${ordinal(one.place)}: ${one.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(count(one.points, "point") + if (one.prize) "" else " · Just playing", style = MaterialTheme.typography.bodyMedium) }
         }
     } else HeroCard {
-        Text("Winners", Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(title, Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (!hasWinner) Text(nobody, Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).semantics { isTraversalGroup = true }, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.Bottom) {
             for (index in listOf(1, 0, 2)) winners.getOrNull(index)?.let { one ->
                 val height: Dp = when (one.place) { 1 -> 96.dp; 2 -> 68.dp; else -> 48.dp }
                 Column(Modifier.weight(1f, fill = false).widthIn(max = 160.dp).semantics(mergeDescendants = true) { traversalIndex = index.toFloat() }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(if (one.place == 1) 46.dp else 38.dp), tint = medal(one.place))
                     Text(one.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Text(count(one.points, "point"), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(count(one.points, "point"), Modifier.padding(bottom = if (one.prize) 8.dp else 0.dp), style = MaterialTheme.typography.bodySmall)
+                    if (!one.prize) Text("Just playing", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Box(Modifier.fillMaxWidth().heightIn(min = height).background(medal(one.place), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)), Alignment.Center) {
                         Text(ordinal(one.place), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF2B2310))
                     }

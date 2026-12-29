@@ -75,9 +75,12 @@ struct QuizResultsView: View {
         QuizPage(title: "Results") {
             HeroCard {
                 VStack(spacing: 14) {
-                    Text("Winners").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    let hasWinner = results.winners.contains(where: \.isPrize)
+                    Text(hasWinner || results.winners.isEmpty ? "Winners" : "Top players").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    // Whoever stands there then did not win: they just played.
+                    if !hasWinner { Text(results.nobody).multilineTextAlignment(.center).font(.subheadline).opacity(0.88).padding(.bottom, results.winners.isEmpty ? 8 : 0) }
                     if results.winners.isEmpty {
-                        Text(results.nobody).multilineTextAlignment(.center).font(.subheadline).opacity(0.88).padding(.bottom, 8)
+                        EmptyView()
                     } else if results.winners.count <= 3, !textSize.isAccessibilitySize {
                         QuizPodium(winners: results.winners).padding(.bottom, -20) // it stands on the card's edge
                     } else {
@@ -99,7 +102,7 @@ struct QuizResultsView: View {
             QuizRulesLink()
         } foot: {
             if !results.review.isEmpty { QuizButton("See all answers") { path.append(.review(results)) } }
-            if let next = upcoming { QuizSoftButton("Enroll for \(QuizDate.day(next.startsAt))") { path.append(.choose(next)) } }
+            if let next = upcoming { QuizSoftButton("Enroll for \(QuizDate.comingDay(next.startsAt, inSentence: true))") { path.append(.choose(next)) } }
         }
     }
 
@@ -117,7 +120,7 @@ struct QuizResultsView: View {
                     Image(systemName: "trophy.fill").foregroundStyle(QuizPodium.colour(winner.place)).accessibilityHidden(true)
                     VStack(alignment: .leading) {
                         Text("\(quizOrdinal(winner.place)): \(winner.name)").font(.headline)
-                        Text("\(winner.points) points").font(.subheadline).opacity(0.88)
+                        Text(winner.isPrize ? "\(winner.points) points" : "\(winner.points) points · Just playing").font(.subheadline).opacity(0.88)
                     }
                     Spacer(minLength: 0)
                 }
@@ -199,6 +202,7 @@ private struct QuizPodium: View {
                     Image(systemName: "trophy").font(winner.place == 1 ? .largeTitle : .title2).foregroundStyle(Self.colour(winner.place))
                     Text(winner.name).font(.subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
                     Text("\(winner.points) points").font(.footnote).opacity(0.88)
+                    if !winner.isPrize { Text("Just playing").font(.caption.weight(.semibold)).opacity(0.88) }
                     Text(quizOrdinal(winner.place)).font(.headline).foregroundStyle(Color(red: 0.14, green: 0.16, blue: 0.19))
                         .frame(maxWidth: 140)
                         .frame(height: winner.place == 1 ? 90 : winner.place == 2 ? 64 : 46)
@@ -207,7 +211,7 @@ private struct QuizPodium: View {
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(quizOrdinal(winner.place)) place: \(winner.name), \(winner.points) points")
+                .accessibilityLabel("\(quizOrdinal(winner.place))\(winner.isPrize ? " place" : ", just playing"): \(winner.name), \(winner.points) points")
                 .accessibilitySortPriority(Double(10 - winner.place))
             }
         }

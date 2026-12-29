@@ -99,7 +99,9 @@ live("a whole round: enrolled players take the places, a better player who is no
   assert.ok(end.at >= second.closesAt + 2000 && end.at < second.closesAt + 2500, "the end comes after the same 2 seconds");
 
   const seen = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: maryam.token })).body;
-  assert.deepEqual(seen.winners, [{ place: 1, name: "Maryam", points: 10 }, { place: 2, name: "Yusuf", points: 10 }]);
+  // Two prize players had a point, so the spot that is left shows the best of the others: after them, though he has more points.
+  const top = [{ place: 1, name: "Maryam", points: 10, prize: true }, { place: 2, name: "Yusuf", points: 10, prize: true }, { place: 3, name: "Bilal", points: 20, prize: false }];
+  assert.deepEqual(seen.winners, top);
   assert.equal(seen.me.place, 1);
   assert.equal(seen.me.right, 1);
   assert.equal(seen.me.total, 2);
@@ -113,7 +115,10 @@ live("a whole round: enrolled players take the places, a better player who is no
   const best = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: bilal.token })).body;
   assert.equal(best.me.points, 20);
   assert.equal(best.me.place, null);
-  assert.equal(best.winners.length, 2);
+  assert.deepEqual(best.winners, top, "shown, but without a place of his own");
+  // A name that is shown can be reported, and no other.
+  for (const name of ["Bilal", "Omar"]) assert.equal((await app.call("POST", "/v1/report", { body: { roundId: round.id, name, device: id() } })).status, 204);
+  assert.deepEqual((await app.db.prepare("SELECT name FROM reports WHERE round_id = ?").bind(round.id).all()).results, [{ name: "Bilal" }]);
   // Someone who just played uses the key from the round.
   const guest = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: omar.key })).body;
   assert.deepEqual([guest.me.name, guest.me.points, guest.me.averageMs, guest.me.place], ["Omar", 0, null, null]);
@@ -157,6 +162,30 @@ live("every player has the same questions in an order of their own, and is marke
     const expected = kept.map((text) => { const index = list.indexOf(text); return index % 2 ? wrong(shown[who][index]) : right(shown[who][index]); });
     assert.ok(rows.some((answers) => answers.map((one) => one[0]).join() === expected.join()));
   }
+});
+
+live("with fewer than three prize players the top three is filled with others, and never with 0 points", async (app) => {
+  const round = await app.round({ in: 4, join: 2, questions: 1, answer: 2 }), { right, wrong } = await app.key(round.id);
+  const prize = await app.register(round.id, "Prize", { enroll: true }), waiting = await app.register(round.id, "Waiting");
+  await wait(Math.max(0, round.startsAt - 1900 - Date.now()));
+  const phones = { prize: await app.connect(round.id, { token: prize.token, device: prize.device }), waiting: await app.connect(round.id, { token: waiting.token, device: waiting.device }) };
+  for (const name of ["Fast", "Slow", "Wrong", "Silent"]) phones[name] = await app.connect(round.id, { name });
+  const keys = {};
+  for (const [name, phone] of Object.entries(phones)) keys[name] = (await phone.until("welcome")).key;
+  const answer = async (name, isRight) => { const asked = await phones[name].until("question"); phones[name].send({ type: "answer", index: 0, choice: (isRight ? right : wrong)(asked) }); await phones[name].until("accepted"); };
+  await answer("Fast", true);
+  await wait(150);
+  await answer("waiting", true);
+  await wait(150);
+  await answer("Slow", true);
+  await answer("prize", false);
+  await answer("Wrong", false);
+  await phones.prize.until("finished");
+  const seen = (await app.call("GET", `/v1/rounds/${round.id}/results`, { token: keys.Fast })).body;
+  // The prize player had no point, so nobody won; the three best of the others are shown, the fastest first.
+  assert.deepEqual(seen.winners, [{ place: 1, name: "Fast", points: 10, prize: false }, { place: 2, name: "Waiting", points: 10, prize: false }, { place: 3, name: "Slow", points: 10, prize: false }]);
+  assert.deepEqual([seen.me.name, seen.me.place, seen.prizePlayers], ["Fast", null, 1], "shown first, but still without a place");
+  assert.equal((await app.db.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ? AND place IS NOT NULL").bind(round.id).first()).n, 0, "and the admin's places stay as they are");
 });
 
 live("the test questions are numbered from 1 to 33 in every language, and keep their chapter and lesson", async (app) => {

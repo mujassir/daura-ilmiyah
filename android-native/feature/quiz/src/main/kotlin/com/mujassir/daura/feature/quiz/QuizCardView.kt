@@ -69,19 +69,19 @@ internal fun LearnCard(modifier: Modifier, onOpen: (Any) -> Unit, model: QuizMod
         }
     }, onDecline = { model.problem = null; model.quiz.decline(it) })
     if (hidden != false) return
-    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, state.next?.alsoRegistered, inviting, onOpen) }
+    card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, state.next?.alsoRegistered, inviting, state.named, onOpen) }
 }
 
 /** The round's question now, by its own times: this phone may not be connected. */
 internal fun QuizRound.questionAt(now: Long) = if (length == 0L) 1 else ((now - startsAt) / step).toInt().coerceIn(0, questions - 1) + 1
 
 @Composable
-internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, /** Another quiz the player is registered for. */ also: MyRound? = null, inviting: Inviting = Inviting(), onOpen: (Any) -> Unit) {
-    val nextOne = { at: Long -> "Next one: ${times.day(at)}" }
+internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, /** Another quiz the player is registered for. */ also: MyRound? = null, inviting: Inviting = Inviting(), /** Quizzes enrolled for with a name only, and that name. */ named: Map<String, String> = emptyMap(), onOpen: (Any) -> Unit) {
+    val nextOne = { at: Long -> "Next one: ${times.comingDay(at, inSentence = true)}" }
     val note = also?.let { alsoRegistered(it, times) }
     val last = card.last?.let { round -> "See the last results" to { onOpen(QuizResult(round)) } }
     when (card) {
-        is QuizCard.Register -> Invitation(card, times, modifier, last, note) { onOpen(Routes.Quiz) }
+        is QuizCard.Register -> Invitation(card, times, modifier, last, note, named[card.round.id]) { onOpen(Routes.Quiz) }
         is QuizCard.Invited -> Invited(card, times, modifier, last, inviting) { onOpen(RegisterForQuiz(card.round.id)) }
         is QuizCard.Registered -> Small(if (card.chosen) "You’re in the prize round" else "You’re enrolled", if (card.chosen) "Starts ${times.until(card.round.startsAt)}" else if (card.approving) "Your prize place is confirmed in about a minute" else "Waiting for approval", "Details", modifier, link = last) { onOpen(Routes.Quiz) }
         is QuizCard.Join -> Small(
@@ -104,7 +104,7 @@ internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier:
 internal const val ENROLL = "Enroll for Quiz"
 internal const val ANNOUNCED = "The next date will be announced here"
 
-internal fun alsoRegistered(round: MyRound, times: QuizTimes) = "You are also enrolled for ${times.day(round.startsAt)}."
+internal fun alsoRegistered(round: MyRound, times: QuizTimes) = "You are also enrolled for ${times.comingDay(round.startsAt, inSentence = true)}."
 
 @Composable
 private fun AlsoLine(note: String?, align: TextAlign? = null) { if (note != null) Text(note, Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = align) }
@@ -112,19 +112,20 @@ private fun AlsoLine(note: String?, align: TextAlign? = null) { if (note != null
 internal fun joined(number: Int) = if (number == 1) "1 player has joined" else "$number players have joined"
 
 @Composable
-private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modifier, link: Pair<String, () -> Unit>?, note: String?, onOpen: () -> Unit) = HeroCard(modifier) {
+private fun Invitation(card: QuizCard.Register, times: QuizTimes, modifier: Modifier, link: Pair<String, () -> Unit>?, note: String?, named: String?, onOpen: () -> Unit) = HeroCard(modifier) {
     val round = card.round
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).background(Gold, CircleShape), Alignment.Center) { Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(28.dp), tint = OnGold) }
         Column(Modifier.weight(1f)) {
             Text(card.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(times.dayAndTime(round.startsAt), style = MaterialTheme.typography.bodyMedium)
+            Text(times.coming(round.startsAt), style = MaterialTheme.typography.bodyMedium)
         }
     }
     Text("${count(round.questions, "question")} on Learn Salah. Everyone plays at the same time.", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
-    MainButton(if (card.canRegister) ENROLL else "Details", colors = ButtonDefaults.buttonColors(Color.White, OnGold), onClick = onOpen)
+    MainButton(if (card.canRegister && named == null) ENROLL else "Details", colors = ButtonDefaults.buttonColors(Color.White, OnGold), onClick = onOpen)
     Text(
-        "Not enrolling? Join on ${times.soon(round.joinOpensAt)} at ${times.time(round.joinOpensAt)} and just play.", Modifier.fillMaxWidth().padding(top = 14.dp),
+        if (named != null) "Enrolled as $named, to just play. Join ${times.comingShort(round.joinOpensAt)}."
+        else "Not enrolling? Join ${times.comingShort(round.joinOpensAt)} and just play.", Modifier.fillMaxWidth().padding(top = 14.dp),
         style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center,
     )
     AlsoLine(note, TextAlign.Center)
@@ -141,7 +142,7 @@ private fun Invited(card: QuizCard.Invited, times: QuizTimes, modifier: Modifier
         Box(Modifier.size(56.dp).background(Gold, CircleShape), Alignment.Center) { Icon(Icons.Rounded.Drafts, null, Modifier.size(28.dp), tint = OnGold) }
         Column(Modifier.weight(1f)) {
             Text("You’re invited to the prize round", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("${card.title}, ${times.dayAndTime(card.round.startsAt)}", style = MaterialTheme.typography.bodyMedium)
+            Text("${card.title}, ${times.coming(card.round.startsAt, inSentence = true)}", style = MaterialTheme.typography.bodyMedium)
         }
     }
     Row(Modifier.padding(top = 14.dp).fillMaxWidth().background(Color.White.copy(alpha = 0.12f), MaterialTheme.shapes.medium).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -66,13 +66,14 @@ struct QuizCard: View {
                         .frame(width: 52, height: 52).background(Palette.goldOnGreen, in: Circle()).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(store.title).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                        Text(QuizDate.full(round.startsAt)).font(.subheadline)
+                        Text(QuizDate.coming(round.startsAt)).font(.subheadline)
                     }
                 }
                 Text("\(store.next?.round?.questions ?? 0) questions on Learn Salah. Everyone plays at the same time.").font(.subheadline).padding(.top, 8)
                 let isClosed = now >= round.registerClosesAt
-                pill(isClosed ? "How to play" : "Enroll for Quiz", wide: true) { store.open() }.padding(.vertical, 6)
-                Text("Not enrolling? Join on \(QuizDate.short(round.joinOpensAt)) and just play.")
+                let name = store.named[round.id]
+                pill(name != nil ? "Details" : isClosed ? "How to play" : "Enroll for Quiz", wide: true) { store.open() }.padding(.vertical, 6)
+                Text(name.map { "Enrolled as \($0), to just play. Join \(QuizDate.comingShort(round.joinOpensAt))." } ?? "Not enrolling? Join \(QuizDate.comingShort(round.joinOpensAt)) and just play.")
                     .font(.footnote).opacity(0.85).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 also
                 if let last { link("See the last results") { store.open(results: last) } }
@@ -86,7 +87,7 @@ struct QuizCard: View {
         case .joining(let round, let registered, let joined):
             let left = QuizClock.seconds(until: round.startsAt, now: now)
             small("Starts in \(QuizClock.text(left))",
-                  !registered ? "Just play, without the prize" : joined > 0 ? players(joined) : QuizDate.full(round.startsAt), "Join", isNow: true,
+                  !registered ? "Just play, without the prize" : joined > 0 ? players(joined) : QuizDate.coming(round.startsAt), "Join", isNow: true,
                   spoken: "Starts in \(QuizClock.spoken(left))") {
                 store.join(round.id)
                 store.open()
@@ -97,13 +98,13 @@ struct QuizCard: View {
                 store.open()
             }
         case .missed(let next, let registered):
-            small("Quiz is on", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? "Joining has closed",
+            small("Quiz is on", next.map { "Next one: \(QuizDate.comingDay($0.startsAt, inSentence: true))" } ?? "Joining has closed",
                   next == nil ? nil : registered ? "Details" : "Enroll") { store.open() }
         case .finished(let results, let next):
-            small("See who won", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? "The quiz is over", "Results",
+            small("See who won", next.map { "Next one: \(QuizDate.comingDay($0.startsAt, inSentence: true))" } ?? "The quiz is over", "Results",
                   register: next.flatMap { now < $0.registerClosesAt && !isRegistered($0) ? $0 : nil }) { store.open(results: results) }
         case .cancelled(let next, let registered):
-            small("This quiz is cancelled", next.map { "Next one: \(QuizDate.day($0.startsAt))" } ?? Self.noDate,
+            small("This quiz is cancelled", next.map { "Next one: \(QuizDate.comingDay($0.startsAt, inSentence: true))" } ?? Self.noDate,
                   next == nil ? nil : registered ? "Details" : "Enroll") { store.open() }
         }
     }
@@ -128,7 +129,7 @@ struct QuizCard: View {
 
     @ViewBuilder private var also: some View {
         if !tellsOfLater, let other = store.next?.alsoRegistered {
-            Label("You are also enrolled for \(QuizDate.day(other.startsAt))", systemImage: "checkmark.circle").font(.footnote.weight(.medium)).opacity(0.9)
+            Label("You are also enrolled for \(QuizDate.comingDay(other.startsAt, inSentence: true))", systemImage: "checkmark.circle").font(.footnote.weight(.medium)).opacity(0.9)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
         }
     }
@@ -195,7 +196,7 @@ private struct QuizInvitation: View {
                     .frame(width: 52, height: 52).background(Palette.goldOnGreen, in: Circle()).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("You’re invited to the prize round").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Text("\(store.title), \(QuizDate.full(round.startsAt))").font(.subheadline)
+                    Text("\(store.title), \(QuizDate.coming(round.startsAt, inSentence: true))").font(.subheadline)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -257,6 +258,8 @@ func players(_ count: Int) -> String { count == 1 ? "1 player has joined" : "\(c
 
 enum QuizStep: Hashable {
     case choose(QuizTarget), register(QuizTarget), code(QuizTarget), rename(QuizTarget), rules
+    /// Enrolling with a name only, or changing that name.
+    case name(QuizTarget)
     /// `number`: the step of registering it is.
     case reminders(QuizTarget, number: Int?)
     case review(QuizResults), lesson(String), chapter(Int)
@@ -264,6 +267,15 @@ enum QuizStep: Hashable {
 
 extension QuizResults: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(roundId) }
+}
+
+/// The same with the quiz's own time, for the pages.
+@MainActor extension QuizDate {
+    static func near(_ time: Int64) -> String? { near(time, now: QuizStore.shared.now) }
+    static func comingDay(_ time: Int64, inSentence: Bool = false) -> String { comingDay(time, now: QuizStore.shared.now, inSentence: inSentence) }
+    static func coming(_ time: Int64, inSentence: Bool = false) -> String { coming(time, now: QuizStore.shared.now, inSentence: inSentence) }
+    static func comingShort(_ time: Int64) -> String { comingShort(time, now: QuizStore.shared.now) }
+    static func comingOn(_ time: Int64) -> String { comingOn(time, now: QuizStore.shared.now) }
 }
 
 /// What someone typed while registering, kept from step to step.
@@ -392,6 +404,7 @@ struct QuizScreen: View {
         case .register(let round): QuizRegisterView(round: round, path: $path)
         case .code(let round): QuizCodeView(round: round, path: $path)
         case .rename(let round): QuizRenameView(round: round)
+        case .name(let round): QuizNameOnlyView(round: round, path: $path)
         case .reminders(let round, let number): QuizRemindersView(round: round, number: number, path: $path)
         case .rules: QuizRulesView()
         case .review(let results): QuizReviewView(results: results, path: $path)
@@ -763,7 +776,7 @@ struct QuizChooseView: View {
             let isClosed = now >= round.registerClosesAt
             QuizPage(title: store.title) {
                 QuizHeading(title: "How do you want to play?",
-                            text: "\(QuizDate.full(round.startsAt)) your time. Everyone gets the same \(store.next?.round?.questions ?? 0) questions.")
+                            text: "\(QuizDate.coming(round.startsAt)) your time. Everyone gets the same \(store.next?.round?.questions ?? 0) questions.")
                 QuizLanguageNews(round: round) {
                     if let notice { Label(notice, systemImage: "info.circle").font(.subheadline).foregroundStyle(Palette.goldDeep) }
                     prize(isClosed)
@@ -772,8 +785,8 @@ struct QuizChooseView: View {
                 Label("Questions in \(QuizLanguages.read(round.languages).map(QuizLanguages.name).formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))).", systemImage: "globe")
                     .font(.subheadline).foregroundStyle(Palette.ink).padding(.horizontal, 4)
                 // Not at the foot, where it would cover a button.
-                Text(isClosed ? "Enrolling has closed. You can still join on \(QuizDate.short(round.joinOpensAt)) and just play."
-                    : "Enrolling closes at \(QuizDate.clock(round.registerClosesAt)) on \(QuizDate.weekday(round.registerClosesAt)). After that you can still join and just play.")
+                Text(isClosed ? "Enrolling has closed. You can still join \(QuizDate.comingShort(round.joinOpensAt)) and just play."
+                    : "Enrolling closes at \(QuizDate.clock(round.registerClosesAt)) \(QuizDate.comingOn(round.registerClosesAt)). After that you can still join and just play.")
                     .font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                 QuizDemoButton()
                 QuizRulesLink()
@@ -815,11 +828,25 @@ struct QuizChooseView: View {
             QuizPoint(text: "No email needed")
             QuizPoint(text: "Same questions, and your own report card")
             QuizPoint(text: "You cannot win a place", isYes: false)
-            if store.reminders(for: round).isEmpty {
-                QuizSoftButton("Remind me to join") { path.append(.reminders(round, number: nil)) }
-            } else {
+            if let name = store.named[round.id] {
                 Divider()
+                HStack(spacing: 14) {
+                    Image(systemName: "person.crop.circle.badge.checkmark").font(.title3).foregroundStyle(Palette.green).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Enrolled as \(name)").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                        Text("Join \(QuizDate.comingShort(round.joinOpensAt))").font(.footnote).foregroundStyle(Palette.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Change") { path.append(.name(round)) }.font(.subheadline.weight(.semibold)).accessibilityLabel("Change name or language")
+                }
                 QuizReminderLine(round: round, path: $path)
+            } else {
+                QuizSoftButton("Enroll with name only") { path.append(.name(round)) }
+                // Set before there was a name to give.
+                if !store.reminders(for: round).isEmpty {
+                    Divider()
+                    QuizReminderLine(round: round, path: $path)
+                }
             }
         }
         .card(padding: 18)
@@ -1014,6 +1041,45 @@ struct QuizRenameView: View {
     }
 }
 
+// MARK: - Enrolling with a name only
+
+/// The name and the quiz language of someone who just plays, and then the reminders. Nothing is sent until they join.
+struct QuizNameOnlyView: View {
+    var round: QuizTarget
+    @Binding var path: [QuizStep]
+    @Environment(QuizDraft.self) private var draft
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = QuizStore.shared
+    /// Enrolled before: this page only changes the name or the language.
+    @State private var isChange = false
+
+    var body: some View {
+        @Bindable var draft = draft
+        QuizPage(title: isChange ? "Change name" : "Enroll with name only") {
+            QuizHeading(title: "Your name and language", text: "\(QuizDate.coming(round.startsAt)) your time.")
+            QuizNameCard(name: $draft.name, note: "First name or nickname only. Other players see it if you are in the top three.")
+            QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("You’re enrolling just to play").font(.headline).foregroundStyle(Palette.ink)
+                QuizPoint(text: "Every question, and your own report card")
+                QuizPoint(text: "You cannot win a place", isYes: false)
+                Text("Your name stays on this \(Device.name) until you join. Then your name and answers are sent to Daura.").font(.footnote).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .card()
+        } foot: {
+            QuizButton(isChange ? "Save" : "Continue") {
+                store.enroll(name: draft.trimmedName, for: round)
+                if isChange { dismiss() } else { path.append(.reminders(round, number: nil)) }
+            }
+            .disabled(!QuizName.isPossible(draft.name))
+        }
+        .onAppear {
+            if let name = store.named[round.id] { (isChange, draft.name) = (true, name) }
+        }
+    }
+}
+
 // MARK: - Registered
 
 struct QuizRegisteredView: View {
@@ -1035,9 +1101,9 @@ struct QuizRegisteredView: View {
                         let left = QuizClock.seconds(until: round.startsAt, now: now)
                         let far = round.startsAt - now > 6 * 86_400_000
                         Text(isJoining ? "Starts in \(QuizClock.text(left))"
-                            : "Starts in \(QuizDate.wait(until: round.startsAt, now: now)), \(far ? "\(QuizDate.day(round.startsAt)) at \(QuizDate.clock(round.startsAt))" : QuizDate.short(round.startsAt))")
+                            : "Starts in \(QuizDate.wait(until: round.startsAt, now: now)), \(QuizDate.near(round.startsAt, now: now) != nil ? QuizDate.comingShort(round.startsAt, now: now) : far ? "\(QuizDate.day(round.startsAt)) at \(QuizDate.clock(round.startsAt))" : QuizDate.short(round.startsAt))")
                             .monospacedDigit()
-                            .accessibilityLabel(isJoining ? "Starts in \(QuizClock.spoken(left))" : "Starts \(QuizDate.full(round.startsAt))")
+                            .accessibilityLabel(isJoining ? "Starts in \(QuizClock.spoken(left))" : "Starts \(QuizDate.coming(round.startsAt, now: now, inSentence: true))")
                         if isApproving { Text("Your prize place is confirmed in about a minute.").font(.subheadline.weight(.semibold)).padding(.top, 4) }
                     }
                 }
@@ -1063,7 +1129,7 @@ struct QuizRegisteredView: View {
             Button("Cancel or delete my enrollment") { asks = true }
                 .font(.subheadline).foregroundStyle(QuizLook.red).frame(maxWidth: .infinity, minHeight: 44).disabled(isBusy)
                 .confirmationDialog("Cancel or delete your enrollment?", isPresented: $asks, titleVisibility: .visible) {
-                    Button("Cancel for \(QuizDate.day(round.startsAt))", role: .destructive) { work { try await store.cancel(round) } }
+                    Button("Cancel for \(QuizDate.comingDay(round.startsAt, inSentence: true))", role: .destructive) { work { try await store.cancel(round) } }
                     Button("Delete my enrollment", role: .destructive) { work { try await store.deletePlayer() } }
                     Button("Keep it", role: .cancel) {}
                 } message: {
@@ -1094,13 +1160,13 @@ struct QuizRegisteredView: View {
             line(.done, "Email confirmed", "If you win, we contact you at this address.")
             if isEnrolled {
                 line(.done, "Approved for the prize round", "You can win 1st, 2nd or 3rd place.")
-                line(.now, "Join on \(QuizDate.short(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
+                line(.now, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
             } else if isApproving {
                 line(.now, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
-                line(.later, "Join on \(QuizDate.short(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
+                line(.later, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
             } else {
-                line(.now, "Waiting for approval", "You are not in the prize round yet. An admin approves players before \(QuizDate.weekday(round.startsAt)) \(start). We email you when you are approved.")
-                line(.later, "Join on \(QuizDate.short(round.joinOpensAt))", "Not approved? You still play every question and get your report card.", isLast: true)
+                line(.now, "Waiting for approval", "You are not in the prize round yet. An admin approves players before \(start) \(QuizDate.comingOn(round.startsAt)). We email you when you are approved.")
+                line(.later, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Not approved? You still play every question and get your report card.", isLast: true)
             }
         }
         .card()
@@ -1147,7 +1213,7 @@ struct QuizJoinView: View {
                     .accessibilityLabel("Starts in \(QuizClock.spoken(left))")
                 }
             }
-            QuizNameCard(name: $name, note: "First name or nickname only.").id("name")
+            QuizNameCard(name: $name, note: "First name or nickname only. Other players see it if you are in the top three.").id("name")
             QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() }
             VStack(alignment: .leading, spacing: 12) {
                 Text("You’re joining just to play").font(.headline).foregroundStyle(Palette.ink)

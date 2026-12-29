@@ -212,6 +212,30 @@ export async function remove(request: Request, env: Env): Promise<Response> {
 
 interface ResultRow { entry_id: string; name: string; registered: number; enrolled: number; points: number; right_count: number; total_ms: number; place: number | null; answers: string | null }
 
+export interface Shown { place: number; name: string; points: number; /** In the prize round. False: only shown, because fewer than three prize players had a point. */ prize: boolean }
+
+/**
+ * The top three as everyone who played sees them. The prize players with a place come first, whatever anyone else scored. Spots that
+ * are left go to the best of the others, who just played or were not approved: shown, but without a place of their own and without a
+ * prize. Nobody is shown with 0 points. Players equal in points and time share a spot, so there can be more than three.
+ */
+export async function topThree(env: Env, roundId: string): Promise<Shown[]> {
+  const { DB } = env;
+  // Nobody wins with no right answer at all.
+  const winners = await DB.prepare("SELECT place, name, points FROM results WHERE round_id = ?1 AND place <= 3 AND points > 0 ORDER BY place, name").bind(roundId).all<{ place: number; name: string; points: number }>();
+  const shown: Shown[] = winners.results.map((row) => ({ ...row, prize: true })), free = 3 - shown.length;
+  if (free <= 0) return shown;
+  const others = await DB.prepare("SELECT name, points, total_ms AS ms FROM results WHERE round_id = ?1 AND enrolled = 0 AND points > 0 ORDER BY points DESC, total_ms, name LIMIT 50").bind(roundId).all<{ name: string; points: number; ms: number }>();
+  let before: { points: number; ms: number; place: number } | null = null;
+  for (const [index, row] of others.results.entries()) {
+    const same: boolean = before !== null && before.points === row.points && before.ms === row.ms;
+    if (index >= free && !same) break;
+    before = { points: row.points, ms: row.ms, place: same ? before!.place : winners.results.length + index + 1 };
+    shown.push({ place: before.place, name: row.name, points: row.points, prize: false });
+  }
+  return shown;
+}
+
 export async function results(request: Request, env: Env, roundId: string): Promise<Response> {
   const given = bearer(request);
   if (!given) throw unauthorized();
@@ -225,14 +249,13 @@ export async function results(request: Request, env: Env, roundId: string): Prom
     : await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND key_hash = ?2`).bind(roundId, await sha256(given)).first<ResultRow>();
   if (!player && !mine) throw unauthorized();
   const [winners, prize, kept] = await Promise.all([
-    // Nobody wins with no right answer at all.
-    DB.prepare("SELECT place, name, points FROM results WHERE round_id = ?1 AND place <= 3 AND points > 0 ORDER BY place, name").bind(roundId).all<{ place: number; name: string; points: number }>(),
+    topThree(env, roundId),
     DB.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ?1 AND enrolled = 1").bind(roundId).first<{ n: number }>(),
     DB.prepare("SELECT questions FROM rounds WHERE id = ?1").bind(roundId).first<{ questions: string | null }>(),
   ]);
   const questions: Asked[] = JSON.parse(kept?.questions ?? "[]"), choices: ([string, number] | null)[] = JSON.parse(mine?.answers ?? "[]");
   return json({
-    roundId, title: round.config!.title, startsAt: round.starts_at, questions: questions.length, prizePlayers: prize!.n, languages: round.config!.languages, winners: winners.results,
+    roundId, title: round.config!.title, startsAt: round.starts_at, questions: questions.length, prizePlayers: prize!.n, languages: round.config!.languages, winners,
     me: mine && {
       name: mine.name, registered: !!mine.registered, enrolled: !!mine.enrolled, points: mine.points, right: mine.right_count, total: questions.length,
       averageMs: mine.right_count ? Math.round(mine.total_ms / mine.right_count) : null, place: mine.place,
@@ -251,7 +274,7 @@ export async function report(request: Request, env: Env): Promise<Response> {
   await limit(env, `report-device:${device}`, 10, now);
   await limit(env, `report-address:${clientAddress(request)}`, 30, now);
   // Only a name others really were shown, so nobody can send admins text of their own.
-  const shown = await env.DB.prepare("SELECT 1 FROM results WHERE round_id = ?1 AND name = ?2 AND place <= 3").bind(body.roundId, body.name).first();
+  const shown = (await topThree(env, body.roundId)).some((one) => one.name === body.name);
   if (shown) await env.DB.prepare("INSERT INTO reports (id, round_id, name, device, at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING").bind(crypto.randomUUID(), body.roundId, body.name, device, now).run();
   return empty();
 }

@@ -149,8 +149,15 @@ class QuizCardTest {
         assertEquals("in 10 minutes", times(START - 10 * MINUTE - 900).until(START))
         assertEquals("Friday", times(START - 2 * DAY).soon(START - 6 * HOUR))
         assertEquals("further away than its weekday tells", times(START - 9 * DAY).day(START), times(START - 9 * DAY).soon(START))
+        // A quiz still to come: "Today" and "Tomorrow" by the calendar day, the date for any other day.
+        assertEquals(listOf("Today", "Tomorrow", "tomorrow"), listOf(times(START - HOUR).comingDay(START), times(START - 6 * HOUR).comingDay(START), times(START - 6 * HOUR).comingDay(START, inSentence = true))) // 2 AM on Saturday there
+        assertEquals(times(0).day(START), times(START - 3 * DAY).comingDay(START))
+        assertEquals("never for a day that has passed", times(0).day(START), times(START + DAY).comingDay(START))
+        assertEquals(listOf("Today, ${times(0).time(START)}", "today at ${times(0).time(START)}", "today"), times(START - HOUR).let { listOf(it.coming(START), it.comingShort(START), it.comingOn(START)) })
+        assertEquals(listOf("on ${times(0).weekday(START)} at ${times(0).time(START)}", "on ${times(0).weekday(START)}"), times(START - 3 * DAY).let { listOf(it.comingShort(START), it.comingOn(START)) })
         // The player's own zone.
         assertEquals("Saturday", times(0).weekday(START))
+        assertEquals("by the player's own calendar", listOf("Tomorrow", "Today"), listOf("Asia/Karachi", "America/Los_Angeles").map { zone -> QuizTimes(Locale.UK, false, ZoneId.of(zone)) { START - 10 * HOUR }.comingDay(START) })
     }
 
     @Test fun `the question on now, for a phone that is not connected`() {
