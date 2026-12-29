@@ -169,6 +169,9 @@ struct HomeView: View {
                 SectionTitle(title: "Prayer tracker")
                 PrayerTrackerCard()
             }
+        case .tasbeeh:
+            NavigationLink { TasbeehView() } label: { TasbeehCard() }
+                .buttonStyle(.plain)
         case .quran:
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(title: "Qur'an")
@@ -256,7 +259,7 @@ struct HomeView: View {
         case .verse, .hadith: 2.4
         case .tracker: 2.2
         case .quran: 1.8
-        case .qaida, .nazra, .hifz, .arabic: 1.1
+        case .tasbeeh, .qaida, .nazra, .hifz, .arabic: 1.1
         case .children: 0.5 + 0.9 * Double(ChildStore.shared.children.count)
         case .shortcuts: 2.6
         }
@@ -1134,7 +1137,7 @@ private struct TightLabelStyle: LabelStyle {
 // MARK: - Customizable widgets
 
 enum TodayWidget: String, CaseIterable, Identifiable {
-    case prayer, tracker, quran, children, qaida, nazra, hifz, arabic, shortcuts, verse, hadith
+    case prayer, tracker, tasbeeh, quran, children, qaida, nazra, hifz, arabic, shortcuts, verse, hadith
 
     var id: String { rawValue }
 
@@ -1145,6 +1148,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         switch self {
         case .prayer: "Next Prayer"
         case .tracker: "Prayer Tracker"
+        case .tasbeeh: "Tasbeeh"
         case .quran: "Qur'an"
         case .children: "Children"
         case .qaida: "Noorani Qaida"
@@ -1161,6 +1165,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         switch self {
         case .prayer: "Hijri date, now and next prayer, and a timeline"
         case .tracker: "Tick off the five prayers and keep a streak"
+        case .tasbeeh: "Count your dhikr, and see today's count"
         case .quran: "Now playing, and continue reading or listening"
         case .children: "Each child's lesson, progress and practice today. Shows once you've added a child in Settings."
         case .qaida: "Pick up your lesson. Shows once you've opened the Qaida."
@@ -1177,6 +1182,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         switch self {
         case .prayer: "clock.fill"
         case .tracker: "checkmark.circle.fill"
+        case .tasbeeh: "circle.hexagonpath.fill"
         case .quran: "book.fill"
         case .children: "figure.2.and.child.holdinghands"
         case .qaida: "character.book.closed.fill"
@@ -1193,6 +1199,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         switch self {
         case .prayer: Palette.green
         case .tracker: .teal
+        case .tasbeeh: Palette.goldDeep
         case .quran: Palette.green
         case .children: .pink
         case .qaida: Palette.goldDeep
