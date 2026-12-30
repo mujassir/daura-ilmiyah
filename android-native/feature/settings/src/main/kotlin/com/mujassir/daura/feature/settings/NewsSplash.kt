@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -71,17 +72,15 @@ import kotlinx.coroutines.delay
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.9"
+    const val VERSION = "1.1.10"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Tasbeeh", "Count your dhikr, with a target or freely.", Icons.Rounded.BlurCircular, Tints.brown),
-        Item("Self Tazkiyah", "A private self-review that stays on your device.", Icons.Rounded.Spa, Tints.pink),
-        Item("Try a Quiz demo", "Three practice questions, so you know the quiz before Friday.", Icons.Rounded.EmojiEvents, Daura.colors.gold),
-        Item("Your quiz report", "Every answer with its lesson, to share as a PDF.", Icons.Rounded.PictureAsPdf, Tints.red),
+        Item("Tick off your tasbeeh", "One tick after each salah, and one for each daily dhikr.", Icons.Rounded.BlurCircular, Tints.brown),
+        Item("Day and Week", "Seven days at a glance, and two weeks to look back on.", Icons.Rounded.CalendarMonth, Daura.colors.green),
     )
 }
 

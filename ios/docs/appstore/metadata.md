@@ -98,6 +98,26 @@ New in Daura 1.1.9
 • Bug fixes and improvements.
 ```
 
+## Version 1.1.10
+
+**What's New in This Version** (4,000)
+
+```
+New in Daura 1.1.10
+
+• Tick off your tasbeeh: the Tasbeeh screen has ticks in place of the counter. One after each salah, for the 33, 33 and 34, and one for each dhikr said 100 times a day.
+• Day and Week: see one day, or seven days at a glance, and go back two weeks. On Today and on the Prayer screen.
+• A day on which you reached 100 of a once-a-day dhikr is ticked for you. The other counts are not carried over.
+```
+
+**Google Play, Release notes** (500)
+
+```
+• Tick off your tasbeeh: ticks in place of the counter, one after each salah and one for each dhikr said 100 times a day.
+• Day and Week: see one day, or seven days at a glance, and go back two weeks.
+• Days on which you reached 100 of a once-a-day dhikr are ticked for you. The other counts are not carried over.
+```
+
 ## App Privacy
 
 **Without the Family feature in the build** (`FAMILY_API_URL` empty): Data Not Collected.

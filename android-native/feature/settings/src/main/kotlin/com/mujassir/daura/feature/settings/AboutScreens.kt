@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurCircular
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -84,6 +85,12 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.10",
+        News("Tick off your tasbeeh", "The Tasbeeh screen has ticks in place of the counter: one after each salah, for the 33, 33 and 34, and one for each dhikr said 100 times a day.", Icons.Rounded.BlurCircular, Tints.brown),
+        News("Day and Week", "See one day, or seven days at a glance, and go back two weeks. On Today and on the Prayer screen.", Icons.Rounded.CalendarMonth, green),
+        News("Your earlier counts", "A day on which you reached 100 of a once-a-day dhikr is ticked for you. The other counts are not carried over.", Icons.Rounded.CheckCircle, Tints.teal),
+    )
     News(
         "Version 1.1.9",
         News("Tasbeeh", "Count your dhikr with a tap: the tasbeeh after salah with its 33, 33 and 34, three more with a target of 100, or a free counter with no target. Earlier Days shows the last two weeks. On Today and on the Prayer screen.", Icons.Rounded.BlurCircular, Tints.brown),
