@@ -5,13 +5,11 @@ import SwiftUI
     static let shared = News()
 
     /// The version that `items` are about. Change both for every release: while they belong to another version nothing is shown.
-    static let version = "1.1.9"
+    static let version = "1.1.10"
     /// The most important of `WhatsNewView`. Five at most: they never scroll.
     static let items = [
-        Item(title: "Tasbeeh", text: "Count your dhikr, with a target or freely.", symbol: "circle.hexagonpath.fill", tint: .brown),
-        Item(title: "Self Tazkiyah", text: "A private self-review that stays on your device.", symbol: "heart.text.square.fill", tint: .pink),
-        Item(title: "Try a Quiz demo", text: "Three practice questions, so you know the quiz before Friday.", symbol: "play.circle.fill", tint: .orange),
-        Item(title: "Your quiz report", text: "Every answer with its lesson, to share as a PDF.", symbol: "doc.richtext.fill", tint: .red),
+        Item(title: "Tick off your tasbeeh", text: "One tick after each salah, and one for each daily dhikr.", symbol: "circle.hexagonpath.fill", tint: .brown),
+        Item(title: "Day and Week", text: "Seven days at a glance, and two weeks to look back on.", symbol: "calendar", tint: Palette.green),
     ]
 
     struct Item: Identifiable {

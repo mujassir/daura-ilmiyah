@@ -305,6 +305,11 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.10") {
+                whatsNew("Tick off your tasbeeh", "The Tasbeeh screen has ticks in place of the counter: one after each salah, for the 33, 33 and 34, and one for each dhikr said 100 times a day.", "circle.hexagonpath.fill", .brown)
+                whatsNew("Day and Week", "See one day, or seven days at a glance, and go back two weeks. On Today and on the Prayer screen.", "calendar", Palette.green)
+                whatsNew("Your earlier counts", "A day on which you reached 100 of a once-a-day dhikr is ticked for you. The other counts are not carried over.", "checkmark.circle.fill", .teal)
+            }
             Section("Version 1.1.9") {
                 whatsNew("Tasbeeh", "Count your dhikr with a tap: the tasbeeh after salah with its 33, 33 and 34, three more with a target of 100, or a free counter with no target. Earlier Days shows the last two weeks. On Today and on the Prayer screen.", "circle.hexagonpath.fill", .brown)
                 whatsNew("Self Tazkiyah", "A private self-review, in Learn: 40 practices with their ayat and hadith, questions to ask yourself, your own plans and a daily review. You can lock it, and what you write stays on this \(Device.name).", "heart.text.square.fill", .pink)

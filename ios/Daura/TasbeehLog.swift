@@ -1,29 +1,25 @@
 import Foundation
 import Observation
 
-/// Something to count: a dhikr with a target, or the free counter without one.
+/// A dhikr to tick off, with how often it is said.
 struct Dhikr: Identifiable, Equatable {
-    /// Kept with the counts, so it never changes.
+    /// Kept with the ticks, so it never changes.
     let id: String
     let title: String
-    var arabic = ""
-    var meaning = ""
-    var source = ""
-    /// How often it is said in one round; nil for the free counter.
-    var target: Int?
-    /// The dhikr that comes after a full round, for those said one after the other after salah.
-    var next: String?
+    let arabic: String
+    let meaning: String
+    let source: String
+    /// How often it is said: after each salah, or in the day.
+    let target: Int
 
-    static let free = Dhikr(id: "free", title: "Free Counter")
-
-    /// In the order they are shown. The same list is in the Android app (Tasbeeh.kt).
+    /// The same list is in the Android app (TasbeehLog.kt), and a test there compares them.
     static let all = [
         Dhikr(id: "subhanallah", title: "Subḥānallāh", arabic: "سُبْحَانَ اللَّهِ", meaning: "Glory be to Allah",
-              source: "After salah · Muslim", target: 33, next: "alhamdulillah"),
+              source: "After salah · Muslim", target: 33),
         Dhikr(id: "alhamdulillah", title: "Alḥamdulillāh", arabic: "الْحَمْدُ لِلَّهِ", meaning: "All praise is for Allah",
-              source: "After salah · Muslim", target: 33, next: "allahuakbar"),
+              source: "After salah · Muslim", target: 33),
         Dhikr(id: "allahuakbar", title: "Allāhu akbar", arabic: "اللَّهُ أَكْبَرُ", meaning: "Allah is the Greatest",
-              source: "After salah · Muslim", target: 34, next: "subhanallah"),
+              source: "After salah · Muslim", target: 34),
         Dhikr(id: "bihamdihi", title: "Subḥānallāhi wa biḥamdih", arabic: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", meaning: "Glory be to Allah, and praise is His",
               source: "100 times a day · Bukhari, Muslim", target: 100),
         Dhikr(id: "tahlil", title: "Lā ilāha illallāh",
@@ -32,36 +28,48 @@ struct Dhikr: Identifiable, Equatable {
               source: "100 times a day · Bukhari, Muslim", target: 100),
         Dhikr(id: "istighfar", title: "Astaghfirullāh", arabic: "أَسْتَغْفِرُ اللَّهَ", meaning: "I ask Allah for forgiveness",
               source: "100 times a day · Muslim", target: 100),
-        free,
     ]
 
-    static func find(_ id: String?) -> Dhikr { all.first { $0.id == id } ?? all[0] }
+    /// The three said one after the other after each salah. They share one tick for each salah.
+    static let afterSalah = Array(all.prefix(3))
+    /// Those said once in the day, each with a tick of its own. The longest is last.
+    static let daily = ["bihamdihi", "istighfar", "tahlil"].compactMap { id in all.first { $0.id == id } }
 
-    /// What the ring shows after `total` in the day: a full round starts again from 0.
-    func inRound(_ total: Int) -> Int { target.map { total % $0 } ?? total }
-
-    /// The full rounds in `total`.
-    func rounds(_ total: Int) -> Int { target.map { total / $0 } ?? 0 }
+    /// A long dhikr's opening words, where the whole of it has no room.
+    var opening: String { arabic.components(separatedBy: " وَحْدَهُ").first ?? arabic }
 }
 
-/// How often each person said each dhikr on each day. Kept on this device only and never synced.
+/// Which tasbeeh each person ticked off on each day. Kept on this device only and never synced.
 @Observable
 final class TasbeehLog {
     static let shared = TasbeehLog()
-    /// How many days the history shows.
+    /// How many days can be looked back on and ticked: two weeks, today among them.
     static let shownDays = 14
     /// The person when no child's view is open.
     static let myself = "myself"
 
-    private static let key = "tasbeeh.log"
-    private static let chosenKey = "tasbeeh.chosen"
+    /// One thing to tick off.
+    enum Item: Hashable {
+        case salah(PrayerKind)
+        case dhikr(Dhikr)
 
-    /// Person, then day ("2026-12-20"), then dhikr.
-    private var people: [String: [String: [String: Int]]]
-    /// The dhikr each person counted last.
-    private var chosen: [String: String]
-    /// The dhikr counted last since the app opened, for undo. Choosing another forgets it.
-    private var last: [String: String] = [:]
+        fileprivate var mark: String {
+            switch self {
+            case .salah(let kind): "salah.\(kind.rawValue)"
+            case .dhikr(let dhikr): dhikr.id
+            }
+        }
+
+        static func == (one: Item, other: Item) -> Bool { one.mark == other.mark }
+        func hash(into hasher: inout Hasher) { hasher.combine(mark) }
+    }
+
+    private static let key = "tasbeeh.ticks"
+    /// Up to 1.1.9 each dhikr was counted: person, then day, then dhikr and its count.
+    private static let countsKey = "tasbeeh.log"
+
+    /// Person, then day ("2026-12-20"), then what was ticked.
+    private var people: [String: [String: [String]]]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let calendar: Calendar
 
@@ -70,82 +78,61 @@ final class TasbeehLog {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         self.calendar = calendar
-        people = defaults.dictionary(forKey: Self.key) as? [String: [String: [String: Int]]] ?? [:]
-        chosen = defaults.dictionary(forKey: Self.chosenKey) as? [String: String] ?? [:]
+        if let kept = defaults.dictionary(forKey: Self.key) as? [String: [String: [String]]] {
+            people = kept
+        } else {
+            people = Self.ticks(from: defaults.dictionary(forKey: Self.countsKey) as? [String: [String: [String: Int]]] ?? [:])
+            defaults.set(people, forKey: Self.key)
+        }
     }
 
-    // MARK: Reading
-
-    func count(_ dhikr: Dhikr, of person: String, on day: Date) -> Int {
-        people[person]?[dayKey(day)]?[dhikr.id] ?? 0
+    /// The once-a-day dhikr that were counted in full become ticks. The counts after salah don't say which salah
+    /// they were for, so they can't.
+    private static func ticks(from counts: [String: [String: [String: Int]]]) -> [String: [String: [String]]] {
+        counts.compactMapValues { days in
+            let ticked = days.compactMapValues { counts in
+                let full = Dhikr.daily.filter { counts[$0.id, default: 0] >= $0.target }.map(\.id)
+                return full.isEmpty ? nil : full
+            }
+            return ticked.isEmpty ? nil : ticked
+        }
     }
 
-    func total(of person: String, on day: Date) -> Int {
-        people[person]?[dayKey(day)]?.values.reduce(0, +) ?? 0
+    // MARK: Ticking
+
+    func isTicked(_ item: Item, by person: String, on day: Date) -> Bool {
+        people[person]?[dayKey(day)]?.contains(item.mark) ?? false
     }
 
-    func chosen(by person: String) -> Dhikr { Dhikr.find(chosen[person]) }
-
-    // MARK: Counting
-
-    /// Counts one of the chosen dhikr. After a full round, those said after salah go on to the next one.
-    func add(by person: String, on day: Date) {
-        let dhikr = chosen(by: person)
-        change(dhikr, of: person, on: day) { $0 + 1 }
-        if let next = dhikr.next, dhikr.inRound(count(dhikr, of: person, on: day)) == 0 { keepChosen(next, by: person) }
-        last[person] = dhikr.id
-    }
-
-    /// Takes the last count back, and goes back to its dhikr if that round was full.
-    func undo(by person: String, on day: Date) {
-        let dhikr = Dhikr.find(last[person] ?? chosen[person])
-        change(dhikr, of: person, on: day) { max(0, $0 - 1) }
-        keepChosen(dhikr.id, by: person)
-    }
-
-    /// Whether `undo` has something to take back.
-    func canUndo(by person: String, on day: Date) -> Bool {
-        count(Dhikr.find(last[person] ?? chosen[person]), of: person, on: day) > 0
-    }
-
-    /// Clears the chosen dhikr's count of the day.
-    func reset(by person: String, on day: Date) {
-        change(chosen(by: person), of: person, on: day) { _ in 0 }
-        last[person] = nil
-    }
-
-    func choose(_ dhikr: Dhikr, by person: String) {
-        last[person] = nil
-        keepChosen(dhikr.id, by: person)
-    }
-
-    private func keepChosen(_ id: String, by person: String) {
-        guard chosen[person] != id else { return }
-        chosen[person] = id
-        defaults.set(chosen, forKey: Self.chosenKey)
-    }
-
-    /// Forgets a child who was removed.
-    func remove(_ person: String) {
-        guard people[person] != nil || chosen[person] != nil else { return }
-        people[person] = nil
-        chosen[person] = nil
-        last[person] = nil
-        defaults.set(people, forKey: Self.key)
-        defaults.set(chosen, forKey: Self.chosenKey)
-    }
-
-    // MARK: Storage
-
-    private func change(_ dhikr: Dhikr, of person: String, on day: Date, _ edit: (Int) -> Int) {
+    func toggle(_ item: Item, by person: String, on day: Date) {
         let key = dayKey(day)
-        var counts = people[person]?[key] ?? [:]
-        let now = edit(counts[dhikr.id] ?? 0)
-        counts[dhikr.id] = now > 0 ? now : nil
         var days = people[person] ?? [:]
-        days[key] = counts.isEmpty ? nil : counts
+        var marks = days[key] ?? []
+        if let index = marks.firstIndex(of: item.mark) { marks.remove(at: index) } else { marks.append(item.mark) }
+        days[key] = marks.isEmpty ? nil : marks
         people[person] = days.isEmpty ? nil : days
         defaults.set(people, forKey: Self.key)
+    }
+
+    /// After how many of the day's five salah the tasbeeh were said.
+    func salahCount(by person: String, on day: Date) -> Int {
+        PrayerKind.daily.filter { isTicked(.salah($0), by: person, on: day) }.count
+    }
+
+    func dailyCount(by person: String, on day: Date) -> Int {
+        Dhikr.daily.filter { isTicked(.dhikr($0), by: person, on: day) }.count
+    }
+
+    /// Forgets a child who was removed, with the counts from before there were ticks.
+    func remove(_ person: String) {
+        if people[person] != nil {
+            people[person] = nil
+            defaults.set(people, forKey: Self.key)
+        }
+        if var counts = defaults.dictionary(forKey: Self.countsKey), counts[person] != nil {
+            counts[person] = nil
+            defaults.set(counts, forKey: Self.countsKey)
+        }
     }
 
     private func dayKey(_ day: Date) -> String {

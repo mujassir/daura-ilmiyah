@@ -241,7 +241,7 @@ Big, the Hijri date comes first: "13 Rajab 1448 AH · Tuesday, 22 December".
 |---|---|---|---|
 | `prayer` | "Next Prayer" | Always | [Next prayer card](#4-next-prayer-card). Tap opens the prayer times. Long-press: menu for Small, Medium, Big |
 | `tracker` | "Prayer Tracker" | Always | Heading "Prayer tracker", then [the tracker](#9-prayer-tracker-and-streak) |
-| `tasbeeh` | "Tasbeeh" | Always | "`N` counted today" or "Nothing counted yet today". Opens [the counter](#tasbeeh) |
+| `tasbeeh` | "Tasbeeh" | Always | "`N` of 5 salah · `N` of 3 daily" or "Nothing ticked yet today". Opens [the ticks](#tasbeeh) |
 | `quran` | "Qur'an" | Always | Continue reading, and continue listening or the player while a recitation is on |
 | `children` | "Children" | At least one child is shown | A row for each child and each place the child learns in |
 | `qaida` | "Noorani Qaida" | The Qaida has been opened once | Page and progress. Opens the Qaida home |
@@ -312,7 +312,7 @@ the supporting language work as for the verse. A child has no Hadith in the app,
 ### Workflow: Customize Today
 
 1. "Customize Today" opens a sheet with every card, including those not showing now, each with a symbol, name, description, switch and drag handle.
-2. Descriptions: `prayer` "Hijri date, now and next prayer, and a timeline"; `tracker` "Tick off the five prayers and keep a streak"; `tasbeeh` "Count your dhikr, and see today's count"; `quran` "Now playing, and continue reading or listening"; `children` "Each child's lesson, progress and practice today. Shows once you've added a child in Settings."; `qaida` "Pick up your lesson. Shows once you've opened the Qaida."; `nazra` "Recite after a reciter, from the surah you practised last"; `hifz` "Recite from memory, with the ayat you've memorised"; `arabic` "Go on with your lesson. Shows once you've opened Learn Arabic."; `shortcuts` "Qibla, duas, Nazra, Hifz and more"; `verse` "A new ayah each day. Comes first when you open Today for the first time that day."; `hadith` "A short, authentic hadith each day."
+2. Descriptions: `prayer` "Hijri date, now and next prayer, and a timeline"; `tracker` "Tick off the five prayers and keep a streak"; `tasbeeh` "Tick off your dhikr after each salah and once a day"; `quran` "Now playing, and continue reading or listening"; `children` "Each child's lesson, progress and practice today. Shows once you've added a child in Settings."; `qaida` "Pick up your lesson. Shows once you've opened the Qaida."; `nazra` "Recite after a reciter, from the surah you practised last"; `hifz` "Recite from memory, with the ayat you've memorised"; `arabic` "Go on with your lesson. Shows once you've opened Learn Arabic."; `shortcuts` "Qibla, duas, Nazra, Hifz and more"; `verse` "A new ayah each day. Comes first when you open Today for the first time that day."; `hadith` "A short, authentic hadith each day."
 3. Under "Next Prayer", while it is on: Small, Medium, Big.
 4. Footer: "Drag to reorder. Turn a widget off to hide it from Today."
 5. "Reset to Default" restores the order, shows everything and sets Big. It is off when nothing was changed.
@@ -546,7 +546,7 @@ Times for any day, the reminders switch, and the way to the Qibla. Same for ever
    - Six rows: symbol, name, Arabic name, time. Sunrise is in grey. The next prayer is bold with a green background and "Next" below its name.
    - While the Salah alert is on and uses iqamah, "Iqamah `time`" below each time.
 4. **Only with a real location:** switch "Salah alert" and, while it is on, "Iqamah times"; see [Salah alert](#8-salah-alert). Footer "A notification at the salah time, at iqamah or at both, even when Daura is closed."
-5. Section "Prayer": "Qibla", "Face the Kaaba"; "Tasbeeh", "Count your dhikr".
+5. Section "Prayer": "Qibla", "Face the Kaaba"; "Tasbeeh", "Tick off your dhikr".
 6. "Update Location", footer "Umm al-Qura method, worked out on this iPhone from `<place>`. Your local mosque may differ by a few minutes." The place is "your location" when it has no name.
 
 Arabic names: الفجر، الشروق، الظهر، العصر، المغرب، العشاء. Symbol colours: Fajr indigo, Sunrise and Asr orange, Dhuhr yellow, Maghrib pink, Isha purple.
@@ -731,32 +731,24 @@ there is **one log per device, not per person**.
 
 ### Tasbeeh
 
-A counter for dhikr, with what was counted on each day. For everyone, and **for each person apart, in both apps**: a child's
-profile or own device has the child's counts, everything else is Myself. Kept on the device, never synced, and deleted
-with the child. There is no widget.
+Dhikr said after each salah and once a day. For everyone, and **for each person apart, in both apps**: a child's profile or
+own device has the child's own, everything else is Myself. Kept on the device, never synced, and deleted with the child.
+The dhikr are the same list in both apps, and a test compares them. There is no widget. **The day turns over at Fajr**, as in the prayer tracker, so the tasbeeh after a late Isha belongs to that day.
 
-**Counter, "Tasbeeh".** Opens from the Prayer screen, from its card on Today, and from the sidebar of a wide window.
+Opens from the Prayer screen ("Tick off your dhikr"), from its card on Today, and from the sidebar of a wide window. A switch, "Day" and
+"Week", over the same ticks. The switch always goes to today or to the last seven days. Arrows go back two weeks in all.
 
-- A row of choices, each with today's count. The same list is in both apps, and a test compares them:
-
-| Id | Target | After a full round |
-|---|---|---|
-| `subhanallah`, `alhamdulillah`, `allahuakbar` | 33, 33, 34 | Goes on to the next one, and after the last to the first |
-| `bihamdihi`, `tahlil`, `istighfar` | 100 | Stays |
-| `free` | None | |
-
-- The Arabic, the meaning and the source.
-- A ring to tap for each count: the count in this round, "of 33", and "`N` rounds" once one is full. A full round starts again from 0.
-- "Undo" takes the last count back. Right after a full round it also goes back to that dhikr. "Reset" asks first, and clears today's count of the chosen dhikr only.
-- "`N` counted today", and before Fajr "Counts for yesterday, until Fajr".
-- Haptics: a light touch on each count, success on a full round.
-
-**"Earlier Days"**, from the calendar button: the last two weeks, newest first, each with its total and the count of each dhikr.
-
-**The day turns over at Fajr**, as in the prayer tracker, so the tasbeeh after a late Isha belongs to that day.
+- **Day.** "After each salah": the three dhikr (33, 33, 34) and one tick for each of the five salah. A salah can't be ticked before its
+  time comes in. "Once a day": `bihamdihi`, `istighfar`, `tahlil`, 100 times each, one tick each.
+  Before Fajr: "Ticks count for yesterday, until Fajr".
+- **Week.** Seven days for each line, today last. After each salah: a ring with how many of the five, empty for none and a full tick for
+  all. Tapping it opens that day. The once-a-day dhikr are ticked in the week itself.
+- **Card on Today:** "`N` of 5 salah", then " · `N` of 3 daily" once one is ticked; "Nothing ticked yet today".
+- **Counts from 1.1.9** become ticks once: a once-a-day dhikr that reached 100 on a day is ticked. Counts after salah don't say which salah
+  they were for, and the free counter has nothing to tick, so neither is carried over.
 
 Source, iOS: [TasbeehLog.swift](../../../ios/Daura/TasbeehLog.swift) · [TasbeehViews.swift](../../../ios/Daura/TasbeehViews.swift).
-Android: [TasbeehLog.kt](../../core/data/src/main/kotlin/com/mujassir/daura/core/data/prayer/TasbeehLog.kt) (table `tasbeeh_log`) · [Tasbeeh.kt](../../feature/prayer/src/main/kotlin/com/mujassir/daura/feature/prayer/Tasbeeh.kt)
+Android: [TasbeehLog.kt](../../core/data/src/main/kotlin/com/mujassir/daura/core/data/prayer/TasbeehLog.kt) (table `tasbeeh_ticks`; `tasbeeh_log` holds the counts from 1.1.9 and is read once, by the migration to version 3) · [Tasbeeh.kt](../../feature/prayer/src/main/kotlin/com/mujassir/daura/feature/prayer/Tasbeeh.kt)
 
 ---
 
@@ -1260,7 +1252,8 @@ Only the keys that these screens own or read. iOS keeps them in UserDefaults; no
 | `azan` | True or false | false | Reminders |
 | `today.layout`, `today.prayerSize`, `today.lastOpened` | Text, text, date | See [Today](#3-today) | Today |
 | `prayer.log` | Map of day to list | Empty | Tracker, widget |
-| `tasbeeh.log`, `tasbeeh.chosen` | Map of person, day and dhikr to a count; map of person to dhikr | Empty | Tasbeeh |
+| `tasbeeh.ticks` | Map of person and day to a list: dhikr ids, and `salah.fajr` to `salah.isha` | From `tasbeeh.log` | Tasbeeh |
+| `tasbeeh.log`, `tasbeeh.chosen` | Map of person, day and dhikr to a count; map of person to dhikr. Only read, once | Empty | Tasbeeh |
 | `widget.snapshot` | JSON | None | Widgets |
 | `salah.language`, `salah.person`, `salah.aloud` | Text, text, true or false | `en`, `man`, false | Hidden animation |
 | `qaida-page`, `qaida-started` | Number, true or false | 0, false | Read here; owned by the Qaida |
