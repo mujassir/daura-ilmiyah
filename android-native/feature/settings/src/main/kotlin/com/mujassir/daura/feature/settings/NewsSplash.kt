@@ -26,8 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BlurCircular
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -66,21 +65,20 @@ import androidx.compose.ui.unit.dp
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.IconTile
 import com.mujassir.daura.core.design.R
-import com.mujassir.daura.core.design.Tints
 import kotlinx.coroutines.delay
 
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.10"
+    const val VERSION = "1.1.11"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Tick off your tasbeeh", "One tick after each salah, and one for each daily dhikr.", Icons.Rounded.BlurCircular, Tints.brown),
-        Item("Day and Week", "Seven days at a glance, and two weeks to look back on.", Icons.Rounded.CalendarMonth, Daura.colors.green),
+        Item("Join the quiz late", "Start at the next question, and play the ones that are left.", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep),
+        Item("See how far the quiz is", "Its card shows the question that is on, and how many are left.", Icons.Rounded.HourglassTop, Daura.colors.green),
     )
 }
 
