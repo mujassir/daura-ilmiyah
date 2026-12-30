@@ -226,7 +226,7 @@ export class Room extends DurableObject<Env> {
       if (!round.pinned && round.starts_at - lead > now + 1000) return void (await this.ctx.storage.setAlarm(round.starts_at - lead));
     }
 
-    const config = rulesOf(round, settings), questions = await draw(this.env, config.questions, config.languages);
+    const config = rulesOf(round, settings), questions = await draw(this.env, config.questions, config.languages, round.plan?.picked);
     if (!questions.length) {
       console.error("round cancelled: there are no approved questions in all of its languages");
       await this.env.DB.prepare("UPDATE rounds SET state = 'cancelled', ends_at = ?2 WHERE id = ?1").bind(id, Math.max(round.starts_at, now)).run();

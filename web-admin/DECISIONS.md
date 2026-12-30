@@ -202,5 +202,32 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     can be about the next one: the line on the quiz of now stands above it, and deleting changes nothing in that quiz.
     This changes where point 54 shows "Enrolled as {name}". (Asked by the user on 29 December.)
 
+60. The admin's list of quizzes and the Results page have "Questions": those drawn for that quiz, with all four answers, the right one
+    marked, and the chapter. They are shown as they were asked, also if the bank changed since, and only when the quiz has ended (or was
+    cancelled after they were drawn), so that nobody can pass them on before it. (Asked by the user on 30 December.)
+
+61. The admin's Questions page has "Export to Excel" (the whole bank) and "Import from Excel". A row with an ID changes that question and a
+    row without one adds a question; the same words again add nothing, and a row that is missing deletes nothing. The import first shows
+    what is new, changed or wrong, and rows with a problem are left out. Nothing is approved by a file: new questions need approval, and
+    an approved one with other words needs it again (as in the editor). Up to 500 new or changed questions at a time. (Asked by the user
+    on 30 December.)
+62. The questions of a quiz are drawn from the pool, as before, or chosen by an admin on the quiz's page, from a list with search and
+    filters (chapter, never asked, chosen). Only approved questions that are complete in all of the quiz's languages can be chosen, 5
+    to 50. All of them are asked, in place of Max questions. One that is no longer approved when the quiz locks is left out, and
+    nothing takes its place; the quiz's page says so before. A new quiz, and "Run again", start with the pool. So for such a quiz the
+    admins know the questions beforehand, unlike in point 60. (Asked by the user on 30 December.)
+63. Players and Results are not in the admin's menu: they are opened from each quiz in the list. The auto-approve list and a line about
+    reported names are on the Quizzes page. (Asked by the user on 30 December.)
+64. A quiz can be set to start 1 minute from now (before: a little more than 5). It then locks as it is saved: its questions are drawn at
+    once and it can only be cancelled. Enrolling closes when joining opens, so with a start that close people can only join and just
+    play. While quizzes are off, a start within 5 minutes is refused, as the quiz would not be held. (Asked by the user on 30 December.)
+65. A quiz's page has tabs: Details, Questions, Players, and Results once it has finished. Details and Questions are one form. Questions
+    lists the chosen questions, and after the quiz the drawn ones (point 60). The buttons of each quiz in the list are icons with a
+    tooltip, and with their names on a phone. (Asked by the user on 30 December.)
+66. In the admin's list of quizzes, Enrolled and Played are written as 10 (2 + 8): the total, then in green those in the prize pool
+    (approved) and in amber the others. Someone enrolled with a name only is not in Enrolled, as the service does not know of them
+    (point 54), but is in Played. After 30 days only the total of Played is left. (Asked by the user on 30 December.)
+
 ## Local test servers
-26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.
+26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in
+    Docker (`compose.yaml`), with a database of its own too.

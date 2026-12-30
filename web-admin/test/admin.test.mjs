@@ -22,7 +22,7 @@ const words = (text) => ({ en: text, ur: `${text} ur`, roman: `${text} ro` });
 const question = (n, more = {}) => ({ chapter: 6, lesson: "31.0", correct: 1, text: words(`Made-up question ${n}`), options: ["one", "two", "three", "four"].map(words), ...more });
 
 test("nothing works without signing in", async () => {
-  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["POST", "signout"]]) {
+  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/import"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["POST", "signout"]]) {
     for (const as of [null, "quiz_admin=a_wrong"]) assert.equal((await api(method, path, {}, as)).status, 401, `${method} ${path}`);
   }
   // A player's key is not an admin's.
@@ -256,6 +256,28 @@ test("a player's list of quizzes follows what admins change: moved, cancelled, o
   await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'cancelled')").run();
 });
 
+test("a quiz can start 1 minute from now: it locks at once, and is held", async () => {
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'locked', 'cancelled')").run();
+  const minute = (at) => ({ date: new Date(at).toISOString().slice(0, 10), time: new Date(at).toISOString().slice(11, 16), zone: "UTC", joinSeconds: 30, title: "Very soon" });
+  // The first whole minute that is at least 35 seconds away.
+  const soon = Math.ceil((Date.now() + 35_000) / 60_000) * 60_000;
+  assert.match((await create(minute(soon - 120_000))).body.error.message, /at least 1 minute from now/);
+  await app.db.prepare("UPDATE questions SET state = 'approved' WHERE id = (SELECT id FROM questions WHERE languages = 'en,ur,roman' LIMIT 1)").run();
+  await share({ on: false });
+  assert.match((await create(minute(soon))).body.error.message, /^Turn quizzes on first/);
+  await share({ on: true });
+  const made = await create(minute(soon));
+  assert.deepEqual([made.status, made.body.locked, made.body.round.startsAt], [200, true, soon]);
+  await wait(500);
+  const { state, questions } = await app.db.prepare("SELECT state, questions FROM rounds WHERE id = ?").bind(made.body.round.id).first();
+  assert.equal(state, "locked");
+  assert.ok(JSON.parse(questions).length > 0);
+  assert.equal((await change(made.body.round.id, { title: "Too late" })).body.error.code, "locked");
+  assert.equal((await next()).round.id, made.body.round.id, "phones see it");
+  assert.equal((await api("POST", `quizzes/${made.body.round.id}/cancel`)).status, 200);
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE id = ?").bind(made.body.round.id).run();
+});
+
 test("a quiz is locked from 5 minutes before its start, while others can still change", async () => {
   const other = (await create({ date: day(5), title: "Other" })).body.round;
   await app.db.prepare("INSERT INTO rounds (id, starts_at, state, plan, created_at) SELECT 'soon', ?, 'open', json_set(plan, '$.title', 'Soon'), 1 FROM rounds WHERE id = ?").bind(Date.now() + 290_000, other.id).run();
@@ -329,6 +351,36 @@ test("approving several: only those that wait, as the admin saw them, each with 
   assert.equal((await api("GET", "history")).body.changes[0].text, "Disapproved a question: Made-up question 801");
 });
 
+test("an Excel import adds and changes questions together, and approves none", async () => {
+  const bring = (questions, more) => api("POST", "questions/import", { questions, ...more }), bank = async () => (await api("GET", "questions")).body.questions;
+  const approved = (await api("POST", "questions", question(901, { approve: true }))).body, off = (await api("POST", "questions", question(902))).body, moved = (await api("POST", "questions", question(903, { approve: true }))).body;
+  const turned = (await api("POST", `questions/${off.id}/state`, { state: "off" })).body;
+  await app.db.prepare("UPDATE questions SET asked = 4, answered_right = 3 WHERE id IN (?, ?)").bind(approved.id, moved.id).run();
+  const start = await bank(), at = (one, n, more) => ({ row: n, id: one.id, updatedAt: one.updatedAt, ...question(n, more) });
+
+  const wrong = [{ row: 2, ...question(910) }, { row: 3, ...question(911, { options: ["one", "one", "three", "four"].map(words) }) }, { row: 4, ...question(912, { text: words("x".repeat(301)) }) }, at({ id: "nothing", updatedAt: 1 }, 5), { ...at(approved, 6), updatedAt: 1 }];
+  const { problems } = (await bring(wrong, { check: true })).body;
+  assert.deepEqual(problems.map((one) => one.row), [3, 4, 5, 6]);
+  const refused = await bring(wrong);
+  assert.deepEqual([refused.status, refused.body.error.message], [400, "Row 3: Two answers are the same. Nothing was imported."]);
+  assert.deepEqual(await bank(), start, "a check, or an import with a problem, changes nothing");
+  for (const none of [[], undefined, Array(501).fill(question(1))]) assert.equal((await bring(none)).status, 400);
+
+  const file = [{ row: 2, ...question(921), approve: true, state: "approved" }, { row: 3, ...question(920, { lesson: null, text: { en: "It’s \"quoted\"", ur: "سلام" } }) }, at(approved, 930), at(turned, 931), at(moved, 903, { chapter: 7, lesson: "34.0" })];
+  const done = (await bring(file)).body, find = (id) => done.questions.find((one) => one.id === id);
+  assert.deepEqual([done.added, done.changed, done.questions.length], [2, 3, start.length + 2]);
+  assert.deepEqual([find(approved.id), find(turned.id), find(moved.id)].map((one) => [one.state, one.asked, one.right, one.text.en]), [["waiting", 0, 0, "Made-up question 930"], ["off", 0, 0, "Made-up question 931"], ["approved", 4, 3, "Made-up question 903"]]);
+  assert.deepEqual([find(moved.id).chapter, find(moved.id).lesson], [7, "34.0"]);
+  const added = done.questions.filter((one) => !start.some((other) => other.id === one.id));
+  assert.deepEqual(added.map((one) => [one.text, one.lesson, one.correct, one.state, one.languages]), [[words("Made-up question 921"), "31.0", 1, "waiting", ["en", "ur", "roman"]], [{ en: "It’s \"quoted\"", ur: "سلام", roman: "" }, null, 1, "waiting", ["en", "ur"]]]);
+  assert.deepEqual((await app.db.prepare("SELECT text FROM changes ORDER BY id DESC LIMIT 5").all()).results.map((one) => one.text).filter((one) => one.includes("from Excel")).length, 5);
+
+  const again = (await bring(file.slice(0, 2))).body;
+  assert.deepEqual([again.added, again.changed, again.questions.length], [0, 0, done.questions.length], "sent twice, it adds nothing");
+  const large = (await bring(Array.from({ length: 500 }, (_, n) => ({ row: n, ...question(2000 + n) })))).body;
+  assert.equal(large.added, 500);
+});
+
 test("a round draws only questions that are complete in every allowed language", async () => {
   await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'locked', 'cancelled')").run();
   await app.db.prepare("DELETE FROM questions").run();
@@ -358,6 +410,23 @@ test("a round draws only questions that are complete in every allowed language",
   assert.deepEqual((await drawn(["en"])).ids, [all.id, english.id].sort());
   await api("POST", `questions/${all.id}/state`, { state: "off" });
   assert.equal((await drawn(["roman"])).state, "cancelled", "nothing to ask");
+
+  // Chosen by hand: only questions the quiz can use, 5 to 50 of them.
+  const ids = [];
+  for (let n = 10; n < 16; n++) ids.push((await api("POST", "questions", question(n, inside(n === 15 ? ["en"] : ["en", "ur"], n)))).body.id);
+  const five = ids.slice(0, 5);
+  for (const wrong of [[], five.slice(1), [...five.slice(1), five[1]], [...five, 7], "all", [...five, "nothing"], ids, Array.from({ length: 51 }, (_, n) => String(n))]) assert.equal((await change(made, { picked: wrong })).status, 400, JSON.stringify(wrong));
+  const chosen = (await change(made, { picked: [...five, five[0]] })).body;
+  assert.deepEqual([chosen.plan.picked, chosen.round.questions, await counted()], [five, 5, 5]);
+  await api("POST", `questions/${five[0]}/state`, { state: "waiting" });
+  assert.deepEqual([(await api("GET", `quizzes/${made}`)).body.round.questions, await counted()], [4, 4]);
+  assert.match((await change(made, { title: "Other" })).body.error.message, /^1 of the chosen questions is not approved/);
+  for (const from of ["quizzes/new", `quizzes/new?from=${made}`]) assert.equal((await api("GET", from)).body.plan.picked, undefined, "a new quiz draws from the pool");
+  const pool = (await change(made, { picked: null })).body;
+  assert.deepEqual([pool.plan.picked, pool.round.questions], [undefined, 4]);
+  const history = (await api("GET", "history")).body.changes.map((one) => one.text);
+  for (const said of ["from ones drawn from the pool to 5 chosen ones", "from 5 chosen ones to ones drawn from the pool"]) assert.ok(history.some((one) => one.startsWith(`Changed the questions ${said}, for the quiz of `)), said);
+  assert.ok(!JSON.stringify((await next())).includes(five[1]), "phones are not told which");
   assert.equal((await api("POST", `quizzes/${made}/cancel`)).status, 200);
 });
 
@@ -389,7 +458,20 @@ test("players, results, the download and history", async () => {
   assert.equal((await api("POST", "players/remove", { roundId: round.id, playerId: find("Maryam").id })).body.error.code, "closed");
   assert.equal((await app.call("POST", "/v1/register", { token: one.token, body: { roundId: round.id, cancel: true } })).body.me.enrolled, true, "too late to cancel, so the place is kept");
   assert.equal((await app.call("POST", "/dev/enroll", { body: { email: "yusuf@example.com" } })).body.enrolled, 0);
+  const listed = async () => (await api("GET", "quizzes")).body.quizzes.find((one) => one.id === round.id).drawn;
+  assert.deepEqual([await listed(), (await api("GET", `quizzes/${round.id}/questions`)).status], [false, 404], "nobody sees what was drawn before the end");
   await phones[0].until("finished");
+
+  // What was drawn stays as it was asked, whatever happens to the bank.
+  const bank = (await app.db.prepare("SELECT id, state, text FROM questions").all()).results;
+  await app.db.prepare("UPDATE questions SET state = 'off', text = '{\"en\":\"Changed\",\"ur\":\"\",\"roman\":\"\"}'").run();
+  const drawn = (await api("GET", `quizzes/${round.id}/questions`)).body;
+  await app.db.batch(bank.map((one) => app.db.prepare("UPDATE questions SET state = ?2, text = ?3 WHERE id = ?1").bind(one.id, one.state, one.text)));
+  assert.equal(await listed(), true);
+  assert.deepEqual([drawn.startsAt, drawn.questions.length, drawn.questions[0].options.length, drawn.questions[0].text], [round.startsAt, 1, 4, asked.text]);
+  assert.deepEqual(drawn.questions[0].options[drawn.questions[0].correct], asked.options.find((one) => one.id === right(asked)).text);
+  assert.equal((await app.call("GET", `/admin/api/quizzes/${round.id}/questions`)).status, 401);
+  assert.equal((await api("GET", "quizzes/none/questions")).status, 404);
 
   const results = (await api("GET", "results")).body;
   assert.equal(results.round.id, round.id);
@@ -426,6 +508,15 @@ test("players, results, the download and history", async () => {
   const { quizzes } = (await api("GET", "quizzes")).body, quiz = (one) => quizzes.find((row) => row.id === one.id);
   assert.deepEqual([quiz(round).state, quiz(round).players, quiz(round).questions, quiz(round).winners], ["finished", 4, 1, [{ place: 1, name: "Deleted player", points: 10 }]]);
   assert.deepEqual([quiz(again).state, quiz(again).registered, quiz(again).winners], ["planned", 1, []]);
+  // Enrolled and played, and how many of them are in the prize pool. After 30 days nobody knows the parts.
+  const parts = (one) => [one.registered, one.approved, one.players, one.prizePlayers], at = async () => parts((await api("GET", "quizzes")).body.quizzes.find((row) => row.id === round.id));
+  const { n: played } = await app.db.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ?").bind(round.id).first(), { n: prize } = await app.db.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ? AND enrolled = 1").bind(round.id).first();
+  const { n: on } = await app.db.prepare("SELECT COUNT(*) AS n FROM registrations WHERE round_id = ?").bind(round.id).first(), { n: approved } = await app.db.prepare("SELECT COUNT(*) AS n FROM registrations WHERE round_id = ? AND enrolled = 1").bind(round.id).first();
+  assert.ok(prize > 0 && prize < played, "some of both");
+  assert.deepEqual(await at(), [on, approved, played, prize]);
+  await app.db.prepare("UPDATE rounds SET starts_at = starts_at - ? WHERE id = ?").bind(31 * 86_400_000, round.id).run();
+  assert.deepEqual(await at(), [null, null, played, null]);
+  await app.db.prepare("UPDATE rounds SET starts_at = starts_at + ? WHERE id = ?").bind(31 * 86_400_000, round.id).run();
   assert.ok(quizzes.some((row) => row.state === "cancelled") && quizzes.some((row) => row.state === "skipped"), "every quiz, also those not held");
   assert.deepEqual(quizzes.map((row) => row.startsAt), quizzes.map((row) => row.startsAt).sort((a, b) => b - a));
   assert.ok(past.changes.some((change) => change.text === "Approved a player for the prize round" && change.admin === "First Admin"));

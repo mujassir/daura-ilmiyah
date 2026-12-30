@@ -2,7 +2,7 @@
 
 import { randomDigits, shuffled } from "./crypto";
 import type { Env } from "./env";
-import { type Asked, usable } from "./rounds";
+import { type Asked, CHOSEN, chosen, usable } from "./rounds";
 import { type Language, only } from "./settings";
 
 /** Questions from chapters 1 to 11 in a round of 25. Other sizes keep the same proportions. */
@@ -26,8 +26,9 @@ export function split(total: number, available: number[]): number[] {
 
 type Row = { id: string; chapter: number; lesson: string | null; text: string; options: string; correct: number; used_at: number | null };
 
-export async function draw(env: Env, total: number, languages: Language[]): Promise<Asked[]> {
-  const rows = (await env.DB.prepare(`SELECT id, chapter, lesson, text, options, correct, used_at FROM questions WHERE ${usable(languages)}`).all<Row>()).results;
+/** With `picked`, only those are used: one that is no longer approved is left out, and nothing takes its place. */
+export async function draw(env: Env, total: number, languages: Language[], picked?: string[]): Promise<Asked[]> {
+  const rows = (await env.DB.prepare(`SELECT id, chapter, lesson, text, options, correct, used_at FROM questions WHERE ${usable(languages)} AND ${CHOSEN}`).bind(chosen(picked)).all<Row>()).results;
   // Those asked in the last three rounds come last, the oldest of them first.
   const recent = (await env.DB.prepare("SELECT starts_at FROM rounds WHERE state = 'finished' AND players > 0 ORDER BY starts_at DESC LIMIT 3").all<{ starts_at: number }>()).results;
   const since = recent.at(-1)?.starts_at ?? Infinity;

@@ -3,15 +3,15 @@
 import { busy, call, changed, field, firstPage, forget, fresh, h, has, icon, shown, toast } from "./ui.js";
 import { autoApprove, history, players, questions, quizzes, results, round, users } from "./pages.js";
 
-// The first is the start page. One without a symbol is not in the menu: a quiz is opened from the list, and the auto-approve list from Players.
+// The first is the start page. One without a symbol is not in the menu: a quiz, its players, its results and the auto-approve list are opened from Quizzes.
 const PAGES = [
-  ["quizzes", "Quizzes", "list", quizzes], ["round", "Quiz", null, round], ["players", "Players", "players", players], ["auto-approve", "Auto-approve", null, autoApprove], ["questions", "Questions", "question", questions],
-  ["results", "Results", "bars", results], ["users", "Users", "key", users], ["history", "History", "clock", history],
+  ["quizzes", "Quizzes", "list", quizzes], ["round", "Quiz", null, round], ["players", "Players", null, players], ["auto-approve", "Auto-approve", null, autoApprove], ["questions", "Questions", "question", questions],
+  ["results", "Results", null, results], ["users", "Users", "key", users], ["history", "History", "clock", history],
 ];
 /** Editors manage everything except users. */
 const pages = () => PAGES.filter(([id]) => id !== "users" || me.role !== "editor");
 /** What each page asks the server for. */
-const NEEDS = { round: ["quizzes/new"], quizzes: ["quizzes"], players: ["players", "quizzes"], "auto-approve": ["auto-approve"], questions: ["questions"], results: ["results", "quizzes"], users: ["users"], history: ["history"] };
+const NEEDS = { round: ["quizzes/new", "questions"], quizzes: ["quizzes"], players: ["players", "quizzes"], "auto-approve": ["auto-approve"], questions: ["questions"], results: ["results", "quizzes"], users: ["users"], history: ["history"] };
 const app = document.getElementById("app");
 let me = null, title = "Daura Live Quiz", showing = 0;
 
@@ -91,10 +91,10 @@ function frame() {
 let main;
 async function show() {
   if (!me) return;
-  const [id, argument] = location.hash.slice(1).split("/"), page = pages().find(([name]) => name === id && (id !== "round" || argument)) ?? PAGES[0], turn = ++showing;
+  const [id, argument, tab] = location.hash.slice(1).split("/"), page = pages().find(([name]) => name === id && (id !== "round" || argument)) ?? PAGES[0], turn = ++showing;
   document.title = `${page[1]} · ${title} admin`;
   for (const link of app.querySelectorAll("[data-page]")) {
-    const here = link.dataset.page === ({ round: "quizzes", "auto-approve": "players" }[page[0]] ?? page[0]);
+    const here = link.dataset.page === ({ round: "quizzes", players: "quizzes", results: "quizzes", "auto-approve": "quizzes" }[page[0]] ?? page[0]);
     link.classList.toggle("active", here);
     if (here) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   }
@@ -107,8 +107,8 @@ async function show() {
   document.getElementById("toast").classList.remove("on");
   window.scrollTo(0, 0);
   try {
-    await page[3](box, argument, () => turn === showing);
-    refresh(page, argument, box, turn);
+    await page[3](box, argument, () => turn === showing, tab);
+    refresh(page, argument, box, turn, tab);
     prepare();
   } catch (error) {
     if (error.status === 401) return signIn(me?.email);
@@ -118,7 +118,7 @@ async function show() {
 }
 
 /** Looks for news behind a screen shown from kept answers, and draws it again, unless somebody is already working in it. */
-async function refresh(page, argument, box, turn) {
+async function refresh(page, argument, box, turn, tab) {
   const paths = shown();
   if (!paths.length) return;
   let touched = false;
@@ -127,7 +127,7 @@ async function refresh(page, argument, box, turn) {
     if (!(await changed(paths))) return;
     const current = () => turn === showing, next = h("div");
     if (!current() || touched) return;
-    await page[3](next, argument, current);
+    await page[3](next, argument, current, tab);
     shown();
     if (current() && !touched && !document.querySelector("dialog")) box.replaceWith(next);
   } catch (error) {
