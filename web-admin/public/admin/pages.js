@@ -1,6 +1,7 @@
 import { readBank, writeBank } from "./bank.js";
 import { CHAPTERS } from "./book.js";
-import { busy, call, chip, city, confirm, dialog, field, firstPage, get, h, iconButton, keep, ordinal, ownZone, roundDate, roundTime, segments, table, toast, until, when } from "./ui.js";
+import { watch } from "./live.js";
+import { busy, call, chip, city, confirm, dialog, field, firstPage, fresh, get, h, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, segments, table, toast, until, when } from "./ui.js";
 import { FileProblem, readXlsx } from "./xlsx.js";
 
 const head = (title, text, ...buttons) => h("div.page-head", {}, h("div", {}, h("h1", {}, title), text && h("p", {}, text)), buttons);
@@ -34,7 +35,7 @@ function browser({ of, label, placeholder, filters, extra, draw }) {
 const NEAR = ["Asia/Karachi", "Asia/Riyadh", "Asia/Dubai", "Asia/Kolkata", "Asia/Dhaka", "Europe/London", "America/New_York", "UTC"];
 
 export async function round(box, id, current, open) {
-  let tab = open ?? "details";
+  let tab = open ?? null, turn = 0, soon;
   const [first, { questions: bank }] = await Promise.all([get(`quizzes/${id}`), get("questions")]);
   const draw = (data) => {
     if (!current()) return;
@@ -96,7 +97,8 @@ export async function round(box, id, current, open) {
     if (data.rules.length && unwritten.length) notices.push(["warn", `The prize rules are not written in ${languageNames(unwritten)}.`]);
 
     const planning = !here || here.state === "planned" || here.state === "starting" || here.state === "running";
-    const details = h("div", { role: "tabpanel", "aria-label": "Details" }), asked = h("div", { role: "tabpanel", "aria-label": "Questions" }), others = h("div", { role: "tabpanel" });
+    const details = h("div", { role: "tabpanel", "aria-label": "Details" }), asked = h("div", { role: "tabpanel", "aria-label": "Questions" }), others = h("div", { role: "tabpanel" }), onAir = h("div.on-air", { role: "tabpanel", "aria-label": "Live" });
+    const around = [];
     const form = h("form", {
       onsubmit: busy(async () => {
         const value = Object.fromEntries(new FormData(form));
@@ -134,8 +136,11 @@ export async function round(box, id, current, open) {
     if (!planning) drawnFor(here.id).then((list) => asked.replaceChildren(...list), (error) => asked.replaceChildren(h("div.card.empty", {}, error.status === 404 ? "No questions were drawn for this quiz." : error.message)));
     if (planning) drawWay();
 
+    // Live is there from when joining opens, and stays on this screen after the end.
+    const joined = here?.joinsAt != null && serverTime >= here.joinsAt && here.state !== "planned", live = joined || (tab === "live" && ["finished", "cancelled"].includes(here?.state));
+    tab ??= live ? "live" : "details";
     // Details and Questions are one form, so what is typed stays while looking at another tab.
-    const tabs = [["details", "Details"], ["questions", "Questions"], ...(here ? [["players", "Players"]] : []), ...(here?.state === "finished" ? [["results", "Results"]] : [])];
+    const tabs = [...(live ? [["live", "Live"]] : []), ["details", "Details"], ["questions", "Questions"], ...(here ? [["players", "Players"]] : []), ...(here?.state === "finished" ? [["results", "Results"]] : [])];
     const bar = h("div.quiz-tabs", { role: "tablist", "aria-label": "Quiz" }), registered = tile(here?.registered.toLocaleString("en"), "enrolled"), enrolled = tile(here?.enrolled.toLocaleString("en"), "players approved for the prize");
     const go = (to) => {
       tab = tabs.some(([key]) => key === to) ? to : "details";
@@ -143,8 +148,15 @@ export async function round(box, id, current, open) {
       form.hidden = tab !== "details" && tab !== "questions";
       details.hidden = tab !== "details";
       asked.hidden = tab !== "questions";
-      others.hidden = !form.hidden;
-      if (here) window.history.replaceState(null, "", `#round/${here.id}${tab === "details" ? "" : `/${tab}`}`);
+      const watching = tab === "live";
+      others.hidden = !form.hidden || watching;
+      onAir.hidden = !watching;
+      for (const one of around) if (one) one.hidden = watching;
+      // Before the start the live screen has this button itself.
+      if (cancel) cancel.hidden = watching && here.state === "starting";
+      if (here) window.history.replaceState(null, "", `#round/${here.id}${tab === "details" && !live ? "" : `/${tab}`}`);
+      if (watching) return void follow();
+      turn++;
       if (form.hidden && others.dataset.tab !== tab) {
         others.dataset.tab = tab;
         others.setAttribute("aria-label", tab === "players" ? "Players" : "Results");
@@ -154,26 +166,54 @@ export async function round(box, id, current, open) {
         (tab === "players" ? playerList(inside, here.id, current, seen) : resultList(inside, here.id, current, true)).catch((error) => inside.replaceChildren(h("div.notice.bad", { role: "alert" }, error.message)));
       }
     };
-    go(tab);
-
-    const cancel = ["planned", "starting", "running"].includes(here?.state) && h("button.btn.danger", {
+    const cancelButton = () => h("button.btn.danger", {
       type: "button",
       onclick: () => confirm("Cancel this quiz?", `The quiz of ${roundTime(here.startsAt, zone)} will not be held, and this cannot be undone. ${many(here.registered, "player")} enrolled for it.${here.state === "running" ? " It stops at once for everyone playing." : ""}`, "Cancel the quiz", async () => {
         await call("POST", `quizzes/${here.id}/cancel`);
         leave("The quiz is cancelled.");
       }),
     }, "Cancel this quiz");
+    const cancel = ["planned", "starting", "running"].includes(here?.state) && cancelButton();
+    /** Asks for the quiz again and draws it, on this tab or another. */
+    const again = async (to) => {
+      const after = await fresh(`quizzes/${id}`);
+      if (!current() || !box.isConnected) return;
+      tab = to;
+      draw(after);
+    };
+    const follow = () => {
+      const mine = ++turn;
+      watch(onAir, here.id, {
+        watching: () => current() && mine === turn, when: `${roundTime(here.startsAt, zone).split(", ").at(-1)} ${city(zone)}`, cancel: cancelButton, results: () => go("results"),
+        languages: (show) => plan.languages.length > 1 && segments("Read the questions in", LANGUAGES.filter(([key]) => plan.languages.includes(key)), readIn, (key) => { read(key); show(); }), inLanguage, read: () => readIn,
+        // The rest of the page changes with it: a quiz that started or ended has other tabs and buttons.
+        moved: (_from, phase) => {
+          const state = { waiting: "starting", joining: "starting", question: "running", pause: "running", saving: "running", done: "finished", cancelled: "cancelled" }[phase];
+          if (state === here.state) return false;
+          again("live").catch((error) => toast(error.message));
+          return true;
+        },
+      }).catch((error) => { if (current() && mine === turn) { if (error.status === 404) go(here.state === "finished" ? "results" : "details"); else onAir.replaceChildren(h("div.notice.bad", { role: "alert" }, error.message)); } });
+    };
     const back = h("a.btn", { href: "#quizzes" }, "All quizzes");
+    around.push(...notices.map(notice));
+    if (!here) go(tab);
     if (!here) return void box.replaceChildren(data.again
       ? head("Run a quiz again", `It starts with the settings of the quiz of ${roundTime(data.again.startsAt, zone)}. Change what you like and choose a new date. This is a new quiz: its questions are drawn from the pool unless you choose them, players enroll again, and the earlier quiz keeps its results.`, back)
-      : head("New quiz", "It starts with the settings of the quiz you created last. Choose its date and time.", back), ...notices.map(notice), bar, form);
+      : head("New quiz", "It starts with the settings of the quiz you created last. Choose its date and time.", back), ...around, bar, form);
+    const tiles = h("div.grid.tiles.four", {},
+      here.state === "planned" || here.state === "starting" ? tile(until(here.startsAt, serverTime), "until the start") : tile(QUIZ_STATES[here.state][0], "state"),
+      registered, enrolled, !planning ? tile(String(here.questions), "questions") : plan.picked ? tile(String(here.questions), "chosen questions") : tile(`${here.questions} of ${approved}`, "approved questions to be drawn"));
     box.replaceChildren(
       head(roundTime(here.startsAt, zone), `${city(zone)} time.${alsoHere(here.startsAt, zone)}`, back, !planning && h("a.btn", { href: `#round/new?from=${here.id}` }, "Run again"), cancel),
-      ...notices.map(notice),
-      h("div.grid.tiles.four", {},
-        here.state === "planned" || here.state === "starting" ? tile(until(here.startsAt, serverTime), "until the start") : tile(QUIZ_STATES[here.state][0], "state"),
-        registered, enrolled, !planning ? tile(String(here.questions), "questions") : plan.picked ? tile(String(here.questions), "chosen questions") : tile(`${here.questions} of ${approved}`, "approved questions to be drawn")),
-      bar, form, others);
+      ...around, tiles, bar, form, others, onAir);
+    around.push(tiles);
+    go(tab);
+    // An open page turns to Live by itself when joining opens, unless somebody is working with the players.
+    clearTimeout(soon);
+    // While quizzes are off it will not be held, and can still be changed: drawing it again would lose what is typed.
+    const wait = joined || here.joinsAt == null || !(data.on || blocked) ? null : here.joinsAt - serverTime;
+    if (wait !== null && wait < 86_400_000) soon = setTimeout(() => { if (current() && box.isConnected) again(tab === "players" ? tab : "live").catch((error) => toast(error.message)); }, wait > 0 ? wait + 300 : 5000);
   };
   draw(first);
 }
@@ -691,14 +731,14 @@ export async function quizzes(box, _argument, current) {
       ...all.filter((one) => one.state === "planned" && one.questions === 0).reverse().slice(0, 3).map((one) => notice(["bad", [`${roundTime(one.startsAt, zone)}, “${one.title}”, has no questions it can use yet: it will be cancelled about 5 minutes before the start. `, h("a", { href: "#questions" }, "Go to Questions")]])),
       ...(reports ? [notice(["warn", [`${many(reports, "name")} reported by players. `, h("a", { href: "#players" }, "Look at the reported names")]])] : []),
       ...(ahead && !on ? [notice(["warn", "Players do not see the planned quizzes while quizzes are off."])] : []),
-      ...(all.some((one) => one.registered || one.players) ? [h("p.legend", {}, h("span.part.in", {}, "In the prize pool"), h("span.part.out", {}, "Not in it"))] : []),
+      ...(all.some((one) => one.registered || one.players) ? [h("p.legend", {}, h("span.part.in", {}, "In the prize pool"), h("span.part.out", {}, "Out of it"))] : []),
       all.length ? table("Quizzes", [["Quiz", "strong"], ["State"], ["Questions", "num"], ["Enrolled", "num"], ["Played", "num"], ["Winners"], ["Action", "actions"]], all.map((one) => {
         const button = (symbol, name, does) => iconButton(symbol, name, `${one.title ?? "the quiz"}, ${roundTime(one.startsAt, zone)}`, does), players = () => button("players", "Players", { href: `#round/${one.id}/players` });
         const [name, kind] = QUIZ_STATES[one.state], none = () => h("span.faint", {}, "–");
         return [
           h("div", {}, one.title ?? "No title", h("small.when", {}, roundTime(one.startsAt, zone, true))), chip(name, kind), questionCount(one) ?? none(), one.registered === null ? none() : parted(one.registered, one.approved), one.state === "finished" ? parted(one.players, one.prizePlayers) : none(),
           one.winners.length ? one.winners.map((winner) => `${ordinal(winner.place)} ${winner.name} (${winner.points})`).join(", ") : none(),
-          ["planned", "starting", "running"].includes(one.state) ? h("div.wrap", {}, [button("edit", "Open", { href: `#round/${one.id}` }), players()]) : h("div.wrap", {}, [
+          ["planned", "starting", "running"].includes(one.state) ? h("div.wrap", {}, [one.live && button("live", "Live", { href: `#round/${one.id}/live` }), button("edit", "Open", { href: `#round/${one.id}/details` }), players()]) : h("div.wrap", {}, [
             one.registered > 0 && players(),
             one.state === "finished" && one.players > 0 && button("bars", "Results", { href: `#round/${one.id}/results` }),
             one.drawn && button("question", "Questions", { href: `#round/${one.id}/questions` }),
@@ -727,9 +767,6 @@ async function drawnFor(id) {
   return [body, h("p.after", {}, `${many(drawn.length, "question")}, as they were drawn for this quiz. The numbers are those in Answers and in the downloaded list; players may get the questions in another order.`)];
 }
 
-/** How many people, and in color how many of them are in the prize pool and how many are not. That is not known for old quizzes. */
-const parted = (total, prize) => (!total || prize === null ? total.toLocaleString("en") : h("span.parted", {}, `${total.toLocaleString("en")} (`,
-  h("span.part.in", { title: `${prize} in the prize pool` }, prize.toLocaleString("en"), h("span.sr-only", {}, " in the prize pool")), " + ", h("span.part.out", { title: `${total - prize} not in the prize pool` }, (total - prize).toLocaleString("en"), h("span.sr-only", {}, " not in it")), ")"));
 /** Those drawn for a quiz; while it is planned, how many it would get now. None is a problem: such a quiz is cancelled. */
 const questionCount = ({ questions, state }) => (questions === null ? null : state === "planned" && !questions ? chip("0", "warn") : questions.toLocaleString("en"));
 

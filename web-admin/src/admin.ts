@@ -8,6 +8,7 @@ import { clientAddress, conflict, emailAddress, empty, type Fields, HttpError, i
 import { DAY, limit, newCode, useCode } from "./limits";
 import { upcoming } from "./player";
 import { type Asked, clash, type Config, configOf, currentRounds, findRound, isLocked, lastPlan, lockLead, pastRounds, planned, type Round, type RoundState, rulesOf, savePlan, startOf, usableCount } from "./rounds";
+import { KEEP_AFTER_END } from "./room";
 import { ANSWER_DAYS } from "./upkeep";
 import { checkPlan, checkShared, type Language, LANGUAGES, type Plan, readSettings, type Settings, type Texts, writeSettings, writtenIn } from "./settings";
 
@@ -49,6 +50,7 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("POST", "quizzes")) return saveQuiz(request, env, me, now, null);
   if (on("GET", "quizzes", "*")) return showQuiz(env, now, a!, a === "new" ? new URL(request.url).searchParams.get("from") : null);
   if (on("GET", "quizzes", "*", "questions")) return drawnFor(env, a!);
+  if (on("GET", "quizzes", "*", "live")) return liveQuiz(env, now, a!);
   if (on("PUT", "quizzes", "*")) return saveQuiz(request, env, me, now, a!);
   if (on("POST", "quizzes", "*", "cancel")) return cancelQuiz(env, me, now, a!);
   if (on("PUT", "settings")) return saveShared(request, env, me, now);
@@ -162,6 +164,15 @@ async function drawnFor(env: Env, id: string): Promise<Response> {
   });
 }
 
+/** The numbers of a quiz from when it locks until a day after its end, for the live screen. Only numbers and names: the questions come at the end. */
+async function liveQuiz(env: Env, now: number, id: string): Promise<Response> {
+  const round = await findRound(env, id), over = round && ["finished", "cancelled"].includes(round.state);
+  // Not of an older one: it is no longer kept, and asking for it would make an empty one.
+  const live = round && (round.state === "locked" || (over && (round.ends_at ?? 0) > now - KEEP_AFTER_END)) ? await room(env, round.id).watch() : null;
+  if (!live) throw notFound();
+  return json(live);
+}
+
 /** Every quiz, the latest first, and what they share. */
 async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
@@ -184,6 +195,8 @@ async function listQuizzes(env: Env, now: number): Promise<Response> {
       ...round, drawn: !!drawn && ENDED.includes(round.state), questions: chosenReady.get(round.id) ?? questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
       // Registrations, and the results of some players, are deleted after 30 days, so then nobody knows how many there were.
       ...(round.startsAt < now - ANSWER_DAYS * DAY && { registered: null, approved: null, prizePlayers: null }),
+      // Joining has opened, and it has not ended.
+      live: round.state === "locked" && !!config && round.startsAt - (JSON.parse(config) as Config).joinSeconds * 1000 <= now,
       winners: won.get(round.id) ?? [],
     })),
   });
@@ -232,6 +245,8 @@ async function showQuiz(env: Env, now: number, id: string, from: string | null =
     round: round && {
       id: round.id, startsAt: round.starts_at, state: stateOf(round.state, round.starts_at, now),
       questions: round.state === "open" ? Math.min(config.questions, ready) : config.questions, ...people,
+      // Of one that is still to lock too, so that the page can turn to it by itself.
+      joinsAt: round.state === "open" || round.state === "locked" ? round.starts_at - config.joinSeconds * 1000 : null,
     },
   });
 }
