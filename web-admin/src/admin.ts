@@ -179,8 +179,8 @@ async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
   const [rounds, winners, { zone }, approved, reports] = await Promise.all([
     env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan, questions IS NOT NULL AS drawn,
-      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered,
-      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id AND enrolled = 1) AS approved, (SELECT COUNT(*) FROM results WHERE round_id = rounds.id AND enrolled = 1) AS prizePlayers FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number; approved: number; prizePlayers: number }>(),
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered, (SELECT COUNT(*) FROM named WHERE round_id = rounds.id) AS named,
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id AND enrolled = 1) AS approved, (SELECT COUNT(*) FROM results WHERE round_id = rounds.id AND enrolled = 1) AS prizePlayers FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number; named: number; approved: number; prizePlayers: number }>(),
     env.DB.prepare("SELECT round_id AS round, place, name, points FROM results WHERE place <= 3 AND points > 0 ORDER BY place, name").all<{ round: string; place: number; name: string; points: number }>(),
     lastPlan(env, settings),
     approvedByLanguage(env),
@@ -334,15 +334,17 @@ async function listPlayers(request: Request, env: Env, now: number): Promise<Res
   const offered = [...open, ...past];
   // Also one that nobody is on the list of, if that is the one shown.
   if (round && !offered.some((one) => one.id === round.id)) offered.push(round);
-  const [players, reports, last] = await Promise.all([
+  const [players, reports, last, named] = await Promise.all([
     env.DB.prepare("SELECT players.id, players.name, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id WHERE round_id = ?1 ORDER BY registered_at DESC").bind(round?.id ?? "").all(),
     env.DB.prepare("SELECT MIN(reports.id) AS id, reports.name, COUNT(*) AS count, MAX(reports.at) AS at, rounds.starts_at AS startsAt FROM reports JOIN rounds ON rounds.id = reports.round_id GROUP BY reports.round_id, reports.name ORDER BY at DESC").all(),
     round ? lastEnrolled(env, round) : { ids: [], keptOut: 0 },
+    // Whoever enrolled with an email too, on the same phone, is in the list above.
+    env.DB.prepare("SELECT name, platform, at FROM named WHERE round_id = ?1 AND NOT EXISTS (SELECT 1 FROM registrations WHERE registrations.round_id = named.round_id AND registrations.device = named.device) ORDER BY at DESC").bind(round?.id ?? "").all(),
   ]);
   return json({
     round: round && { id: round.id, startsAt: round.starts_at, open: (round.state === "open" || round.state === "locked") && now < round.starts_at },
     rounds: offered.map((one) => ({ id: one.id, startsAt: one.starts_at, title: rulesOf(one, settings).title, state: stateOf(one.state, one.starts_at, now) })),
-    players: players.results.map((row) => ({ ...row, enrolled: !!row.enrolled })), reports: reports.results, last: last.ids.length, lastKeptOut: last.keptOut,
+    players: players.results.map((row) => ({ ...row, enrolled: !!row.enrolled })), named: named.results, reports: reports.results, last: last.ids.length, lastKeptOut: last.keptOut,
   });
 }
 

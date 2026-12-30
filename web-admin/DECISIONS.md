@@ -248,6 +248,12 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     - In the Live tab of the admin (point 67) every share is of those who got the question, and the question that is on says how many joined
       during it.
 
+69. Admins see who enrolled with a name only, before the quiz: the Players page lists them under the enrolled players, without a button, as
+    there is nothing to approve. This changes point 54: the name is sent when someone enrolls with it, and removed when they delete the
+    enrollment, or 30 days after the quiz. The page in the apps says so. Those who enrolled with an older app show only once they join: their
+    name was promised to stay on the phone, so an update does not send it. They are still not in the number Enrolled (point 66). (Asked by the user on
+    30 December.)
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in
     Docker (`compose.yaml`), with a database of its own too.

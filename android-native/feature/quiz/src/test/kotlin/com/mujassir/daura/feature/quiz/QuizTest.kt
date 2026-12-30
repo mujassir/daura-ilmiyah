@@ -114,6 +114,32 @@ class QuizTest {
         quiz.onBackground()
     }
 
+    @Test fun `the server hears of an enrollment with a name only, later if it must`() = runBlocking {
+        val phone = Phone()
+        try {
+            var named = 503
+            val heard = mutableListOf<String>()
+            phone.answer = { request ->
+                if (request.url.encodedPath != "/v1/named") json(DauraJson.encodeToString(next()))
+                else { if (named == 204) heard += request.body!!.utf8(); json(if (named == 400) """{"error":{"code":"bad_name","message":"Please choose another name."}}""" else "{}", if (named == 204) 200 else named) }
+            }
+            phone.quiz.refresh()
+            named = 400
+            assertEquals("bad_name", runCatching { phone.quiz.enroll("r1", "Bad") }.exceptionOrNull().let { (it as QuizError).code })
+            assertEquals(emptyMap<String, String>(), phone.quiz.now.named)
+            named = 503
+            phone.quiz.enroll("r1", "Bilal")
+            assertEquals(listOf(mapOf("r1" to "Bilal"), mapOf("r1" to "Bilal")), listOf(phone.quiz.now.named, phone.quiz.now.unsent))
+            named = 204
+            phone.quiz.refresh()
+            phone.quiz.refresh()
+            assertEquals(listOf("""{"roundId":"r1","device":"${phone.quiz.now.device}","name":"Bilal","platform":"android"}"""), heard)
+            phone.quiz.deleteNamed("r1")
+            assertEquals("""{"roundId":"r1","device":"${phone.quiz.now.device}","cancel":true}""", heard.last())
+            assertEquals(emptyMap<String, String>(), phone.quiz.now.unsent)
+        } finally { phone.close() }
+    }
+
     @Test fun `an enrollment with a name only is deleted here, and a confirmed email stays`() = runBlocking {
         val memory = Memory()
         val phone = Phone(memory)

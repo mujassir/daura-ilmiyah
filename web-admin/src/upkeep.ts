@@ -37,6 +37,7 @@ export async function sweep(env: Env, now: number): Promise<void> {
     DB.prepare("UPDATE results SET answers = NULL, key_hash = NULL WHERE answers IS NOT NULL AND round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
     DB.prepare("DELETE FROM reports WHERE at < ?1").bind(old),
     DB.prepare("DELETE FROM kept_out WHERE round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
+    DB.prepare("DELETE FROM named WHERE round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
     DB.prepare("DELETE FROM registrations WHERE round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
   ]);
   const idle = await DB.prepare("SELECT id FROM players WHERE active_at < ?1 LIMIT 50").bind(now - IDLE_DAYS * DAY).all<{ id: string }>();
