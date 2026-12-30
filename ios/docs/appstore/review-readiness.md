@@ -110,7 +110,7 @@ Applies to the first build with `FAMILY_API_URL` set. Until then the notes above
 
 ## Version 1.1.9 (19): submitted on 30 December 2026
 
-Submitted for review from App Store Connect; the status read "Waiting for Review". 1.1.8 (18) was live at the time. Release is automatic after approval, to all users at once.
+Approved and live the same day. Submitted for review from App Store Connect; the status read "Waiting for Review". 1.1.8 (18) was live at the time. Release is automatic after approval, to all users at once.
 
 | Area | Guideline | Status |
 |---|---|---|
@@ -123,3 +123,18 @@ Submitted for review from App Store Connect; the status read "Waiting for Review
 | Self Tazkiyah texts marked as a draft | 2.1 | **Risk.** Its pages say the texts still wait for a scholar's review; the notes tell the reviewer so. If Apple calls it unfinished content, hide the feature or have the texts approved. |
 | Face ID usage description | 5.1.1 | **To fix in the next build.** It speaks only of the parent's part of the app; Self Tazkiyah's lock uses Face ID too. |
 | EU trader status | — | **To do (you).** App Store Connect still shows the Digital Services Act banner; without it the app is not offered in the EU. |
+
+## Version 1.1.10 (20): submitted on 30 December 2026
+
+Submitted for review from App Store Connect; the status read "Waiting for Review". 1.1.9 (19) was live at the time. Release is automatic after approval, to all users at once.
+
+| Area | Guideline | Status |
+|---|---|---|
+| Build 1.1.10 (20) uploaded and attached | — | **Done.** |
+| What's New text | 2.3 | **Done.** In `metadata.md`. |
+| Review notes | 2.1 | **Done.** Tasbeeh is now ticks, not a counter; in `review-notes.md`. |
+| Description, keywords, screenshots | 2.3 | Carried over from 1.1.9. The description does not name the tasbeeh counter; the screenshots were not looked at again. |
+| Screen recording attachment | 2.1 | None attached. Attach one if Apple asks. |
+| Self Tazkiyah texts marked as a draft | 2.1 | **Risk**, as for 1.1.9, which was approved with it. |
+| Face ID usage description | 5.1.1 | **To fix in the next build.** Not in build 20: it still speaks only of the parent's part of the app; Self Tazkiyah's lock uses Face ID too. |
+| EU trader status | — | **To do (you).** App Store Connect still shows the Digital Services Act banner. |

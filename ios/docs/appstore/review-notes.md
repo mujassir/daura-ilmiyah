@@ -58,17 +58,19 @@ The app works fully without an account. Settings > Account Setup lets a parent s
 A fixed review code needs a reviewer account on the service; set one up before submitting, or give Sign in with Apple as the way in.
 
 
-## Version 1.1.9 (as submitted on 30 December 2026)
+## Version 1.1.10 (as submitted on 30 December 2026)
 
-This is the text in App Store Connect for 1.1.9 (19), 3970 characters. It replaces the 1.0 block above, which is kept only for its history. For the next version, change the "NEW IN" part and keep the rest true to the code.
+This is the text in App Store Connect for 1.1.10 (20), 3998 characters of the 4,000 allowed. It replaces the 1.0 block above, which is kept only for its history. For the next version, change the "NEW IN" part and keep the rest true to the code. The text for 1.1.9 is in this file's git history.
 
 ```
-NEW IN 1.1.9
-- Tasbeeh (Today card, and Prayer > Tasbeeh): a dhikr counter. Counts stay on the device.
-- Self Tazkiyah (Learn > Self Tazkiyah): a private self-review with ayat and hadith. What a person writes is one file on the device, left out of backups and never sent anywhere. Optional Face ID lock and an optional local reminder. Its pages carry a note that a scholar's review of the texts is still under way. Child profiles do not see it.
-- Scan a Page (Qur'an tab > Scan a Page): the camera reads Arabic text on the device with VisionKit and opens the matching ayah. No picture is kept or sent. Needs a physical device. "Find Ayah" in the share sheet does the same for shared text.
-- Siri, Spotlight and Shortcuts (App Intents): next prayer, prayer times, mark a prayer, play or open a surah, continue reading, verse and hadith of the day.
-- Daura Live Quiz: "Try a demo" (Learn > Daura Live Quiz) shows three practice questions at any time. A live quiz only runs at its scheduled time.
+NEW IN 1.1.10
+- Tasbeeh (Today card, and Prayer > Tasbeeh): ticks in place of the counter of 1.1.9. One tick after each daily prayer, once its time has come in, and one for each once-a-day dhikr. Ticks stay on the device.
+
+FROM 1.1.9
+- Self Tazkiyah (Learn > Self Tazkiyah): a private self-review with ayat and hadith. What a person writes stays on the device and is never sent. Optional Face ID lock and an optional local reminder. Its pages carry a note that a scholar's review of the texts is still under way. Child profiles do not see it.
+- Scan a Page (Qur'an tab > Scan a Page): the camera reads Arabic text on the device with VisionKit and opens the matching ayah. No picture is kept. Needs a physical device. "Find Ayah" in the share sheet does it for shared text.
+- Siri, Spotlight and Shortcuts (App Intents): prayer times, mark a prayer, play or open a surah, verse and hadith of the day.
+- Daura Live Quiz: "Try a demo" (Learn > Daura Live Quiz) works at any time. A live quiz only runs at its scheduled time.
 
 DAURA LIVE QUIZ
 A free quiz on Learn Salah that everyone plays at the same time. A player can enroll with a name only (kept on the device), or, to be considered for the prize round, with a name and an email and the code we send there; our team approves players. Winners are decided by score, not chance. Entry is free and nothing can be bought. We run the quiz and give the prizes; Apple is not a sponsor or involved. An enrollment can be deleted in the quiz. The quiz keeps name, email, answers and a device id.
