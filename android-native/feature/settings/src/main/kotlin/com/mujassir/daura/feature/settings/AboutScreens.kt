@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Restore
@@ -85,6 +86,11 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.11",
+        News("Join the quiz late", "Daura Live Quiz has started without you? Join until the last question opens. You start at the next question, and your score is out of the questions you play.", Icons.Rounded.EmojiEvents, gold),
+        News("See how far the quiz is", "While a quiz is on, its card in Learn Salah shows which question is on and how many are left.", Icons.Rounded.HourglassTop, green),
+    )
     News(
         "Version 1.1.10",
         News("Tick off your tasbeeh", "The Tasbeeh screen has ticks in place of the counter: one after each salah, for the 33, 33 and 34, and one for each dhikr said 100 times a day.", Icons.Rounded.BlurCircular, Tints.brown),
