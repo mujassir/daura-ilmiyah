@@ -49,6 +49,7 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("GET", "quizzes")) return listQuizzes(env, now);
   if (on("POST", "quizzes")) return saveQuiz(request, env, me, now, null);
   if (on("GET", "quizzes", "*")) return showQuiz(env, now, a!, a === "new" ? new URL(request.url).searchParams.get("from") : null);
+  if (on("GET", "quizzes", "*", "questions")) return drawnFor(env, a!);
   if (on("PUT", "quizzes", "*")) return saveQuiz(request, env, me, now, a!);
   if (on("POST", "quizzes", "*", "cancel")) return cancelQuiz(env, me, now, a!);
   if (on("PUT", "settings")) return saveShared(request, env, me, now);
@@ -66,6 +67,7 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("POST", "questions")) return saveQuestion(request, env, me, now, null);
   if (on("POST", "questions", "approve")) return settleQuestions(request, env, me, now, true);
   if (on("POST", "questions", "decline")) return settleQuestions(request, env, me, now, false);
+  if (on("POST", "questions", "import")) return importQuestions(request, env, me, now);
   if (on("PUT", "questions", "*")) return saveQuestion(request, env, me, now, a!);
   if (on("POST", "questions", "*", "state")) return setState(request, env, me, now, a!);
 
@@ -147,24 +149,42 @@ async function signOut(request: Request, env: Env): Promise<Response> {
 
 // MARK: Quizzes
 
+/** Only from then on does the page show which questions were drawn for a quiz: whoever sees them earlier could tell a player. */
+const ENDED: readonly RoundState[] = ["finished", "cancelled"];
+
+/** The questions drawn for a quiz that has ended, as they were asked, also if they were changed or turned off since. */
+async function drawnFor(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT state, starts_at, config, questions FROM rounds WHERE id = ?1").bind(id).first<{ state: RoundState; starts_at: number; config: string | null; questions: string | null }>();
+  if (!row?.config || !row.questions || !ENDED.includes(row.state)) throw notFound();
+  const { title, languages } = JSON.parse(row.config) as Config;
+  return json({
+    title, startsAt: row.starts_at, languages,
+    questions: (JSON.parse(row.questions) as Asked[]).map(({ chapter, text, options, correct }) => ({ chapter, text, options: options.map((one) => one.text), correct: options.findIndex((one) => one.id === correct) })),
+  });
+}
+
 /** Every quiz, the latest first, and what they share. */
 async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
-  const [rounds, winners, { zone }, approved] = await Promise.all([
-    env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan,
-      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; registered: number }>(),
+  const [rounds, winners, { zone }, approved, reports] = await Promise.all([
+    env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan, questions IS NOT NULL AS drawn,
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered,
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id AND enrolled = 1) AS approved, (SELECT COUNT(*) FROM results WHERE round_id = rounds.id AND enrolled = 1) AS prizePlayers FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number; approved: number; prizePlayers: number }>(),
     env.DB.prepare("SELECT round_id AS round, place, name, points FROM results WHERE place <= 3 AND points > 0 ORDER BY place, name").all<{ round: string; place: number; name: string; points: number }>(),
     lastPlan(env, settings),
     approvedByLanguage(env),
+    env.DB.prepare("SELECT COUNT(DISTINCT round_id || name) AS n FROM reports").first<{ n: number }>(),
   ]);
+  // Of a quiz with chosen questions, only those count.
+  const chosenReady = new Map(await Promise.all(current.filter((one) => one.state === "open" && one.plan?.picked).map(async (one) => [one.id, await usableCount(env, one.plan!.languages, one.plan!.picked)] as const)));
   const won = new Map<string, object[]>();
   for (const { round, ...winner } of winners.results) won.set(round, [...(won.get(round) ?? []), winner]);
   return json({
-    on: settings.on, rules: settings.rules, zone, locked: current.some((one) => isLocked(one, settings, now)),
-    quizzes: rounds.results.map(({ config, plan, ...round }) => ({
-      ...round, questions: questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
-      // Registrations are deleted after 30 days, so then nobody knows how many there were.
-      registered: round.startsAt < now - ANSWER_DAYS * DAY ? null : round.registered,
+    on: settings.on, rules: settings.rules, zone, reports: reports!.n, locked: current.some((one) => isLocked(one, settings, now)),
+    quizzes: rounds.results.map(({ config, plan, drawn, ...round }) => ({
+      ...round, drawn: !!drawn && ENDED.includes(round.state), questions: chosenReady.get(round.id) ?? questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
+      // Registrations, and the results of some players, are deleted after 30 days, so then nobody knows how many there were.
+      ...(round.startsAt < now - ANSWER_DAYS * DAY && { registered: null, approved: null, prizePlayers: null }),
       winners: won.get(round.id) ?? [],
     })),
   });
@@ -184,9 +204,9 @@ function questionsOf(state: RoundState, config: string | null, plan: string | nu
   return Math.min(questions, approved.filter((one) => languages.every((key) => one.languages.includes(key))).reduce((sum, one) => sum + one.n, 0));
 }
 
-/** The settings of a quiz that was held or cancelled, to run it again as a new one. Those locked before quizzes had plans of their own have only their rules. */
+/** The settings of a quiz that was held or cancelled, to run it again as a new one, with other questions. Those locked before quizzes had plans of their own have only their rules. */
 function planAgain(round: Round, last: Omit<Plan, "date">): Omit<Plan, "date"> {
-  if (round.plan) return round.plan;
+  if (round.plan) return { ...round.plan, picked: undefined };
   if (!round.config) return last;
   const { title, questions, answerSeconds, joinSeconds, points, maxPlayers, languages } = round.config;
   return { ...last, title, maxQuestions: questions, answerSeconds, joinSeconds, points, maxPlayers, languages };
@@ -201,7 +221,7 @@ async function showQuiz(env: Env, now: number, id: string, from: string | null =
   const plan = round?.plan ?? { ...(again ? planAgain(again, last) : last), date: null }, config = round ? rulesOf(round, settings) : configOf(plan);
   const [approved, ready, people] = await Promise.all([
     approvedByLanguage(env),
-    usableCount(env, config.languages),
+    usableCount(env, config.languages, round?.plan?.picked),
     env.DB.prepare("SELECT COUNT(*) AS registered, COALESCE(SUM(enrolled), 0) AS enrolled FROM registrations WHERE round_id = ?1").bind(round?.id ?? "").first<{ registered: number; enrolled: number }>(),
   ]);
   return json({
@@ -223,9 +243,12 @@ const stateOf = (state: RoundState, startsAt: number, now: number) => (state ===
 const LANGUAGE_NAMES: Record<Language, string> = { en: "English", ur: "Urdu", roman: "Roman Urdu" };
 const NAMES: [keyof Plan, string, ((value: never) => string)?][] = [
   ["title", "the title"], ["date", "the date"], ["time", "the time"], ["zone", "the time zone"],
-  ["maxQuestions", "max questions"], ["answerSeconds", "the answer time"], ["joinSeconds", "when joining opens"], ["points", "the points"], ["maxPlayers", "max players"],
+  ["picked", "the questions", (value?: string[]) => (value ? `${value.length} chosen ones` : "ones drawn from the pool")], ["maxQuestions", "max questions"], ["answerSeconds", "the answer time"], ["joinSeconds", "when joining opens"], ["points", "the points"], ["maxPlayers", "max players"],
   ["languages", "the allowed languages", (value: Language[]) => value.map((key) => LANGUAGE_NAMES[key]).join(", ")],
 ];
+
+/** How long before its start a quiz can still be saved. */
+const SOONEST = 30_000;
 
 async function saveQuiz(request: Request, env: Env, me: Admin, now: number, id: string | null): Promise<Response> {
   const after = checkPlan(await readJson(request)), settings = await readSettings(env), before = id ? await findRound(env, id) : null;
@@ -233,15 +256,22 @@ async function saveQuiz(request: Request, env: Env, me: Admin, now: number, id: 
   const late = conflict("locked", "This quiz is about to start, or has started or ended, so it can no longer be changed.");
   if (before && (before.state !== "open" || before.pinned || isLocked(before, settings, now))) throw late;
 
-  const at = startOf(after), lead = lockLead(after.joinSeconds);
-  if (at - lead <= now) throw invalid(`Choose a date and time more than ${Math.ceil(lead / 60_000)} minutes from now.`);
+  // The next minute on the clock is fine, unless it is almost there: the questions must be drawn and phones must hear of it.
+  const at = startOf(after);
+  if (at - now < SOONEST) throw invalid("Choose a date and time at least 1 minute from now.");
+  // A quiz this close locks as it is saved, and one that locks while quizzes are off is not held.
+  if (!settings.on && at - lockLead(after.joinSeconds) <= now) throw invalid("Turn quizzes on first: a quiz that starts this soon is not held while they are off.");
   const other = clash(await planned(env, settings, now), id, at, after, settings);
   if (other) throw conflict("taken", other.state === "cancelled" ? "A cancelled quiz is still shown on phones at that time. Choose another time." : `That is too close to “${rulesOf(other, settings).title}”. Leave time for one quiz to end before the next.`);
 
+  if (after.picked) {
+    const gone = after.picked.length - (await usableCount(env, after.languages, after.picked));
+    if (gone) throw invalid(`${gone} of the chosen questions ${gone === 1 ? "is" : "are"} not approved, or not complete in every allowed language. Take ${gone === 1 ? "it" : "them"} out first.`);
+  }
   const saved = await savePlan(env, id, after, at, now);
   if (!saved) throw id ? late : conflict("taken", "A quiz is already planned at that time.");
   const old = before?.plan, day = dayText(at, after.zone);
-  const changes = !id ? [`Created “${after.title}”, ${day}, ${after.time}`]
+  const changes = !id ? [`Created “${after.title}”, ${day}, ${after.time}${after.picked ? `, with ${after.picked.length} chosen questions` : ""}`]
     : NAMES.filter(([key]) => String(old?.[key]) !== String(after[key])).map(([key, name, show = String as (value: never) => string]) => `Changed ${name}${old ? ` from ${show(old[key] as never)}` : ""} to ${show(after[key] as never)}, for the quiz of ${day}`);
   if (changes.length) await env.DB.batch(changes.map((what) => log(env, me, now, what)));
   return showQuiz(env, now, saved);
@@ -467,8 +497,9 @@ function texts(value: unknown, name: string, max: number): Texts {
 
 const incomplete = () => invalid("Write the question and all four answers in at least one language before approving it.");
 
-async function saveQuestion(request: Request, env: Env, me: Admin, now: number, id: string | null): Promise<Response> {
-  const body = await readJson(request), chapter = whole(body.chapter, "The chapter", 1, 11), correct = whole(body.correct, "The right answer", 0, 3);
+/** A question as the page sent it, checked, and the languages it is complete in. */
+function readQuestion(body: Fields) {
+  const chapter = whole(body.chapter, "The chapter", 1, 11), correct = whole(body.correct, "The right answer", 0, 3);
   const lesson = body.lesson === null || body.lesson === "" || body.lesson === undefined ? null : text(body.lesson, "The lesson", 10);
   if (lesson && !/^\d{1,2}\.\d{1,2}$/.test(lesson)) throw invalid("Choose the lesson from the list.");
   if (!Array.isArray(body.options) || body.options.length !== 4) throw invalid("A question has four answers.");
@@ -478,7 +509,11 @@ async function saveQuestion(request: Request, env: Env, me: Admin, now: number, 
     const written = question.options.map((option) => option[key]!.toLowerCase()).filter(Boolean);
     if (new Set(written).size < written.length) throw invalid("Two answers are the same.");
   }
-  const languages = writtenIn(question).join(",");
+  return { ...question, chapter, lesson, correct, languages: writtenIn(question).join(",") };
+}
+
+async function saveQuestion(request: Request, env: Env, me: Admin, now: number, id: string | null): Promise<Response> {
+  const body = await readJson(request), question = readQuestion(body), { chapter, lesson, correct, languages } = question;
   if (body.approve === true && !languages) throw incomplete();
 
   const words = JSON.stringify(question.text), options = JSON.stringify(question.options), called = short(question.text);
@@ -501,6 +536,59 @@ async function saveQuestion(request: Request, env: Env, me: Admin, now: number, 
     ]);
   }
   return json(shown((await env.DB.prepare(`SELECT ${COLUMNS} FROM questions WHERE id = ?1`).bind(id).first<QuestionRow>())!));
+}
+
+const IMPORT = 500;
+
+/**
+ * Adds and changes the questions of an Excel file, which the page has read: all of them, or none if one is not right. With
+ * `check` it changes nothing and says what is wrong with which row. Nothing is approved here, and as in the editor, an
+ * approved question with other words needs approval again.
+ */
+async function importQuestions(request: Request, env: Env, me: Admin, now: number): Promise<Response> {
+  // Under what D1 takes as one value, 2 MB, also with every quote mark escaped once more.
+  const body = await readJson(request, 900 * 1024), list = body.questions;
+  if (!Array.isArray(list) || !list.length || list.length > IMPORT) throw invalid(`Import 1 to ${IMPORT} questions at a time.`);
+  const bank = (await env.DB.prepare(`SELECT ${COLUMNS} FROM questions`).all<QuestionRow>()).results;
+  const byId = new Map(bank.map((one) => [one.id, one])), known = new Set(bank.map((one) => one.text + one.options)), seen = new Set<string>();
+  const problems: { row: unknown; message: string }[] = [], add: Fields[] = [], change: Fields[] = [];
+  for (const one of list) {
+    if (!isObject(one)) throw invalid("A question is missing.");
+    try {
+      const { text: named, options: four, ...rest } = readQuestion(one), words = JSON.stringify(named), options = JSON.stringify(four);
+      if (one.id === null || one.id === undefined) {
+        // The same words again, as when an import is sent twice, add nothing.
+        if (known.has(words + options)) continue;
+        known.add(words + options);
+        // One millisecond apart, so that they stay in the order of the file.
+        add.push({ ...rest, id: crypto.randomUUID(), text: words, options, at: now + add.length, log: `Added a question from Excel: ${short(named)}` });
+        continue;
+      }
+      const before = byId.get(String(one.id));
+      if (!before || seen.has(before.id)) throw invalid("Its ID is not in the question bank, or is there twice.");
+      seen.add(before.id);
+      if (before.updated_at !== one.updatedAt) throw conflict("changed", "Someone changed this question just now. Choose the file again.");
+      const changed = before.text !== words || before.options !== options || before.correct !== rest.correct;
+      change.push({ ...rest, id: before.id, text: words, options, changed, state: changed && before.state === "approved" ? "waiting" : before.state, log: `Changed a question from Excel: ${short(named)}` });
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      problems.push({ row: one.row ?? null, message: error.message });
+    }
+  }
+  if (body.check === true) return json({ problems });
+  if (problems.length) throw invalid(`Row ${problems[0]!.row}: ${problems[0]!.message} Nothing was imported.`);
+  const history = "INSERT INTO changes (at, admin_id, text) SELECT ?2, ?3, value ->> 'log' FROM json_each(?1)";
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO questions (id, chapter, lesson, text, options, correct, languages, state, created_at, updated_at)
+      SELECT value ->> 'id', value ->> 'chapter', value ->> 'lesson', value ->> 'text', value ->> 'options', value ->> 'correct', value ->> 'languages', 'waiting', value ->> 'at', ?2 FROM json_each(?1)`).bind(JSON.stringify(add), now),
+    env.DB.prepare(history).bind(JSON.stringify(add), now, me.id),
+    env.DB.prepare(`UPDATE questions SET chapter = one.value ->> 'chapter', lesson = one.value ->> 'lesson', text = one.value ->> 'text', options = one.value ->> 'options', correct = one.value ->> 'correct',
+      languages = one.value ->> 'languages', state = one.value ->> 'state', updated_at = ?2, asked = CASE WHEN one.value ->> 'changed' THEN 0 ELSE asked END, answered_right = CASE WHEN one.value ->> 'changed' THEN 0 ELSE answered_right END
+      FROM json_each(?1) AS one WHERE questions.id = one.value ->> 'id'`).bind(JSON.stringify(change), now),
+    env.DB.prepare(history).bind(JSON.stringify(change), now, me.id),
+  ]);
+  const rows = await env.DB.prepare(`SELECT ${COLUMNS} FROM questions ORDER BY chapter, created_at, id`).all<QuestionRow>();
+  return json({ added: add.length, changed: change.length, questions: rows.results.map(shown) });
 }
 
 async function setState(request: Request, env: Env, me: Admin, now: number, id: string): Promise<Response> {

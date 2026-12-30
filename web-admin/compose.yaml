@@ -1,0 +1,18 @@
+# `docker compose up -d --build`, then http://localhost:3300/admin/
+name: daura-quiz
+services:
+  quiz:
+    build: .
+    image: daura-quiz:local
+    container_name: daura-quiz
+    init: true
+    restart: unless-stopped
+    # Only this computer can open it: the /dev routes show the right answers and the sign-in codes.
+    ports: ["127.0.0.1:3300:3300"]
+    volumes: ["state:/state"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3300/v1/next').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      start_period: 40s
+volumes:
+  state:

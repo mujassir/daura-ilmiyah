@@ -26,7 +26,7 @@ Notes on version 12:
   position for that player: 0 is the first question they see, not the same question for everyone.
 
 Notes on version 13:
-- Someone can join while the round runs, until its last question opens (decision 60). New: `round.current`, `first` and `firstOpensAt`
+- Someone can join while the round runs, until its last question opens (decision 67). New: `round.current`, `first` and `firstOpensAt`
   in `welcome`, `me.first` in the results. An app without them sees no change: it offers no late joining, as before.
 
 ## HTTP

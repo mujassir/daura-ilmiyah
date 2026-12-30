@@ -28,7 +28,7 @@ export const nextAt = (closesAt: number) => closesAt + PAUSE;
 export const lockLead = (joinSeconds: number) => Math.max(5 * 60, joinSeconds) * 1000;
 
 export const configOf = (settings: Omit<Plan, "date">): Config => ({
-  title: settings.title, questions: settings.maxQuestions, answerSeconds: settings.answerSeconds,
+  title: settings.title, questions: settings.picked?.length ?? settings.maxQuestions, answerSeconds: settings.answerSeconds,
   joinSeconds: settings.joinSeconds, points: settings.points, maxPlayers: settings.maxPlayers, languages: settings.languages,
 });
 
@@ -90,7 +90,7 @@ export async function savePlan(env: Env, id: string | null, plan: Plan, startsAt
   return key;
 }
 
-/** What a new quiz starts from: the one created last, without its date. */
+/** What a new quiz starts from: the one created last, without its date and the questions chosen for it. */
 export async function lastPlan(env: Env, settings: Settings): Promise<Omit<Plan, "date">> {
   const row = await env.DB.prepare("SELECT plan FROM rounds WHERE plan IS NOT NULL ORDER BY created_at DESC LIMIT 1").first<{ plan: string }>();
   const { title, time, zone, maxQuestions, answerSeconds, joinSeconds, points, maxPlayers, languages } = row ? (JSON.parse(row.plan) as Plan) : settings;
@@ -103,7 +103,11 @@ export const startOf = ({ date, time, zone }: Plan) => moment(date, time, zone);
 /** Questions a round can use: approved, and complete in every language it allows. */
 export const usable = (languages: readonly Language[]) => ["state = 'approved'", ...languages.map((key) => `instr(languages, '${key}') > 0`)].join(" AND ");
 
+/** Only the questions chosen for the round, given as ?1, or all if that is null. */
+export const CHOSEN = "(?1 IS NULL OR id IN (SELECT value FROM json_each(?1)))";
+export const chosen = (picked: string[] | undefined) => (picked ? JSON.stringify(picked) : null);
+
 /** How many of those there are. A round asks as many as the setting says, or all of these if there are fewer. */
-export async function usableCount(env: Env, languages: readonly Language[]): Promise<number> {
-  return (await env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE ${usable(languages)}`).first<{ n: number }>())!.n;
+export async function usableCount(env: Env, languages: readonly Language[], picked?: string[]): Promise<number> {
+  return (await env.DB.prepare(`SELECT COUNT(*) AS n FROM questions WHERE ${usable(languages)} AND ${CHOSEN}`).bind(chosen(picked)).first<{ n: number }>())!.n;
 }
