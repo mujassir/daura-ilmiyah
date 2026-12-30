@@ -91,7 +91,7 @@ function frame() {
 let main;
 async function show() {
   if (!me) return;
-  const [id, argument] = location.hash.slice(1).split("/"), page = pages().find(([name]) => name === id && (id !== "round" || argument)) ?? PAGES[0], turn = ++showing;
+  const [id, argument, tab] = location.hash.slice(1).split("/"), page = pages().find(([name]) => name === id && (id !== "round" || argument)) ?? PAGES[0], turn = ++showing;
   document.title = `${page[1]} · ${title} admin`;
   for (const link of app.querySelectorAll("[data-page]")) {
     const here = link.dataset.page === ({ round: "quizzes", players: "quizzes", results: "quizzes", "auto-approve": "quizzes" }[page[0]] ?? page[0]);
@@ -107,8 +107,8 @@ async function show() {
   document.getElementById("toast").classList.remove("on");
   window.scrollTo(0, 0);
   try {
-    await page[3](box, argument, () => turn === showing);
-    refresh(page, argument, box, turn);
+    await page[3](box, argument, () => turn === showing, tab);
+    refresh(page, argument, box, turn, tab);
     prepare();
   } catch (error) {
     if (error.status === 401) return signIn(me?.email);
@@ -118,7 +118,7 @@ async function show() {
 }
 
 /** Looks for news behind a screen shown from kept answers, and draws it again, unless somebody is already working in it. */
-async function refresh(page, argument, box, turn) {
+async function refresh(page, argument, box, turn, tab) {
   const paths = shown();
   if (!paths.length) return;
   let touched = false;
@@ -127,7 +127,7 @@ async function refresh(page, argument, box, turn) {
     if (!(await changed(paths))) return;
     const current = () => turn === showing, next = h("div");
     if (!current() || touched) return;
-    await page[3](next, argument, current);
+    await page[3](next, argument, current, tab);
     shown();
     if (current() && !touched && !document.querySelector("dialog")) box.replaceWith(next);
   } catch (error) {

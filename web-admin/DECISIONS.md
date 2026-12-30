@@ -218,6 +218,12 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     admins know the questions beforehand, unlike in point 60. (Asked by the user on 30 December.)
 63. Players and Results are not in the admin's menu: they are opened from each quiz in the list. The auto-approve list and a line about
     reported names are on the Quizzes page. (Asked by the user on 30 December.)
+64. A quiz can be set to start 1 minute from now (before: a little more than 5). It then locks as it is saved: its questions are drawn at
+    once and it can only be cancelled. Enrolling closes when joining opens, so with a start that close people can only join and just
+    play. While quizzes are off, a start within 5 minutes is refused, as the quiz would not be held. (Asked by the user on 30 December.)
+65. A quiz's page has tabs: Details, Questions, Players, and Results once it has finished. Details and Questions are one form. Questions
+    lists the chosen questions, and after the quiz the drawn ones (point 60). The buttons of each quiz in the list are icons with a
+    tooltip, and with their names on a phone. (Asked by the user on 30 December.)
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

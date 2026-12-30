@@ -256,6 +256,28 @@ test("a player's list of quizzes follows what admins change: moved, cancelled, o
   await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'cancelled')").run();
 });
 
+test("a quiz can start 1 minute from now: it locks at once, and is held", async () => {
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'locked', 'cancelled')").run();
+  const minute = (at) => ({ date: new Date(at).toISOString().slice(0, 10), time: new Date(at).toISOString().slice(11, 16), zone: "UTC", joinSeconds: 30, title: "Very soon" });
+  // The first whole minute that is at least 35 seconds away.
+  const soon = Math.ceil((Date.now() + 35_000) / 60_000) * 60_000;
+  assert.match((await create(minute(soon - 120_000))).body.error.message, /at least 1 minute from now/);
+  await app.db.prepare("UPDATE questions SET state = 'approved' WHERE id = (SELECT id FROM questions WHERE languages = 'en,ur,roman' LIMIT 1)").run();
+  await share({ on: false });
+  assert.match((await create(minute(soon))).body.error.message, /^Turn quizzes on first/);
+  await share({ on: true });
+  const made = await create(minute(soon));
+  assert.deepEqual([made.status, made.body.locked, made.body.round.startsAt], [200, true, soon]);
+  await wait(500);
+  const { state, questions } = await app.db.prepare("SELECT state, questions FROM rounds WHERE id = ?").bind(made.body.round.id).first();
+  assert.equal(state, "locked");
+  assert.ok(JSON.parse(questions).length > 0);
+  assert.equal((await change(made.body.round.id, { title: "Too late" })).body.error.code, "locked");
+  assert.equal((await next()).round.id, made.body.round.id, "phones see it");
+  assert.equal((await api("POST", `quizzes/${made.body.round.id}/cancel`)).status, 200);
+  await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE id = ?").bind(made.body.round.id).run();
+});
+
 test("a quiz is locked from 5 minutes before its start, while others can still change", async () => {
   const other = (await create({ date: day(5), title: "Other" })).body.round;
   await app.db.prepare("INSERT INTO rounds (id, starts_at, state, plan, created_at) SELECT 'soon', ?, 'open', json_set(plan, '$.title', 'Soon'), 1 FROM rounds WHERE id = ?").bind(Date.now() + 290_000, other.id).run();

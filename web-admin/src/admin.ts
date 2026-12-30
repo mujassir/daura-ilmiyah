@@ -245,14 +245,20 @@ const NAMES: [keyof Plan, string, ((value: never) => string)?][] = [
   ["languages", "the allowed languages", (value: Language[]) => value.map((key) => LANGUAGE_NAMES[key]).join(", ")],
 ];
 
+/** How long before its start a quiz can still be saved. */
+const SOONEST = 30_000;
+
 async function saveQuiz(request: Request, env: Env, me: Admin, now: number, id: string | null): Promise<Response> {
   const after = checkPlan(await readJson(request)), settings = await readSettings(env), before = id ? await findRound(env, id) : null;
   if (id && !before) throw notFound();
   const late = conflict("locked", "This quiz is about to start, or has started or ended, so it can no longer be changed.");
   if (before && (before.state !== "open" || before.pinned || isLocked(before, settings, now))) throw late;
 
-  const at = startOf(after), lead = lockLead(after.joinSeconds);
-  if (at - lead <= now) throw invalid(`Choose a date and time more than ${Math.ceil(lead / 60_000)} minutes from now.`);
+  // The next minute on the clock is fine, unless it is almost there: the questions must be drawn and phones must hear of it.
+  const at = startOf(after);
+  if (at - now < SOONEST) throw invalid("Choose a date and time at least 1 minute from now.");
+  // A quiz this close locks as it is saved, and one that locks while quizzes are off is not held.
+  if (!settings.on && at - lockLead(after.joinSeconds) <= now) throw invalid("Turn quizzes on first: a quiz that starts this soon is not held while they are off.");
   const other = clash(await planned(env, settings, now), id, at, after, settings);
   if (other) throw conflict("taken", other.state === "cancelled" ? "A cancelled quiz is still shown on phones at that time. Choose another time." : `That is too close to “${rulesOf(other, settings).title}”. Leave time for one quiz to end before the next.`);
 
