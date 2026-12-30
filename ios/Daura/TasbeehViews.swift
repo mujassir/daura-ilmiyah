@@ -1,18 +1,18 @@
 import SwiftUI
 
 extension TasbeehLog {
-    /// Whose tasbeeh are counted: the child whose device or profile this is, or Myself.
+    /// Whose tasbeeh are ticked: the child whose device or profile this is, or Myself.
     @MainActor static var person: String { ChildStore.shared.only?.uuidString ?? myself }
 }
 
-/// The way to the counter from the Prayer screen.
+/// The way to the tasbeeh from the Prayer screen.
 struct TasbeehRow: View {
     var body: some View {
-        FeatureRow(title: "Tasbeeh", subtitle: "Count your dhikr", symbol: "circle.hexagonpath.fill", tint: Palette.goldDeep)
+        FeatureRow(title: "Tasbeeh", subtitle: "Tick off your dhikr", symbol: "circle.hexagonpath.fill", tint: Palette.goldDeep)
     }
 }
 
-/// Today's count on Today. It opens the counter.
+/// What is ticked today, on Today. It opens the ticks.
 struct TasbeehCard: View {
     @Environment(AppModel.self) private var model
     private var log: TasbeehLog { .shared }
@@ -21,12 +21,11 @@ struct TasbeehCard: View {
         TimelineView(.everyMinute) { context in
             let day = TrackedDay(now: context.date, place: .current(model), log: .shared).day
             let person = TasbeehLog.person
-            let total = log.total(of: person, on: day)
             HStack(spacing: 14) {
                 IconTile(symbol: "circle.hexagonpath.fill", tint: Palette.goldDeep, size: 56)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Tasbeeh").font(.headline).foregroundStyle(Palette.ink)
-                    Text(total == 0 ? "Nothing counted yet today" : "\(total) counted today")
+                    Text(summary(salah: log.salahCount(by: person, on: day), daily: log.dailyCount(by: person, on: day)))
                         .font(.subheadline)
                         .foregroundStyle(Palette.muted)
                         .contentTransition(.numericText())
@@ -38,217 +37,404 @@ struct TasbeehCard: View {
         .card(padding: 14)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the counter")
+        .accessibilityHint("Opens your tasbeeh")
+    }
+
+    private func summary(salah: Int, daily: Int) -> String {
+        if salah + daily == 0 { return "Nothing ticked yet today" }
+        let first = "\(salah) of \(PrayerKind.daily.count) salah"
+        return daily == 0 ? first : "\(first) · \(daily) of \(Dhikr.daily.count) daily"
     }
 }
 
-/// The counter: choose a dhikr, and tap the ring for each one said.
+/// Ticks for the tasbeeh after each salah and those said once a day: one day at a time, or a week at a glance.
 struct TasbeehView: View {
+    private enum Mode { case day, week }
+
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var askReset = false
+    @State private var mode = Mode.day
+    /// How many days before today the day shown is.
+    @State private var daysBack = 0
+    /// How many weeks before the last seven days the week shown is.
+    @State private var weeksBack = 0
     private var log: TasbeehLog { .shared }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let tracked = TrackedDay(now: context.date, place: .current(model), log: .shared)
-            content(tracked.day, isLastNight: tracked.isLastNight)
+            ScrollView {
+                VStack(spacing: 14) {
+                    Picker("Show", selection: shownMode) {
+                        Text("Day").tag(Mode.day)
+                        Text("Week").tag(Mode.week)
+                    }
+                    .pickerStyle(.segmented)
+                    .controlSize(.large)
+                    switch mode {
+                    case .day: day(tracked, now: context.date)
+                    case .week: week(tracked)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
         }
         .dauraScreen()
         .navigationTitle("Tasbeeh")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { TasbeehHistoryView() } label: { Label("Earlier days", systemImage: "calendar") }
-            }
-        }
     }
 
-    private func content(_ day: Date, isLastNight: Bool) -> some View {
+    /// The switch always goes to today, or to the last seven days.
+    private var shownMode: Binding<Mode> {
+        Binding { mode } set: { mode = $0; daysBack = 0; weeksBack = 0 }
+    }
+
+    private func date(_ tracked: TrackedDay, back: Int) -> Date { PrayerLog.shared.day(before: tracked.day, by: back) }
+
+    private func short(_ day: Date) -> String { day.formatted(.dateTime.day().month(.abbreviated)) }
+
+    // MARK: Day
+
+    @ViewBuilder
+    private func day(_ tracked: TrackedDay, now: Date) -> some View {
         let person = TasbeehLog.person
-        let dhikr = log.chosen(by: person)
-        let count = log.count(dhikr, of: person, on: day)
-        return ScrollView {
-            VStack(spacing: 24) {
-                choices(dhikr, person: person, day: day)
-                words(dhikr)
-                ring(dhikr, count: count) { log.add(by: person, on: day) }
-                HStack(spacing: 12) {
-                    Button { log.undo(by: person, on: day) } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                        .disabled(!log.canUndo(by: person, on: day))
-                    Button { askReset = true } label: { Label("Reset", systemImage: "arrow.counterclockwise") }
-                        .disabled(count == 0)
-                }
-                .buttonStyle(.bordered)
-                .tint(Palette.green)
-                .confirmationDialog("Reset \(dhikr.title)?", isPresented: $askReset, titleVisibility: .visible) {
-                    Button("Reset", role: .destructive) { log.reset(by: person, on: day) }
-                } message: {
-                    Text("Today's count of \(count) goes back to 0.")
-                }
-                VStack(spacing: 2) {
-                    Text("\(log.total(of: person, on: day)) counted today")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
-                    if isLastNight {
-                        Text("Counts for yesterday, until Fajr").font(.footnote).foregroundStyle(Palette.muted)
-                    }
-                }
-            }
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity)
+        let day = date(tracked, back: daysBack)
+        let name = daysBack == 0 && !tracked.isLastNight ? "Today" : day.formatted(.dateTime.weekday(.abbreviated))
+        TasbeehDates(title: "\(name), \(short(day))", unit: "day", back: $daysBack, last: TasbeehLog.shownDays - 1)
+        if daysBack == 0 && tracked.isLastNight {
+            Text("Ticks count for yesterday, until Fajr").font(.footnote).foregroundStyle(Palette.muted)
         }
-        .sensoryFeedback(trigger: log.total(of: person, on: day)) { old, new in new > old ? .impact(weight: .light) : nil }
-        .sensoryFeedback(.success, trigger: rounds(of: person, on: day)) { old, new in new > old }
+        AfterSalahCard(person: person, day: day) { daysBack > 0 || tracked.hasOpened($0, now: now) }
+        Text("Once a day")
+            .font(.headline)
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 6)
+            .accessibilityAddTraits(.isHeader)
+        VStack(spacing: 0) {
+            ForEach(Dhikr.daily) { dhikr in
+                if dhikr != Dhikr.daily.first { Divider().overlay(Palette.line) }
+                DailyDhikrRow(dhikr: dhikr, person: person, day: day)
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    /// Every full round of the day, whichever dhikr it was of.
-    private func rounds(of person: String, on day: Date) -> Int {
-        Dhikr.all.reduce(0) { $0 + $1.rounds(log.count($1, of: person, on: day)) }
+    // MARK: Week
+
+    @ViewBuilder
+    private func week(_ tracked: TrackedDay) -> some View {
+        let person = TasbeehLog.person
+        let days = (0..<7).reversed().map { offset in
+            let back = weeksBack * 7 + offset
+            return WeekDay(back: back, date: date(tracked, back: back))
+        }
+        TasbeehDates(title: "\(short(days[0].date)) – \(short(days[6].date))", unit: "week", back: $weeksBack, last: TasbeehLog.shownDays / 7 - 1)
+        WeekCard(title: "After each salah", detail: "Tap a day to open it", days: days) { day in
+            let count = log.salahCount(by: person, on: day.date)
+            Button {
+                daysBack = day.back
+                mode = .day
+            } label: {
+                WeekDayLabel(day: day) { SalahRing(count: count) }
+            }
+            .accessibilityLabel(day.spoken)
+            .accessibilityValue("\(count) of \(PrayerKind.daily.count) salah")
+            .accessibilityHint("Opens the day")
+        }
+        ForEach(Dhikr.daily) { dhikr in
+            WeekCard(title: dhikr.title, detail: "\(dhikr.target) times", arabic: dhikr.opening, days: days) { day in
+                let isOn = log.isTicked(.dhikr(dhikr), by: person, on: day.date)
+                Button { log.toggle(.dhikr(dhikr), by: person, on: day.date) } label: {
+                    WeekDayLabel(day: day) { TickCircle(isOn: isOn, size: 28) }
+                }
+                .sensoryFeedback(.selection, trigger: isOn)
+                .accessibilityLabel("\(dhikr.title), \(day.spoken)")
+                .accessibilityValue(isOn ? "Ticked" : "Not ticked")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+}
+
+// MARK: - Parts
+
+/// The day or week shown, with arrows to the ones before and after it.
+private struct TasbeehDates: View {
+    var title: String
+    var unit: String
+    @Binding var back: Int
+    /// How far back it goes.
+    var last: Int
+
+    var body: some View {
+        HStack {
+            arrow("chevron.left", "Previous \(unit)", by: 1).disabled(back >= last)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Palette.ink)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+            arrow("chevron.right", "Next \(unit)", by: -1).disabled(back <= 0)
+        }
     }
 
-    private func choices(_ chosen: Dhikr, person: String, day: Date) -> some View {
-        ScrollViewReader { scroll in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Dhikr.all) { dhikr in
-                        let isChosen = dhikr == chosen
-                        let count = log.count(dhikr, of: person, on: day)
-                        Button { log.choose(dhikr, by: person) } label: {
-                            HStack(spacing: 6) {
-                                Text(dhikr.title)
-                                if count > 0 { Text("\(count)").monospacedDigit().opacity(0.7) }
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isChosen ? Palette.card : Palette.green)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(isChosen ? Palette.green : Palette.green.opacity(0.12), in: Capsule())
+    private func arrow(_ symbol: String, _ label: String, by step: Int) -> some View {
+        Button { back += step } label: {
+            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .tint(Palette.green)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A round tick: filled when it is on.
+private struct TickCircle: View {
+    var isOn: Bool
+    var size: CGFloat
+    var fill = Palette.green
+    var mark = Palette.card
+    var outline = Palette.muted.opacity(0.7)
+
+    var body: some View {
+        ZStack {
+            if isOn {
+                Circle().fill(fill)
+                Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(mark)
+            } else {
+                Circle().strokeBorder(outline, lineWidth: 2)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// The three dhikr said after salah, and a tick for each of the five. A salah can't be ticked before its time comes in.
+private struct AfterSalahCard: View {
+    var person: String
+    var day: Date
+    var isOpen: (PrayerKind) -> Bool
+    private var log: TasbeehLog { .shared }
+
+    var body: some View {
+        let count = log.salahCount(by: person, on: day)
+        // The pattern keeps to the corner, clear of the Arabic.
+        HeroCard(patternOffset: CGSize(width: 180, height: -130)) {
+            VStack(spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("After each salah").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Text("\(count) of \(PrayerKind.daily.count)")
+                        .font(.subheadline)
+                        .opacity(0.85)
+                        .contentTransition(.numericText())
+                }
+                // From left to right in the order they are said, as their names and the prayers below are.
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(Dhikr.afterSalah) { dhikr in
+                        VStack(spacing: 4) {
+                            Text(dhikr.arabic)
+                                .arabicFont(size: 22, relativeTo: .title3)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Text("\(dhikr.target) times").font(.footnote.weight(.semibold)).foregroundStyle(Palette.goldOnGreen)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityValue(count > 0 ? "\(count) today" : "")
-                        .accessibilityAddTraits(isChosen ? .isSelected : [])
-                        .id(dhikr.id)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(dhikr.title), \(dhikr.meaning), \(dhikr.target) times")
                     }
                 }
-                .padding(.horizontal, 16)
+                // Three and five columns share the width, so their text can't grow without end.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                Rectangle().fill(.white.opacity(0.18)).frame(height: 1)
+                HStack(spacing: 0) {
+                    ForEach(PrayerKind.daily) { tick($0).frame(maxWidth: .infinity) }
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
-            .onChange(of: chosen, initial: true) { _, now in
-                withAnimation(reduceMotion ? nil : .snappy) { scroll.scrollTo(now.id, anchor: .center) }
+        }
+        .animation(.snappy, value: count)
+        .sensoryFeedback(.success, trigger: count) { old, new in new == PrayerKind.daily.count && old == new - 1 }
+    }
+
+    private func tick(_ kind: PrayerKind) -> some View {
+        let isOn = log.isTicked(.salah(kind), by: person, on: day)
+        let canTick = isOn || isOpen(kind)
+        return Button { log.toggle(.salah(kind), by: person, on: day) } label: {
+            VStack(spacing: 8) {
+                TickCircle(isOn: isOn, size: 42, fill: Palette.goldOnGreen, mark: Palette.greenDeep, outline: .white.opacity(0.6))
+                Text(kind.title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(canTick ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canTick)
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel("After \(kind.title)")
+        .accessibilityValue(isOn ? "Ticked" : canTick ? "Not ticked" : "Not time yet")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A dhikr said once in the day. The whole row ticks it.
+private struct DailyDhikrRow: View {
+    var dhikr: Dhikr
+    var person: String
+    var day: Date
+    private var log: TasbeehLog { .shared }
+
+    var body: some View {
+        let isOn = log.isTicked(.dhikr(dhikr), by: person, on: day)
+        Button { log.toggle(.dhikr(dhikr), by: person, on: day) } label: {
+            HStack(spacing: 14) {
+                TickCircle(isOn: isOn, size: 30)
+                // The Arabic is beside the name, or below it where both don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        name
+                        Spacer(minLength: 0)
+                        arabic.lineLimit(1)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        name
+                        arabic
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.layoutDirection, .rightToLeft)
+                    }
+                }
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy, value: isOn)
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(dhikr.title), \(dhikr.meaning), \(dhikr.target) times")
+        .accessibilityValue(isOn ? "Ticked" : "Not ticked")
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { log.toggle(.dhikr(dhikr), by: person, on: day) }
+    }
+
+    private var name: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(dhikr.title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text("\(dhikr.target) times").font(.footnote).foregroundStyle(Palette.muted)
+        }
+    }
+
+    private var arabic: some View {
+        Text(dhikr.arabic).arabicFont(size: 22, relativeTo: .title3).foregroundStyle(Palette.green)
+    }
+}
+
+private struct WeekDay: Identifiable {
+    /// Days before today.
+    var back: Int
+    var date: Date
+    var id: Int { back }
+    var spoken: String { back == 0 ? "Today" : date.formatted(.dateTime.weekday(.wide).day().month(.wide)) }
+}
+
+/// One line of the week: what it is, and its seven days.
+private struct WeekCard<Day: View>: View {
+    var title: String
+    var detail: String
+    var arabic: String?
+    var days: [WeekDay]
+    @ViewBuilder var day: (WeekDay) -> Day
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // As in the day: the Arabic goes below the name where both don't fit.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    name
+                    Spacer(minLength: 0)
+                    words
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    name
+                    words.frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(days) { day($0).frame(maxWidth: .infinity) }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var name: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Text(detail).font(.footnote).foregroundStyle(Palette.muted)
         }
     }
 
     @ViewBuilder
-    private func words(_ dhikr: Dhikr) -> some View {
-        if dhikr.arabic.isEmpty {
-            Text("Count anything, with no target.").font(.subheadline).foregroundStyle(Palette.muted)
-        } else {
-            VStack(spacing: 8) {
-                Text(dhikr.arabic)
-                    .arabicFont(size: dhikr.arabic.count > 60 ? 24 : 34, relativeTo: .title)
-                    .foregroundStyle(Palette.ink)
-                    .environment(\.layoutDirection, .rightToLeft)
-                Text(dhikr.meaning).font(.body).foregroundStyle(Palette.ink)
-                Text(dhikr.source).font(.footnote).foregroundStyle(Palette.muted)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 24)
+    private var words: some View {
+        if let arabic {
+            Text(arabic)
+                .arabicFont(size: 20, relativeTo: .title3)
+                .foregroundStyle(Palette.green)
+                .lineLimit(1)
+                .accessibilityHidden(true)
         }
-    }
-
-    private func ring(_ dhikr: Dhikr, count: Int, onTap: @escaping () -> Void) -> some View {
-        let shown = dhikr.inRound(count), rounds = dhikr.rounds(count)
-        return Button(action: onTap) {
-            ZStack {
-                Circle().fill(Palette.card)
-                Circle().strokeBorder(Palette.green.opacity(0.15), lineWidth: 14)
-                if let target = dhikr.target {
-                    Circle()
-                        .inset(by: 7)
-                        .trim(from: 0, to: Double(shown) / Double(target))
-                        .stroke(Palette.green, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(reduceMotion ? nil : .snappy, value: shown)
-                }
-                VStack(spacing: 4) {
-                    Text("\(shown)")
-                        .font(.system(size: 72, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.4)
-                    if let target = dhikr.target {
-                        Text("of \(target)").font(.headline).foregroundStyle(Palette.muted)
-                    }
-                    if rounds > 0 {
-                        Label("\(rounds) \(rounds == 1 ? "round" : "rounds")", systemImage: "checkmark.circle.fill")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Palette.goldDeep)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                    }
-                }
-                .padding(36)
-            }
-            .frame(width: 260, height: 260)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Count \(dhikr.title)")
-        .accessibilityValue(dhikr.target.map { "\(shown) of \($0), \(rounds) \(rounds == 1 ? "round" : "rounds") today" } ?? "\(shown)")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onTap() }
     }
 }
 
-/// What was counted on each of the last two weeks.
-struct TasbeehHistoryView: View {
-    @Environment(AppModel.self) private var model
-    private var log: TasbeehLog { .shared }
+/// A day's name above its tick. Today stands out.
+private struct WeekDayLabel<Mark: View>: View {
+    var day: WeekDay
+    @ViewBuilder var mark: Mark
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            let today = TrackedDay(now: context.date, place: .current(model), log: .shared).day
-            List {
-                Section {
-                    ForEach(0..<TasbeehLog.shownDays, id: \.self) { offset in
-                        row(PrayerLog.shared.day(before: today, by: offset))
-                    }
-                } header: {
-                    Text("Last two weeks")
-                } footer: {
-                    Text("A day lasts until Fajr, as in the Prayer Tracker. Your counts are saved only on this \(Device.name).")
-                }
-            }
+        VStack(spacing: 6) {
+            Text(day.date.formatted(.dateTime.weekday(.abbreviated)))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(day.back == 0 ? Palette.green : Palette.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            mark
         }
-        .dauraScreen()
-        .navigationTitle("Earlier Days")
-        .navigationBarTitleDisplayMode(.inline)
+        // Seven of them share the width, so their names can't grow without end.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 66)
+        .background(day.back == 0 ? Palette.green.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
     }
+}
 
-    private func row(_ day: Date) -> some View {
-        let person = TasbeehLog.person
-        let total = log.total(of: person, on: day)
-        let counted = Dhikr.all.compactMap { dhikr in
-            let count = log.count(dhikr, of: person, on: day)
-            return count > 0 ? "\(dhikr.title) \(count)" : nil
-        }
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                if !counted.isEmpty {
-                    Text(counted.joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.muted)
-                }
+/// How many of the day's five salah were followed by the tasbeeh: a ring, and a full tick once all are.
+private struct SalahRing: View {
+    var count: Int
+
+    var body: some View {
+        let all = PrayerKind.daily.count
+        if count == 0 || count == all {
+            TickCircle(isOn: count == all, size: 28)
+        } else {
+            ZStack {
+                Circle().inset(by: 2).stroke(Palette.green.opacity(0.18), lineWidth: 4)
+                Circle()
+                    .inset(by: 2)
+                    .trim(from: 0, to: Double(count) / Double(all))
+                    .stroke(Palette.green, lineWidth: 4)
+                    .rotationEffect(.degrees(-90))
+                Text("\(count)").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.ink)
             }
-            Spacer(minLength: 0)
-            Text(total == 0 ? "–" : "\(total)")
-                .font(.body.weight(.semibold).monospacedDigit())
-                .foregroundStyle(total == 0 ? Palette.muted : Palette.goldDeep)
-                .accessibilityLabel(total == 0 ? "Nothing counted" : "\(total) counted")
+            .frame(width: 28, height: 28)
         }
-        .accessibilityElement(children: .combine)
     }
 }

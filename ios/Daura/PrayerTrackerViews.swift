@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The prayer day being tracked now, and which of its prayers have come in. The tasbeeh are counted by the same day.
+/// The prayer day being tracked now, and which of its prayers have come in. The tasbeeh are ticked by the same day.
 struct TrackedDay {
     var day: Date
     var opens: [PrayerKind: Date]

@@ -1165,7 +1165,7 @@ enum TodayWidget: String, CaseIterable, Identifiable {
         switch self {
         case .prayer: "Hijri date, now and next prayer, and a timeline"
         case .tracker: "Tick off the five prayers and keep a streak"
-        case .tasbeeh: "Count your dhikr, and see today's count"
+        case .tasbeeh: "Tick off your dhikr after each salah and once a day"
         case .quran: "Now playing, and continue reading or listening"
         case .children: "Each child's lesson, progress and practice today. Shows once you've added a child in Settings."
         case .qaida: "Pick up your lesson. Shows once you've opened the Qaida."
