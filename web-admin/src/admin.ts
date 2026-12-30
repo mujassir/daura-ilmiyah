@@ -6,6 +6,7 @@ import { canSend, sendAdminCode, sendInvite } from "./email";
 import { type Env, room } from "./env";
 import { clientAddress, conflict, emailAddress, empty, type Fields, HttpError, invalid, isObject, json, notFound, readJson, text, unauthorized, whole } from "./http";
 import { DAY, limit, newCode, useCode } from "./limits";
+import { orderIn } from "./order";
 import { upcoming } from "./player";
 import { type Asked, clash, type Config, configOf, currentRounds, findRound, isLocked, lastPlan, lockLead, pastRounds, planned, type Round, type RoundState, rulesOf, savePlan, startOf, usableCount } from "./rounds";
 import { ANSWER_DAYS } from "./upkeep";
@@ -542,10 +543,16 @@ async function settleQuestions(request: Request, env: Env, me: Admin, now: numbe
 
 // MARK: Results
 
-interface ResultRow { id: string; name: string; email: string | null; platform: string; registered: number; enrolled: number; points: number; right: number; missed: number; ms: number; place: number | null; answers: string | null }
+interface ResultRow { id: string; name: string; email: string | null; platform: string; registered: number; enrolled: number; points: number; right: number; missed: number; ms: number; place: number | null; answers: string | null; /** The position of the first question they got: more than 0 for someone who joined late. */ first: number }
 
-const RESULTS = `SELECT entry_id AS id, results.name, players.email, platform, registered, enrolled, points, right_count AS right, missed, total_ms AS ms, place, answers FROM results
+const RESULTS = `SELECT entry_id AS id, results.name, players.email, platform, registered, enrolled, points, right_count AS right, missed, total_ms AS ms, place, answers, first FROM results
   LEFT JOIN players ON players.id = results.player_id WHERE round_id = ?1`;
+
+/** Whether a question had been before this player joined, so that they never got it. */
+const isBefore = (row: ResultRow, config: Config, total: number) => {
+  const before = new Set(orderIn(config.mixed, row.id, total).slice(0, row.first));
+  return (question: number) => before.has(question);
+};
 
 const played = async (env: Env, id: string) => {
   const row = await env.DB.prepare("SELECT id, starts_at, config, questions FROM rounds WHERE id = ?1 AND state = 'finished'").bind(id).first<{ id: string; starts_at: number; config: string; questions: string }>();
@@ -561,7 +568,7 @@ async function listResults(request: Request, env: Env): Promise<Response> {
   const rows = await env.DB.prepare(`${RESULTS} ORDER BY points DESC, place IS NULL, place, total_ms`).bind(id).all<ResultRow>();
   return json({
     rounds, round: { id: round.id, startsAt: round.startsAt, title: round.config.title, questions: round.questions.length },
-    results: rows.results.map(({ answers, ...row }) => ({ ...row, wrong: round.questions.length - row.right - row.missed, registered: !!row.registered, enrolled: !!row.enrolled, kept: answers !== null })),
+    results: rows.results.map(({ answers, ...row }) => ({ ...row, wrong: round.questions.length - row.first - row.right - row.missed, registered: !!row.registered, enrolled: !!row.enrolled, kept: answers !== null })),
   });
 }
 
@@ -569,11 +576,12 @@ async function oneResult(env: Env, roundId: string, entry: string): Promise<Resp
   const round = await played(env, roundId), row = await env.DB.prepare(`${RESULTS} AND entry_id = ?2`).bind(roundId, entry).first<ResultRow>();
   if (!row) throw notFound();
   const answers: ([string, number] | null)[] | null = row.answers ? JSON.parse(row.answers) : null;
+  const before = isBefore(row, round.config, round.questions.length);
   return json({
     name: row.name,
     answers: answers && round.questions.map((question, index) => {
       const [choice, ms] = answers[index] ?? [null, null], option = question.options.find((one) => one.id === choice);
-      return { question: said(question.text), correct: said(question.options.find((one) => one.id === question.correct)!.text), choice: option ? said(option.text) : null, right: choice === question.correct, ms };
+      return { question: said(question.text), correct: said(question.options.find((one) => one.id === question.correct)!.text), choice: option ? said(option.text) : null, right: choice === question.correct, ms, before: before(index) };
     }),
   });
 }
@@ -590,10 +598,11 @@ async function download(env: Env, roundId: string): Promise<Response> {
   const lines = [["Place", "Name", "Email", "Prize round", "Phone", "Points", "Right", "Wrong", "Missed", "Questions", "Average seconds", "Total seconds", ...round.questions.map((_, index) => `Q${index + 1}`)]] as (string | number | null)[][];
   for (const row of rows.results) {
     const answers: ([string, number] | null)[] | null = row.answers ? JSON.parse(row.answers) : null;
+    const before = isBefore(row, round.config, round.questions.length);
     lines.push([
-      row.place, row.name, row.email, row.enrolled ? "Approved" : row.registered ? "Not approved" : "Just playing", row.platform === "ios" ? "iPhone" : "Android", row.points, row.right, round.questions.length - row.right - row.missed, row.missed, round.questions.length,
+      row.place, row.name, row.email, row.enrolled ? "Approved" : row.registered ? "Not approved" : "Just playing", row.platform === "ios" ? "iPhone" : "Android", row.points, row.right, round.questions.length - row.first - row.right - row.missed, row.missed, round.questions.length - row.first,
       row.right ? (row.ms / row.right / 1000).toFixed(1) : null, (row.ms / 1000).toFixed(1),
-      ...round.questions.map((question, index) => (!answers ? null : !answers[index] ? "missed" : answers[index]![0] === question.correct ? "right" : "wrong")),
+      ...round.questions.map((question, index) => (!answers ? null : before(index) ? "not asked" : !answers[index] ? "missed" : answers[index]![0] === question.correct ? "right" : "wrong")),
     ]);
   }
   // The mark at the start tells Excel that names are UTF-8.

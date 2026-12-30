@@ -164,5 +164,17 @@ class QuizCardTest {
         assertEquals(1, round().questionAt(START))
         assertEquals(2, round().questionAt(START + 22_000))
         assertEquals(5, round().questionAt(START + HOUR))
+        // Held up by a minute: the server's word counts, and time goes on from there.
+        val held = round().copy(current = QuizRound.Current(2, START + 104_000))
+        assertEquals(listOf(3, 3, 4), listOf(104_000, 125_999, 126_000).map { held.questionAt(START + it) })
+    }
+
+    @Test fun `running, one can join until the last question is on`() {
+        val round = round().copy(current = QuizRound.Current(0, START))
+        assertEquals(QuizCard.Late(title, round, false), card(next(round), START))
+        assertEquals(QuizCard.Late(title, round, true), card(next(round, me()), START + 4 * 22_000 - 1))
+        assertEquals(QuizCard.Between(title, Why.Running, null, false), card(next(round), START + 4 * 22_000))
+        assertEquals(QuizCard.Return(title, round), card(next(round), START, joined = "r1"))
+        assertEquals(listOf("4 questions left", "1 question left", "Last question"), listOf(1, 4, 5).map { questionsLeft(it, 5) })
     }
 }

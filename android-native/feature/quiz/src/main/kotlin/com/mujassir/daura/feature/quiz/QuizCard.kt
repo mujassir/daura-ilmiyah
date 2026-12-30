@@ -13,6 +13,14 @@ fun QuizRound.phase(now: Long): QuizPhase = when {
 /** A round ends a little after its last question. */
 private const val SLACK = 60_000L
 
+/** The round's question now, counted from 1, by its own times: this phone may not be connected. */
+internal fun QuizRound.questionAt(now: Long): Int {
+    if (length == 0L) return 1
+    return ((current?.index ?: 0) + (now - (current?.opensAt ?: startsAt)).coerceAtLeast(0) / step).toInt().coerceIn(0, questions - 1) + 1
+}
+/** Until the last question is on. */
+internal fun QuizRound.canJoinLate(now: Long) = current != null && questionAt(now) < questions
+
 /** What the card on the Learn tab says, and what its button does. */
 internal sealed interface QuizCard {
     val title: String
@@ -26,7 +34,9 @@ internal sealed interface QuizCard {
     data class Registered(override val title: String, val round: QuizRound, val chosen: Boolean, override val last: String? = null, val approving: Boolean = false) : QuizCard
     data class Join(override val title: String, val round: QuizRound, val registered: Boolean) : QuizCard { override val last get() = null }
     data class Return(override val title: String, val round: QuizRound) : QuizCard { override val last get() = null }
-    /** This phone has no part in the round. [next]: usually not known yet. */
+    /** Running, and this phone can still join, for the questions after the one that is on. */
+    data class Late(override val title: String, val round: QuizRound, val registered: Boolean) : QuizCard { override val last get() = null }
+    /** This phone has no part in the round, and it is too late to join. [next]: usually not known yet. */
     data class Between(override val title: String, val why: Why, val next: QuizFollowing?, val registered: Boolean, override val last: String? = null) : QuizCard { enum class Why { Running, Cancelled } }
     /** No quiz is planned, or none that this phone knows of. */
     data class Unplanned(override val title: String, override val last: String? = null) : QuizCard
@@ -48,7 +58,7 @@ internal sealed interface QuizCard {
                 QuizPhase.Cancelled -> between(Between.Why.Cancelled)
                 // The server has not been asked since the end.
                 QuizPhase.Finished -> if (!next.maySee(round.id, joined)) Unplanned(title) else if (seen == round.id) Unplanned(title, round.id) else Results(title, round.id, null)
-                QuizPhase.Running -> if (joined == round.id) Return(title, round) else between(Between.Why.Running)
+                QuizPhase.Running -> if (joined == round.id) Return(title, round) else if (round.canJoinLate(now)) Late(title, round, mine != null) else between(Between.Why.Running)
                 QuizPhase.Joining -> Join(title, round, mine != null)
                 QuizPhase.Open -> when {
                     mine != null -> Registered(title, round, mine.enrolled, last, next.isApproving(round.id, now))

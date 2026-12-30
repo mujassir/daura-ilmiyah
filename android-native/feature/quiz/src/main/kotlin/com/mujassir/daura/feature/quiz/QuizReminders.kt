@@ -259,7 +259,7 @@ class QuizReminders @Inject constructor(@ApplicationContext private val context:
         makeChannels()
         val times = QuizTimes.of(context, clock)
         val isOpen = now >= round.joinOpensAt
-        val text = if (isOpen) "Join now. Nobody can join after it starts at ${times.time(round.startsAt)}."
+        val text = if (isOpen) "Join now, to play every question. It starts at ${times.time(round.startsAt)}."
             else "It starts at ${times.time(round.startsAt)}. Joining opens at ${times.time(round.joinOpensAt)}."
         notifications.notify(
             round.id, NOTIFICATION,

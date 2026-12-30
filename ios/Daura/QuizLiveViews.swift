@@ -76,7 +76,7 @@ struct QuizLiveView: View {
             // Back to the page where it is typed, with the reason.
             QuizNameAgainView(reason: message)
         case "full": QuizMessageView(symbol: "person.3.fill", title: "The quiz is full", text: "All places in this quiz are taken. You can enroll for the next one from Learn.")
-        case "closed": QuizMessageView(symbol: "clock", title: "The quiz has started", text: "Nobody can join after the start. You can enroll for the next one from Learn.")
+        case "closed": QuizMessageView(symbol: "clock", title: "Joining has closed", text: "The last question is on, or the quiz is over. You can enroll for the next one from Learn.")
         case "not_open": QuizMessageView(symbol: "clock", title: "Joining is not open yet", text: "Come back when joining opens. Learn shows the time.")
         default: QuizMessageView(symbol: "exclamationmark.triangle", title: "You could not join", text: message.isEmpty ? "Close this and try again from Learn." : message)
         }
@@ -128,13 +128,13 @@ private struct QuizWaitingView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Text("\(store.title) starts in").font(.title3.weight(.bold)).multilineTextAlignment(.center).padding(.top, 28)
+                Text(late == nil ? "\(store.title) starts in" : "Your first question opens in").font(.title3.weight(.bold)).multilineTextAlignment(.center).padding(.top, 28)
                 countdown
                 VStack(spacing: 4) {
                     if let welcome = play.welcome {
                         Text("You’re in, \(welcome.me.name)").font(.title3.weight(.bold))
                         if play.joined > 0 { Text(players(play.joined)).font(.subheadline).opacity(0.85) }
-                        if welcome.me.registered { Text(welcome.me.enrolled ? "You’re in the prize round" : "You are not in the prize round this time. You play every question.").font(.subheadline).opacity(0.85) }
+                        if welcome.me.registered { Text(welcome.me.enrolled ? "You’re in the prize round" : late == nil ? "You are not in the prize round this time. You play every question." : "You are not in the prize round this time").font(.subheadline).opacity(0.85) }
                     } else {
                         Text("Joining…").font(.title3.weight(.bold))
                     }
@@ -142,8 +142,9 @@ private struct QuizWaitingView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
                 VStack(alignment: .leading, spacing: 14) {
-                    let total = play.welcome?.total ?? round?.questions ?? 0
-                    if let round { rule("clock", "\(Int(round.answerSeconds)) seconds for each of the \(total) questions") }
+                    let total = (play.welcome?.total ?? round?.questions ?? 0) - (play.welcome?.first ?? 0)
+                    if let late { rule("arrow.right.circle", late) }
+                    if let round { rule("clock", total == 1 ? "\(Int(round.answerSeconds)) seconds for the question" : "\(Int(round.answerSeconds)) seconds for each of the \(total) questions") }
                     rule("checkmark", "Your first tap is final")
                     if let round { rule("trophy", "\(round.points) points for each right answer. Speed only separates equal scores.") }
                     rule("list.clipboard", "The right answers and your points come at the end")
@@ -171,11 +172,13 @@ private struct QuizWaitingView: View {
         .background(Palette.greenDeep.ignoresSafeArea())
     }
 
+    private var late: String? { play.welcome?.lateWords }
+
     private var countdown: some View {
         QuizTicking(every: 0.25) { now in
-            let start = play.welcome?.startsAt ?? round?.startsAt ?? now
+            let start = play.welcome?.opensAt ?? round?.startsAt ?? now
             let left = QuizClock.seconds(until: start, now: now)
-            let lead = round.map { $0.startsAt - $0.joinOpensAt } ?? 60_000
+            let lead = round.map { late == nil ? $0.startsAt - $0.joinOpensAt : $0.each } ?? 60_000
             ZStack {
                 Circle().stroke(.white.opacity(0.18), lineWidth: 10)
                 Circle().trim(from: 0, to: QuizClock.share(from: start - lead, to: start, now: now))
@@ -185,7 +188,7 @@ private struct QuizWaitingView: View {
             .frame(width: 210, height: 210)
             .background { GeometricPattern().stroke(.white.opacity(0.10), lineWidth: 2).frame(width: 340, height: 340) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Starts in \(QuizClock.spoken(left))")
+            .accessibilityLabel("\(late == nil ? "Starts" : "Opens") in \(QuizClock.spoken(left))")
         }
         .padding(.vertical, 12)
         .task { await speak() }
@@ -194,12 +197,12 @@ private struct QuizWaitingView: View {
     /// Only near the end; the rest is read when VoiceOver is on the countdown.
     private func speak() async {
         for mark in [30, 10] {
-            guard let start = play.welcome?.startsAt ?? round?.startsAt else { return }
+            guard let start = play.welcome?.opensAt ?? round?.startsAt else { return }
             let wait = start - Int64(mark) * 1000 - store.now
             guard wait > 0 else { continue }
             try? await Task.sleep(for: .milliseconds(wait))
             if Task.isCancelled { return }
-            AccessibilityNotification.Announcement("Starts in \(mark) seconds").post()
+            AccessibilityNotification.Announcement("\(late == nil ? "Starts" : "Opens") in \(mark) seconds").post()
         }
     }
 

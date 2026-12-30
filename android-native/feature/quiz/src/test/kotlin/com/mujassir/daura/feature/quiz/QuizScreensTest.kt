@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -105,6 +106,54 @@ class QuizScreensTest {
         card(QuizCard.of(next(round("joining"), me()), null, "", START - 30_000)!!, START - 30_000)
         see("0:30")
         compose.onNodeWithText("Join").performClick()
+        assertEquals(listOf<Any>(PlayQuiz("r1")), opened)
+    }
+
+    private val running = round("running").copy(questions = 15, current = QuizRound.Current(5, START + 5 * 22_000))
+    private fun late(me: QuizMe? = null, joined: String? = null) = QuizCard.of(next(running, me), joined, "", START + 5 * 22_000)!!
+
+    @Test fun `while the quiz runs the card says how far it is, and one can join late`() {
+        var card by mutableStateOf(late())
+        show { QuizCardView(card, START + 5 * 22_000, times) { opened += it } }
+        see("Quiz is on", "Question 6 of 15", "9 questions left")
+        save("card-late")
+        compose.onNodeWithText("Join late").performClick()
+        card = late(me())
+        compose.onNodeWithText("Join late").performClick()
+        card = late(joined = "r1")
+        miss("Join late")
+        compose.onNodeWithText("Return").performClick()
+        assertEquals("a name first, but not for someone enrolled", listOf<Any>(Routes.Quiz, PlayQuiz("r1"), PlayQuiz("r1")), opened)
+    }
+
+    @Test fun `the card while the quiz runs, with large text`() {
+        show(fontScale = 2f) { QuizCardView(late(), START + 5 * 22_000, times) { opened += it } }
+        see("Question 6 of 15", "9 questions left", "Join late")
+        save("card-late-large")
+    }
+
+    private fun askLate(me: QuizMe?) {
+        phone.answer = { json(DauraJson.encodeToString(next(running, me).copy(serverTime = START + 5 * 22_000))) }
+        runBlocking { phone.quiz.refresh() }
+        show { QuizScreen({}, { opened += it }, phone.model()) }
+        wait("Question 6 of 15 is on")
+        see("Join now and play the 9 questions that are left.", "The questions that are left, and your own report card")
+        miss("Starts in", "All 15")
+    }
+
+    @Test fun `joining late with a name`() {
+        askLate(null)
+        save("join-late")
+        compose.onNode(hasSetTextAction()).performTextInput("Omar")
+        compose.onNodeWithText("Join late").performScrollTo().performClick()
+        compose.waitUntil(5_000) { idle(); opened.isNotEmpty() }
+        assertEquals(listOf<Any>(PlayQuiz("r1")), opened)
+    }
+
+    @Test fun `joining late, enrolled and approved`() {
+        askLate(me(enrolled = true))
+        see("You’re playing as Bilal", "You can win 1st, 2nd or 3rd place")
+        compose.onNodeWithText("Join late").performScrollTo().performClick()
         assertEquals(listOf<Any>(PlayQuiz("r1")), opened)
     }
 
@@ -443,6 +492,16 @@ class QuizScreensTest {
         save("waiting")
     }
 
+    @Test fun `the waiting room of someone who joined late`() {
+        var state by mutableStateOf(state(Stage.Waiting).copy(first = 2, firstOpensAt = phone.clock.now() + 8_000, registered = true))
+        show { Live(state) }
+        see("Your first question opens in", "0:08", "You joined late, so you play the 3 questions that are left: 3 to 5", "20 seconds for each of the 3 questions", "You are not in the prize round this time.")
+        miss("starts in", "every question")
+        save("waiting-late")
+        state = state.copy(first = 4)
+        see("You joined late, so you play the last question", "20 seconds for the question")
+    }
+
     private val telling = listOf("right", "Right", "wrong", "Wrong", "point", "in 2")
 
     @Test fun `a question stays the same page to its end`() {
@@ -675,7 +734,7 @@ class QuizScreensTest {
         show { Live(state) }
         see("The quiz is full")
         state = state(Stage.Refused, problem = LiveState.Problem("closed", ""))
-        see("The quiz has started")
+        see("Joining has closed")
         compose.onNodeWithText("About the quiz").performClick()
         state = state(Stage.Cancelled)
         see("This quiz is cancelled")
@@ -703,6 +762,9 @@ class QuizScreensTest {
         miss("place of", "5th place")
         me = QuizResults.Mine("Omar", points = 30, right = 3, total = 5)
         see("You joined just to play")
+        miss("You joined at")
+        me = QuizResults.Mine("Omar", points = 20, right = 2, total = 3, first = 2)
+        see("You joined at question 3: 2 of 3 right")
         me = null
         see("Maryam")
         miss("Your report card")

@@ -135,6 +135,7 @@ struct QuizResultsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(results.place.map { "\(quizOrdinal($0)) place" } ?? "\(me.points) points").font(.title.weight(.bold)).foregroundStyle(Palette.green)
                 Text(results.place != nil ? "\(results.prizePlayers.map { "of \($0) player\($0 == 1 ? "" : "s") in the prize round" } ?? "in the prize round"), with \(me.points) points" : "\(me.points > 0 ? "Well played" : "Thank you for playing"), \(me.name)").foregroundStyle(Palette.ink)
+                if let late = results.lateness { Text("\(late): \(me.right) of \(me.total) right").font(.subheadline).foregroundStyle(Palette.muted) }
             }
             Divider()
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
@@ -376,6 +377,7 @@ struct QuizReport {
                 Spacer(minLength: 0)
                 Text(verbatim: "Daura").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.green)
             }
+            if let late = results.lateness { Text(verbatim: late).font(.system(size: 11)).foregroundStyle(.secondary) }
             if let me = results.me {
                 HStack(alignment: .top, spacing: 6) {
                     if let place = results.place { fact(quizOrdinal(place), "place") }

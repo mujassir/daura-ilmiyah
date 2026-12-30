@@ -126,6 +126,8 @@ routes exist only when `ENVIRONMENT` is `local` or `test`; never deploy with tho
   with the results, after the end.
 - **The next question** is sent to phones during the 2-second pause, and the first one 2 seconds before the start. The app
   keeps it hidden until it opens, so that a slow connection costs nobody time. It never goes earlier: this is a prize quiz.
+- **Joining late** is possible until the last question opens. A late joiner gets the questions from the next one on, and the result is out of
+  those. A quiz runs to its end also when nobody has joined.
 - **Every question** stays open for the full answer time, however early anyone answers, and the next one opens 2 seconds
   after it closes. The first answer is final. Answers up to half a second late are taken, for slow networks; with none in
   time, the question is missed.

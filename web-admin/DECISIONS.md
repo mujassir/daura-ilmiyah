@@ -202,5 +202,18 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     can be about the next one: the line on the quiz of now stands above it, and deleting changes nothing in that quiz.
     This changes where point 54 shows "Enrolled as {name}". (Asked by the user on 29 December.)
 
+60. People can join late, while the quiz runs. This changes points 16, 29 and the ones that say nobody can join after the start.
+    (Asked by the user, who chose card "B" of the mock-ups, on 30 December.)
+    - The card while the quiz runs: "Quiz is on", "Question 6 of 15", a bar with one part for each question, "9 questions left" and "Join
+      late". Whoever has joined sees the same card with "Return". "Left" does not count the question that is on.
+    - A late joiner plays only the questions that are left, from the next one on, so that each has its whole time. Until it opens they see
+      "Your first question opens in", and which questions they play.
+    - Nobody can join once the last question is on. Then the card is as in points 16 and 29.
+    - Their result is out of the questions they got ("7 of 9"), with "You joined at question 7". The ones before are not missed, and are not in
+      "See all answers", the PDF or the admin's numbers, where they are "Not asked".
+    - Someone approved for the prize round who joins late can still win. The others just play, and give a name first.
+    - A full quiz takes nobody late. A quiz that nobody joined in time runs all the same, so that people can still join.
+    - Places kept for enrolled players are free from the start on.
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

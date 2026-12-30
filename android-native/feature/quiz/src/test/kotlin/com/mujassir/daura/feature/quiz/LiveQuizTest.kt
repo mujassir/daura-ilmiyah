@@ -89,6 +89,19 @@ class LiveQuizTest {
         assertEquals(1, live.state.value.question!!.index)
     }
 
+    @Test fun `joining late, the first question is a later one`() {
+        live.enter("r1")
+        until { table.said.isNotEmpty() }
+        val opens = now + 700
+        table.say("""{"type":"welcome","serverTime":$now,"startsAt":${now - 40_000},"key":"k1","joined":128,"total":5,"languages":["en"],"first":2,"firstOpensAt":$opens,"me":{"name":"Omar","registered":false,"enrolled":false}}""")
+        wait { it.stage == Stage.Waiting }.let { assertEquals(listOf(true, 2, opens), listOf(it.isLate, it.first, it.opensAt)) }
+        // Nothing about a question from before is for this player.
+        shut(null, 1)
+        ahead(2, opens)
+        assertEquals(2, wait { it.stage == Stage.Question }.question!!.index)
+        assertTrue(now >= opens)
+    }
+
     @Test fun `an answer the server got too early is not used up`() {
         enter()
         ahead(0, now)

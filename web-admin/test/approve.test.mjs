@@ -430,7 +430,7 @@ test("both code emails: the code in one piece in each version, right after its l
 test("privacy: addresses on the list are in no history text, no download and no log", async () => {
   await list("private@example.com");
   await app.db.prepare("INSERT INTO rounds (id, starts_at, state, config, questions, players, created_at) VALUES ('over', 1000, 'finished', ?, '[]', 1, 0)").bind(JSON.stringify({ title: "Over" })).run();
-  await app.db.prepare("INSERT INTO results VALUES ('over', 'e', NULL, NULL, 'Guest', 'ios', 0, 0, 0, 0, 0, 0, NULL, NULL)").run();
+  await app.db.prepare("INSERT INTO results VALUES ('over', 'e', NULL, NULL, 'Guest', 'ios', 0, 0, 0, 0, 0, 0, NULL, NULL, 0)").run();
   const csv = await (await app.call("GET", "/admin/api/results/over/csv", { cookie, raw: true })).text();
   assert.match(csv, /Guest/);
   assert.ok(!csv.includes("private@example.com"));

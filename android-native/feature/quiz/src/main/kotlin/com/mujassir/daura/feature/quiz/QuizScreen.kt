@@ -91,6 +91,7 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
     LaunchedEffect(Unit) { model.run("refresh") { model.quiz.refresh() } }
     val round = next?.takeIf { it.on }?.round
     val phase by remember(round) { derivedStateOf { round?.phase(now.value) } }
+    val isLate by remember(round, state.joined) { derivedStateOf { phase == QuizPhase.Running && state.joined != round?.id && round?.canJoinLate(now.value) == true } }
     DauraScreen(next?.name ?: QuizCard.TITLE, onBack) { padding ->
         when {
             next == null -> if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding)) else MessageState("The quiz could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.run("refresh") { model.quiz.refresh() } }
@@ -102,7 +103,8 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
                 if (next.on) DemoButton(onOpen)
                 Problem(model.problem?.message?.takeIf { model.problem?.isOffline != true })
             }
-            phase == QuizPhase.Joining -> JoinPage(padding, model, next, round, now, onOpen)
+            // One page, so that a name being typed stays when the quiz starts.
+            phase == QuizPhase.Joining || isLate -> JoinPage(padding, model, next, round, now, onOpen)
             else -> {
                 val isOpen = phase == QuizPhase.Open
                 val target = next.target(if (isOpen) round.id else next.following?.id.orEmpty())
@@ -156,7 +158,7 @@ private fun Notice(phase: QuizPhase?, hasJoined: Boolean, hasNext: Boolean, isIn
     )
     Text(
         listOfNotNull(
-            when { isReturn -> "Questions missed meanwhile score 0."; phase == QuizPhase.Running -> "Joining has closed. Nobody can join after the start."; phase == QuizPhase.Cancelled -> "The organiser cancelled it."; else -> "Thank you to everyone who played." },
+            when { isReturn -> "Questions missed meanwhile score 0."; phase == QuizPhase.Running -> "Joining has closed."; phase == QuizPhase.Cancelled -> "The organiser cancelled it."; else -> "Thank you to everyone who played." },
             if (!hasNext || isReturn) null else if (isInNext) "You are enrolled for the next one." else "You can enroll for the next one.",
         ).joinToString(" "),
         Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge,
@@ -283,10 +285,10 @@ private fun ColumnScope.Registered(model: QuizModel, next: QuizNext, target: Tar
         Step(StepState.Done, "Email confirmed", "If you win, we contact you at this address.")
         if (target.chosen) {
             Step(StepState.Done, "Approved for the prize round", "You can win 1st, 2nd or 3rd place.")
-            Step(StepState.Next, join, "Be on time. Nobody can join after $start.", isLast = true)
+            Step(StepState.Next, join, "Be on time, to play every question.", isLast = true)
         } else if (isApproving) {
             Step(StepState.Next, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
-            Step(StepState.Later, join, "Be on time. Nobody can join after $start.", isLast = true)
+            Step(StepState.Later, join, "Be on time, to play every question.", isLast = true)
         } else {
             Step(StepState.Next, "Waiting for approval", "You are not in the prize round yet. An admin approves players before $start ${times.comingOn(target.startsAt)}. We email you when you are approved.")
             Step(StepState.Later, join, "Not approved? You still play every question and get your report card.", isLast = true)
@@ -398,7 +400,7 @@ internal fun NameField(name: String, enabled: Boolean = true, onDone: (() -> Uni
     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = if (onDone == null) ImeAction.Next else ImeAction.Done), keyboardActions = KeyboardActions(onDone = onDone?.let { { it() } }),
 )
 
-// The last minute
+// The last minute, and joining late
 
 @Composable
 private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, model: QuizModel, next: QuizNext, round: QuizRound, now: androidx.compose.runtime.State<Long>, onOpen: (Any) -> Unit) {
@@ -408,16 +410,26 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
     var name by rememberSaveable { mutableStateOf(state.name) }
     val wish by model.wish.collectAsStateWithLifecycle()
     val languages = allowed(round.languages)
+    // null before the start.
+    val question by remember(round) { derivedStateOf { if (round.phase(now.value) == QuizPhase.Running) round.questionAt(now.value) else null } }
+    val left = question?.let { round.questions - it }
+    val plays = if (left == null) "All ${count(round.questions, "question")} and your own report card" else "The questions that are left, and your own report card"
     val join = {
         model.quiz.agree(languages)
         if (isRegistered || isIn) onOpen(PlayQuiz(round.id))
         else if (name.isNotBlank()) model.run("name", { onOpen(PlayQuiz(round.id)) }) { model.quiz.named(name) }
     }
     Page(padding, end = {
-        MainButton("Join now", enabled = isRegistered || isIn || name.isNotBlank(), onClick = join)
+        MainButton(if (left == null) "Join now" else "Join late", enabled = isRegistered || isIn || name.isNotBlank(), onClick = join)
         OrganiserNote(next.rules != null) { onOpen(QuizRules) }
     }) {
-        HeroCard {
+        question?.let { number ->
+            HeroCard {
+                Text("Question $number of ${round.questions} is on", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold)
+                QuizProgress(number, round.questions, Modifier.padding(vertical = 14.dp))
+                Text(if (left == 1) "Join now and play the last question." else "Join now and play the $left questions that are left.", style = MaterialTheme.typography.bodyLarge)
+            }
+        } ?: HeroCard {
             Text("Starts in", Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(QuizTimes.countdown(round.startsAt - now.value), Modifier.fillMaxWidth(), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
@@ -426,7 +438,7 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
         if (isRegistered || isIn) DauraCard {
             CardTitle("You’re playing as ${if (isRegistered) next.me?.name else state.name}", Modifier.padding(bottom = 10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Point("All ${count(round.questions, "question")} and your own report card")
+                Point(plays)
                 if (next.me?.of(round.id)?.enrolled == true) Point("You can win 1st, 2nd or 3rd place") else Point("You cannot win a place this time", isGiven = false)
             }
         } else {
@@ -438,7 +450,7 @@ private fun JoinPage(padding: androidx.compose.foundation.layout.PaddingValues, 
             DauraCard {
                 CardTitle("You’re joining just to play", Modifier.padding(bottom = 10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Point("All ${count(round.questions, "question")} and your own report card")
+                    Point(plays)
                     Point("You cannot win a place this time", isGiven = false)
                     Note("To be considered for the prize next time, enroll with your email after the quiz.")
                 }

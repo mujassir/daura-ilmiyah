@@ -77,7 +77,7 @@ private fun alarmSettings(context: Context) = Intent(Settings.ACTION_REQUEST_SCH
 /** The event as the person's own calendar app shows it before it is saved. No permission is needed for that. */
 internal fun calendarEvent(round: RemindedRound, minutes: Long, joining: String) = Intent(Intent.ACTION_INSERT, Events.CONTENT_URI).putExtra(Events.TITLE, round.title)
     .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, round.startsAt).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, round.startsAt + minutes * RemindedRound.MINUTE)
-    .putExtra(Events.DESCRIPTION, "Joining opens at $joining. Nobody can join after the quiz starts.\n${Links.to(Links.QUIZ)}")
+    .putExtra(Events.DESCRIPTION, "Joining opens at $joining. Be there then, to play every question.\n${Links.to(Links.QUIZ)}")
 
 /** When to be reminded of a round. [isStep]: the last step of registering. */
 @Composable
@@ -119,7 +119,7 @@ internal fun RemindersScreen(round: String, isStep: Boolean, onDone: () -> Unit,
         Page(padding, end = { MainButton("Save reminders") { if (hour || ten || joining) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else save() } }) {
             if (isStep) Steps(3)
             BigTitle("When should we remind you?")
-            Note("Be here when joining opens. Nobody can join after the quiz starts.")
+            Note("Be here when joining opens, to play every question.")
             DauraCard {
                 CardTitle(times.comingDay(target.startsAt), Modifier.padding(bottom = 4.dp))
                 Choice("1 hour before", target.startsAt - RemindedRound.HOUR, now, times, hour) { hour = it }
@@ -145,7 +145,7 @@ internal fun RemindersScreen(round: String, isStep: Boolean, onDone: () -> Unit,
     )
     if (isLate) AlertDialog(
         { isLate = false; leave() }, title = { Text("On the minute") },
-        text = { Text("Your reminders are set. For them to come exactly on time, allow Daura to set alarms. Without that they may come a few minutes early or late, and nobody can join after the quiz starts.") },
+        text = { Text("Your reminders are set. For them to come exactly on time, allow Daura to set alarms. Without that they may come a few minutes early or late, and you could miss the first questions.") },
         confirmButton = { TextButton({ isLate = false; leave(); context.open(alarmSettings(context)) }) { Text("Open Settings") } },
         dismissButton = { TextButton({ isLate = false; leave() }) { Text("Not Now") } },
     )
