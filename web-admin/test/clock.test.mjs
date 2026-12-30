@@ -23,7 +23,7 @@ async function world(t, alarms) {
   const it = { enrolled: ["Maryam"], reads: 0, failures: 0, alarmAt: null, alarms, saved, held: null };
   const storage = {
     sql: { exec: (sql, ...values) => {
-      const statement = db.prepare(sql), rows = /^\s*SELECT/i.test(sql) ? statement.all(...values) : (statement.run(...values), []);
+      const statement = db.prepare(sql), rows = /^\s*(SELECT|PRAGMA)/i.test(sql) ? statement.all(...values) : (statement.run(...values), []);
       return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
     } },
     setAlarm: async (at) => { it.alarmAt = at; }, getAlarm: async () => it.alarmAt,
@@ -53,7 +53,7 @@ async function world(t, alarms) {
   for (const name of NAMES) {
     const phone = { name, got: [], send: (text) => phone.got.push({ ...JSON.parse(text), now: Date.now() }), close() {}, attached: name, deserializeAttachment: () => phone.attached, serializeAttachment(id) { phone.attached = id; } };
     sockets.push(phone);
-    it.room.keepEntry({ id: name, keyHash: name, playerId: name, device: randomUUID(), name, platform: "ios", registered: true, enrolled: false });
+    it.room.keepEntry({ id: name, keyHash: name, playerId: name, device: randomUUID(), name, platform: "ios", registered: true, enrolled: false, first: 0 });
   }
   it.room.keep({ id: "round", phase: "ready", startsAt: START, config, questions, index: -1, opensAt: 0, closesAt: 0, until: 0, opened: true });
   await storage.setAlarm(START);

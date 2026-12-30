@@ -172,7 +172,7 @@ final class QuizStore {
         if let change = QuizMoment.change(after: fetched + offset, next: next), now > change + spread { return true }
         switch moment {
         case .joining: return age > 15_000
-        case .playing, .missed: return age > 60_000
+        case .playing, .late, .missed: return age > 60_000
         case .finished(let results, _): return age > (next?.round?.id == results ? 15_000 : 600_000)
         default: return age > 600_000
         }
@@ -182,7 +182,7 @@ final class QuizStore {
     private var isWaitedFor: Bool {
         guard !isShown else { return true }
         switch moment {
-        case .joining, .playing, .missed, .finished: return true
+        case .joining, .playing, .late, .missed, .finished: return true
         default: return false
         }
     }

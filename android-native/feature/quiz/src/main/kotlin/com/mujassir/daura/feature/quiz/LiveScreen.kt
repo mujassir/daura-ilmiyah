@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -141,7 +142,7 @@ internal fun LivePage(
         LiveState.Stage.Finished -> LoadingState(WORKING_OUT)
         LiveState.Stage.Cancelled -> Stopped("This quiz is cancelled", "The organiser cancelled it.", "About the quiz", onNext, onBack)
         LiveState.Stage.Refused -> when (state.problem?.code) {
-            "closed" -> Stopped("The quiz has started", "Nobody can join after the start.", "About the quiz", onNext, onBack)
+            "closed" -> Stopped("Joining has closed", "The last question is on, or the quiz is over.", "About the quiz", onNext, onBack)
             "full" -> Stopped("The quiz is full", "No more players can join this time.", "About the quiz", onNext, onBack)
             "not_open" -> Stopped("Joining is not open yet", state.problem.text, "Try Again", onRetry, onBack)
             // Another name can be given there.
@@ -169,30 +170,34 @@ private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, lang
             val isLow = maxHeight < 480.dp && maxWidth > maxHeight
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = if (isLow) 900.dp else 560.dp).fillMaxWidth().heightIn(min = height).padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
-                    val left = state.startsAt - now.value
+                    val left = state.opensAt - now.value
+                    val starts = if (state.isLate) "Opens" else "Starts"
                     val clockFace: @Composable () -> Unit = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Text("$title starts in", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                            val whole = round?.let { (it.startsAt - it.joinOpensAt).coerceAtLeast(1) } ?: 60_000L
+                            Text(if (state.isLate) "Your first question opens in" else "$title starts in", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                            val whole = round?.let { (if (state.isLate) it.step else it.startsAt - it.joinOpensAt).coerceAtLeast(1) } ?: 60_000L
                             ProgressRing((left.toFloat() / whole).coerceIn(0f, 1f), Gold, Modifier.sizeIn(minWidth = if (isLow) 150.dp else 220.dp, minHeight = if (isLow) 150.dp else 220.dp), 10.dp) {
                                 Text(
-                                    QuizTimes.countdown(left), Modifier.padding(24.dp).semantics { contentDescription = "Starts in ${count(((left.coerceAtLeast(0) + 999) / 1000).toInt(), "second")}" },
+                                    QuizTimes.countdown(left), Modifier.padding(24.dp).semantics { contentDescription = "$starts in ${count(((left.coerceAtLeast(0) + 999) / 1000).toInt(), "second")}" },
                                     style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold,
                                 )
                             }
                             // 30 and 10 seconds before, and no more than that.
-                            Spoken(when ((left + 999) / 1000) { in 26..30 -> "Starts in 30 seconds"; in 6..10 -> "Starts in 10 seconds"; else -> null })
+                            Spoken(when ((left + 999) / 1000) { in 26..30 -> "$starts in 30 seconds"; in 6..10 -> "$starts in 10 seconds"; else -> null })
                         }
                     }
                     val rest: @Composable () -> Unit = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (state.name.isBlank()) "You’re in" else "You’re in, ${state.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                             Text(joined(state.joined), style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.88f))
-                            if (state.registered && !state.enrolled) Text("You are not in the prize round this time. You play every question.", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center)
+                            if (state.registered && !state.enrolled) Text("You are not in the prize round this time." + if (state.isLate) "" else " You play every question.", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.88f), textAlign = TextAlign.Center)
                             if (state.enrolled) Text("You’re in the prize round", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Gold, textAlign = TextAlign.Center)
                             if (!state.isConnected) Lost(Color.White)
                             if (round != null) Column(Modifier.padding(top = 18.dp).fillMaxWidth().background(Color.White.copy(alpha = 0.1f), MaterialTheme.shapes.large).padding(18.dp), Arrangement.spacedBy(12.dp)) {
-                                Rule(Icons.Rounded.Schedule, "${round.answerSeconds} seconds for each of the ${count(round.questions, "question")}")
+                                val total = if (state.total > 0) state.total else round.questions
+                                val mine = total - state.first
+                                if (state.isLate) Rule(Icons.Rounded.PlayArrow, if (mine == 1) "You joined late, so you play the last question" else "You joined late, so you play the $mine questions that are left: ${state.first + 1} to $total")
+                                Rule(Icons.Rounded.Schedule, if (mine == 1) "${round.answerSeconds} seconds for the question" else "${round.answerSeconds} seconds for each of the ${count(mine, "question")}")
                                 Rule(Icons.Rounded.Check, "Your first tap is final")
                                 Rule(Icons.Rounded.EmojiEvents, "${count(round.points, "point")} for each right answer. Speed only separates equal scores.")
                                 Rule(Icons.Rounded.Star, "The right answers and your points come at the end")

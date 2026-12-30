@@ -80,10 +80,11 @@ export async function next(request: Request, env: Env, ctx: ExecutionContext): P
     const state = first.state === "cancelled" ? "cancelled" : now >= first.starts_at ? "running" : now >= opens ? "joining" : "open";
     // Until the round is locked, fewer usable questions than the setting means a shorter round.
     const questions = first.state === "locked" ? config.questions : Math.min(config.questions, (await usableCount(env, config.languages, first.plan?.picked)) || config.questions);
+    const live = state === "joining" || state === "running" ? await room(env, first.id).status() : null;
     round = {
       id: first.id, startsAt: first.starts_at, joinOpensAt: opens, registerClosesAt: opens, state, questions,
       answerSeconds: config.answerSeconds, points: config.points,
-      joined: state === "joining" || state === "running" ? await room(env, first.id).joined() : 0,
+      joined: live?.joined ?? 0, current: state === "cancelled" ? null : live?.current ?? { index: 0, opensAt: first.starts_at },
       languages: config.languages,
     };
   }
@@ -210,7 +211,7 @@ export async function remove(request: Request, env: Env): Promise<Response> {
   return empty();
 }
 
-interface ResultRow { entry_id: string; name: string; registered: number; enrolled: number; points: number; right_count: number; total_ms: number; place: number | null; answers: string | null }
+interface ResultRow { entry_id: string; name: string; registered: number; enrolled: number; points: number; right_count: number; total_ms: number; place: number | null; answers: string | null; /** The position of the first question they got. */ first: number }
 
 export interface Shown { place: number; name: string; points: number; /** In the prize round. False: only shown, because fewer than three prize players had a point. */ prize: boolean }
 
@@ -243,7 +244,7 @@ export async function results(request: Request, env: Env, roundId: string): Prom
   if (!round || round.state === "cancelled" || round.state === "skipped") throw notFound();
   if (round.state !== "finished") throw conflict("not_ready", "The results are not ready yet.");
   const { DB } = env, player = await playerOf(request, env);
-  const columns = "entry_id, name, registered, enrolled, points, right_count, total_ms, place, answers";
+  const columns = "entry_id, name, registered, enrolled, points, right_count, total_ms, place, answers, first";
   const mine = player
     ? await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND player_id = ?2`).bind(roundId, player.id).first<ResultRow>()
     : await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND key_hash = ?2`).bind(roundId, await sha256(given)).first<ResultRow>();
@@ -257,14 +258,14 @@ export async function results(request: Request, env: Env, roundId: string): Prom
   return json({
     roundId, title: round.config!.title, startsAt: round.starts_at, questions: questions.length, prizePlayers: prize!.n, languages: round.config!.languages, winners,
     me: mine && {
-      name: mine.name, registered: !!mine.registered, enrolled: !!mine.enrolled, points: mine.points, right: mine.right_count, total: questions.length,
+      name: mine.name, registered: !!mine.registered, enrolled: !!mine.enrolled, points: mine.points, right: mine.right_count, total: questions.length - mine.first, first: mine.first,
       averageMs: mine.right_count ? Math.round(mine.total_ms / mine.right_count) : null, place: mine.place,
     },
-    // In the order this player had them. Someone who did not play has the round's order.
+    // In the order this player had them, without those from before they joined. Someone who did not play has the round's order.
     review: orderIn(mine ? round.config!.mixed : false, mine?.entry_id ?? "", questions.length).map((question, index) => {
       const { text, options, correct, chapter, lesson } = questions[question]!;
       return { index, text, options, correct, yourChoice: choices[question]?.[0] ?? null, chapter, lesson };
-    }),
+    }).slice(mine?.first ?? 0),
   });
 }
 

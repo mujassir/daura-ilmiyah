@@ -231,7 +231,7 @@ live("nothing tells the right answer, right or wrong, or points before the end",
   await good.until("finished");
 
   const allowed = {
-    welcome: ["joined", "key", "languages", "me", "serverTime", "startsAt", "total", "type"], count: ["joined", "type"], accepted: ["choice", "index", "type"],
+    welcome: ["first", "firstOpensAt", "joined", "key", "languages", "me", "serverTime", "startsAt", "total", "type"], count: ["joined", "type"], accepted: ["choice", "index", "type"],
     question: ["closesAt", "index", "opensAt", "options", "serverTime", "text", "total", "type", "yourChoice"], next: ["closesAt", "index", "opensAt", "options", "serverTime", "text", "total", "type"], closed: ["index", "serverTime", "type", "until", "yourChoice"], finished: ["roundId", "type"],
   };
   for (const { at, ...message } of phones.flatMap((phone) => phone.messages)) {
@@ -316,7 +316,7 @@ live("a late answer is refused, one within the half second is taken", async (app
   assert.deepEqual([me.points, me.right, me.averageMs], [10, 1, 1000], "the late one is missed, and the time stops at the end");
 });
 
-live("a player who lost connection comes back to the right place, others cannot join any more", async (app) => {
+live("a player who lost connection comes back to the right place, others cannot join once the last question is on", async (app) => {
   const round = await app.round({ in: 1, join: 1, questions: 2, answer: 1 }), { right } = await app.key(round.id);
   const device = id(), phone = await app.connect(round.id, { name: "Zainab", device });
   const { key } = await phone.until("welcome");
@@ -339,6 +339,7 @@ live("a player who lost connection comes back to the right place, others cannot 
   assert.deepEqual(third.messages.map((message) => message.type).slice(0, 3), ["welcome", "question", "closed"]);
   assert.equal(third.messages[2].yourChoice, right(first));
 
+  await third.until("question", (message) => message.index === 1);
   assert.equal((await (await app.connect(round.id, { name: "Late" })).until("error")).code, "closed");
   assert.equal((await (await app.connect(round.id, { key: "k_wrong" })).until("error")).code, "unknown_player");
   assert.equal((await (await app.connect(round.id, { token: "q_wrong" })).until("error")).code, "unknown_player");
@@ -365,9 +366,66 @@ live("one entry for each phone and each email, and a full round", async (app) =>
   assert.equal((await (await app.connect(round.id, { name: "www.spam.com" })).until("error")).code, "bad_name");
 });
 
+live("whoever joins late gets the questions that are left, from the next one on, and is scored on those", async (app) => {
+  const round = await app.round({ in: 4, join: 2, questions: 4, answer: 2 }), { right, wrong } = await app.key(round.id);
+  const player = await app.register(round.id, "Maryam", { enroll: true }), now = async () => (await app.call("GET", "/v1/next")).body.round;
+  assert.deepEqual((await now()).current, { index: 0, opensAt: round.startsAt }, "planned, before the start");
+  await wait(Math.max(0, round.startsAt - 1800 - Date.now()));
+  const early = await app.connect(round.id, { name: "Early" }), first = await early.until("question");
+  assert.deepEqual((await now()).current, { index: 0, opensAt: first.opensAt });
+
+  // While the first question is open: the second is theirs, with its whole time.
+  const device = id(), late = await app.connect(round.id, { name: "Late", device }), hello = await late.until("welcome");
+  assert.deepEqual([hello.first, hello.firstOpensAt, hello.total, hello.joined], [1, first.closesAt + 2000, 4, 2]);
+  // Answering what they were not asked does nothing, and coming back keeps their place.
+  late.send({ type: "answer", index: 0, choice: right(first) });
+  assert.equal((await late.until("late")).index, 0);
+  late.close();
+  const back = await app.connect(round.id, { key: hello.key, device });
+  assert.deepEqual([(await back.until("welcome")).first, back.messages.length], [1, 1]);
+
+  // In the pause: the same question, sent ahead at once.
+  await early.until("closed");
+  const prize = await app.connect(round.id, { token: player.token, device: player.device });
+  const { first: from, firstOpensAt, key } = await prize.until("welcome");
+  assert.deepEqual([from, firstOpensAt], [1, first.closesAt + 2000]);
+  assert.equal((await prize.until("next")).index, 1);
+  const seen = [];
+  for (const index of [1, 2, 3]) {
+    const [asked, his] = await Promise.all([prize, back].map((phone) => phone.until("question", (message) => message.index === index)));
+    assert.equal(asked.closesAt - asked.opensAt, 2000);
+    seen.push(asked);
+    prize.send({ type: "answer", index, choice: index === 3 ? wrong(asked) : right(asked) });
+    if (index === 1) back.send({ type: "answer", index, choice: right(his) });
+  }
+  assert.equal((await (await app.connect(round.id, { name: "Too late" })).until("error")).code, "closed");
+  await prize.until("finished");
+  for (const phone of [prize, back]) assert.ok(!phone.messages.some((message) => ["question", "next", "closed"].includes(message.type) && message.index === 0), "nothing of the question before");
+
+  const results = async (token) => (await app.call("GET", `/v1/rounds/${round.id}/results`, { token })).body;
+  const mine = await results(key), his = await results(hello.key);
+  assert.deepEqual([mine.me.first, mine.me.total, mine.me.right, mine.me.points, mine.me.place, mine.questions], [1, 3, 2, 20, 1, 4], "approved, so still in the prize round");
+  assert.deepEqual(mine.review.map((one) => [one.index, one.text.en]), seen.map((asked) => [asked.index, asked.text.en]));
+  assert.deepEqual([his.me.total, his.me.right, his.review.filter((one) => one.yourChoice === null).length], [3, 1, 2]);
+  assert.deepEqual((await app.db.prepare("SELECT name, first, missed FROM results WHERE round_id = ? ORDER BY name").bind(round.id).all()).results,
+    [{ name: "Early", first: 0, missed: 4 }, { name: "Late", first: 1, missed: 2 }, { name: "Maryam", first: 1, missed: 0 }]);
+  const { asked } = await app.db.prepare("SELECT SUM(asked) AS asked FROM questions").first();
+  assert.equal(asked, 4 + 3 + 3, "a question counts as asked only for who got it");
+});
+
+live("a full round takes nobody late, and one that nobody joined in time can still be joined", async (app) => {
+  const round = await app.round({ in: 1, join: 1, max: 1, questions: 2 });
+  await wait(round.startsAt + 300 - Date.now());
+  const phone = await app.connect(round.id, { name: "Ali" });
+  assert.equal((await phone.until("welcome")).first, 1);
+  assert.equal((await (await app.connect(round.id, { name: "Noor" })).until("error")).code, "full");
+  await phone.until("finished");
+  assert.equal((await app.db.prepare("SELECT players FROM rounds WHERE id = ?").bind(round.id).first()).players, 1);
+});
+
 live("a round nobody joined ends quietly, and a cancelled one tells the phones", async (app) => {
-  const quiet = await app.round({ in: 1, join: 1 });
-  await wait(1400);
+  const quiet = await app.round({ in: 1, join: 1, questions: 1 });
+  await wait(4800);
   const row = await app.db.prepare("SELECT state, players FROM rounds WHERE id = ?").bind(quiet.id).first();
   assert.deepEqual(row, { state: "finished", players: 0 });
   assert.notEqual((await app.call("GET", "/v1/next")).body.lastResults, quiet.id);

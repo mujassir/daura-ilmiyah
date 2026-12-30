@@ -9,10 +9,12 @@ export interface Person { id: string; name: string }
 
 /** What is known about the questions that have closed. Each is added once, right after it closed, so that asking for it later costs little. */
 export class Tally {
-  /** How everyone did at each position. Players have the questions in orders of their own, so this is not about one question. */
-  readonly closed: { right: number; wrong: number }[] = [];
-  /** How many had each of the round's questions right. */
+  /** How everyone did at each position. Players have the questions in orders of their own, so this is not about one question. `asked` leaves out
+   * whoever joined later. */
+  readonly closed: { right: number; wrong: number; asked: number }[] = [];
+  /** How many had each of the round's questions right, and how many got it. */
   readonly rightOf: number[];
+  private askedOf: number[];
   private scores = new Map<string, Score>();
   /** The scores one question ago, to see who moved. */
   private before = new Map<string, Score>();
@@ -20,9 +22,12 @@ export class Tally {
 
   constructor(total: number) {
     this.rightOf = Array.from({ length: total }, () => 0);
+    this.askedOf = [...this.rightOf];
   }
 
-  add(rows: Iterable<Row>, questionOf: (entry: string) => number): void {
+  /** `asked` has, for everyone who got a question at this position, which of the round's questions it was. */
+  add(rows: Iterable<Row>, questionOf: (entry: string) => number, asked: number[]): void {
+    for (const question of asked) if (question >= 0) this.askedOf[question]!++;
     this.before = new Map(this.scores);
     this.fastest = null;
     let right = 0, wrong = 0;
@@ -36,7 +41,7 @@ export class Tally {
       this.scores.set(row.entry, { right: score.right + 1, ms: score.ms + row.ms });
       if (!this.fastest || row.ms < this.fastest.ms) this.fastest = { entry: row.entry, ms: row.ms };
     }
-    this.closed.push({ right, wrong });
+    this.closed.push({ right, wrong, asked: asked.length });
   }
 
   /** Everyone of the prize pool who has a place, the first one first. */
@@ -61,8 +66,8 @@ export class Tally {
     return { leader: now && now.id !== then?.id ? now.name : null, fastest: fastest ? { name: fastest, ms: this.fastest!.ms } : null, allRight: all };
   }
 
-  /** The questions that the fewest had right. Only for after the end. */
-  hardest(questions: Asked[], players: number) {
-    return questions.map(({ text }, index) => ({ text, right: this.rightOf[index]! })).filter((one) => one.right < players).sort((a, b) => a.right - b.right).slice(0, 3);
+  /** The questions that the fewest had right, of those who got them. Only for after the end. */
+  hardest(questions: Asked[]) {
+    return questions.map(({ text }, index) => ({ text, right: this.rightOf[index]!, asked: this.askedOf[index]! })).filter((one) => one.right < one.asked).sort((a, b) => a.right / a.asked - b.right / b.asked).slice(0, 3);
   }
 }

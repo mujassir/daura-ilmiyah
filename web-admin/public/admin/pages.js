@@ -656,14 +656,14 @@ async function resultList(box, argument, current, inside) {
     h("div.grid.tiles.four", {}, tile(all.length.toLocaleString("en"), all.length === 1 ? "player" : "players"), tile(String(all.filter((one) => one.enrolled).length), "approved for the prize round"), tile(`${average} of ${here.questions}`, "right on average"),
       winners.length ? tile(winners.map((one) => one.name).join(", "), `${winners.length > 1 ? "share 1st place" : "winner"}, ${winners[0].points} points`) : tile("No winner", "nobody approved had points")),
     list.element,
-    h("p.after", {}, "Only players approved for the prize round with at least one point take a place, whatever points the others have. With equal points, the lower total time on right answers is placed higher. A missed question had no answer in time. Answers are deleted after 30 days."));
+    h("p.after", {}, "Only players approved for the prize round with at least one point take a place, whatever points the others have. With equal points, the lower total time on right answers is placed higher. A missed question had no answer in time. Whoever joined late got only the questions that were left; the ones before are not counted as missed. Answers are deleted after 30 days."));
 }
 
 async function answers(roundId, one) {
   const { answers: list } = await call("GET", `results/${roundId}/${one.id}`);
   firstPage("Answers");
   dialog(`${one.name}’s answers`, list ? table("Answers", [["Question", "strong"], ["Answered"], ["Right answer"], ["Time", "num"]], list.map((row, index) => [
-    h("span", { dir: "auto" }, `${index + 1}. ${row.question}`), row.choice === null ? chip("Missed", "") : h("span", { class: row.right ? "good" : "bad" }, `${row.right ? "✓" : "✗"} ${row.choice}`), row.correct, row.ms === null ? "–" : seconds(row.ms),
+    h("span", { dir: "auto" }, `${index + 1}. ${row.question}`), row.before ? chip("Not asked", "") : row.choice === null ? chip("Missed", "") : h("span", { class: row.right ? "good" : "bad" }, `${row.right ? "✓" : "✗"} ${row.choice}`), row.correct, row.ms === null ? "–" : seconds(row.ms),
   ])) : h("p", {}, "The answers were deleted after 30 days."), (close) => h("button.btn", { type: "button", onclick: close }, "Close"), { wide: true });
 }
 

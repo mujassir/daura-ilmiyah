@@ -12,7 +12,7 @@ test("answers go after 30 days, idle players after 6 months, and people who just
   await run("INSERT INTO rounds (id, starts_at, state, players, created_at) VALUES ('old', ?, 'finished', 2, 0)", old);
   await run("INSERT INTO players VALUES ('p1', 'kept@example.com', 'Kept', 0, ?), ('p2', 'idle@example.com', 'Idle', 0, ?)", old, Date.now() - 200 * 86_400_000);
   for (const [entry, player, place] of [["e1", "p1", 1], ["e2", null, null], ["e3", "p2", 2]]) {
-    await run("INSERT INTO results VALUES ('old', ?, ?, 'k', 'Name', 'ios', 1, 1, 10, 1, 0, 500, ?, '[]')", entry, player, place);
+    await run("INSERT INTO results VALUES ('old', ?, ?, 'k', 'Name', 'ios', 1, 1, 10, 1, 0, 500, ?, '[]', 0)", entry, player, place);
   }
   const worker = await app.mf.getWorker();
   await worker.scheduled({ cron: "*/5 * * * *", scheduledTime: new Date() });

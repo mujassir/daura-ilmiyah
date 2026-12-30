@@ -605,7 +605,7 @@ test("an admin sees a quiz live: joining, each question, and the end", async () 
     assert.ok(!/"text"|"options"|"correct"|hardest/.test(JSON.stringify([before, open, seen.at(-1)])), "no questions before the end");
   }
   assert.deepEqual(seen.map((one) => one.phase), ["pause", "pause", "pause"]);
-  assert.deepEqual(seen[2].closed, [{ right: 2, wrong: 1 }, { right: 1, wrong: 1 }, { right: 1, wrong: 2 }]);
+  assert.deepEqual(seen[2].closed, [{ right: 2, wrong: 1, asked: 3 }, { right: 1, wrong: 1, asked: 3 }, { right: 1, wrong: 2, asked: 3 }]);
   const places = (one) => one.top.map(({ name, place, points, was }) => [name, place, points, was]);
   assert.deepEqual(places(seen[0]), [["Ana", 1, 10, null]], "the guest is not in the prize pool");
   assert.deepEqual(places(seen[2]), [["Bo", 1, 20, seen[1].top.find((one) => one.name === "Bo").place], ["Ana", 2, 10, seen[1].top.find((one) => one.name === "Ana").place]]);
@@ -622,6 +622,28 @@ test("an admin sees a quiz live: joining, each question, and the end", async () 
   // A day later it is gone, also for a quiz that was never held.
   await app.db.prepare("UPDATE rounds SET ends_at = ? WHERE id = ?").bind(Date.now() - 86_400_000, round.id).run();
   for (const id of [round.id, "none", (await app.round({ in: 3600 })).id]) assert.equal((await api("GET", `quizzes/${id}/live`)).status, 404);
+});
+
+test("an admin sees a quiz live that people join late: every share is of those who got the question", async () => {
+  const round = await app.round({ in: 1, join: 1, questions: 3, answer: 2 }), live = async () => (await api("GET", `quizzes/${round.id}/live`)).body;
+  const { right } = await app.key(round.id);
+  await wait(round.startsAt + 300 - Date.now());
+  const first = await app.connect(round.id, { name: "First" });
+  assert.equal((await first.until("welcome")).first, 1);
+  const alone = await live();
+  assert.deepEqual([alone.phase, alone.joined, alone.asked, alone.closed], ["question", 1, 0, []]);
+
+  const asked = await first.until("question", (one) => one.index === 1), second = await app.connect(round.id, { name: "Second" });
+  assert.equal((await second.until("welcome")).first, 2);
+  first.send({ type: "answer", index: 1, choice: right(asked) });
+  await first.until("accepted");
+  const open = await live();
+  assert.deepEqual([open.joined, open.asked, open.answered, open.closed], [2, 1, 1, [{ right: 0, wrong: 0, asked: 0 }]]);
+
+  await first.until("finished");
+  const end = await live();
+  assert.deepEqual(end.closed, [{ right: 0, wrong: 0, asked: 0 }, { right: 1, wrong: 0, asked: 1 }, { right: 0, wrong: 0, asked: 2 }]);
+  assert.deepEqual([end.hardest.reduce((sum, one) => sum + one.asked - one.right, 0), end.hardest.every((one) => one.right < one.asked)], [2, true]);
 });
 
 test("signing out ends the session", async () => {

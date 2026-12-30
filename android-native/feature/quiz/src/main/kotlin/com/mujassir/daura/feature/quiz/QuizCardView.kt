@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,9 +73,6 @@ internal fun LearnCard(modifier: Modifier, onOpen: (Any) -> Unit, model: QuizMod
     card?.let { QuizCardView(it, now.value, rememberTimes(model.quiz.clock), modifier, live.question?.index?.takeIf { live.isOn }, state.next?.alsoRegistered, inviting, state.named, onOpen) }
 }
 
-/** The round's question now, by its own times: this phone may not be connected. */
-internal fun QuizRound.questionAt(now: Long) = if (length == 0L) 1 else ((now - startsAt) / step).toInt().coerceIn(0, questions - 1) + 1
-
 @Composable
 internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier: Modifier = Modifier, question: Int? = null, /** Another quiz the player is registered for. */ also: MyRound? = null, inviting: Inviting = Inviting(), /** Quizzes enrolled for with a name only, and that name. */ named: Map<String, String> = emptyMap(), onOpen: (Any) -> Unit) {
     val nextOne = { at: Long -> "Next one: ${times.comingDay(at, inSentence = true)}" }
@@ -88,7 +86,9 @@ internal fun QuizCardView(card: QuizCard, now: Long, times: QuizTimes, modifier:
             "Starts in ${QuizTimes.countdown(card.round.startsAt - now)}", if (card.registered) joined(card.round.joined) else "Just play, without the prize", "Join", modifier, isNow = true, note = note,
             // Registered, there is nothing to ask.
         ) { onOpen(if (card.registered) PlayQuiz(card.round.id) else Routes.Quiz) }
-        is QuizCard.Return -> Small("Quiz is on", "Question ${question?.plus(1) ?: card.round.questionAt(now)} of ${card.round.questions}", "Return", modifier, isNow = true, note = note) { onOpen(PlayQuiz(card.round.id)) }
+        is QuizCard.Return -> Running(question?.plus(1) ?: card.round.questionAt(now), card.round.questions, "Return", modifier, note) { onOpen(PlayQuiz(card.round.id)) }
+        // Enrolled, there is nothing to ask. Others give a name first.
+        is QuizCard.Late -> Running(card.round.questionAt(now), card.round.questions, "Join late", modifier, note) { onOpen(if (card.registered) PlayQuiz(card.round.id) else Routes.Quiz) }
         is QuizCard.Between -> Small(
             if (card.why == QuizCard.Between.Why.Running) "Quiz is on" else "This quiz is cancelled",
             card.next?.let { nextOne(it.startsAt) } ?: if (card.why == QuizCard.Between.Why.Running) "Joining has closed" else ANNOUNCED,
@@ -162,6 +162,32 @@ private fun Invited(card: QuizCard.Invited, times: QuizTimes, modifier: Modifier
 private fun Link(link: Pair<String, () -> Unit>?, modifier: Modifier = Modifier) {
     if (link != null) TextButton(link.second, modifier, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(link.first, textDecoration = TextDecoration.Underline) }
 }
+
+/** While the quiz runs: how far it is, and the way in. */
+@Composable
+private fun Running(question: Int, total: Int, action: String, modifier: Modifier, note: String?, onOpen: () -> Unit) = HeroCard(modifier) {
+    val figures = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Text("Quiz is on", Modifier.padding(end = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Question $question of $total", style = figures, color = Color.White.copy(alpha = 0.88f))
+    }
+    QuizProgress(question, total, Modifier.padding(vertical = 14.dp))
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(questionsLeft(question, total), Modifier.padding(end = 12.dp), style = figures, fontWeight = FontWeight.Medium)
+        Button(onOpen, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(Gold, OnGold)) { Text(action, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+    }
+    AlsoLine(note)
+}
+
+internal fun questionsLeft(question: Int, total: Int) = (total - question).let { if (it <= 0) "Last question" else "${count(it, "question")} left" }
+
+/** One part for each question: those that were, the one that is on, and those that are left. The words beside it say the same. */
+@Composable
+internal fun QuizProgress(question: Int, total: Int, modifier: Modifier = Modifier) =
+    // With very many the gaps would leave nothing of the parts.
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(if (total > 30) 1.dp else 3.dp)) {
+        for (number in 1..total) Box(Modifier.weight(1f).height(7.dp).background(if (number == question) Gold else Color.White.copy(alpha = if (number < question) 0.6f else 0.2f), CircleShape))
+    }
 
 /** [isNow]: the button is gold, as it does not wait. */
 @Composable

@@ -128,7 +128,7 @@ struct QuizPlay: Equatable {
     /// Something should have come by now, so the connection may be dead without saying so.
     func isOverdue(now: Int64) -> Bool {
         switch phase {
-        case .waiting: welcome.map { now > $0.startsAt + 3000 } ?? false
+        case .waiting: welcome.map { now > $0.opensAt + 3000 } ?? false
         case .question: question.map { now > $0.closesAt + 4000 } ?? false
         case .closed: closed.map { now > $0.until + 3000 } ?? false
         default: false

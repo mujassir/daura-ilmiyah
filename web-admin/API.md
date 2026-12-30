@@ -1,6 +1,6 @@
 # Daura Live Quiz: API between the server and the apps
 
-Contract version 12. The server, the iOS app and the Android app are all built against this file.
+Contract version 13. The server, the iOS app and the Android app are all built against this file.
 A change is agreed with the coordinating session first, and then made here, before any code uses it.
 
 - Times are integer milliseconds since 1970 UTC. The apps count down with `serverTime`, never the phone's clock.
@@ -25,6 +25,10 @@ Notes on version 12:
   for version 11 needs no change. `index` in `question`, `next`, `closed`, `answer`, `accepted`, `late` and `review` is the
   position for that player: 0 is the first question they see, not the same question for everyone.
 
+Notes on version 13:
+- Someone can join while the round runs, until its last question opens (decision 68). New: `round.current`, `first` and `firstOpensAt`
+  in `welcome`, `me.first` in the results. An app without them sees no change: it offers no late joining, as before.
+
 ## HTTP
 
 ### `GET /v1/next` (Bearer optional)
@@ -33,7 +37,7 @@ Notes on version 12:
   rules: {en?,ur?,roman?} | null,
   round: { id, startsAt, joinOpensAt, registerClosesAt,
            state: "open"|"joining"|"running"|"finished"|"cancelled",
-           questions, answerSeconds, points, joined, languages } | null,
+           questions, answerSeconds, points, joined, current: { index, opensAt } | null, languages } | null,
   following: { id, startsAt, languages } | null,
   lastResults: <round id> | null, lastResultsStartsAt | null,
   me: { name, email, registered, enrolled, followingRegistered, invited, approvesAt|null,
@@ -49,6 +53,9 @@ Notes on version 12:
 - `me.registered` and `me.enrolled` are about `round`. Careful: people read "enrolled" for `registered`, and
   "approved" for `enrolled` (decision 45). The field names stay. `rules` are the prize rules, null until an admin writes them.
 - `round.joined` is how many have joined; 0 before joining opens.
+- `round.current` is the question that is on, and when it opened; in the pause still the one before; before the start the first one, with
+  `startsAt`. The card counts on from it by `answerSeconds` + 2 seconds. A player can join late while `index + 1 < questions`. Null for a
+  cancelled round. Missing (an older server) means that nobody can join after the start.
 - `round` is null while no quiz is planned, also with `on: true`: an admin can plan several quizzes, on any
   dates, and `round` is the earliest that has not ended. `following` is
   only set while a cancelled round is still shown and a new one is planned.
@@ -76,7 +83,7 @@ Errors: `invalid` 400, `too_many` 429, `email_failed` 502, `not_configured` 503.
 ```
 { roundId, title, startsAt, questions, prizePlayers, languages,
   winners: [{ place, name, points, prize }],
-  me: { name, registered, enrolled, points, right, total, averageMs|null, place|null } | null,
+  me: { name, registered, enrolled, points, right, total, first, averageMs|null, place|null } | null,
   review: [{ index, text:{en,ur,roman}, options:[{id, text:{en,ur,roman}}],
              correct, yourChoice|null, chapter, lesson|null }] }
 ```
@@ -84,7 +91,8 @@ Errors: `invalid` 400, `too_many` 429, `email_failed` 502, `not_configured` 503.
 have a point, the spots that are left hold the best of the other players with `prize: false`: shown after the prize players and
 marked "Just playing", with the spot as `place`, but their own `me.place` stays null. A missing `prize` (an older server) means
 true. `prizePlayers` is how many enrolled players took part, for "5th place of 42". `averageMs` is over right answers. `place` is null unless enrolled with at least one point. `chapter` is 1 to 11; `lesson` is the lesson id in the
-app's Learn Salah book file. `review` is in the order this player had the questions, and `index` is the position in it. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
+app's Learn Salah book file. `review` is in the order this player had the questions, and `index` is the position in it. `me.first` is the position of the first question they got: 0, or more for someone who joined late.
+`me.total` and `review` then leave out the questions before it, and `questions` is still all of the round. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
 
 ### `POST /v1/report` `{roundId, name, device}` -> 204
 Reports a name others can see.
@@ -99,7 +107,7 @@ The app speaks first:
 
 From the server:
 ```
-{ type:"welcome", serverTime, startsAt, key, joined, total, languages, me:{name,registered,enrolled} }
+{ type:"welcome", serverTime, startsAt, key, joined, total, languages, first, firstOpensAt|null, me:{name,registered,enrolled} }
 { type:"count", joined }
 { type:"question", serverTime, index, total, text:{..}, options:[{id,text:{..}}], opensAt, closesAt, yourChoice|null }
 { type:"accepted", index, choice }
@@ -110,6 +118,9 @@ From the server:
 { type:"cancelled" }
 { type:"error", code, message }      then closes
 ```
+- Joining is possible until the last question opens. Whoever joins after the start gets the questions from the next one on, each with its
+  whole time: `first` is the `index` of their first question, and `firstOpensAt` when it opens, null once it has. They are told nothing of
+  the ones before. After that `closed` is the error, also for a round that is over.
 - Nothing sent during the round says whether an answer was right, which one is right, or how many points anyone has.
   Those come only from `results`, after `finished`. `until` is when the next question opens, or when the round finishes.
 - Every question stays open for the full `answerSeconds`, however early anyone answers. No answer by `closesAt` is a missed
@@ -117,7 +128,7 @@ From the server:
 - The next question always opens 2 seconds after `closesAt`, whenever anyone answered. With 10 seconds: at 12, every time.
   After the last question, `finished` comes after the same 2 seconds. The pause is fixed, not a setting.
 - `next` is the coming question, sent ahead so that it is on the phone when it opens: right after `closed`, and for the first
-  question 2 seconds before `startsAt`, or after `welcome` for someone who joins later than that. Never earlier. The app keeps it
+  question 2 seconds before `startsAt`, or after `welcome` for someone who joins in the pause or in those 2 seconds. Never earlier. The app keeps it
   hidden, also from screen readers, and shows it at `opensAt` by server time.
 - `question` still comes at `opensAt` and always wins: same `index` replaces what `next` gave, times included, without
   resetting the screen or an answer. An app without a `next` shows the question when `question` comes.

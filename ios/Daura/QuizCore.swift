@@ -81,6 +81,16 @@ struct QuizNext: Codable, Equatable {
         var points: Int
         var joined: Int?
         var languages: [String]?
+        /// The question that is on, counted from 0, and when it opened. Before the start it is the first one.
+        struct Current: Codable, Equatable { var index: Int; var opensAt: Int64 }
+        /// Missing from an older server, which lets nobody join after the start.
+        var current: Current?
+
+        /// The question that is on at this time, counted from 1.
+        func question(at now: Int64) -> Int {
+            let (index, opened) = current.map { ($0.index, $0.opensAt) } ?? (0, startsAt)
+            return min(max(1, index + Int(max(0, now - opened) / max(1, each)) + 1), max(1, questions))
+        }
 
         /// The pause after each question is fixed. Only the card and the calendar reckon with it: a round goes by what the server says.
         static let pause: Int64 = 2000
@@ -192,6 +202,8 @@ struct QuizResults: Codable, Equatable {
         var total: Int
         var averageMs: Double?
         var place: Int?
+        /// The position of the first question they got: 0, or more for someone who joined late. `total` counts from there.
+        var first: Int?
     }
     struct Review: Codable, Equatable, Identifiable {
         var index: Int
@@ -220,6 +232,8 @@ struct QuizResults: Codable, Equatable {
     var wrong: Int { max(0, (me?.total ?? 0) - (me?.right ?? 0) - missed) }
     /// The place to tell of. Nobody wins without a right answer, though the server counts places for them too.
     var place: Int? { me.flatMap { $0.points > 0 ? $0.place : nil } }
+    /// For someone who joined late.
+    var lateness: String? { me?.first.flatMap { $0 > 0 ? "You joined at question \($0 + 1)" : nil } }
     /// Instead of the winners, when there are none.
     var nobody: String { (prizePlayers ?? 0) > 0 ? "Nobody won this time: no prize player had a right answer." : "There were no prize players in this quiz." }
 }
@@ -252,6 +266,18 @@ struct QuizWelcome: Decodable, Equatable {
     var total: Int
     var languages: [String]?
     var me: Me
+    /// The position of this player's first question: more than 0 for someone who joined late.
+    var first: Int?
+    /// When that opens, until it has.
+    var firstOpensAt: Int64?
+
+    var opensAt: Int64 { firstOpensAt ?? startsAt }
+    /// What someone who joined late plays: "7 to 15".
+    var lateWords: String? {
+        guard let first, first > 0, first < total else { return nil }
+        let left = total - first
+        return left == 1 ? "You joined late, so you play the last question" : "You joined late, so you play the \(left) questions that are left: \(first + 1) to \(total)"
+    }
 }
 
 enum QuizMessage: Equatable {
@@ -471,7 +497,9 @@ enum QuizMoment: Equatable {
     case joining(QuizTarget, registered: Bool, joined: Int)
     /// Running, and this device joined.
     case playing(round: String, question: Int, total: Int)
-    /// Running, and this device did not join.
+    /// Running, and this device can still join, for the questions after this one.
+    case late(QuizTarget, registered: Bool, question: Int, total: Int)
+    /// Running, and this device did not join. It is too late for that now.
     case missed(next: QuizTarget?, registered: Bool)
     /// Over not long ago, and its results not opened here yet.
     case finished(results: String, next: QuizTarget?)
@@ -494,9 +522,12 @@ enum QuizMoment: Equatable {
             if round.state == .finished || now >= round.endsAt + slack {
                 (target, isRegistered, isEnrolled) = (after, isAfterRegistered, false)
             } else if now >= round.startsAt || round.state == .running {
-                guard memory.joined.contains(round.id) else { return .missed(next: after, registered: isAfterRegistered) }
-                let number = memory.question ?? Int((now - round.startsAt) / max(1, round.each)) + 1
-                return .playing(round: round.id, question: min(max(1, number), round.questions), total: round.questions)
+                let number = round.question(at: now)
+                guard memory.joined.contains(round.id) else {
+                    if round.current != nil, number < round.questions { return .late(coming, registered: isRegistered, question: number, total: round.questions) }
+                    return .missed(next: after, registered: isAfterRegistered)
+                }
+                return .playing(round: round.id, question: min(max(1, memory.question ?? number), round.questions), total: round.questions)
             } else if now >= round.joinOpensAt {
                 return .joining(coming, registered: isRegistered, joined: round.joined ?? 0)
             }
@@ -590,7 +621,7 @@ struct QuizReminder: Equatable, Identifiable {
             guard isOn, time > now else { return nil }
             let body = switch kind {
             case .hour: "Starts in 1 hour, at \(start). Joining opens at \(opens)."
-            case .tenMinutes: "Starts in 10 minutes, at \(start). Nobody can join after that."
+            case .tenMinutes: "Starts in 10 minutes, at \(start). Be there to play every question."
             case .joining: "Joining is open. The quiz starts at \(start)."
             }
             return QuizReminder(round: round.id, sound: choice.sound, kind: kind, time: time, title: title, body: body)

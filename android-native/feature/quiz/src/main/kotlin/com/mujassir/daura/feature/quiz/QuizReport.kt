@@ -123,7 +123,8 @@ internal class QuizReport(
         val quiz = PaperText(title.noted(), if (who == null) 22f else 14f, width, bold = true, lines = 2)
         val day = PaperText(times.date(results.startsAt).noted(), 11f, width, PaperColors.soft, lines = 2, smallest = 1f)
         val app = PaperText("Daura", 14f, 80f, PaperColors.green, bold = true, align = Layout.Alignment.ALIGN_OPPOSITE)
-        val texts = listOfNotNull(who, quiz, day)
+        val late = me?.lateness?.let { PaperText(it.noted(), 11f, width, PaperColors.soft, lines = 2, smallest = 1f) }
+        val texts = listOfNotNull(who, quiz, day, late)
         val high = texts.sumOf { it.height + 3.0 }.toFloat()
         return ReportBlock(high + 14) { canvas ->
             var y = 0f

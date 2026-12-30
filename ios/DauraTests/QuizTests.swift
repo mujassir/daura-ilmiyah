@@ -187,6 +187,51 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(try moment(start - minute, json(state: "cancelled")), .cancelled(next: after, registered: false))
     }
 
+    /// Whoever did not join can still do so until the last question is on.
+    func testCardForJoiningLate() throws {
+        func text(_ index: Int, _ opensAt: Int64, me: String = "null", state: String = "running") -> String {
+            json(state: state, me: me).replacingOccurrences(of: #""later":"ignored""#, with: #""current":{"index":\#(index),"opensAt":\#(opensAt)}"#)
+        }
+        let round = try XCTUnwrap(next(json()).target), after = try next(json()).followingTarget
+        // The server was last asked before the start.
+        XCTAssertEqual(try moment(start, text(0, start, state: "joining")), .late(round, registered: false, question: 1, total: 25))
+        XCTAssertEqual(try moment(start + 5 * 24_000, text(0, start, me: me(true))), .late(round, registered: true, question: 6, total: 25))
+        // Held up by a minute: the server's word counts, and time goes on from there.
+        let held = start + 5 * 24_000 + minute
+        XCTAssertEqual(try moment(held + 23_999, text(5, held)), .late(round, registered: false, question: 6, total: 25))
+        XCTAssertEqual(try moment(held + 24_000, text(5, held)), .late(round, registered: false, question: 7, total: 25))
+        XCTAssertEqual(try moment(held, text(5, held), joined: ["r1"]), .playing(round: "r1", question: 6, total: 25))
+        XCTAssertEqual(try moment(start + 24 * 24_000 - 1, text(0, start)), .late(round, registered: false, question: 24, total: 25))
+        XCTAssertEqual(try moment(start + 24 * 24_000, text(0, start)), .missed(next: after, registered: false))
+        XCTAssertEqual([1, 24, 25].map { QuizProgress.left($0, of: 25) }, ["24 questions left", "1 question left", "Last question"])
+    }
+
+    func testJoiningLate() throws {
+        func welcome(_ more: String) throws -> QuizWelcome {
+            let read = QuizMessage.read(#"{"type":"welcome","serverTime":5,"startsAt":1000,"key":"k","joined":3,"total":15,"me":{"name":"Omar","registered":false,"enrolled":false}\#(more)}"#)
+            guard case .welcome(let welcome) = read?.message else { throw CocoaError(.coderReadCorrupt) }
+            return welcome
+        }
+        let late = try welcome(#","first":6,"firstOpensAt":90000"#)
+        XCTAssertEqual(late.lateWords, "You joined late, so you play the 9 questions that are left: 7 to 15")
+        XCTAssertEqual(try welcome(#","first":14,"firstOpensAt":90000"#).lateWords, "You joined late, so you play the last question")
+        XCTAssertNil(try welcome("").lateWords)
+        XCTAssertNil(try welcome(#","first":0,"firstOpensAt":1000"#).lateWords)
+        XCTAssertEqual(try welcome("").opensAt, 1000)
+        var play = QuizPlay()
+        play.hear(.welcome(late))
+        // Waiting for a first question that is still to come is no lost connection.
+        XCTAssertFalse(play.isOverdue(now: 92_000))
+        XCTAssertTrue(play.isOverdue(now: 94_000))
+        // A word about a question from before is not for this player.
+        play.hear(.closed(QuizClosed(index: 5, yourChoice: nil, until: 90_000)))
+        XCTAssertEqual(play.phase, .waiting)
+
+        let results = QuizResults(roundId: "r1", title: "Q", startsAt: 0, questions: 15, winners: [], me: .init(name: "Omar", registered: false, enrolled: false, points: 70, right: 7, total: 9, first: 6), review: [])
+        XCTAssertEqual(results.lateness, "You joined at question 7")
+        XCTAssertEqual(results.wrong, 2)
+    }
+
     func testServerIsAskedWhenTheCardChanges() throws {
         let next = try next(json())
         XCTAssertEqual(QuizMoment.change(after: start - 86_400_000, next: next), start - minute)

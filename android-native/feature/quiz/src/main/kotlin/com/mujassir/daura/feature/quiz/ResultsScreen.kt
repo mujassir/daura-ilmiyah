@@ -183,6 +183,7 @@ private fun ReportCard(me: QuizResults.Mine, results: QuizResults, isSharing: Bo
     val place = me.won
     Text(if (place != null) "${ordinal(place)} place" else count(me.points, "point"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Daura.colors.green)
     Text(if (place == null) (if (me.points > 0) "Well played, ${me.name}" else "Thank you for playing, ${me.name}") else if (players != null) "of ${count(players, "player")} in the prize round" else "in the prize round", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.ink)
+    me.lateness?.let { Text("$it: ${me.right} of ${me.total} right", style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted) }
     HorizontalDivider(Modifier.padding(vertical = 14.dp), color = Daura.colors.line)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Arrangement.spacedBy(12.dp)) {
         if (place != null) Fact("${me.points}", if (me.points == 1) "point" else "points")

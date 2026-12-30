@@ -9,7 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 
-// What the quiz server and the app say to each other (`web-admin/API.md`, version 11). Times are the server's, in
+// What the quiz server and the app say to each other (`web-admin/API.md`, version 13). Times are the server's, in
 // milliseconds since 1970. Fields and messages this version does not know are ignored.
 
 @Serializable
@@ -53,7 +53,11 @@ internal val QuizNext.alsoRegistered: MyRound? get() {
 data class QuizRound(
     val id: String, val startsAt: Long, val joinOpensAt: Long, val registerClosesAt: Long, val state: String = "open", val questions: Int = 0, val answerSeconds: Int = 0,
     val points: Int = 0, val joined: Int = 0, val languages: List<String> = emptyList(),
+    /** The question that is on; before the start the first one. A server before version 13 does not say, and lets nobody join after the start. */
+    val current: Current? = null,
 ) {
+    /** [index] counts from 0. */
+    @Serializable data class Current(val index: Int, val opensAt: Long)
     /** About how long a question takes with the pause after it. Only for the card and the calendar: a live round goes by what the server says. */
     val step: Long get() = answerSeconds * 1000L + 2_000
     /** About how long the questions take, from the start. */
@@ -104,7 +108,9 @@ data class QuizResults(
 
     /** [prize] false: not in the prize round, and only shown because fewer than three prize players had a point. An older server says nothing. */
     @Serializable data class Winner(val place: Int, val name: String, val points: Int, val prize: Boolean = true)
-    @Serializable data class Mine(val name: String = "", val registered: Boolean = false, val enrolled: Boolean = false, val points: Int = 0, val right: Int = 0, val total: Int = 0, val averageMs: Long? = null, val place: Int? = null)
+    @Serializable data class Mine(val name: String = "", val registered: Boolean = false, val enrolled: Boolean = false, val points: Int = 0, val right: Int = 0, val total: Int = 0, val averageMs: Long? = null, val place: Int? = null, /** The position of the first question they got: more than 0 after joining late. [total] counts from there. */ val first: Int = 0) {
+        val lateness: String? get() = if (first > 0) "You joined at question ${first + 1}" else null
+    }
     @Serializable data class Reviewed(val index: Int, val text: QuizText, val options: List<QuizOption>, val correct: String, val yourChoice: String? = null, val chapter: Int = 0, val lesson: String? = null)
 }
 
@@ -112,7 +118,7 @@ data class QuizResults(
 
 /** What the server says during a round. */
 internal sealed interface LiveMessage {
-    @Serializable data class Welcome(val serverTime: Long, val startsAt: Long, val key: String, val joined: Int = 0, val total: Int = 0, val languages: List<String> = emptyList(), val me: Player? = null) : LiveMessage
+    @Serializable data class Welcome(val serverTime: Long, val startsAt: Long, val key: String, val joined: Int = 0, val total: Int = 0, val languages: List<String> = emptyList(), val me: Player? = null, /** The position of this player's first question, more than 0 after joining late, and when it opens, until it has. */ val first: Int = 0, val firstOpensAt: Long? = null) : LiveMessage
     @Serializable data class Player(val name: String = "", val registered: Boolean = false, val enrolled: Boolean = false)
     @Serializable data class Count(val joined: Int) : LiveMessage
     @Serializable data class Question(

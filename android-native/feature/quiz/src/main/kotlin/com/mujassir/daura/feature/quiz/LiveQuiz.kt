@@ -32,10 +32,15 @@ data class LiveState(
     val isConnected: Boolean = false,
     val startsAt: Long = 0, val joined: Int = 0, val total: Int = 0, /** Empty until the server says which. */ val languages: List<String> = emptyList(), val name: String = "", val enrolled: Boolean = false, /** With a confirmed email. Only [enrolled] says that an admin approved them for the prize. */ val registered: Boolean = false,
     val question: LiveQuestion? = null,
+    /** The position of this player's first question, more than 0 after joining late, and when it opens, until it has. */
+    val first: Int = 0, val firstOpensAt: Long? = null,
     /** Why the server did not let this phone in, in its own words. */
     val problem: Problem? = null,
 ) {
     enum class Stage { Idle, /** Not let in yet. */ Entering, Waiting, Question, Finished, Cancelled, Refused }
+    /** When this player's first question opens. */
+    val opensAt get() = firstOpensAt ?: startsAt
+    val isLate get() = first > 0
     data class Problem(val code: String, val text: String)
     val isOn get() = stage == Stage.Entering || stage == Stage.Waiting || stage == Stage.Question
 }
@@ -209,6 +214,7 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                         // A question already on the screen stays until the server sends the one that is on now.
                         stage = if (it.stage == LiveState.Stage.Entering) LiveState.Stage.Waiting else it.stage, isConnected = true, startsAt = message.startsAt, joined = message.joined,
                         total = message.total, languages = message.languages, name = message.me?.name ?: it.name, enrolled = message.me?.enrolled ?: it.enrolled, registered = message.me?.registered ?: it.registered,
+                        first = message.first, firstOpensAt = message.firstOpensAt,
                     )
                 }
             }

@@ -93,8 +93,14 @@ struct QuizCard: View {
                 store.open()
             }
         case .playing(let round, let question, let total):
-            small("Quiz is on", "Question \(question) of \(total)", "Return", isNow: true) {
+            running(question, of: total, "Return") {
                 store.join(round)
+                store.open()
+            }
+        case .late(let round, let registered, let question, let total):
+            running(question, of: total, "Join late") {
+                // Enrolled, there is nothing to ask. Others give a name first.
+                if registered { store.join(round.id) }
                 store.open()
             }
         case .missed(let next, let registered):
@@ -140,6 +146,27 @@ struct QuizCard: View {
         round.id == store.next?.round?.id ? store.next?.me?.registered ?? false : store.next?.me?.followingRegistered ?? false
     }
 
+    /// While the quiz runs: how far it is, and the way in.
+    private func running(_ question: Int, of total: Int, _ action: String, tap: @escaping () -> Void) -> some View {
+        HeroCard(patternOffset: CGSize(width: 160, height: -30)) {
+            let isLarge = textSize.isAccessibilitySize
+            let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            line {
+                Text("Quiz is on").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                if !isLarge { Spacer(minLength: 0) }
+                Text("Question \(question) of \(total)").font(.subheadline.monospacedDigit()).opacity(0.88)
+            }
+            QuizProgress(question: question, total: total).padding(.vertical, 8)
+            line {
+                Text(QuizProgress.left(question, of: total)).font(.subheadline.weight(.medium).monospacedDigit())
+                if !isLarge { Spacer(minLength: 0) }
+                pill(action, isNow: true, tap: tap)
+            }
+            also
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func small(_ title: String, _ line: String, _ action: String?, isNow: Bool = false, spoken: String? = nil, last: String? = nil,
                        register: QuizTarget? = nil, tap: @escaping () -> Void) -> some View {
         HeroCard(patternOffset: CGSize(width: 160, height: -30)) {
@@ -175,6 +202,28 @@ struct QuizCard: View {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.goldOnGreen).underline().frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// One part for each question: those that were, the one that is on, and those that are left.
+struct QuizProgress: View {
+    var question: Int
+    var total: Int
+
+    static func left(_ question: Int, of total: Int) -> String {
+        let left = max(0, total - question)
+        return left == 0 ? "Last question" : "\(left) question\(left == 1 ? "" : "s") left"
+    }
+
+    var body: some View {
+        // With very many the gaps would leave nothing of the parts.
+        HStack(spacing: total > 30 ? 1 : 3) {
+            ForEach(1...max(1, total), id: \.self) { number in
+                Capsule().fill(number == question ? Palette.goldOnGreen : .white.opacity(number < question ? 0.6 : 0.2))
+            }
+        }
+        .frame(height: 7)
+        .accessibilityHidden(true)
     }
 }
 
@@ -374,12 +423,10 @@ struct QuizScreen: View {
             switch moment {
             case .open(let round): QuizChooseView(round: round, path: $path)
             case .registered(let round, let enrolled): QuizRegisteredView(round: round, isEnrolled: enrolled, isJoining: false, path: $path)
-            case .joining(let round, let registered, _):
-                if registered {
-                    QuizRegisteredView(round: round, isEnrolled: store.next?.me?.enrolled ?? false, isJoining: true, path: $path)
-                } else {
-                    QuizJoinView(round: round)
-                }
+            case .joining(let round, true, _):
+                QuizRegisteredView(round: round, isEnrolled: store.next?.me?.enrolled ?? false, isJoining: true, path: $path)
+            // One page, so that a name being typed stays when the quiz starts.
+            case .joining(let round, _, _), .late(let round, _, _, _): QuizJoinView(round: round, moment: moment)
             case .missed(let next?, true), .cancelled(let next?, true):
                 QuizRegisteredView(round: next, isEnrolled: store.next?.me?.rounds?.first { $0.id == next.id }?.enrolled ?? false, isJoining: false, path: $path)
             case .missed(let next?, false): QuizChooseView(round: next, notice: "The quiz is on now, and joining has closed. \(ofNext(next))", path: $path)
@@ -1228,10 +1275,10 @@ struct QuizRegisteredView: View {
             line(.done, "Email confirmed", "If you win, we contact you at this address.")
             if isEnrolled {
                 line(.done, "Approved for the prize round", "You can win 1st, 2nd or 3rd place.")
-                line(.now, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
+                line(.now, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Be on time, to play every question.", isLast: true)
             } else if isApproving {
                 line(.now, "Your prize place", "Confirmed in about a minute. This page shows it by itself.")
-                line(.later, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Be on time. Nobody can join after \(start).", isLast: true)
+                line(.later, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Be on time, to play every question.", isLast: true)
             } else {
                 line(.now, "Waiting for approval", "You are not in the prize round yet. An admin approves players before \(start) \(QuizDate.comingOn(round.startsAt)). We email you when you are approved.")
                 line(.later, "Join \(QuizDate.comingShort(round.joinOpensAt))", "Not approved? You still play every question and get your report card.", isLast: true)
@@ -1262,15 +1309,24 @@ struct QuizRegisteredView: View {
 
 // MARK: - Joining with a name only
 
+/// Also for joining late, and then for enrolled players too, who came by a reminder or a link.
 struct QuizJoinView: View {
     var round: QuizTarget
+    var moment: QuizMoment
     @State private var store = QuizStore.shared
     @State private var name = QuizStore.shared.name
 
     var body: some View {
         QuizPage(title: "Join the quiz", typing: "name") {
             HeroCard {
-                QuizTicking { now in
+                if let late {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Question \(late.question) of \(late.total) is on").font(.title3.weight(.bold).monospacedDigit()).accessibilityAddTraits(.isHeader)
+                        QuizProgress(question: late.question, total: late.total)
+                        Text(late.total - late.question == 1 ? "Join now and play the last question." : "Join now and play the \(late.total - late.question) questions that are left.").font(.subheadline)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                } else { QuizTicking { now in
                     let left = QuizClock.seconds(until: round.startsAt, now: now)
                     VStack(spacing: 2) {
                         Text("Starts in").font(.subheadline)
@@ -1279,20 +1335,33 @@ struct QuizJoinView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Starts in \(QuizClock.spoken(left))")
-                }
+                } }
             }
-            QuizNameCard(name: $name, note: "First name or nickname only. Other players see it if you are in the top three.").id("name")
+            if isRegistered {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Enrolled as").font(.footnote).foregroundStyle(Palette.muted)
+                    Text(store.name).font(.headline).foregroundStyle(Palette.ink)
+                    Text(store.next?.me?.enrolled == true ? "You’re in the prize round" : "You are not in the prize round this time").font(.subheadline).foregroundStyle(Palette.ink)
+                }
+                .card()
+            } else {
+                QuizNameCard(name: $name, note: "First name or nickname only. Other players see it if you are in the top three.").id("name")
+            }
             QuizLanguageNews(round: round) { QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card() }
-            VStack(alignment: .leading, spacing: 12) {
+            if !isRegistered { VStack(alignment: .leading, spacing: 12) {
                 Text("You’re joining just to play").font(.headline).foregroundStyle(Palette.ink)
-                QuizPoint(text: "Every question, and your own report card")
+                QuizPoint(text: late == nil ? "Every question, and your own report card" : "The questions that are left, and your own report card")
                 QuizPoint(text: "You cannot win a place this time", isYes: false)
                 Text("To be considered for the prize in a later quiz, enroll with your email after this one.").font(.footnote).foregroundStyle(Palette.muted)
             }
-            .card()
+            .card() }
             Text("Your name and answers are sent to Daura.").font(.footnote).foregroundStyle(Palette.muted).padding(.horizontal, 4)
         } foot: {
-            QuizButton("Join now") { store.join(round.id, name: name.trimmingCharacters(in: .whitespacesAndNewlines)) }.disabled(!QuizName.isPossible(name))
+            QuizButton(late == nil ? "Join now" : "Join late") { store.join(round.id, name: isRegistered ? nil : name.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                .disabled(!isRegistered && !QuizName.isPossible(name))
         }
     }
+
+    private var late: (question: Int, total: Int)? { if case .late(_, _, let question, let total) = moment { (question, total) } else { nil } }
+    private var isRegistered: Bool { if case .late(_, true, _, _) = moment { true } else { false } }
 }

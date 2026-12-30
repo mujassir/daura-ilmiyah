@@ -69,7 +69,7 @@ struct QuizRemindersView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("When should we remind you?").font(.title2.weight(.bold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
-                Text("Be here when joining opens. Nobody can join after the quiz starts.").foregroundStyle(Palette.muted)
+                Text("Be here when joining opens, to play every question.").foregroundStyle(Palette.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 0) {

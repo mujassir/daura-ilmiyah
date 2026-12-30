@@ -71,7 +71,7 @@ test("the next round: its languages, and the ids that phones keep are text", asy
   await state(one, "cancelled");
   assert.deepEqual((await app.call("GET", "/v1/next")).body.following.languages, ["en", "ur", "roman"]);
   assert.deepEqual([typeof next.round.id, next.round.id, next.lastResults, next.lastResultsStartsAt], ["string", one.id, null, null]);
-  assert.deepEqual(Object.keys(next.round).sort(), ["answerSeconds", "id", "joinOpensAt", "joined", "languages", "points", "questions", "registerClosesAt", "startsAt", "state"]);
+  assert.deepEqual(Object.keys(next.round).sort(), ["answerSeconds", "current", "id", "joinOpensAt", "joined", "languages", "points", "questions", "registerClosesAt", "startsAt", "state"]);
 });
 
 test("deleting a player removes the email, the name and the registrations", async () => {

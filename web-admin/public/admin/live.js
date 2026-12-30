@@ -41,8 +41,8 @@ export async function watch(box, id, { watching, when, cancel, results, moved, l
 
   const steps = () => sized(h("div.live-steps", { "aria-hidden": "true" }, Array.from({ length: data.total }, (_, at) => h(`i${at < data.index ? ".done" : at === data.index ? ".open" : ""}`))), "gap", data.total > 20 ? "2px" : "4px");
   const answers = (at, title) => {
-    const { right, wrong } = data.closed[at], none = Math.max(0, data.joined - right - wrong), all = data.joined;
-    return [h(title, {}, `Question ${at + 1}: ${percent(right, all)}% were right`), line(["right", (right / all) * 100], ["wrong", (wrong / all) * 100]),
+    const { right, wrong, asked: all } = data.closed[at], none = Math.max(0, all - right - wrong);
+    return [h(title, {}, `Question ${at + 1}: ${percent(right, all)}% were right`), line(["right", percent(right, all)], ["wrong", percent(wrong, all)]),
       h("p.live-key", {}, h("span.right", {}, `${n(right)} right`), h("span.wrong", {}, `${n(wrong)} wrong`), h("span.none", {}, `${n(none)} no answer`))];
   };
   const top = (moves) => part("top", [moves, data.top], () => card("Top 3 in the prize pool", data.top.length ? h("ol.live-list", {}, data.top.map((one) => row(h("b", {}, String(one.place)), h("span.who", {}, one.name),
@@ -119,7 +119,7 @@ export async function watch(box, id, { watching, when, cancel, results, moved, l
       place(parts, !data.joined ? [] : [two("done",
         part("winners", data.top, () => card("Winners", data.top.length ? h("ol.live-list", {}, data.top.map((one) => row(h("b", {}, String(one.place)), h("span.who", {}, one.name), h("span.end", {}, `${many(one.points, "point")} `, h("small", { title: "Average time of the right answers" }, seconds(one.average)))))) : h("p.muted", {}, "Nobody in the prize pool had a right answer."))),
         part("hardest", [data.hardest, read()], () => {
-          const body = h("div"), show = () => body.replaceChildren(data.hardest.length ? h("ul.live-list", {}, data.hardest.map((one) => row(h("div.who", {}, inLanguage(one.text, read())), h("span.end.part.out", {}, `${percent(one.right, data.joined)}%`, h("span.sr-only", {}, " right"))))) : h("p.muted", {}, "Everyone had every question right."));
+          const body = h("div"), show = () => body.replaceChildren(data.hardest.length ? h("ul.live-list", {}, data.hardest.map((one) => row(h("div.who", {}, inLanguage(one.text, read())), h("span.end.part.out", {}, `${percent(one.right, one.asked)}%`, h("span.sr-only", {}, " right"))))) : h("p.muted", {}, "Everyone had every question right."));
           show();
           return card("Hardest questions", languages && languages(show), body);
         }))]);
@@ -132,15 +132,15 @@ export async function watch(box, id, { watching, when, cancel, results, moved, l
   };
   const about = () => `${data.title}, ${when}, ${many(data.total, "question")}`;
   const stats = () => {
-    const asked = data.closed.length, right = data.closed.reduce((sum, one) => sum + one.right, 0), lost = Math.max(0, data.joined - data.connected);
-    return part("stats", [data.joined, data.inPool, data.connected, data.answered, asked], () => h("div.live-stats", {},
+    const asked = data.closed.length, right = data.closed.reduce((sum, one) => sum + one.right, 0), got = data.closed.reduce((sum, one) => sum + one.asked, 0), lost = Math.max(0, data.joined - data.connected), later = data.joined - data.asked;
+    return part("stats", [data.joined, data.inPool, data.connected, data.answered, data.asked, asked], () => h("div.live-stats", {},
       stat("Joined", n(data.joined), h("small", {}, parted(data.joined, data.inPool, true))),
       stat("Connected now", n(data.connected), h("small", {}, lost ? `${n(lost)} lost connection` : "everyone")),
-      stat("Answered", `${n(data.answered)} of ${n(data.joined)}`, line(["right", (data.answered / Math.max(1, data.joined)) * 100])),
-      stat("Right so far", asked ? `${percent(right, asked * data.joined)}%` : "–", h("small", {}, asked ? `after ${many(asked, "question")}` : "after the first question"))));
+      stat("Answered", `${n(data.answered)} of ${n(data.asked)}`, line(["right", (data.answered / Math.max(1, data.asked)) * 100]), later > 0 && h("small", {}, `${n(later)} joined late, from the next question on`)),
+      stat("Right so far", asked ? `${percent(right, got)}%` : "–", h("small", {}, asked ? `after ${many(asked, "question")}` : "after the first question"))));
   };
   const soFar = () => part("so far", [data.closed, data.joined], () => {
-    const list = h("ol.live-each", { tabindex: "0", "aria-label": "Right answers to each question so far" }, data.closed.map((one, at) => h("li", {}, h("span", {}, String(at + 1)), line(["right", (one.right / Math.max(1, data.joined)) * 100]), h("span", {}, `${percent(one.right, data.joined)}%`))));
+    const list = h("ol.live-each", { tabindex: "0", "aria-label": "Right answers to each question so far" }, data.closed.map((one, at) => h("li", {}, h("span", {}, String(at + 1)), line(["right", percent(one.right, one.asked)]), h("span", {}, `${percent(one.right, one.asked)}%`))));
     requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
     return card("Right answers so far", data.closed.length ? list : h("p.muted", {}, "Shows after the first question."));
   });
