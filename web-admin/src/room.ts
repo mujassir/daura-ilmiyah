@@ -12,11 +12,12 @@ import { orderIn } from "./order";
 import { places } from "./places";
 import { type Asked, type Config, findRound, GRACE, lockLead, nextAt, PAUSE, plannedEnd, rulesOf } from "./rounds";
 import { readSettings } from "./settings";
+import { Tally } from "./tally";
 
 /** planned -> ready (locked, questions drawn) -> question <-> pause -> saving -> done; or cancelled. */
 type Phase = "planned" | "ready" | "question" | "pause" | "saving" | "done" | "cancelled";
 
-interface State { id: string; phase: Phase; startsAt: number; config: Config | null; questions: Asked[]; index: number; opensAt: number; closesAt: number; until: number; /** While `ready`: joining has opened. */ opened?: boolean; /** While `ready`: the first question has been sent ahead. */ ahead?: boolean }
+interface State { id: string; phase: Phase; startsAt: number; config: Config | null; questions: Asked[]; index: number; opensAt: number; closesAt: number; until: number; /** While `ready`: joining has opened. */ opened?: boolean; /** While `ready`: the first question has been sent ahead. */ ahead?: boolean; /** Once `done`: how many were still connected at the end. */ stayed?: number }
 
 interface Entry { id: string; keyHash: string; playerId: string | null; device: string; name: string; platform: string; registered: boolean; enrolled: boolean; /** The position of the first question they get: 0, or later for someone who joined late. */ first: number }
 
@@ -32,7 +33,11 @@ class Refused extends Error {
   constructor(readonly code: Problem, message = MESSAGES[code]) { super(message); }
 }
 
-const LONGEST_MESSAGE = 4096, KEEP_AFTER_END = 24 * 3600_000;
+const LONGEST_MESSAGE = 4096;
+/** How long a round is kept here after its end, for phones that come back late and for the admin's live screen. */
+export const KEEP_AFTER_END = 24 * 3600_000;
+/** The admin's live screen shows how many joined in each of the last slots of this long. */
+const SLOT = 5000, SLOTS = 12;
 
 export class Room extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
@@ -46,6 +51,10 @@ export class Room extends DurableObject<Env> {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> | null = null;
   private readonly orders = new Map<string, number[]>();
+  /** For the admin's live screen. All three can be worked out again from what is stored. */
+  private tally: Tally | null = null;
+  private answered: { index: number; n: number } | null = null;
+  private pool: { at: number; registered: string[]; enrolled: Set<string> } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -64,10 +73,12 @@ export class Room extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS answers (question INTEGER NOT NULL, entry TEXT NOT NULL, choice TEXT NOT NULL, correct INTEGER NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (question, entry)) WITHOUT ROWID");
     // A round planned before late joining has the table without this column.
     if (!this.sql.exec<{ name: string }>("PRAGMA table_info(entries)").toArray().some((column) => column.name === "first")) this.sql.exec("ALTER TABLE entries ADD COLUMN first INTEGER NOT NULL DEFAULT 0");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS arrivals (slot INTEGER PRIMARY KEY, n INTEGER NOT NULL)");
     const kept = this.sql.exec<{ value: string }>("SELECT value FROM state WHERE id = 1").toArray()[0];
     this.state = kept ? JSON.parse(kept.value) : null;
     this.entries.clear();
     this.orders.clear();
+    this.tally = this.answered = this.pool = null;
     const rows = this.sql.exec<{ id: string; key_hash: string; player_id: string | null; device: string; name: string; platform: string; registered: number; enrolled: number; first: number }>("SELECT * FROM entries");
     for (const row of rows) {
       this.entries.set(row.id, { id: row.id, keyHash: row.key_hash, playerId: row.player_id, device: row.device, name: row.name, platform: row.platform, registered: !!row.registered, enrolled: !!row.enrolled, first: row.first });
@@ -124,6 +135,78 @@ export class Room extends DurableObject<Env> {
     return { joined: this.entries.size, current: isOn ? { index: state.index, opensAt: state.opensAt } : null };
   }
 
+  /** What an admin sees while the round runs. Null before it is locked, and when it is no longer kept here. */
+  async watch() {
+    if (!this.state || this.state.phase === "planned") return null;
+    await this.readPool();
+    // From here on nothing waits, so all the numbers are of one moment.
+    const state = this.state as State | null, now = Date.now();
+    if (!state) return null;
+    const entries = [...this.entries.values()], total = state.questions.length;
+    const inPool = (entry: Entry) => (this.pool ? entry.registered && entry.playerId !== null && this.pool.enrolled.has(entry.playerId) : entry.enrolled);
+    const pool = entries.filter(inPool), phase = state.phase === "ready" && now < this.opensAt() ? "waiting" : state.phase === "ready" ? "joining" : state.phase;
+    const common = {
+      serverTime: now, phase, title: state.config?.title ?? "", startsAt: state.startsAt, joinsAt: this.opensAt(), total, joined: entries.length, inPool: pool.length, connected: this.connected(),
+      index: state.index, opensAt: state.opensAt, closesAt: state.closesAt, nextAt: state.phase === "pause" ? state.until : null, answerSeconds: state.config?.answerSeconds ?? 0,
+    };
+    if (state.phase === "cancelled") return common;
+    if (state.phase === "ready") {
+      const here = new Set(entries.map((entry) => entry.playerId)), last = Math.floor(now / SLOT);
+      const slots = new Map([...this.sql.exec<{ slot: number; n: number }>("SELECT slot, n FROM arrivals WHERE slot > ?", last - SLOTS)].map((row) => [row.slot, row.n]));
+      return {
+        ...common, ios: entries.filter((entry) => entry.platform === "ios").length,
+        registered: this.pool?.registered.length ?? null, missing: this.pool?.registered.filter((player) => !here.has(player)).length ?? null,
+        arrivals: Array.from({ length: SLOTS }, (_, index) => slots.get(last - SLOTS + 1 + index) ?? 0),
+        latest: entries.slice(-3).reverse().map((entry) => ({ name: entry.name, inPool: inPool(entry) })),
+      };
+    }
+    const tally = this.count();
+    return {
+      ...common, answered: state.phase === "question" ? this.answers(state.index) : null,
+      // Without those who joined during this question: their first one is the next.
+      asked: entries.filter((entry) => entry.first <= state.index).length,
+      closed: tally.closed, top: tally.top(pool, state.config?.points ?? 0), news: tally.closed.length ? tally.news(pool, (id) => this.entries.get(id)?.name) : null,
+      // The words of the questions only after the end: until then an admin could pass them on.
+      ...(state.phase === "done" && { stayed: state.stayed ?? null, hardest: tally.hardest(state.questions) }),
+    };
+  }
+
+  private connected(): number {
+    return [...this.live.keys()].filter((id) => this.entries.has(id)).length;
+  }
+
+  /** Who enrolled, and who of them is in the prize pool. It changes until the start, and never after it. */
+  private async readPool(): Promise<void> {
+    const { id, startsAt } = this.state!, now = Date.now();
+    if (this.pool && (this.pool.at >= startsAt || now - this.pool.at < 900)) return;
+    try {
+      const { results } = await this.env.DB.prepare("SELECT player_id AS player, enrolled FROM registrations WHERE round_id = ?1").bind(id).all<{ player: string; enrolled: number }>();
+      this.pool = { at: now, registered: results.map((row) => row.player), enrolled: new Set(results.filter((row) => row.enrolled).map((row) => row.player)) };
+    } catch (error) {
+      console.error("the prize pool was not read", error instanceof Error ? error.message : error);
+    }
+  }
+
+  /** The tally of every question that has closed. Usually only the last one is still to be added. */
+  private count(): Tally {
+    const { phase, index, questions } = this.state!, tally = (this.tally ??= new Tally(questions.length));
+    const closed = phase === "question" ? index : phase === "ready" ? 0 : index + 1;
+    for (let at = tally.closed.length; at < closed; at++) {
+      const asked = [...this.entries.values()].filter((entry) => entry.first <= at).map((entry) => this.at(entry, at));
+      tally.add(this.sql.exec<{ entry: string; choice: string; correct: number; ms: number }>("SELECT entry, choice, correct, ms FROM answers WHERE question = ?", at), (id) => {
+        const entry = this.entries.get(id);
+        return entry ? this.at(entry, at) : -1;
+      }, asked);
+    }
+    return tally;
+  }
+
+  /** How many answered the open question. */
+  private answers(index: number): number {
+    if (this.answered?.index !== index) this.answered = { index, n: this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM answers WHERE question = ?", index).one().n };
+    return this.answered!.n;
+  }
+
   async cancel(): Promise<void> {
     if (!this.state || this.state.phase === "done") return;
     const until = Date.now() + KEEP_AFTER_END;
@@ -137,6 +220,7 @@ export class Room extends DurableObject<Env> {
 
   /** Takes a player out: they deleted their data, or an admin removed them. */
   forget(playerId: string): void {
+    this.tally = this.answered = null;
     for (const entry of [...this.entries.values()].filter((one) => one.playerId === playerId)) {
       this.entries.delete(entry.id);
       this.sql.exec("DELETE FROM answers WHERE entry = ?", entry.id);
@@ -298,6 +382,11 @@ export class Room extends DurableObject<Env> {
     // The next one goes ahead only now, when nobody can answer this one any more.
     if (this.coming()) this.each((entry) => this.next(entry));
     await this.ctx.storage.setAlarm(until);
+    // Now, while nobody is answering, and whatever happens here must not touch the round.
+    try { this.count(); } catch (error) {
+      this.tally = null;
+      console.error("the tally failed", error instanceof Error ? error.message : error);
+    }
   }
 
   private async goOn(): Promise<void> {
@@ -358,7 +447,7 @@ export class Room extends DurableObject<Env> {
     await DB.batch(statements);
     if (this.state!.phase !== "saving") return;
     const until = Date.now() + KEEP_AFTER_END;
-    this.keep({ ...state, phase: "done", until });
+    this.keep({ ...state, phase: "done", until, stayed: this.connected() });
     this.each(() => ({ type: "finished", roundId: state.id }));
     await this.ctx.storage.setAlarm(until);
   }
@@ -478,6 +567,7 @@ export class Room extends DurableObject<Env> {
     if (!open || !question?.options.some((option) => option.id === choice)) return this.send(socket, { type: "late", index });
     const ms = Math.max(0, Math.min(at, state.closesAt) - state.opensAt);
     this.sql.exec("INSERT INTO answers (question, entry, choice, correct, ms) VALUES (?, ?, ?, ?, ?)", index, entry.id, choice as string, choice === question.correct ? 1 : 0, ms);
+    if (this.answered?.index === index) this.answered.n++;
     this.send(socket, { type: "accepted", index, choice });
   }
 
@@ -573,6 +663,7 @@ export class Room extends DurableObject<Env> {
     }
     const entry: Entry = { id: crypto.randomUUID(), keyHash: newHash, playerId: player?.id ?? null, device, name: shown, platform, registered: !!player?.registered, enrolled: !!player?.enrolled, first };
     this.keepEntry(entry);
+    this.sql.exec("INSERT INTO arrivals (slot, n) VALUES (?, 1) ON CONFLICT (slot) DO UPDATE SET n = n + 1", Math.floor(Date.now() / SLOT));
     this.welcome(socket, entry, key);
     this.tellCount();
   }

@@ -10,6 +10,8 @@ const ICONS = {
   key: "M8 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11h9M18 11v3.500M15 11v2.500",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
   edit: "M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19zM14.500 6.500l3 3", again: "M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 4v4.500h4.500",
+  live: "M12 13.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.600 18.400a9 9 0 0 1 0-12.800M18.400 5.600a9 9 0 0 1 0 12.800",
+  bolt: "M13 3L5 14h6l-1 7 8-11h-6z", star: "M12 3.500l2.600 5.300 5.900.9-4.300 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.300-4.100 5.900-.9z",
   logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9", menu: "M4 6h16M4 12h16M4 18h16", close: "M6 6l12 12M18 6L6 18",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400",
   moon: "M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z",
@@ -199,6 +201,19 @@ export function table(name, columns, rows, { older, drawn } = {}) {
 
 export const segments = (name, options, chosen, choose) => h("div.seg", { role: "group", "aria-label": name },
   options.map(([value, label]) => h(`button${value === chosen ? ".on" : ""}`, { type: "button", "aria-pressed": String(value === chosen), onclick: () => choose(value) }, label)));
+
+/**
+ * How many people, as 10 (2 + 8): in color how many of them are in the prize pool and how many are not. If all are in the same part
+ * there is only the total, in its color. `alone` leaves the total out, for where it stands beside it. The parts are not known (null) for old quizzes.
+ */
+export function parted(total, prize, alone = false) {
+  const words = total.toLocaleString("en");
+  if (!total || prize === null) return alone ? "nobody yet" : words;
+  const part = (kind, value, said) => h(`span.part.${kind}`, { title: `${value} ${said} the prize pool` }, value.toLocaleString("en"), h("span.sr-only", {}, ` ${said} the prize pool`));
+  const parts = [prize > 0 && part("in", prize, "in"), prize < total && part("out", total - prize, "not in")].filter(Boolean);
+  if (parts.length === 1) return alone ? h(`span.part.${prize ? "in" : "out"}`, {}, prize ? "all in the prize pool" : "none in the prize pool") : parts[0];
+  return alone ? h("span.parted", {}, parts[0], " + ", parts[1]) : h("span.parted", {}, `${words} (`, parts[0], " + ", parts[1], ")");
+}
 
 export const chip = (text, kind) => h(`span.chip${kind ? `.${kind}` : ""}`, {}, text);
 
