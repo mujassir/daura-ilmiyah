@@ -22,7 +22,7 @@ const words = (text) => ({ en: text, ur: `${text} ur`, roman: `${text} ro` });
 const question = (n, more = {}) => ({ chapter: 6, lesson: "31.0", correct: 1, text: words(`Made-up question ${n}`), options: ["one", "two", "three", "four"].map(words), ...more });
 
 test("nothing works without signing in", async () => {
-  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/import"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["POST", "signout"]]) {
+  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/import"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["GET", "quizzes/x/live"], ["POST", "signout"]]) {
     for (const as of [null, "quiz_admin=a_wrong"]) assert.equal((await api(method, path, {}, as)).status, 401, `${method} ${path}`);
   }
   // A player's key is not an admin's.
@@ -560,6 +560,68 @@ test("with 0 points nobody has a place: for the player, on the Results page and 
   const { points, ...won } = await play(true).then((all) => ({ ...all, points: all.places[0][1] }));
   assert.ok(points > 0);
   assert.deepEqual(won, { winners: [{ place: 1, name: "Idris", points, prize: true }], prize: 2, places: [[true, points, 1], [true, 0, null]], listed: [["Idris", 1], ["Salma", null]], file: [["", "Salma"], ["1", "Idris"]] });
+});
+
+test("an admin sees a quiz live: joining, each question, and the end", async () => {
+  const round = await app.round({ in: 4, join: 2.5, questions: 3, answer: 1 }), live = async () => (await api("GET", `quizzes/${round.id}/live`)).body;
+  const early = await live();
+  assert.deepEqual([early.phase, early.joined, early.total], ["waiting", 0, 3]);
+  const listed = async () => (await api("GET", "quizzes")).body.quizzes.find((one) => one.id === round.id).live;
+  assert.equal(await listed(), false);
+  const [ana, bo] = [await app.register(round.id, "Ana", { enroll: true }), await app.register(round.id, "Bo", { enroll: true })];
+  await app.register(round.id, "Absent");
+  const { right, wrong } = await app.key(round.id);
+
+  await wait(Math.max(0, round.startsAt - 2400 - Date.now()));
+  const phones = { ana: await app.connect(round.id, { token: ana.token, device: ana.device }) };
+  await phones.ana.until("welcome");
+  phones.bo = await app.connect(round.id, { token: bo.token, device: bo.device, platform: "android" });
+  await phones.bo.until("welcome");
+  phones.guest = await app.connect(round.id, { name: "Guest" });
+  await phones.guest.until("welcome");
+  const joining = await live();
+  assert.deepEqual([joining.phase, joining.joined, joining.inPool, joining.ios, joining.registered, joining.missing, joining.connected], ["joining", 3, 2, 2, 3, 1, 3]);
+  assert.deepEqual(joining.latest, [{ name: "Guest", inPool: false }, { name: "Bo", inPool: true }, { name: "Ana", inPool: true }]);
+  assert.equal(joining.arrivals.reduce((sum, one) => sum + one, 0), 3);
+  assert.equal(await listed(), true);
+  assert.ok((await api("GET", `quizzes/${round.id}`)).body.round.joinsAt <= Date.now());
+
+  // Who answers what, at each question: true is right. Bo is slower, and the guest misses the second.
+  const plan = [{ ana: true, bo: false, guest: true }, { ana: false, bo: true }, { ana: false, bo: true, guest: false }], seen = [];
+  for (const [index, does] of plan.entries()) {
+    const asked = Object.fromEntries(await Promise.all(Object.entries(phones).map(async ([name, phone]) => [name, await phone.until("question", (one) => one.index === index)])));
+    const before = await live();
+    assert.deepEqual([before.phase, before.index, before.answered, before.closed.length], ["question", index, 0, index]);
+    for (const [name, well] of Object.entries(does)) {
+      phones[name].send({ type: "answer", index, choice: (well ? right : wrong)(asked[name]) });
+      await phones[name].until("accepted", (one) => one.index === index);
+    }
+    const open = await live();
+    assert.deepEqual([open.answered, open.closed, open.top], [Object.keys(does).length, before.closed, before.top], "nothing about the open question but how many answered");
+    if (index === 1) phones.guest.close();
+    if (index === 1) phones.guest = await app.connect(round.id, { key: (await phones.guest.until("welcome")).key });
+    await phones.ana.until("closed", (one) => one.index === index);
+    seen.push(await live());
+    assert.ok(!/"text"|"options"|"correct"|hardest/.test(JSON.stringify([before, open, seen.at(-1)])), "no questions before the end");
+  }
+  assert.deepEqual(seen.map((one) => one.phase), ["pause", "pause", "pause"]);
+  assert.deepEqual(seen[2].closed, [{ right: 2, wrong: 1 }, { right: 1, wrong: 1 }, { right: 1, wrong: 2 }]);
+  const places = (one) => one.top.map(({ name, place, points, was }) => [name, place, points, was]);
+  assert.deepEqual(places(seen[0]), [["Ana", 1, 10, null]], "the guest is not in the prize pool");
+  assert.deepEqual(places(seen[2]), [["Bo", 1, 20, seen[1].top.find((one) => one.name === "Bo").place], ["Ana", 2, 10, seen[1].top.find((one) => one.name === "Ana").place]]);
+  assert.deepEqual([seen[0].news.leader, seen[0].news.allRight, seen[2].news.allRight, seen[2].news.fastest.name], ["Ana", 2, 0, "Bo"]);
+
+  await phones.ana.until("finished");
+  const end = await live(), results = (await api("GET", `results?round=${round.id}`)).body.results;
+  assert.deepEqual([end.phase, end.joined, end.stayed, end.hardest.length], ["done", 3, 3, 3]);
+  assert.deepEqual(end.top.map((one) => [one.name, one.place, one.points]), results.filter((one) => one.place).map((one) => [one.name, one.place, one.points]), "the same places as in the results");
+  assert.equal(end.hardest.reduce((sum, one) => sum + one.right, 0), 4);
+  assert.ok(end.hardest[0].right <= end.hardest[2].right && end.hardest[0].text.en);
+  assert.equal(await listed(), false);
+
+  // A day later it is gone, also for a quiz that was never held.
+  await app.db.prepare("UPDATE rounds SET ends_at = ? WHERE id = ?").bind(Date.now() - 86_400_000, round.id).run();
+  for (const id of [round.id, "none", (await app.round({ in: 3600 })).id]) assert.equal((await api("GET", `quizzes/${id}/live`)).status, 404);
 });
 
 test("signing out ends the session", async () => {

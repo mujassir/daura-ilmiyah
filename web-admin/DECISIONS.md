@@ -225,8 +225,14 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     lists the chosen questions, and after the quiz the drawn ones (point 60). The buttons of each quiz in the list are icons with a
     tooltip, and with their names on a phone. (Asked by the user on 30 December.)
 66. In the admin's list of quizzes, Enrolled and Played are written as 10 (2 + 8): the total, then in green those in the prize pool
-    (approved) and in amber the others. Someone enrolled with a name only is not in Enrolled, as the service does not know of them
+    (approved) and in amber the others. If one of the two is 0, only the total stands there, in the color of the other. Someone enrolled with a name only is not in Enrolled, as the service does not know of them
     (point 54), but is in Played. After 30 days only the total of Played is left. (Asked by the user on 30 December.)
+67. A quiz's page has a Live tab from when joining opens, and an open page turns to it by itself. It shows four screens, one after the
+    other: joining, a question that is open, the pause after it, and the end. The result of the last question also stays under the next
+    one, as the pause is too short to read it. Points and places change when a question closes. It never shows the words of a question
+    before the end (point 60), and as every player has an order of their own, "Question 4" is the fourth one of each player. The end
+    lists the three questions that the fewest had right. The screen can be opened again for a day. Phones are told none of it (point 5):
+    an admin should not tell players how they stand. The page asks once a second. (Drawn, and approved by the user on 30 December.)
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in
