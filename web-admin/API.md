@@ -1,6 +1,6 @@
 # Daura Live Quiz: API between the server and the apps
 
-Contract version 13. The server, the iOS app and the Android app are all built against this file.
+Contract version 14. The server, the iOS app and the Android app are all built against this file.
 A change is agreed with the coordinating session first, and then made here, before any code uses it.
 
 - Times are integer milliseconds since 1970 UTC. The apps count down with `serverTime`, never the phone's clock.
@@ -28,6 +28,10 @@ Notes on version 12:
 Notes on version 13:
 - Someone can join while the round runs, until its last question opens (decision 68). New: `round.current`, `first` and `firstOpensAt`
   in `welcome`, `me.first` in the results. An app without them sees no change: it offers no late joining, as before.
+
+Notes on version 14:
+- `POST /v1/named` is new: an enrollment with a name only is told to the server (decision 69). No other message changed. An older
+  server answers 404 `not_found`: the app keeps the enrollment on the phone and sends it again later.
 
 ## HTTP
 
@@ -61,7 +65,7 @@ Notes on version 13:
   only set while a cancelled round is still shown and a new one is planned.
 - `me.rounds` is every quiz the player is registered for that has not ended and is not cancelled, earliest first, `round`
   included. The apps set, move and remove a registered player's reminders by this list. Reminders someone set without
-  registering ("Enroll with name only") stay on the phone, follow that quiz by its `id` in `round` or `following`, and go when it is
+  registering ("Enroll with name only") are kept by the phone, follow that quiz by its `id` in `round` or `following`, and go when it is
   cancelled or over.
   With `on: false` it is empty.
 - `on: false` hides the card. A token that is no longer known gives `me: null`, not an error.
@@ -76,6 +80,13 @@ Errors: `invalid` 400, `too_many` 429, `email_failed` 502, `not_configured` 503.
 
 `roundId` may be `round.id`, `following.id` or, to cancel or change the name, any `id` in `me.rounds`. Errors: `wrong_code` 401, `unauthorized` 401, `bad_name` 400,
 `closed` 409, `full` 409, `already_registered` 409.
+
+### `POST /v1/named` -> 204
+- `{roundId, name, device, platform}`: enrolled with a name only, or with another name. One for each phone and round.
+- `{roundId, device, cancel: true}`: taken back. Also when there was none, or the quiz is over.
+
+Admins see the name. It holds no place, and joining does not need it. Errors: `bad_name` 400, `closed` 409, `full` 409, `too_many` 429. Only `bad_name`
+stops the player; for the others the enrollment stays on the phone. Without a connection it is sent later.
 
 ### `DELETE /v1/player` (Bearer) -> 204
 

@@ -801,7 +801,7 @@ final class QuizTests: XCTestCase {
 
     /// A store that finds "Bilal" enrolled for `names`, with reminders for r1 and r2. What was saved before comes back after the test.
     @MainActor private func nameOnly(_ names: [String]) throws -> () -> QuizStore {
-        let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded"]
+        let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded", "quiz.named.unsent"]
         let before = keys.map { ($0, defaults.object(forKey: $0)) }
         addTeardownBlock {
             for (key, value) in before { UserDefaults.standard.set(value, forKey: key) }
@@ -821,12 +821,21 @@ final class QuizTests: XCTestCase {
         let open = try nameOnly(["r1", "over"]), store = open()
         XCTAssertEqual(store.named["r1"], "Bilal")
         await store.deleteNameOnly(for: "r1")
+        // Nothing answers in the tests, so the server hears of it later.
+        XCTAssertEqual(UserDefaults.standard.dictionary(forKey: "quiz.named.unsent") as? [String: String], ["r1": ""])
         // The same after the app is opened again.
         for store in [store, open()] {
             XCTAssertEqual(store.named, [:])
             XCTAssertEqual(store.name, "")
             XCTAssertEqual(Set(store.reminded.keys), ["r2"])
         }
+    }
+
+    @MainActor func testEnrollingWithANameOnlyWithoutAConnection() async throws {
+        let store = try nameOnly([])(), round = QuizTarget(id: "r1", startsAt: start, joinOpensAt: start - minute, registerClosesAt: start - minute)
+        try await store.enroll(name: "Omar", for: round)
+        XCTAssertEqual(store.named, ["r1": "Omar"])
+        XCTAssertEqual(UserDefaults.standard.dictionary(forKey: "quiz.named.unsent") as? [String: String], ["r1": "Omar"])
     }
 
     /// The enrollment for the other quiz is not touched, nor the name it needs.

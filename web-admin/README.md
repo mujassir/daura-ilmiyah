@@ -225,4 +225,5 @@ plain text without spaces, right after "Your verification code", and there is no
 | Emails on the auto-approve list | Until a user takes them off, or that player is deleted. They may be of people who never enrolled, so the privacy policy must mention the list. Never in logs, downloads or the text of History |
 | Who an admin took out of a quiz | 30 days after the quiz, like enrollments, or until the player is deleted |
 | Points and places | Kept; under "Deleted player" once the player is gone |
+| Who enrolled with a name only | 30 days after the quiz, or until they delete it in the app. The name, the phone's quiz id, iPhone or Android, and when |
 | Players who did not enroll | A name in the results, no email |

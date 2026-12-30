@@ -234,7 +234,7 @@ private fun EnrolledByNameCard(model: QuizModel, target: Target, name: String, i
         if (moments.isNotEmpty()) Deleting("Delete reminders", "Delete your reminders?", "You stay enrolled, but no reminder comes for this quiz. $calendar", "Keep them") { model.deleteReminders(target.id) }
         Deleting(
             "Delete enrollment", "Delete your enrollment?",
-            (if (isKnown) "Your enrollment and reminders for this quiz are removed. Your confirmed email stays." else "Your name and your reminders for this quiz are removed from this phone.") + " This cannot be undone. $calendar",
+            (if (isKnown) "Your enrollment and reminders for this quiz are removed. Your confirmed email stays." else "Your name and your reminders for this quiz are removed from this phone and from Daura.") + " This cannot be undone. $calendar",
             "Keep it",
         ) { model.deleteNamed(target.id) }
     }

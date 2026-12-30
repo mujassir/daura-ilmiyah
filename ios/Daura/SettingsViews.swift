@@ -319,7 +319,7 @@ struct WhatsNewView: View {
                 whatsNew("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", "doc.richtext.fill", .red)
                 whatsNew("Scan a Page", "Point the camera at a page of the Qur’an and Daura opens the ayah it reads. On the Qur’an tab. Find Ayah in the share sheet does the same for text you share.", "text.viewfinder", .blue)
                 whatsNew("Ask Siri", "Ask for the next prayer or today’s times, mark a prayer, play a surah, read on, or hear the verse or hadith of the day. In Shortcuts and Spotlight too.", "waveform.circle.fill", .purple)
-                whatsNew("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this \(Device.name) until you join, and you can delete the enrollment at any time.", "person.crop.circle.badge.plus", .blue)
+                whatsNew("Enroll with name only", "Give just your name and the quiz language, and set reminders. You can delete the enrollment at any time.", "person.crop.circle.badge.plus", .blue)
                 whatsNew("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", "sparkles", .teal)
             }
             Section("Version 1.1.8") {

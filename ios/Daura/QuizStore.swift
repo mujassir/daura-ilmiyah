@@ -28,8 +28,13 @@ final class QuizStore {
     /// The last name and confirmed email used, to fill in.
     private(set) var name = UserDefaults.standard.string(forKey: "quiz.name") ?? ""
     private(set) var email = UserDefaults.standard.string(forKey: "quiz.email") ?? ""
-    /// The quizzes someone enrolled for with a name only, and that name, by id. Only on this device: the server learns the name when they join.
+    /// The quizzes someone enrolled for with a name only, and that name, by id.
     private(set) var named = UserDefaults.standard.dictionary(forKey: "quiz.named") as? [String: String] ?? [:]
+    /// What the server still has to hear of them, by id: the name, or nothing for one that was deleted.
+    @ObservationIgnored private var unsent = UserDefaults.standard.dictionary(forKey: "quiz.named.unsent") as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(unsent, forKey: "quiz.named.unsent") }
+    }
+    @ObservationIgnored private var sending: Task<Void, Never>?
 
     /// The last one made, for the next quiz.
     private(set) var choice: QuizReminderChoice
@@ -214,6 +219,7 @@ final class QuizStore {
         if current != reminded { keepReminded(current) }
         if let me = new.me { remember(me) } else if token != nil { forgetToken() }
         await planReminders()
+        await sendUnsent()
     }
 
     private func keep<T: Encodable>(_ value: T, _ key: String) { UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key) }
@@ -230,8 +236,14 @@ final class QuizStore {
         UserDefaults.standard.set(new, forKey: "quiz.name")
     }
 
-    /// Enrolls with a name only, to just play. Nothing is sent: the name waits here for the join page.
-    func enroll(name: String, for round: QuizTarget) {
+    /// Enrolls with a name only, to just play. Fails only for a name the server refuses; without a connection it hears of it later.
+    func enroll(name: String, for round: QuizTarget) async throws {
+        await sending?.value
+        let before = unsent.removeValue(forKey: round.id)
+        do { try await QuizAPI().named(round: round.id, name: name, device: device) } catch let error as QuizError {
+            if error.code == "bad_name" { unsent[round.id] = before; throw error }
+            if error.isPassing { unsent[round.id] = name }
+        } catch { unsent[round.id] = name }
         remember(name: name)
         // Those of quizzes that are over are not kept.
         let current = [next?.round?.id, next?.following?.id]
@@ -240,7 +252,7 @@ final class QuizStore {
         UserDefaults.standard.set(named, forKey: "quiz.named")
     }
 
-    /// Takes back an enrollment with a name only, and its reminders. The service was never told of it.
+    /// Takes back an enrollment with a name only, and its reminders.
     func deleteNameOnly(for round: String) async {
         let current = [next?.round?.id, next?.following?.id]
         named = named.filter { $0.key != round && current.contains($0.key) }
@@ -248,6 +260,25 @@ final class QuizStore {
         // The name stays only where it is also that of a confirmed email, or of the other quiz.
         if !hasToken, named.isEmpty { remember(name: "") }
         await stopReminders(for: round)
+        unsent[round] = ""
+        await sendUnsent()
+    }
+
+    /// One after the other, so that an earlier word never arrives after a later one.
+    private func sendUnsent() async {
+        guard !unsent.isEmpty else { return }
+        let before = sending
+        let task = Task {
+            await before?.value
+            for (round, name) in unsent {
+                do { try await QuizAPI().named(round: round, name: name.isEmpty ? nil : name, device: device) } catch {
+                    if (error as? QuizError)?.isPassing ?? true { continue }
+                }
+                if unsent[round] == name { unsent[round] = nil }
+            }
+        }
+        sending = task
+        await task.value
     }
 
     private func keepSecrets() {
@@ -304,9 +335,11 @@ final class QuizStore {
         secrets = QuizSecrets()
         keepSecrets()
         next?.me = nil
+        for round in named.keys { unsent[round] = "" }
         (name, email, named) = ("", "", [:])
         for key in ["quiz.name", "quiz.email", "quiz.named"] { UserDefaults.standard.removeObject(forKey: key) }
         await stopReminders()
+        await sendUnsent()
     }
 
     private func apply(_ me: QuizNext.Me?) {

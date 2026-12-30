@@ -17,7 +17,7 @@ import com.mujassir.daura.core.design.DauraCard
 import com.mujassir.daura.core.design.DauraScreen
 
 /**
- * Enrolling with a name only: the name and the quiz language of someone who just plays. Nothing is sent until they join.
+ * Enrolling with a name only: the name and the quiz language of someone who just plays.
  * [onDone]: enrolled for the first time; the reminders come next. Changing the name goes back instead.
  */
 @Composable
@@ -45,6 +45,7 @@ internal fun NameScreen(round: String, onBack: () -> Unit, model: QuizModel = hi
                 CardTitle("Your name in the quiz", Modifier.padding(bottom = 10.dp))
                 NameField(name, idle, onDone = save) { name = it }
                 Note("First name or nickname only. Other players see it if you are in the top three.", Modifier.padding(top = 8.dp))
+                Problem(model.problem?.message)
             }
             if (target != null) LanguageCard(target.languages, wish, model.quiz::speak)
             DauraCard {
@@ -52,7 +53,7 @@ internal fun NameScreen(round: String, onBack: () -> Unit, model: QuizModel = hi
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Point("Every question, and your own report card")
                     Point("You cannot win a place", isGiven = false)
-                    Note("Your name stays on this phone until you join. Then your name and answers are sent to Daura.")
+                    Note("Your name is sent to Daura now, so that the organisers see who is coming. Your answers are sent as you play.")
                 }
             }
         }

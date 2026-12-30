@@ -73,7 +73,7 @@ FROM 1.1.9
 - Daura Live Quiz: "Try a demo" (Learn > Daura Live Quiz) works at any time. A live quiz only runs at its scheduled time.
 
 DAURA LIVE QUIZ
-A free quiz on Learn Salah that everyone plays at the same time. A player can enroll with a name only (kept on the device), or, to be considered for the prize round, with a name and an email and the code we send there; our team approves players. Winners are decided by score, not chance. Entry is free and nothing can be bought. We run the quiz and give the prizes; Apple is not a sponsor or involved. An enrollment can be deleted in the quiz. The quiz keeps name, email, answers and a device id.
+A free quiz on Learn Salah that everyone plays at the same time. A player can enroll with a name only (sent to us with a random ID of the app, and deleted 30 days after the quiz), or, to be considered for the prize round, with a name and an email and the code we send there; our team approves players. Winners are decided by score, not chance. Entry is free and nothing can be bought. We run the quiz and give the prizes; Apple is not a sponsor or involved. An enrollment can be deleted in the quiz. The quiz keeps name, email, answers and a device id.
 
 ASK AI
 Type or speak a question, e.g. "dua for travelling". Before the first question a sheet explains that it goes through our Cloudflare service to Claude (Anthropic) and asks Allow or Search Without AI. The AI only finds places in the app and writes no answers. Questions are not stored by us. A child's profile or device never uses the AI.

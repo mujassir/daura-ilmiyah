@@ -23,6 +23,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (on("GET", "v1", "next")) return player.next(request, env, ctx);
   if (on("POST", "v1", "code")) return player.code(request, env);
   if (on("POST", "v1", "register")) return player.register(request, env, ctx);
+  if (on("POST", "v1", "named")) return player.named(request, env);
   if (on("DELETE", "v1", "player")) return player.remove(request, env);
   if (on("GET", "v1", "rounds", "*", "play")) return player.play(request, env, path[2]!);
   if (on("GET", "v1", "rounds", "*", "results")) return player.results(request, env, path[2]!);

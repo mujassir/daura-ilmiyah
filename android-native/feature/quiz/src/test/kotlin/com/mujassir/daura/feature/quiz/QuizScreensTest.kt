@@ -202,12 +202,12 @@ class QuizScreensTest {
         var done = 0
         show { NameScreen("r1", {}, model) { done++ } }
         wait("Your name and language")
-        see("Enroll with name only", "You cannot win a place", "Your name stays on this phone until you join.")
+        see("Enroll with name only", "You cannot win a place", "Your name is sent to Daura now")
         compose.onNodeWithContentDescription("Your name in the quiz").performTextInput(" Bilal ")
         save("name-only")
         compose.onNodeWithText("Continue").performClick()
         compose.waitUntil(20_000) { idle(); done == 1 }
-        assertEquals(listOf(mapOf("r1" to "Bilal"), "Bilal", 0), listOf(phone.quiz.now.named, phone.quiz.now.name, asked))
+        assertEquals(listOf(mapOf("r1" to "Bilal"), "Bilal", 1), listOf(phone.quiz.now.named, phone.quiz.now.name, asked))
     }
 
     @Test fun `enrolled with a name only, the page says so and the name can be changed`() {
@@ -234,12 +234,12 @@ class QuizScreensTest {
         wait("2 reminders set")
         save("enrolled-by-name")
     }
-    private fun nothingDeletedOnTheServer() = assertTrue(phone.requests.all { it.method == "GET" })
+    private fun nothingDeletedOnTheServer() = assertTrue(phone.requests.all { it.method == "GET" || it.url.encodedPath == "/v1/named" })
 
     @Test fun `an enrollment with a name only is deleted with its reminders, once that is confirmed`() {
         enrolledByName()
         compose.onNodeWithText("Delete enrollment").performClick()
-        see("Delete your enrollment?", "removed from this phone. This cannot be undone.")
+        see("Delete your enrollment?", "removed from this phone and from Daura. This cannot be undone.")
         compose.onNodeWithText("Keep it").performClick()
         assertEquals(mapOf("r1" to "Bilal"), phone.quiz.now.named)
         compose.onNodeWithText("Delete enrollment").performClick()

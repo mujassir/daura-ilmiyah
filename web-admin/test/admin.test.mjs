@@ -648,6 +648,17 @@ test("an admin sees a quiz live that people join late: every share is of those w
   assert.deepEqual([end.hardest.reduce((sum, one) => sum + one.asked - one.right, 0), end.hardest.every((one) => one.right < one.asked)], [2, true]);
 });
 
+test("the players of a quiz include those with a name only, unless the same phone enrolled with an email", async () => {
+  const at = Date.now() + 86_400_000, add = (device, name) => app.db.prepare("INSERT INTO named VALUES ('named-round', ?, ?, 'ios', 1)").bind(device, name).run();
+  await app.db.prepare("INSERT INTO rounds (id, starts_at, state, plan, created_at) SELECT 'named-round', ?, 'open', plan, 1 FROM rounds WHERE plan IS NOT NULL LIMIT 1").bind(at).run();
+  await add("d1", "Sara");
+  await add("d2", "Hamza");
+  await app.db.prepare("INSERT INTO players VALUES ('named-player', 'hamza-n@example.com', 'Hamza', 0, 0)").run();
+  await app.db.prepare("INSERT INTO registrations (round_id, player_id, device, platform, registered_at) VALUES ('named-round', 'named-player', 'd2', 'ios', 0)").run();
+  const { body } = await api("GET", "players?round=named-round");
+  assert.deepEqual([body.players.map((one) => one.name), body.named], [["Hamza"], [{ name: "Sara", platform: "ios", at: 1 }]]);
+});
+
 test("signing out ends the session", async () => {
   await api("POST", "signout");
   assert.equal((await api("GET", "me")).status, 401);

@@ -103,3 +103,23 @@ test("without email set up nobody can register, and /dev is closed in production
     assert.deepEqual([next.on, next.round, next.following], [false, null, null], "off until an admin turns it on");
   } finally { await live.stop(); }
 });
+
+test("enrolled with a name only: admins see it, once for each phone, until it is taken back", async () => {
+  const round = await app.round({ in: 3600 });
+  const [one, two] = [id(), id()], send = (body) => app.call("POST", "/v1/named", { body: { roundId: round.id, platform: "android", ...body } });
+  const names = async () => (await app.db.prepare("SELECT name FROM named WHERE round_id = ? ORDER BY name").bind(round.id).all()).results.map((row) => row.name);
+  assert.equal((await send({ device: one, name: "Hamza" })).status, 204);
+  assert.equal((await send({ device: one, name: "Hamza B" })).status, 204);
+  assert.equal((await send({ device: two, name: "Sara" })).status, 204);
+  assert.deepEqual(await names(), ["Hamza B", "Sara"]);
+  assert.equal((await send({ device: two, name: "www.example.com" })).body.error.code, "bad_name");
+  assert.equal((await send({ device: two, name: "Sara", roundId: id() })).body.error.code, "closed");
+  // It is nobody's registration.
+  assert.equal((await app.call("GET", "/v1/next")).body.me, null);
+  for (let n = 0; n < 2; n++) assert.equal((await send({ device: two, cancel: true })).status, 204);
+  assert.deepEqual(await names(), ["Hamza B"]);
+  // Deleting the player on the same phone deletes this too.
+  const { token } = await app.register(round.id, "Hamza", { device: one, email: "hamza@example.com" });
+  assert.equal((await app.call("DELETE", "/v1/player", { token })).status, 204);
+  assert.deepEqual(await names(), []);
+});
