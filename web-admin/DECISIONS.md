@@ -206,5 +206,11 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     marked, and the chapter. They are shown as they were asked, also if the bank changed since, and only when the quiz has ended (or was
     cancelled after they were drawn), so that nobody can pass them on before it. (Asked by the user on 30 December.)
 
+61. The admin's Questions page has "Export to Excel" (the whole bank) and "Import from Excel". A row with an ID changes that question and a
+    row without one adds a question; the same words again add nothing, and a row that is missing deletes nothing. The import first shows
+    what is new, changed or wrong, and rows with a problem are left out. Nothing is approved by a file: new questions need approval, and
+    an approved one with other words needs it again (as in the editor). Up to 500 new or changed questions at a time. (Asked by the user
+    on 30 December.)
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.

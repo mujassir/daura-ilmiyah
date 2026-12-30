@@ -66,6 +66,7 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("POST", "questions")) return saveQuestion(request, env, me, now, null);
   if (on("POST", "questions", "approve")) return settleQuestions(request, env, me, now, true);
   if (on("POST", "questions", "decline")) return settleQuestions(request, env, me, now, false);
+  if (on("POST", "questions", "import")) return importQuestions(request, env, me, now);
   if (on("PUT", "questions", "*")) return saveQuestion(request, env, me, now, a!);
   if (on("POST", "questions", "*", "state")) return setState(request, env, me, now, a!);
 
@@ -481,8 +482,9 @@ function texts(value: unknown, name: string, max: number): Texts {
 
 const incomplete = () => invalid("Write the question and all four answers in at least one language before approving it.");
 
-async function saveQuestion(request: Request, env: Env, me: Admin, now: number, id: string | null): Promise<Response> {
-  const body = await readJson(request), chapter = whole(body.chapter, "The chapter", 1, 11), correct = whole(body.correct, "The right answer", 0, 3);
+/** A question as the page sent it, checked, and the languages it is complete in. */
+function readQuestion(body: Fields) {
+  const chapter = whole(body.chapter, "The chapter", 1, 11), correct = whole(body.correct, "The right answer", 0, 3);
   const lesson = body.lesson === null || body.lesson === "" || body.lesson === undefined ? null : text(body.lesson, "The lesson", 10);
   if (lesson && !/^\d{1,2}\.\d{1,2}$/.test(lesson)) throw invalid("Choose the lesson from the list.");
   if (!Array.isArray(body.options) || body.options.length !== 4) throw invalid("A question has four answers.");
@@ -492,7 +494,11 @@ async function saveQuestion(request: Request, env: Env, me: Admin, now: number, 
     const written = question.options.map((option) => option[key]!.toLowerCase()).filter(Boolean);
     if (new Set(written).size < written.length) throw invalid("Two answers are the same.");
   }
-  const languages = writtenIn(question).join(",");
+  return { ...question, chapter, lesson, correct, languages: writtenIn(question).join(",") };
+}
+
+async function saveQuestion(request: Request, env: Env, me: Admin, now: number, id: string | null): Promise<Response> {
+  const body = await readJson(request), question = readQuestion(body), { chapter, lesson, correct, languages } = question;
   if (body.approve === true && !languages) throw incomplete();
 
   const words = JSON.stringify(question.text), options = JSON.stringify(question.options), called = short(question.text);
@@ -515,6 +521,59 @@ async function saveQuestion(request: Request, env: Env, me: Admin, now: number, 
     ]);
   }
   return json(shown((await env.DB.prepare(`SELECT ${COLUMNS} FROM questions WHERE id = ?1`).bind(id).first<QuestionRow>())!));
+}
+
+const IMPORT = 500;
+
+/**
+ * Adds and changes the questions of an Excel file, which the page has read: all of them, or none if one is not right. With
+ * `check` it changes nothing and says what is wrong with which row. Nothing is approved here, and as in the editor, an
+ * approved question with other words needs approval again.
+ */
+async function importQuestions(request: Request, env: Env, me: Admin, now: number): Promise<Response> {
+  // Under what D1 takes as one value, 2 MB, also with every quote mark escaped once more.
+  const body = await readJson(request, 900 * 1024), list = body.questions;
+  if (!Array.isArray(list) || !list.length || list.length > IMPORT) throw invalid(`Import 1 to ${IMPORT} questions at a time.`);
+  const bank = (await env.DB.prepare(`SELECT ${COLUMNS} FROM questions`).all<QuestionRow>()).results;
+  const byId = new Map(bank.map((one) => [one.id, one])), known = new Set(bank.map((one) => one.text + one.options)), seen = new Set<string>();
+  const problems: { row: unknown; message: string }[] = [], add: Fields[] = [], change: Fields[] = [];
+  for (const one of list) {
+    if (!isObject(one)) throw invalid("A question is missing.");
+    try {
+      const { text: named, options: four, ...rest } = readQuestion(one), words = JSON.stringify(named), options = JSON.stringify(four);
+      if (one.id === null || one.id === undefined) {
+        // The same words again, as when an import is sent twice, add nothing.
+        if (known.has(words + options)) continue;
+        known.add(words + options);
+        // One millisecond apart, so that they stay in the order of the file.
+        add.push({ ...rest, id: crypto.randomUUID(), text: words, options, at: now + add.length, log: `Added a question from Excel: ${short(named)}` });
+        continue;
+      }
+      const before = byId.get(String(one.id));
+      if (!before || seen.has(before.id)) throw invalid("Its ID is not in the question bank, or is there twice.");
+      seen.add(before.id);
+      if (before.updated_at !== one.updatedAt) throw conflict("changed", "Someone changed this question just now. Choose the file again.");
+      const changed = before.text !== words || before.options !== options || before.correct !== rest.correct;
+      change.push({ ...rest, id: before.id, text: words, options, changed, state: changed && before.state === "approved" ? "waiting" : before.state, log: `Changed a question from Excel: ${short(named)}` });
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      problems.push({ row: one.row ?? null, message: error.message });
+    }
+  }
+  if (body.check === true) return json({ problems });
+  if (problems.length) throw invalid(`Row ${problems[0]!.row}: ${problems[0]!.message} Nothing was imported.`);
+  const history = "INSERT INTO changes (at, admin_id, text) SELECT ?2, ?3, value ->> 'log' FROM json_each(?1)";
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO questions (id, chapter, lesson, text, options, correct, languages, state, created_at, updated_at)
+      SELECT value ->> 'id', value ->> 'chapter', value ->> 'lesson', value ->> 'text', value ->> 'options', value ->> 'correct', value ->> 'languages', 'waiting', value ->> 'at', ?2 FROM json_each(?1)`).bind(JSON.stringify(add), now),
+    env.DB.prepare(history).bind(JSON.stringify(add), now, me.id),
+    env.DB.prepare(`UPDATE questions SET chapter = one.value ->> 'chapter', lesson = one.value ->> 'lesson', text = one.value ->> 'text', options = one.value ->> 'options', correct = one.value ->> 'correct',
+      languages = one.value ->> 'languages', state = one.value ->> 'state', updated_at = ?2, asked = CASE WHEN one.value ->> 'changed' THEN 0 ELSE asked END, answered_right = CASE WHEN one.value ->> 'changed' THEN 0 ELSE answered_right END
+      FROM json_each(?1) AS one WHERE questions.id = one.value ->> 'id'`).bind(JSON.stringify(change), now),
+    env.DB.prepare(history).bind(JSON.stringify(change), now, me.id),
+  ]);
+  const rows = await env.DB.prepare(`SELECT ${COLUMNS} FROM questions ORDER BY chapter, created_at, id`).all<QuestionRow>();
+  return json({ added: add.length, changed: change.length, questions: rows.results.map(shown) });
 }
 
 async function setState(request: Request, env: Env, me: Admin, now: number, id: string): Promise<Response> {

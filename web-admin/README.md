@@ -44,7 +44,7 @@ The apps are in [ios/](../ios/) and [android-native/](../android-native/).
    ```
    **Deploy only from this folder**, `web-admin/`, and apply new migrations before the deploy. No other copy of the code
    is a source for the live service.
-7. **Questions**, on the Questions page, in every language the quiz allows. There is no import. They are not in this
+7. **Questions**, on the Questions page, in every language the quiz allows. Many at once: "Import from Excel" there. They are not in this
    repository, because it is public and they hold the right answers. A round draws only approved questions that are
    complete in all of its languages, and one with no such question is cancelled.
 8. **Quizzes**: "New quiz" creates each one, with its own date and settings. "Run again" starts a new one from a quiz that has ended. Write the prize rules there too, then turn quizzes on.

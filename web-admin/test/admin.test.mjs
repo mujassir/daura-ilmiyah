@@ -22,7 +22,7 @@ const words = (text) => ({ en: text, ur: `${text} ur`, roman: `${text} ro` });
 const question = (n, more = {}) => ({ chapter: 6, lesson: "31.0", correct: 1, text: words(`Made-up question ${n}`), options: ["one", "two", "three", "four"].map(words), ...more });
 
 test("nothing works without signing in", async () => {
-  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["POST", "signout"]]) {
+  for (const [method, path] of [["GET", "me"], ["PUT", "settings"], ["GET", "quizzes/new"], ["POST", "quizzes"], ["PUT", "quizzes/x"], ["POST", "quizzes/x/cancel"], ["GET", "players"], ["POST", "players/enroll"], ["POST", "players/enroll-last"], ["POST", "players/remove"], ["POST", "reports/x"], ["GET", "questions"], ["POST", "questions"], ["PUT", "questions/x"], ["POST", "questions/import"], ["POST", "questions/x/state"], ["GET", "results"], ["GET", "results/x/csv"], ["GET", "results/x/y"], ["GET", "users"], ["POST", "users"], ["POST", "users/x/resend"], ["POST", "users/x/role"], ["DELETE", "users/x"], ["GET", "history"], ["GET", "quizzes"], ["POST", "signout"]]) {
     for (const as of [null, "quiz_admin=a_wrong"]) assert.equal((await api(method, path, {}, as)).status, 401, `${method} ${path}`);
   }
   // A player's key is not an admin's.
@@ -327,6 +327,36 @@ test("approving several: only those that wait, as the admin saw them, each with 
   assert.equal((await approve([back.questions.find((row) => row.id === one.id)])).body.done, 1, "it can be approved again");
   assert.equal((await api("POST", `questions/${one.id}/state`, { state: "waiting" })).body.state, "waiting");
   assert.equal((await api("GET", "history")).body.changes[0].text, "Disapproved a question: Made-up question 801");
+});
+
+test("an Excel import adds and changes questions together, and approves none", async () => {
+  const bring = (questions, more) => api("POST", "questions/import", { questions, ...more }), bank = async () => (await api("GET", "questions")).body.questions;
+  const approved = (await api("POST", "questions", question(901, { approve: true }))).body, off = (await api("POST", "questions", question(902))).body, moved = (await api("POST", "questions", question(903, { approve: true }))).body;
+  const turned = (await api("POST", `questions/${off.id}/state`, { state: "off" })).body;
+  await app.db.prepare("UPDATE questions SET asked = 4, answered_right = 3 WHERE id IN (?, ?)").bind(approved.id, moved.id).run();
+  const start = await bank(), at = (one, n, more) => ({ row: n, id: one.id, updatedAt: one.updatedAt, ...question(n, more) });
+
+  const wrong = [{ row: 2, ...question(910) }, { row: 3, ...question(911, { options: ["one", "one", "three", "four"].map(words) }) }, { row: 4, ...question(912, { text: words("x".repeat(301)) }) }, at({ id: "nothing", updatedAt: 1 }, 5), { ...at(approved, 6), updatedAt: 1 }];
+  const { problems } = (await bring(wrong, { check: true })).body;
+  assert.deepEqual(problems.map((one) => one.row), [3, 4, 5, 6]);
+  const refused = await bring(wrong);
+  assert.deepEqual([refused.status, refused.body.error.message], [400, "Row 3: Two answers are the same. Nothing was imported."]);
+  assert.deepEqual(await bank(), start, "a check, or an import with a problem, changes nothing");
+  for (const none of [[], undefined, Array(501).fill(question(1))]) assert.equal((await bring(none)).status, 400);
+
+  const file = [{ row: 2, ...question(921), approve: true, state: "approved" }, { row: 3, ...question(920, { lesson: null, text: { en: "It’s \"quoted\"", ur: "سلام" } }) }, at(approved, 930), at(turned, 931), at(moved, 903, { chapter: 7, lesson: "34.0" })];
+  const done = (await bring(file)).body, find = (id) => done.questions.find((one) => one.id === id);
+  assert.deepEqual([done.added, done.changed, done.questions.length], [2, 3, start.length + 2]);
+  assert.deepEqual([find(approved.id), find(turned.id), find(moved.id)].map((one) => [one.state, one.asked, one.right, one.text.en]), [["waiting", 0, 0, "Made-up question 930"], ["off", 0, 0, "Made-up question 931"], ["approved", 4, 3, "Made-up question 903"]]);
+  assert.deepEqual([find(moved.id).chapter, find(moved.id).lesson], [7, "34.0"]);
+  const added = done.questions.filter((one) => !start.some((other) => other.id === one.id));
+  assert.deepEqual(added.map((one) => [one.text, one.lesson, one.correct, one.state, one.languages]), [[words("Made-up question 921"), "31.0", 1, "waiting", ["en", "ur", "roman"]], [{ en: "It’s \"quoted\"", ur: "سلام", roman: "" }, null, 1, "waiting", ["en", "ur"]]]);
+  assert.deepEqual((await app.db.prepare("SELECT text FROM changes ORDER BY id DESC LIMIT 5").all()).results.map((one) => one.text).filter((one) => one.includes("from Excel")).length, 5);
+
+  const again = (await bring(file.slice(0, 2))).body;
+  assert.deepEqual([again.added, again.changed, again.questions.length], [0, 0, done.questions.length], "sent twice, it adds nothing");
+  const large = (await bring(Array.from({ length: 500 }, (_, n) => ({ row: n, ...question(2000 + n) })))).body;
+  assert.equal(large.added, 500);
 });
 
 test("a round draws only questions that are complete in every allowed language", async () => {

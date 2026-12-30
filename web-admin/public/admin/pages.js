@@ -1,5 +1,7 @@
+import { readBank, writeBank } from "./bank.js";
 import { CHAPTERS } from "./book.js";
 import { busy, call, chip, city, confirm, dialog, field, firstPage, get, h, keep, ordinal, ownZone, roundDate, roundTime, segments, table, toast, until, when } from "./ui.js";
+import { FileProblem, readXlsx } from "./xlsx.js";
 
 const head = (title, text, ...buttons) => h("div.page-head", {}, h("div", {}, h("h1", {}, title), text && h("p", {}, text)), buttons);
 const tile = (value, label) => h("div.stat", {}, h("strong", {}, value), h("span", {}, label));
@@ -342,8 +344,88 @@ export async function questions(box, _argument, current) {
     list.refresh();
   };
   refresh();
-  box.replaceChildren(head("Questions", null, h("button.btn.primary", { type: "button", onclick: () => edit(null, put) }, "Add a question")), summary, list.element,
+  const replace = (now) => { all = now; chosen.clear(); refresh(); };
+  box.replaceChildren(head("Questions", null,
+    h("button.btn", { type: "button", onclick: () => fromExcel(all, replace) }, "Import from Excel"),
+    h("button.btn", { type: "button", disabled: !all.length, onclick: busy(async () => { save(await writeBank(all), `quiz-questions-${new Date().toLocaleDateString("en-CA")}.xlsx`); toast(`${many(all.length, "question")} exported: the whole bank.`); }) }, "Export to Excel"),
+    h("button.btn.primary", { type: "button", onclick: () => edit(null, put) }, "Add a question")), summary, list.element,
     h("p.after", {}, "Turn a question off if the schools differ on it. It stays here but is never drawn."));
+}
+
+/** Gives the browser a file to download. */
+function save(file, name) {
+  const link = h("a", { href: URL.createObjectURL(file), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+const KINDS = { problem: ["Problem", "bad"], change: ["Change", "warn"], new: ["New", "good"] };
+
+/** Chooses an Excel file, shows what it would do, and does it only when told to. */
+function fromExcel(bank, done) {
+  const input = h("input", { type: "file", accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const preview = h("div", { role: "status" }), problem = h("p.error", { role: "alert", hidden: true }), failed = (error) => { problem.textContent = error.message; problem.hidden = false; };
+  const go = h("button.btn.primary", { type: "button", hidden: true });
+  let ready = [], turn = 0;
+  const asSent = ({ number, id, before, question }) => ({ row: number, id, updatedAt: before?.updatedAt, ...question });
+
+  const look = async (file) => {
+    const mine = ++turn;
+    ready = [];
+    go.hidden = true;
+    problem.hidden = true;
+    preview.replaceChildren(h("p.muted", {}, "Reading the file…"));
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new FileProblem("The file is larger than 10 MB.");
+      const { rows, ignored } = readBank(await readXlsx(new Uint8Array(await file.arrayBuffer())), bank), sent = rows.filter(({ kind }) => kind === "new" || kind === "change");
+      if (sent.length > 500) throw new FileProblem(`${sent.length.toLocaleString("en")} questions are new or changed. Import up to 500 at a time.`);
+      const { problems } = sent.length ? await call("POST", "questions/import", { check: true, questions: sent.map(asSent) }) : { problems: [] };
+      if (mine !== turn) return;
+      for (const { row, message } of problems) Object.assign(rows.find((one) => one.number === row), { kind: "problem", message });
+      draw(rows, ignored);
+    } catch (error) {
+      if (mine !== turn) return;
+      preview.replaceChildren();
+      if (error.status === 401) window.dispatchEvent(new Event("signed-out"));
+      if (!error.status && !(error instanceof FileProblem)) console.error(error);
+      failed(error);
+    }
+  };
+
+  const draw = (rows, ignored) => {
+    const of = (kind) => rows.filter((one) => one.kind === kind), same = of("same").length, bad = of("problem"), changes = of("change");
+    ready = rows.filter(({ kind }) => kind === "new" || kind === "change");
+    const again = changes.filter((one) => one.words && one.before.state === "approved").length, older = changes.filter((one) => one.older).length;
+    const listed = [...bad, ...changes, ...of("new")];
+    firstPage("Questions of the file");
+    preview.replaceChildren(
+      h("p.spaced", {}, h("strong", {}, rows.length ? `${of("new").length} new, ${changes.length} changed, ${bad.length} with a problem. ` : "There are no questions in this file. "), same ? `${many(same, "question")} ${same === 1 ? "is" : "are"} already in the bank as ${same === 1 ? "it is" : "they are"} here.` : ""),
+      ...(bad.length ? [notice(["bad", `${many(bad.length, "row")} will be left out. Correct ${bad.length === 1 ? "it" : "them"} in Excel and choose the file again.`])] : []),
+      ...(again ? [notice(["warn", `${many(again, "approved question")} will need approval again, because the words or the right answer change. Until then no quiz can use ${again === 1 ? "it" : "them"}.`])] : []),
+      ...(older ? [notice(["warn", `${many(older, "question")} changed or approved here after this file was exported. The import puts the words of the file in their place.`])] : []),
+      ...(ignored.length ? [notice(["warn", `Not used, because the heading is not known: ${ignored.join(", ")}.`])] : []),
+      ...(listed.length ? [table("Questions of the file", [["Row"], ["Question", "strong"], ["Import"], ["Details"]], listed.map((one) => [
+        String(one.number), one.question ? said(one.question.text) : one.before ? said(one.before.text) : "–", chip(...KINDS[one.kind]), one.kind === "problem" ? one.message : one.kind === "change" ? one.changes.join(", ") : chapterName(one.question.chapter),
+      ]))] : []));
+    go.hidden = !ready.length;
+    go.textContent = `Import ${many(ready.length, "question")}`;
+  };
+
+  input.addEventListener("change", () => { if (input.files[0]) look(input.files[0]); });
+  // The same file, corrected, can be chosen again.
+  input.addEventListener("click", () => { input.value = ""; });
+  dialog("Import questions from Excel", h("div", {},
+    h("p", {}, "Use the file from “Export to Excel”, or an empty form. You see what will change before anything is imported. New questions need approval before a quiz can use them. No question is deleted."),
+    field("Excel file (.xlsx)", input), problem, preview),
+  (close) => {
+    go.addEventListener("click", busy(async () => {
+      const after = await call("POST", "questions/import", { questions: ready.map(asSent) });
+      close();
+      done(after.questions);
+      toast(`${after.added} added, ${after.changed} changed.${after.added ? " New questions need approval." : ""}`);
+    }, failed));
+    return [h("button.btn.ghost", { type: "button", onclick: close }, "Close"), h("button.btn", { type: "button", onclick: busy(async () => save(await writeBank([]), "quiz-questions-empty.xlsx")) }, "Download an empty form"), go];
+  }, { wide: true });
 }
 
 function edit(one, saved) {
