@@ -1,6 +1,6 @@
 // The admin page: signing in, the frame around the pages, and which page is open.
 
-import { busy, call, changed, field, firstPage, forget, fresh, h, has, icon, shown, toast } from "./ui.js";
+import { busy, call, changed, field, firstPage, forget, fresh, guard, h, has, icon, shown, toast } from "./ui.js";
 import { autoApprove, history, players, questions, quizzes, results, round, users } from "./pages.js";
 
 // The first is the start page. One without a symbol is not in the menu: a quiz, its players, its results and the auto-approve list are opened from Quizzes.
@@ -21,6 +21,7 @@ const mark = (size) => h(`span.mark${size === "sm" ? ".sm" : ""}`, { "aria-hidde
 
 function signIn(email = "") {
   me = null;
+  guard();
   forget();
   document.title = `Sign in · ${title} admin`;
   const problem = h("p.error", { role: "alert", hidden: true });
@@ -76,12 +77,12 @@ function frame() {
   const initials = me.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   layout.append(
     h("nav.side", { "aria-label": "Menu" },
-      h("div.brand-row", {}, h("a.brand", { href: "#quizzes" }, mark(), h("span.word", {}, title, h("small", {}, "Admin"))), h("button.icon-btn.close", { type: "button", "aria-label": "Close menu", onclick: () => menu(false) }, icon("close"))),
+      h("div.brand-row", {}, h("a.brand", { href: "#quizzes" }, mark(), h("span.word", {}, title, h("small", {}, "Admin"))), themeButton(), h("button.icon-btn.close", { type: "button", "aria-label": "Close menu", onclick: () => menu(false) }, icon("close"))),
       h("div.nav-scroll", {}, pages().filter(([, , symbol]) => symbol).map(([id, label, symbol]) => h("a", { href: `#${id}`, "data-page": id, onclick: () => menu(false) }, icon(symbol), h("span.lbl", {}, label)))),
       h("div.me", {}, h("div.profile", {}, h("span.avatar", { "aria-hidden": "true" }, initials), h("span.who", {}, h("strong", {}, me.name), h("small", { title: me.email }, me.email))),
         h("button.icon-btn.quiet", { type: "button", "aria-label": "Sign out", title: "Sign out", onclick: busy(async () => { await call("POST", "signout"); signIn(); }) }, icon("logout")))),
     h("div.scrim", { "aria-hidden": "true", onclick: () => menu(false) }),
-    h("div.main-col", {}, h("header.ctx", {}, menuButton, h("span.mtitle", { "aria-hidden": "true" }, mark("sm"), title), h("div.scope"), themeButton()), main),
+    h("div.main-col", {}, h("header.ctx", {}, menuButton, h("span.mtitle", { "aria-hidden": "true" }, mark("sm"), title)), main),
   );
   layout.addEventListener("keydown", (event) => { if (event.key === "Escape") menu(false); });
   app.replaceChildren(h("a.skip", { href: "#main", onclick: (event) => { event.preventDefault(); main.focus(); } }, "Skip to content"), layout);
@@ -100,7 +101,8 @@ async function show() {
   }
   // A page draws itself into its own box, so a slow one cannot draw over the next. With kept answers it is ready
   // before the browser paints, so "Loading" is only seen the first time.
-  const box = h("div", {}, h("div.v-loading", { role: "status" }, h("span.v-spin"), "Loading"));
+  guard();
+  const box = h("div", {}, h("div.loading", { role: "status" }, h("span.sr-only", {}, "Loading"), h("i.title"), h("i"), h("i.tall")));
   main.replaceChildren(box);
   shown();
   firstPage();
@@ -132,7 +134,7 @@ async function refresh(page, argument, box, turn, tab) {
     if (current() && !touched && !document.querySelector("dialog")) box.replaceWith(next);
   } catch (error) {
     if (turn !== showing) return;
-    if (error.status === 401) signIn(me?.email); else toast(error.message);
+    if (error.status === 401) signIn(me?.email); else toast(error.message, "bad");
   }
 }
 
@@ -153,7 +155,7 @@ async function open() {
     for (const path of NEEDS[location.hash.slice(1).split("/")[0]] ?? NEEDS.quizzes) fresh(path).catch(() => {});
     me = await call("GET", "me");
   } catch (error) {
-    if (error.status !== 401) toast(error.message);
+    if (error.status !== 401) toast(error.message, "bad");
     return signIn();
   }
   title = me.title;

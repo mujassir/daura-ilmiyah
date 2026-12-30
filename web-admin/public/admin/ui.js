@@ -11,6 +11,7 @@ const ICONS = {
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
   edit: "M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19zM14.500 6.500l3 3", again: "M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 4v4.500h4.500",
   live: "M12 13.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.600 18.400a9 9 0 0 1 0-12.800M18.400 5.600a9 9 0 0 1 0 12.800",
+  back: "M14.500 6l-6 6 6 6", plus: "M12 5v14M5 12h14", check: "M5 12.500l4.500 4.500L19 7.500", alert: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.500v5.500M12 16.300v.1",
   bolt: "M13 3L5 14h6l-1 7 8-11h-6z", star: "M12 3.500l2.600 5.300 5.900.9-4.300 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.300-4.100 5.900-.9z",
   logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9", menu: "M4 6h16M4 12h16M4 18h16", close: "M6 6l12 12M18 6L6 18",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400",
@@ -111,16 +112,17 @@ export async function changed(paths) {
 }
 
 let hide;
-export function toast(message) {
+export function toast(message, kind = "good") {
   const box = document.getElementById("toast");
-  box.textContent = message;
+  box.replaceChildren(icon(kind === "bad" ? "alert" : "check"), h("span", {}, message));
+  box.classList.toggle("bad", kind === "bad");
   box.classList.add("on");
   clearTimeout(hide);
-  hide = setTimeout(() => box.classList.remove("on"), 4000);
+  hide = setTimeout(() => box.classList.remove("on"), kind === "bad" ? 7000 : 4000);
 }
 
 /** Runs work behind a button: it cannot be pressed twice, and a problem is said out loud. */
-export const busy = (work, failed = (error) => toast(error.message)) => async (event) => {
+export const busy = (work, failed = (error) => toast(error.message, "bad")) => async (event) => {
   event.preventDefault?.();
   const button = event.submitter ?? event.currentTarget;
   if (button.disabled) return;
@@ -139,7 +141,7 @@ export const iconButton = (symbol, name, of, { href, onclick }) => h(`${href ? "
 export function dialog(title, body, foot, { wide = false } = {}) {
   const box = h(`dialog${wide ? ".wide" : ""}`, { "aria-labelledby": "dialog-title" });
   const close = () => box.close();
-  box.append(h("div.body", {}, h("h2", { id: "dialog-title" }, title), body), h("div.foot", {}, foot(close)));
+  box.append(h("div.top", {}, h("h2", { id: "dialog-title" }, title), h("button.icon-btn.quiet", { type: "button", "aria-label": "Close", onclick: close }, icon("close"))), h("div.body", {}, body), h("div.foot", {}, foot(close)));
   box.addEventListener("close", () => box.remove());
   document.body.append(box);
   box.showModal();
@@ -150,6 +152,25 @@ export const confirm = (title, text, label, work, { danger = true } = {}) => dia
   h("button.btn", { type: "button", onclick: close }, "Go back"),
   h(`button.btn.${danger ? "danger.fill" : "primary"}`, { type: "button", onclick: busy(async () => { await work(); close(); }) }, label),
 ]);
+
+// Forms that say whether they hold something that is not saved.
+const forms = new Set();
+/** `unsaved` is asked before this screen is left. Without it, all are forgotten: another screen is opened. */
+export const guard = (unsaved) => (unsaved ? forms.add(unsaved) : forms.clear());
+const unsaved = () => [...forms].some((one) => one());
+window.addEventListener("beforeunload", (event) => { if (unsaved()) event.preventDefault(); });
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.('a[href^="#"]:not(.skip)');
+  if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || !unsaved()) return;
+  event.preventDefault();
+  confirm("Leave without saving?", "What you changed on this page is not saved yet.", "Leave without saving", async () => { guard(); location.hash = link.getAttribute("href"); });
+}, true);
+
+/** A box that says there is nothing to show. */
+export const empty = (words, symbol = "list", ...more) => h("div.card.empty", {}, h("span.round", {}, icon(symbol, 22)), h("p", {}, words), more);
+
+/** Explanations that need not be read every time. */
+export const help = (title, ...words) => h("details.help", {}, h("summary", {}, icon("question", 16), title), words.filter(Boolean).map((one) => h("p", {}, one)));
 
 /** A labelled field. The control is made by the caller. */
 export const field = (label, control, note, kind = "") => h(`label.field${kind}`, {}, label, control, note && h("small", {}, note));

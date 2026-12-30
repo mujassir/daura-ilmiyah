@@ -244,7 +244,8 @@ async function showQuiz(env: Env, now: number, id: string, from: string | null =
     // Only one that is planned can be changed.
     locked: !!round && (round.state !== "open" || isLocked(round, settings, now)),
     round: round && {
-      id: round.id, startsAt: round.starts_at, state: stateOf(round.state, round.starts_at, now),
+      // Its own title: an old quiz has no plan, and `plan` is then that of the last one.
+      id: round.id, title: config.title, startsAt: round.starts_at, state: stateOf(round.state, round.starts_at, now),
       questions: round.state === "open" ? Math.min(config.questions, ready) : config.questions, ...people,
       // Of one that is still to lock too, so that the page can turn to it by itself.
       joinsAt: round.state === "open" || round.state === "locked" ? round.starts_at - config.joinSeconds * 1000 : null,

@@ -251,3 +251,8 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in
     Docker (`compose.yaml`), with a database of its own too.
+68. The admin page was gone through as a whole. Quizzes starts with the next quiz on a card, then those after it, the soonest first, then
+    the past and cancelled ones, the latest first. A quiz's page has its title and state at the top. Pages opened from Quizzes have a link
+    back over their title in place of the button "All quizzes". On a wide window there is no bar over the page; the theme button is beside
+    the name in the menu. The save bar says whether something is not saved, and a link in the page asks before it leaves such a form. Long
+    explanations open from a line at the end of the page. (Asked by the user on 30 December, in general; the details were not.)

@@ -584,7 +584,9 @@ test("an admin sees a quiz live: joining, each question, and the end", async () 
   assert.deepEqual(joining.latest, [{ name: "Guest", inPool: false }, { name: "Bo", inPool: true }, { name: "Ana", inPool: true }]);
   assert.equal(joining.arrivals.reduce((sum, one) => sum + one, 0), 3);
   assert.equal(await listed(), true);
-  assert.ok((await api("GET", `quizzes/${round.id}`)).body.round.joinsAt <= Date.now());
+  const shownNow = (await api("GET", `quizzes/${round.id}`)).body.round;
+  assert.ok(shownNow.joinsAt <= Date.now());
+  assert.equal(shownNow.title, (await api("GET", "quizzes")).body.quizzes.find((one) => one.id === round.id).title, "the title it has in the list");
 
   // Who answers what, at each question: true is right. Bo is slower, and the guest misses the second.
   const plan = [{ ana: true, bo: false, guest: true }, { ana: false, bo: true }, { ana: false, bo: true, guest: false }], seen = [];
