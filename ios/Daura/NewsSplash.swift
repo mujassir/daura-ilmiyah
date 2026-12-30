@@ -10,6 +10,7 @@ import SwiftUI
     static let items = [
         Item(title: "Tick off your tasbeeh", text: "One tick after each salah, and one for each daily dhikr.", symbol: "circle.hexagonpath.fill", tint: .brown),
         Item(title: "Day and Week", text: "Seven days at a glance, and two weeks to look back on.", symbol: "calendar", tint: Palette.green),
+        Item(title: "Join the quiz late", text: "Start at the next question, and play the ones that are left.", symbol: "trophy.fill", tint: Palette.gold),
     ]
 
     struct Item: Identifiable {
