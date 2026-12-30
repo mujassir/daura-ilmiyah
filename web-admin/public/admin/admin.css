@@ -490,3 +490,12 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   .grid.tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 .spaced { margin-top: 22px; }
+
+/* The questions drawn for a quiz. */
+.numbered, .asked li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+.asked { list-style: none; margin: 0; padding: 0; }
+.asked li { grid-template-columns: 1.1em minmax(0, 1fr); }
+.asked li { text-align: start; }
+dialog .seg { margin-bottom: 12px; }
+td.actions .wrap { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+td.actions .wrap .btn { margin: 0; }

@@ -389,7 +389,20 @@ test("players, results, the download and history", async () => {
   assert.equal((await api("POST", "players/remove", { roundId: round.id, playerId: find("Maryam").id })).body.error.code, "closed");
   assert.equal((await app.call("POST", "/v1/register", { token: one.token, body: { roundId: round.id, cancel: true } })).body.me.enrolled, true, "too late to cancel, so the place is kept");
   assert.equal((await app.call("POST", "/dev/enroll", { body: { email: "yusuf@example.com" } })).body.enrolled, 0);
+  const listed = async () => (await api("GET", "quizzes")).body.quizzes.find((one) => one.id === round.id).drawn;
+  assert.deepEqual([await listed(), (await api("GET", `quizzes/${round.id}/questions`)).status], [false, 404], "nobody sees what was drawn before the end");
   await phones[0].until("finished");
+
+  // What was drawn stays as it was asked, whatever happens to the bank.
+  const bank = (await app.db.prepare("SELECT id, state, text FROM questions").all()).results;
+  await app.db.prepare("UPDATE questions SET state = 'off', text = '{\"en\":\"Changed\",\"ur\":\"\",\"roman\":\"\"}'").run();
+  const drawn = (await api("GET", `quizzes/${round.id}/questions`)).body;
+  await app.db.batch(bank.map((one) => app.db.prepare("UPDATE questions SET state = ?2, text = ?3 WHERE id = ?1").bind(one.id, one.state, one.text)));
+  assert.equal(await listed(), true);
+  assert.deepEqual([drawn.startsAt, drawn.questions.length, drawn.questions[0].options.length, drawn.questions[0].text], [round.startsAt, 1, 4, asked.text]);
+  assert.deepEqual(drawn.questions[0].options[drawn.questions[0].correct], asked.options.find((one) => one.id === right(asked)).text);
+  assert.equal((await app.call("GET", `/admin/api/quizzes/${round.id}/questions`)).status, 401);
+  assert.equal((await api("GET", "quizzes/none/questions")).status, 404);
 
   const results = (await api("GET", "results")).body;
   assert.equal(results.round.id, round.id);

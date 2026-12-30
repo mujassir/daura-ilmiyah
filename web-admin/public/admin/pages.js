@@ -428,7 +428,7 @@ export async function results(box, argument, current) {
   });
   const pick = h("select", { "aria-label": "Round", onchange: () => { location.hash = `results/${pick.value}`; } }, rounds.map((one) => h("option", { value: one.id, selected: one.id === here.id }, roundTime(one.startsAt, zone))));
   box.replaceChildren(
-    head(`Results of ${roundDate(here.startsAt, zone)}`, null, rounds.length > 1 ? pick : [], h("a.btn", { href: `/admin/api/results/${here.id}/csv`, download: "" }, "Download the list")),
+    head(`Results of ${roundDate(here.startsAt, zone)}`, null, rounds.length > 1 ? pick : [], h("button.btn", { type: "button", onclick: busy(() => drawnFor(here.id, zone)) }, "Questions"), h("a.btn", { href: `/admin/api/results/${here.id}/csv`, download: "" }, "Download the list")),
     h("div.grid.tiles.four", {}, tile(all.length.toLocaleString("en"), all.length === 1 ? "player" : "players"), tile(String(all.filter((one) => one.enrolled).length), "approved for the prize round"), tile(`${average} of ${here.questions}`, "right on average"),
       winners.length ? tile(winners.map((one) => one.name).join(", "), `${winners.length > 1 ? "share 1st place" : "winner"}, ${winners[0].points} points`) : tile("No winner", "nobody approved had points")),
     list.element,
@@ -511,15 +511,33 @@ export async function quizzes(box, _argument, current) {
         return [
           roundTime(one.startsAt, zone, true), one.title ?? none(), chip(name, kind), questionCount(one) ?? none(), one.registered === null ? none() : one.registered.toLocaleString("en"), one.state === "finished" ? one.players.toLocaleString("en") : none(),
           one.winners.length ? one.winners.map((winner) => `${ordinal(winner.place)} ${winner.name} (${winner.points})`).join(", ") : none(),
-          ["planned", "starting", "running"].includes(one.state) ? h("a.btn", { href: `#round/${one.id}` }, "Open") : [
+          ["planned", "starting", "running"].includes(one.state) ? h("a.btn", { href: `#round/${one.id}` }, "Open") : h("div.wrap", {}, [
             one.state === "finished" && one.players > 0 && h("a.btn", { href: `#results/${one.id}` }, "Results"),
+            one.drawn && h("button.btn", { type: "button", "aria-label": `Questions of ${one.title ?? "the quiz"}, ${roundTime(one.startsAt, zone)}`, onclick: busy(() => drawnFor(one.id, zone)) }, "Questions"),
             h("a.btn", { href: `#round/new?from=${one.id}` }, "Run again"),
-          ].filter(Boolean),
+          ]),
         ];
       })) : h("div.card.empty", {}, "No quiz has been created yet. Choose “New quiz” to create the first one."),
       h("p.after", {}, `${ahead > 1 ? "The app shows one quiz at a time: players see and enroll for the next one, and the one after it follows when that has ended. " : ""}${all.some((one) => one.state === "planned") ? "Questions are drawn from the approved ones about 5 minutes before a quiz starts; until then, the number is how many it would get now. " : ""}Not held means that quizzes were off when it should have started. Enrollments are deleted after 30 days.`));
   };
   draw(await get("quizzes"));
+}
+
+/** The questions that were drawn for a quiz, with all their answers. */
+async function drawnFor(id, zone) {
+  const { title, startsAt, languages, questions: drawn } = await call("GET", `quizzes/${encodeURIComponent(id)}/questions`);
+  const choices = LANGUAGES.filter(([key]) => languages.includes(key)), body = h("div");
+  const draw = (key) => body.replaceChildren(
+    ...(choices.length > 1 ? [segments("Read the questions in", choices, key, (other) => { read(other); draw(other); })] : []),
+    table("Questions of the quiz", [["Question", "strong"], ["Answers"], ["Chapter"]], drawn.map((one, index) => [
+      h("div.numbered", { dir: key === "ur" && "rtl" }, h("span", {}, `${index + 1}.`), inLanguage(one.text, key)),
+      h("ul.asked", { dir: key === "ur" && "rtl" }, one.options.map((option, place) => h(`li${place === one.correct ? ".good" : ""}`, {}, h("span", place === one.correct ? { role: "img", "aria-label": "Right answer" } : { "aria-hidden": "true" }, place === one.correct ? "✓" : ""), inLanguage(option, key)))),
+      chapterName(one.chapter),
+    ])));
+  firstPage("Questions of the quiz");
+  draw((choices.find(([key]) => key === readIn) ?? choices[0])[0]);
+  dialog(`Questions of “${title}”`, [h("p", {}, `${roundTime(startsAt, zone, true)}. ${many(drawn.length, "question")}, as they were drawn for this quiz. The numbers are those in Answers and in the downloaded list; players may get the questions in another order.`), body],
+    (close) => h("button.btn", { type: "button", onclick: close }, "Close"), { wide: true });
 }
 
 /** Those drawn for a quiz; while it is planned, how many it would get now. None is a problem: such a quiz is cancelled. */

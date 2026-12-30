@@ -48,6 +48,7 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("GET", "quizzes")) return listQuizzes(env, now);
   if (on("POST", "quizzes")) return saveQuiz(request, env, me, now, null);
   if (on("GET", "quizzes", "*")) return showQuiz(env, now, a!, a === "new" ? new URL(request.url).searchParams.get("from") : null);
+  if (on("GET", "quizzes", "*", "questions")) return drawnFor(env, a!);
   if (on("PUT", "quizzes", "*")) return saveQuiz(request, env, me, now, a!);
   if (on("POST", "quizzes", "*", "cancel")) return cancelQuiz(env, me, now, a!);
   if (on("PUT", "settings")) return saveShared(request, env, me, now);
@@ -146,12 +147,26 @@ async function signOut(request: Request, env: Env): Promise<Response> {
 
 // MARK: Quizzes
 
+/** Only from then on does the page show which questions were drawn for a quiz: whoever sees them earlier could tell a player. */
+const ENDED: readonly RoundState[] = ["finished", "cancelled"];
+
+/** The questions drawn for a quiz that has ended, as they were asked, also if they were changed or turned off since. */
+async function drawnFor(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT state, starts_at, config, questions FROM rounds WHERE id = ?1").bind(id).first<{ state: RoundState; starts_at: number; config: string | null; questions: string | null }>();
+  if (!row?.config || !row.questions || !ENDED.includes(row.state)) throw notFound();
+  const { title, languages } = JSON.parse(row.config) as Config;
+  return json({
+    title, startsAt: row.starts_at, languages,
+    questions: (JSON.parse(row.questions) as Asked[]).map(({ chapter, text, options, correct }) => ({ chapter, text, options: options.map((one) => one.text), correct: options.findIndex((one) => one.id === correct) })),
+  });
+}
+
 /** Every quiz, the latest first, and what they share. */
 async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
   const [rounds, winners, { zone }, approved] = await Promise.all([
-    env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan,
-      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; registered: number }>(),
+    env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan, questions IS NOT NULL AS drawn,
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number }>(),
     env.DB.prepare("SELECT round_id AS round, place, name, points FROM results WHERE place <= 3 AND points > 0 ORDER BY place, name").all<{ round: string; place: number; name: string; points: number }>(),
     lastPlan(env, settings),
     approvedByLanguage(env),
@@ -160,8 +175,8 @@ async function listQuizzes(env: Env, now: number): Promise<Response> {
   for (const { round, ...winner } of winners.results) won.set(round, [...(won.get(round) ?? []), winner]);
   return json({
     on: settings.on, rules: settings.rules, zone, locked: current.some((one) => isLocked(one, settings, now)),
-    quizzes: rounds.results.map(({ config, plan, ...round }) => ({
-      ...round, questions: questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
+    quizzes: rounds.results.map(({ config, plan, drawn, ...round }) => ({
+      ...round, drawn: !!drawn && ENDED.includes(round.state), questions: questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
       // Registrations are deleted after 30 days, so then nobody knows how many there were.
       registered: round.startsAt < now - ANSWER_DAYS * DAY ? null : round.registered,
       winners: won.get(round.id) ?? [],

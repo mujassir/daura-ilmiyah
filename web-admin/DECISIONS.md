@@ -202,5 +202,9 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     can be about the next one: the line on the quiz of now stands above it, and deleting changes nothing in that quiz.
     This changes where point 54 shows "Enrolled as {name}". (Asked by the user on 29 December.)
 
+60. The admin's list of quizzes and the Results page have "Questions": those drawn for that quiz, with all four answers, the right one
+    marked, and the chapter. They are shown as they were asked, also if the bank changed since, and only when the quiz has ended (or was
+    cancelled after they were drawn), so that nobody can pass them on before it. (Asked by the user on 30 December.)
+
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.
