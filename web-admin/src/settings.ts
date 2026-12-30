@@ -20,6 +20,8 @@ export interface Plan {
   time: string;
   zone: string;
   maxQuestions: number;
+  /** The ids of the questions an admin chose: all of them are asked, and Max questions does not count. Missing: drawn from the pool. */
+  picked?: string[];
   answerSeconds: number;
   joinSeconds: number;
   points: number;
@@ -70,6 +72,14 @@ export function checkShared(body: Fields): Pick<Settings, "on" | "rules"> {
   return { on, rules: kept };
 }
 
+/** The questions chosen for a quiz, or undefined if they are to be drawn. As many as Max questions allows. */
+function pickedIn(value: unknown): string[] | undefined {
+  if (value === null || value === undefined) return undefined;
+  const ids = Array.isArray(value) ? [...new Set(value)] : [];
+  if (ids.length < 5 || ids.length > 50 || !ids.every((id) => typeof id === "string" && id.length <= 64)) throw invalid("Choose 5 to 50 questions, or let them be drawn from the pool.");
+  return ids as string[];
+}
+
 /** Checks everything the admin page sends about one quiz, so that a mistake cannot break its round. */
 export function checkPlan(body: Fields): Plan {
   const { time, zone, date } = body;
@@ -83,7 +93,9 @@ export function checkPlan(body: Fields): Plan {
   }
   const languages = languagesIn(body.languages);
   if (!languages.length) throw invalid("Allow at least one language.");
+  const picked = pickedIn(body.picked);
   return {
+    ...(picked && { picked }),
     title: text(body.title, "The quiz title", 30), date, time, zone, languages,
     maxQuestions: whole(body.maxQuestions, "Max questions", 5, 50),
     answerSeconds: whole(body.answerSeconds, "Max answer time", 10, 60),

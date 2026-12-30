@@ -388,6 +388,23 @@ test("a round draws only questions that are complete in every allowed language",
   assert.deepEqual((await drawn(["en"])).ids, [all.id, english.id].sort());
   await api("POST", `questions/${all.id}/state`, { state: "off" });
   assert.equal((await drawn(["roman"])).state, "cancelled", "nothing to ask");
+
+  // Chosen by hand: only questions the quiz can use, 5 to 50 of them.
+  const ids = [];
+  for (let n = 10; n < 16; n++) ids.push((await api("POST", "questions", question(n, inside(n === 15 ? ["en"] : ["en", "ur"], n)))).body.id);
+  const five = ids.slice(0, 5);
+  for (const wrong of [[], five.slice(1), [...five.slice(1), five[1]], [...five, 7], "all", [...five, "nothing"], ids, Array.from({ length: 51 }, (_, n) => String(n))]) assert.equal((await change(made, { picked: wrong })).status, 400, JSON.stringify(wrong));
+  const chosen = (await change(made, { picked: [...five, five[0]] })).body;
+  assert.deepEqual([chosen.plan.picked, chosen.round.questions, await counted()], [five, 5, 5]);
+  await api("POST", `questions/${five[0]}/state`, { state: "waiting" });
+  assert.deepEqual([(await api("GET", `quizzes/${made}`)).body.round.questions, await counted()], [4, 4]);
+  assert.match((await change(made, { title: "Other" })).body.error.message, /^1 of the chosen questions is not approved/);
+  for (const from of ["quizzes/new", `quizzes/new?from=${made}`]) assert.equal((await api("GET", from)).body.plan.picked, undefined, "a new quiz draws from the pool");
+  const pool = (await change(made, { picked: null })).body;
+  assert.deepEqual([pool.plan.picked, pool.round.questions], [undefined, 4]);
+  const history = (await api("GET", "history")).body.changes.map((one) => one.text);
+  for (const said of ["from ones drawn from the pool to 5 chosen ones", "from 5 chosen ones to ones drawn from the pool"]) assert.ok(history.some((one) => one.startsWith(`Changed the questions ${said}, for the quiz of `)), said);
+  assert.ok(!JSON.stringify((await next())).includes(five[1]), "phones are not told which");
   assert.equal((await api("POST", `quizzes/${made}/cancel`)).status, 200);
 });
 

@@ -79,7 +79,7 @@ export async function next(request: Request, env: Env, ctx: ExecutionContext): P
     const config = rulesOf(first, settings), opens = joinOpensAt(first, settings);
     const state = first.state === "cancelled" ? "cancelled" : now >= first.starts_at ? "running" : now >= opens ? "joining" : "open";
     // Until the round is locked, fewer usable questions than the setting means a shorter round.
-    const questions = first.state === "locked" ? config.questions : Math.min(config.questions, (await usableCount(env, config.languages)) || config.questions);
+    const questions = first.state === "locked" ? config.questions : Math.min(config.questions, (await usableCount(env, config.languages, first.plan?.picked)) || config.questions);
     round = {
       id: first.id, startsAt: first.starts_at, joinOpensAt: opens, registerClosesAt: opens, state, questions,
       answerSeconds: config.answerSeconds, points: config.points,

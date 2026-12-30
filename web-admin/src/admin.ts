@@ -165,19 +165,22 @@ async function drawnFor(env: Env, id: string): Promise<Response> {
 /** Every quiz, the latest first, and what they share. */
 async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
-  const [rounds, winners, { zone }, approved] = await Promise.all([
+  const [rounds, winners, { zone }, approved, reports] = await Promise.all([
     env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan, questions IS NOT NULL AS drawn,
       (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number }>(),
     env.DB.prepare("SELECT round_id AS round, place, name, points FROM results WHERE place <= 3 AND points > 0 ORDER BY place, name").all<{ round: string; place: number; name: string; points: number }>(),
     lastPlan(env, settings),
     approvedByLanguage(env),
+    env.DB.prepare("SELECT COUNT(DISTINCT round_id || name) AS n FROM reports").first<{ n: number }>(),
   ]);
+  // Of a quiz with chosen questions, only those count.
+  const chosenReady = new Map(await Promise.all(current.filter((one) => one.state === "open" && one.plan?.picked).map(async (one) => [one.id, await usableCount(env, one.plan!.languages, one.plan!.picked)] as const)));
   const won = new Map<string, object[]>();
   for (const { round, ...winner } of winners.results) won.set(round, [...(won.get(round) ?? []), winner]);
   return json({
-    on: settings.on, rules: settings.rules, zone, locked: current.some((one) => isLocked(one, settings, now)),
+    on: settings.on, rules: settings.rules, zone, reports: reports!.n, locked: current.some((one) => isLocked(one, settings, now)),
     quizzes: rounds.results.map(({ config, plan, drawn, ...round }) => ({
-      ...round, drawn: !!drawn && ENDED.includes(round.state), questions: questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
+      ...round, drawn: !!drawn && ENDED.includes(round.state), questions: chosenReady.get(round.id) ?? questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
       // Registrations are deleted after 30 days, so then nobody knows how many there were.
       registered: round.startsAt < now - ANSWER_DAYS * DAY ? null : round.registered,
       winners: won.get(round.id) ?? [],
@@ -199,9 +202,9 @@ function questionsOf(state: RoundState, config: string | null, plan: string | nu
   return Math.min(questions, approved.filter((one) => languages.every((key) => one.languages.includes(key))).reduce((sum, one) => sum + one.n, 0));
 }
 
-/** The settings of a quiz that was held or cancelled, to run it again as a new one. Those locked before quizzes had plans of their own have only their rules. */
+/** The settings of a quiz that was held or cancelled, to run it again as a new one, with other questions. Those locked before quizzes had plans of their own have only their rules. */
 function planAgain(round: Round, last: Omit<Plan, "date">): Omit<Plan, "date"> {
-  if (round.plan) return round.plan;
+  if (round.plan) return { ...round.plan, picked: undefined };
   if (!round.config) return last;
   const { title, questions, answerSeconds, joinSeconds, points, maxPlayers, languages } = round.config;
   return { ...last, title, maxQuestions: questions, answerSeconds, joinSeconds, points, maxPlayers, languages };
@@ -216,7 +219,7 @@ async function showQuiz(env: Env, now: number, id: string, from: string | null =
   const plan = round?.plan ?? { ...(again ? planAgain(again, last) : last), date: null }, config = round ? rulesOf(round, settings) : configOf(plan);
   const [approved, ready, people] = await Promise.all([
     approvedByLanguage(env),
-    usableCount(env, config.languages),
+    usableCount(env, config.languages, round?.plan?.picked),
     env.DB.prepare("SELECT COUNT(*) AS registered, COALESCE(SUM(enrolled), 0) AS enrolled FROM registrations WHERE round_id = ?1").bind(round?.id ?? "").first<{ registered: number; enrolled: number }>(),
   ]);
   return json({
@@ -238,7 +241,7 @@ const stateOf = (state: RoundState, startsAt: number, now: number) => (state ===
 const LANGUAGE_NAMES: Record<Language, string> = { en: "English", ur: "Urdu", roman: "Roman Urdu" };
 const NAMES: [keyof Plan, string, ((value: never) => string)?][] = [
   ["title", "the title"], ["date", "the date"], ["time", "the time"], ["zone", "the time zone"],
-  ["maxQuestions", "max questions"], ["answerSeconds", "the answer time"], ["joinSeconds", "when joining opens"], ["points", "the points"], ["maxPlayers", "max players"],
+  ["picked", "the questions", (value?: string[]) => (value ? `${value.length} chosen ones` : "ones drawn from the pool")], ["maxQuestions", "max questions"], ["answerSeconds", "the answer time"], ["joinSeconds", "when joining opens"], ["points", "the points"], ["maxPlayers", "max players"],
   ["languages", "the allowed languages", (value: Language[]) => value.map((key) => LANGUAGE_NAMES[key]).join(", ")],
 ];
 
@@ -253,10 +256,14 @@ async function saveQuiz(request: Request, env: Env, me: Admin, now: number, id: 
   const other = clash(await planned(env, settings, now), id, at, after, settings);
   if (other) throw conflict("taken", other.state === "cancelled" ? "A cancelled quiz is still shown on phones at that time. Choose another time." : `That is too close to “${rulesOf(other, settings).title}”. Leave time for one quiz to end before the next.`);
 
+  if (after.picked) {
+    const gone = after.picked.length - (await usableCount(env, after.languages, after.picked));
+    if (gone) throw invalid(`${gone} of the chosen questions ${gone === 1 ? "is" : "are"} not approved, or not complete in every allowed language. Take ${gone === 1 ? "it" : "them"} out first.`);
+  }
   const saved = await savePlan(env, id, after, at, now);
   if (!saved) throw id ? late : conflict("taken", "A quiz is already planned at that time.");
   const old = before?.plan, day = dayText(at, after.zone);
-  const changes = !id ? [`Created “${after.title}”, ${day}, ${after.time}`]
+  const changes = !id ? [`Created “${after.title}”, ${day}, ${after.time}${after.picked ? `, with ${after.picked.length} chosen questions` : ""}`]
     : NAMES.filter(([key]) => String(old?.[key]) !== String(after[key])).map(([key, name, show = String as (value: never) => string]) => `Changed ${name}${old ? ` from ${show(old[key] as never)}` : ""} to ${show(after[key] as never)}, for the quiz of ${day}`);
   if (changes.length) await env.DB.batch(changes.map((what) => log(env, me, now, what)));
   return showQuiz(env, now, saved);

@@ -39,6 +39,25 @@ test("two quizzes are locked in turn, each with its own settings, even if an ala
   assert.deepEqual(await locked(), [["one", "First", 5], ["two", "Second", 7]]);
 });
 
+test("a quiz with chosen questions asks those and no others, without one that is no longer approved", async () => {
+  const { db } = app, worker = await app.mf.getWorker();
+  await db.prepare("UPDATE rounds SET state = 'skipped' WHERE state IN ('open', 'locked')").run();
+  const ids = (await db.prepare("SELECT id FROM questions WHERE state = 'approved' ORDER BY chapter DESC, id LIMIT 7").all()).results.map((one) => one.id);
+  const lock = async (key, picked) => {
+    await db.prepare("INSERT INTO rounds (id, starts_at, state, plan, created_at) SELECT ?, ?, 'open', json_set(plan, '$.maxQuestions', 5, '$.picked', json(?)), 1 FROM rounds WHERE id = 'one'").bind(key, Date.now() + 200_000, JSON.stringify(picked)).run();
+    const shown = (await app.call("GET", "/v1/next")).body.round.questions;
+    await worker.scheduled({ cron: "*/5 * * * *", scheduledTime: new Date() });
+    await wait(300);
+    const row = await db.prepare("SELECT state, config, questions FROM rounds WHERE id = ?").bind(key).first();
+    await db.prepare("UPDATE rounds SET state = 'skipped' WHERE id = ?").bind(key).run();
+    return { shown, state: row.state, total: JSON.parse(row.config ?? "{}").questions, ids: JSON.parse(row.questions ?? "[]").map((one) => one.id).sort() };
+  };
+  assert.deepEqual(await lock("chosen", ids), { shown: 7, state: "locked", total: 7, ids: [...ids].sort() });
+  await db.prepare("UPDATE questions SET state = 'waiting' WHERE id = ?").bind(ids[0]).run();
+  assert.deepEqual(await lock("fewer", ids), { shown: 6, state: "locked", total: 6, ids: ids.slice(1).sort() });
+  assert.equal((await lock("none", [ids[0]])).state, "cancelled");
+});
+
 test("a quiz planned before each had its own settings keeps those it was planned with", async () => {
   const old = await start({ migrate: false }), { db } = old;
   const apply = async (name) => { for (const part of readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8").replace(/--.*$/gm, "").split(";").map((one) => one.trim()).filter(Boolean)) await db.prepare(part).run(); };

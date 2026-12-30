@@ -211,6 +211,13 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     what is new, changed or wrong, and rows with a problem are left out. Nothing is approved by a file: new questions need approval, and
     an approved one with other words needs it again (as in the editor). Up to 500 new or changed questions at a time. (Asked by the user
     on 30 December.)
+62. The questions of a quiz are drawn from the pool, as before, or chosen by an admin on the quiz's page, from a list with search and
+    filters (chapter, never asked, chosen). Only approved questions that are complete in all of the quiz's languages can be chosen, 5
+    to 50. All of them are asked, in place of Max questions. One that is no longer approved when the quiz locks is left out, and
+    nothing takes its place; the quiz's page says so before. A new quiz, and "Run again", start with the pool. So for such a quiz the
+    admins know the questions beforehand, unlike in point 60. (Asked by the user on 30 December.)
+63. Players and Results are not in the admin's menu: they are opened from each quiz in the list. The auto-approve list and a line about
+    reported names are on the Quizzes page. (Asked by the user on 30 December.)
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.
