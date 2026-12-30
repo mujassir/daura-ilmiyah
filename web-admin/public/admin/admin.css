@@ -526,8 +526,8 @@ td.actions .wrap .btn { margin: 0; }
 small.when { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--text-2); }
 
 /* A total in two parts: in the prize pool, and not. */
-.parted { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.part { padding: 1px 8px; border-radius: 6px; font-size: 13px; font-weight: 600; }
-.part.in { background: var(--good-soft); color: var(--good); }
-.part.out { background: var(--warn-soft); color: var(--warn); }
-.legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px 10px; }
+.parted { white-space: nowrap; }
+.part { font-weight: 650; }
+.part.in { color: var(--good); }
+.part.out { color: var(--warn); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; margin: 0 2px 10px; }

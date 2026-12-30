@@ -728,8 +728,8 @@ async function drawnFor(id) {
 }
 
 /** How many people, and in color how many of them are in the prize pool and how many are not. That is not known for old quizzes. */
-const parted = (total, prize) => (!total || prize === null ? total.toLocaleString("en") : h("span.parted", {}, total.toLocaleString("en"),
-  h("span.part.in", { title: `${prize} in the prize pool` }, prize.toLocaleString("en"), h("span.sr-only", {}, " in the prize pool")), h("span.part.out", { title: `${total - prize} not in the prize pool` }, (total - prize).toLocaleString("en"), h("span.sr-only", {}, " not in it"))));
+const parted = (total, prize) => (!total || prize === null ? total.toLocaleString("en") : h("span.parted", {}, `${total.toLocaleString("en")} (`,
+  h("span.part.in", { title: `${prize} in the prize pool` }, prize.toLocaleString("en"), h("span.sr-only", {}, " in the prize pool")), " + ", h("span.part.out", { title: `${total - prize} not in the prize pool` }, (total - prize).toLocaleString("en"), h("span.sr-only", {}, " not in it")), ")"));
 /** Those drawn for a quiz; while it is planned, how many it would get now. None is a problem: such a quiz is cancelled. */
 const questionCount = ({ questions, state }) => (questions === null ? null : state === "planned" && !questions ? chip("0", "warn") : questions.toLocaleString("en"));
 
