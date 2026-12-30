@@ -10,6 +10,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -37,7 +39,11 @@ data class EditEntity(val type: String, val id: String, val at: Long)
 @Entity(tableName = "prayer_log", primaryKeys = ["person", "day"])
 data class PrayerDayEntity(val person: String, val day: String, val prayers: String)
 
-/** How often one person said one dhikr on one day. `dhikr` is its id. */
+/** What one person ticked of the tasbeeh on one day, a row each. `item` is a dhikr's id, or "salah.fajr" for those said after Fajr. */
+@Entity(tableName = "tasbeeh_ticks", primaryKeys = ["person", "day", "item"])
+data class TasbeehTickEntity(val person: String, val day: String, val item: String)
+
+/** Up to 1.1.9 each dhikr was counted: how often one person said it on one day. Only [TasbeehTicks] still reads it. */
 @Entity(tableName = "tasbeeh_log", primaryKeys = ["person", "day", "dhikr"])
 data class TasbeehEntity(val person: String, val day: String, val dhikr: String, val count: Int)
 
@@ -79,7 +85,7 @@ interface DocDao {
     }
 }
 
-/** What each person ticked and counted. Never synced. */
+/** What each person ticked. Never synced. */
 @Dao
 interface PrayerDao {
     @Query("SELECT * FROM prayer_log WHERE person = :person") fun days(person: String): Flow<List<PrayerDayEntity>>
@@ -88,17 +94,25 @@ interface PrayerDao {
     @Query("DELETE FROM prayer_log WHERE person = :person AND day = :day") suspend fun delete(person: String, day: String)
     @Query("DELETE FROM prayer_log WHERE person = :person") suspend fun deletePrayers(person: String)
 
-    @Query("SELECT * FROM tasbeeh_log WHERE person = :person") fun tasbeeh(person: String): Flow<List<TasbeehEntity>>
-    @Query("SELECT count FROM tasbeeh_log WHERE person = :person AND day = :day AND dhikr = :dhikr") suspend fun tasbeeh(person: String, day: String, dhikr: String): Int?
-    @Upsert suspend fun put(count: TasbeehEntity)
-    @Query("DELETE FROM tasbeeh_log WHERE person = :person AND day = :day AND dhikr = :dhikr") suspend fun deleteTasbeeh(person: String, day: String, dhikr: String)
-    @Query("DELETE FROM tasbeeh_log WHERE person = :person") suspend fun deleteTasbeeh(person: String)
+    @Query("SELECT * FROM tasbeeh_ticks WHERE person = :person") fun tasbeeh(person: String): Flow<List<TasbeehTickEntity>>
+    @Upsert suspend fun put(tick: TasbeehTickEntity)
+    /** How many were deleted: 0 when it was not ticked. */
+    @Query("DELETE FROM tasbeeh_ticks WHERE person = :person AND day = :day AND item = :item") suspend fun deleteTasbeeh(person: String, day: String, item: String): Int
+    @Query("DELETE FROM tasbeeh_ticks WHERE person = :person") suspend fun deleteTasbeeh(person: String)
+    @Query("DELETE FROM tasbeeh_log WHERE person = :person") suspend fun deleteTasbeehCounts(person: String)
+
+    /** Ticks, or takes the tick back. Two quick taps never see the same state. */
+    @Transaction
+    suspend fun toggle(tick: TasbeehTickEntity) {
+        if (deleteTasbeeh(tick.person, tick.day, tick.item) == 0) put(tick)
+    }
 
     /** Everything of a child who was removed. */
     @Transaction
     suspend fun deleteAll(person: String) {
         deletePrayers(person)
         deleteTasbeeh(person)
+        deleteTasbeehCounts(person)
     }
 }
 
@@ -118,11 +132,21 @@ interface SyncDao {
     @Query("DELETE FROM state WHERE `key` = :key") suspend fun clearState(key: String)
 }
 
+/**
+ * The once-a-day dhikr that were counted in full become ticks. The counts after salah don't say which salah they were
+ * for, so they can't.
+ */
+class TasbeehTicks : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) = db.execSQL(
+        "INSERT INTO tasbeeh_ticks (person, day, item) SELECT person, day, dhikr FROM tasbeeh_log WHERE dhikr IN ('bihamdihi', 'istighfar', 'tahlil') AND count >= 100",
+    )
+}
+
 @Database(
-    entities = [DocEntity::class, EditEntity::class, PrayerDayEntity::class, TasbeehEntity::class, SyncKnownEntity::class, StateEntity::class],
-    version = 2,
-    // 2: the tasbeeh.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [DocEntity::class, EditEntity::class, PrayerDayEntity::class, TasbeehTickEntity::class, TasbeehEntity::class, SyncKnownEntity::class, StateEntity::class],
+    version = 3,
+    // 2: the tasbeeh. 3: ticks for them, in place of counts.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = TasbeehTicks::class)],
 )
 abstract class DauraDatabase : RoomDatabase() {
     abstract fun docs(): DocDao

@@ -110,9 +110,9 @@ fun DauraCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padd
     else Card(onClick, modifier.fillMaxWidth(), shape = shape, colors = colors) { Column(Modifier.padding(padding), content = content) }
 }
 
-/** The green card with the star pattern, white text. [isCentered]: the star is large and in the middle, not at the edge. */
+/** The green card with the star pattern, white text. [isCentered]: the star is large and in the middle, not at the edge. [isClear]: it keeps to the corner, clear of Arabic. */
 @Composable
-fun HeroCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, isCentered: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun HeroCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, isCentered: Boolean = false, isClear: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val colors = Daura.colors
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
         Column(
@@ -121,6 +121,7 @@ fun HeroCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, isCen
                 .drawBehind {
                     val color = Color.White.copy(alpha = 0.07f)
                     if (isCentered) star(Offset(center.x, center.y + 24.dp.toPx()), 400.dp.toPx(), color)
+                    else if (isClear) star(Offset(size.width, 0f), 220.dp.toPx(), color)
                     else star(Offset(size.width - 20.dp.toPx(), 70.dp.toPx()), 220.dp.toPx(), color)
                 }
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)

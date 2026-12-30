@@ -135,9 +135,9 @@ fun PrayerTrackerCard(onHistory: () -> Unit, modifier: Modifier = Modifier, mode
     }
 }
 
-/** A touch of success when the fifth prayer is ticked; not when a full day opens. */
+/** A touch of success when the fifth of the day is ticked; not when a full day opens. */
 @Composable
-private fun CelebrateFive(person: String, day: LocalDate, count: Int) {
+internal fun CelebrateFive(person: String, day: LocalDate, count: Int) {
     val haptics = rememberHaptics()
     val before = remember(person, day) { intArrayOf(count) }
     LaunchedEffect(person, day, count) {
