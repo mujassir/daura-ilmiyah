@@ -508,6 +508,15 @@ test("players, results, the download and history", async () => {
   const { quizzes } = (await api("GET", "quizzes")).body, quiz = (one) => quizzes.find((row) => row.id === one.id);
   assert.deepEqual([quiz(round).state, quiz(round).players, quiz(round).questions, quiz(round).winners], ["finished", 4, 1, [{ place: 1, name: "Deleted player", points: 10 }]]);
   assert.deepEqual([quiz(again).state, quiz(again).registered, quiz(again).winners], ["planned", 1, []]);
+  // Enrolled and played, and how many of them are in the prize pool. After 30 days nobody knows the parts.
+  const parts = (one) => [one.registered, one.approved, one.players, one.prizePlayers], at = async () => parts((await api("GET", "quizzes")).body.quizzes.find((row) => row.id === round.id));
+  const { n: played } = await app.db.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ?").bind(round.id).first(), { n: prize } = await app.db.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ? AND enrolled = 1").bind(round.id).first();
+  const { n: on } = await app.db.prepare("SELECT COUNT(*) AS n FROM registrations WHERE round_id = ?").bind(round.id).first(), { n: approved } = await app.db.prepare("SELECT COUNT(*) AS n FROM registrations WHERE round_id = ? AND enrolled = 1").bind(round.id).first();
+  assert.ok(prize > 0 && prize < played, "some of both");
+  assert.deepEqual(await at(), [on, approved, played, prize]);
+  await app.db.prepare("UPDATE rounds SET starts_at = starts_at - ? WHERE id = ?").bind(31 * 86_400_000, round.id).run();
+  assert.deepEqual(await at(), [null, null, played, null]);
+  await app.db.prepare("UPDATE rounds SET starts_at = starts_at + ? WHERE id = ?").bind(31 * 86_400_000, round.id).run();
   assert.ok(quizzes.some((row) => row.state === "cancelled") && quizzes.some((row) => row.state === "skipped"), "every quiz, also those not held");
   assert.deepEqual(quizzes.map((row) => row.startsAt), quizzes.map((row) => row.startsAt).sort((a, b) => b - a));
   assert.ok(past.changes.some((change) => change.text === "Approved a player for the prize round" && change.admin === "First Admin"));

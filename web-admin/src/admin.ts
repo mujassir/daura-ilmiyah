@@ -167,7 +167,8 @@ async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
   const [rounds, winners, { zone }, approved, reports] = await Promise.all([
     env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan, questions IS NOT NULL AS drawn,
-      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number }>(),
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered,
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id AND enrolled = 1) AS approved, (SELECT COUNT(*) FROM results WHERE round_id = rounds.id AND enrolled = 1) AS prizePlayers FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number; approved: number; prizePlayers: number }>(),
     env.DB.prepare("SELECT round_id AS round, place, name, points FROM results WHERE place <= 3 AND points > 0 ORDER BY place, name").all<{ round: string; place: number; name: string; points: number }>(),
     lastPlan(env, settings),
     approvedByLanguage(env),
@@ -181,8 +182,8 @@ async function listQuizzes(env: Env, now: number): Promise<Response> {
     on: settings.on, rules: settings.rules, zone, reports: reports!.n, locked: current.some((one) => isLocked(one, settings, now)),
     quizzes: rounds.results.map(({ config, plan, drawn, ...round }) => ({
       ...round, drawn: !!drawn && ENDED.includes(round.state), questions: chosenReady.get(round.id) ?? questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
-      // Registrations are deleted after 30 days, so then nobody knows how many there were.
-      registered: round.startsAt < now - ANSWER_DAYS * DAY ? null : round.registered,
+      // Registrations, and the results of some players, are deleted after 30 days, so then nobody knows how many there were.
+      ...(round.startsAt < now - ANSWER_DAYS * DAY && { registered: null, approved: null, prizePlayers: null }),
       winners: won.get(round.id) ?? [],
     })),
   });

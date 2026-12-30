@@ -691,11 +691,12 @@ export async function quizzes(box, _argument, current) {
       ...all.filter((one) => one.state === "planned" && one.questions === 0).reverse().slice(0, 3).map((one) => notice(["bad", [`${roundTime(one.startsAt, zone)}, “${one.title}”, has no questions it can use yet: it will be cancelled about 5 minutes before the start. `, h("a", { href: "#questions" }, "Go to Questions")]])),
       ...(reports ? [notice(["warn", [`${many(reports, "name")} reported by players. `, h("a", { href: "#players" }, "Look at the reported names")]])] : []),
       ...(ahead && !on ? [notice(["warn", "Players do not see the planned quizzes while quizzes are off."])] : []),
+      ...(all.some((one) => one.registered || one.players) ? [h("p.legend", {}, h("span.part.in", {}, "In the prize pool"), h("span.part.out", {}, "Not in it"))] : []),
       all.length ? table("Quizzes", [["Quiz", "strong"], ["State"], ["Questions", "num"], ["Enrolled", "num"], ["Played", "num"], ["Winners"], ["Action", "actions"]], all.map((one) => {
         const button = (symbol, name, does) => iconButton(symbol, name, `${one.title ?? "the quiz"}, ${roundTime(one.startsAt, zone)}`, does), players = () => button("players", "Players", { href: `#round/${one.id}/players` });
         const [name, kind] = QUIZ_STATES[one.state], none = () => h("span.faint", {}, "–");
         return [
-          h("div", {}, one.title ?? "No title", h("small.when", {}, roundTime(one.startsAt, zone, true))), chip(name, kind), questionCount(one) ?? none(), one.registered === null ? none() : one.registered.toLocaleString("en"), one.state === "finished" ? one.players.toLocaleString("en") : none(),
+          h("div", {}, one.title ?? "No title", h("small.when", {}, roundTime(one.startsAt, zone, true))), chip(name, kind), questionCount(one) ?? none(), one.registered === null ? none() : parted(one.registered, one.approved), one.state === "finished" ? parted(one.players, one.prizePlayers) : none(),
           one.winners.length ? one.winners.map((winner) => `${ordinal(winner.place)} ${winner.name} (${winner.points})`).join(", ") : none(),
           ["planned", "starting", "running"].includes(one.state) ? h("div.wrap", {}, [button("edit", "Open", { href: `#round/${one.id}` }), players()]) : h("div.wrap", {}, [
             one.registered > 0 && players(),
@@ -705,7 +706,7 @@ export async function quizzes(box, _argument, current) {
           ]),
         ];
       })) : h("div.card.empty", {}, "No quiz has been created yet. Choose “New quiz” to create the first one."),
-      h("p.after", {}, `${ahead > 1 ? "The app shows one quiz at a time: players see and enroll for the next one, and the one after it follows when that has ended. " : ""}${all.some((one) => one.state === "planned") ? "Questions are drawn about 5 minutes before a quiz starts, from the approved ones or from those chosen for it; until then, the number is how many it would get now. " : ""}Not held means that quizzes were off when it should have started. Enrollments are deleted after 30 days.`));
+      h("p.after", {}, `${ahead > 1 ? "The app shows one quiz at a time: players see and enroll for the next one, and the one after it follows when that has ended. " : ""}${all.some((one) => one.state === "planned") ? "Questions are drawn about 5 minutes before a quiz starts, from the approved ones or from those chosen for it; until then, the number is how many it would get now. " : ""}Not held means that quizzes were off when it should have started. Enrolled counts those who confirmed an email; who enrolls with a name only is counted when they play. Enrollments are deleted after 30 days.`));
   };
   draw(await get("quizzes"));
 }
@@ -726,6 +727,9 @@ async function drawnFor(id) {
   return [body, h("p.after", {}, `${many(drawn.length, "question")}, as they were drawn for this quiz. The numbers are those in Answers and in the downloaded list; players may get the questions in another order.`)];
 }
 
+/** How many people, and in color how many of them are in the prize pool and how many are not. That is not known for old quizzes. */
+const parted = (total, prize) => (!total || prize === null ? total.toLocaleString("en") : h("span.parted", {}, total.toLocaleString("en"),
+  h("span.part.in", { title: `${prize} in the prize pool` }, prize.toLocaleString("en"), h("span.sr-only", {}, " in the prize pool")), h("span.part.out", { title: `${total - prize} not in the prize pool` }, (total - prize).toLocaleString("en"), h("span.sr-only", {}, " not in it"))));
 /** Those drawn for a quiz; while it is planned, how many it would get now. None is a problem: such a quiz is cancelled. */
 const questionCount = ({ questions, state }) => (questions === null ? null : state === "planned" && !questions ? chip("0", "warn") : questions.toLocaleString("en"));
 

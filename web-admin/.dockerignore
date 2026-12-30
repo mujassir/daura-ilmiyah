@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!wrangler.jsonc
+!tsconfig.json
+!migrations
+!src
+!public

@@ -224,6 +224,10 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
 65. A quiz's page has tabs: Details, Questions, Players, and Results once it has finished. Details and Questions are one form. Questions
     lists the chosen questions, and after the quiz the drawn ones (point 60). The buttons of each quiz in the list are icons with a
     tooltip, and with their names on a phone. (Asked by the user on 30 December.)
+66. In the admin's list of quizzes, Enrolled and Played are a total with two colored labels: green for those in the prize pool
+    (approved), amber for the others. Someone enrolled with a name only is not in Enrolled, as the service does not know of them
+    (point 54), but is in Played. After 30 days only the total of Played is left. (Idea 3 of 4, chosen by the user on 30 December.)
 
 ## Local test servers
-26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container.
+26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in
+    Docker (`compose.yaml`), with a database of its own too.

@@ -88,7 +88,14 @@ npm run dev:round -- --mail
 npm run dev:round -- --answers
 ```
 
-The first starts a round in 90 seconds with placeholder questions (also `--answer`, `--join`, `--max`, and
+Or in Docker, at `http://localhost:3300/admin/`, with a database of its own that stays when it is stopped or built again. Run the same
+command after changing the code. Only this computer can open it.
+
+```bash
+docker compose up -d --build
+```
+
+The first `dev:round` command above starts a round in 90 seconds with placeholder questions (also `--answer`, `--join`, `--max`, and
 `--languages en,ur`). `--then 600` plans a second quiz too, starting that many seconds after the first.
 `--keep` plans one more, for example an earlier one, and keeps those already planned with who enrolled for them. `--none` leaves the quiz on with nothing planned: with the last results if there are any, with none
 when `--no-results` is added, or with fresh ones, from a short round it plays itself, when `--results` is added. The last lists the right answers of the newest test round, which phones are never told before the
