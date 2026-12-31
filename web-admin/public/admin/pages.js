@@ -489,8 +489,8 @@ export async function questions(box, _argument, current) {
         bar.classList.toggle("on", chosen.size > 0);
         decline.textContent = back ? `Disapprove ${back}` : "Disapprove";
       };
-      const rows = table("Question bank", [...(open.length ? [["Choose", "pick"]] : []), ["Question", "strong"], ["Correct answer"], ["Chapter"], ["Languages"], ["State"], ["Action", "actions"]], found.map((one) => [
-        ...(open.length ? [boxes.get(one.id) ?? ""] : []), inLanguage(one.text, readIn), h("div.right-answer", {}, inLanguage(one.options[one.correct], readIn)), chapterName(one.chapter), one.languages.length ? languageTags(one.languages) : h("span.faint", {}, "None complete"),
+      const rows = table("Question bank", [...(open.length ? [["Choose", "pick"]] : []), ["Question", "strong"], ["Correct answer"], ["Languages"], ["State"], ["Action", "actions"]], found.map((one) => [
+        ...(open.length ? [boxes.get(one.id) ?? ""] : []), inLanguage(one.text, readIn), h("div.right-answer", {}, inLanguage(one.options[one.correct], readIn)), one.languages.length ? languageTags(one.languages) : h("span.faint", {}, "None complete"),
         chip(...STATES[one.state]), h("button.btn", { type: "button", "aria-label": `Edit: ${said(one.text).textContent}`, onclick: () => edit(one, put) }, "Edit"),
       ]), { drawn: (from, to) => { here = found.slice(from, to).filter(canChoose); drawBar(); } });
       return open.length ? h("div", {}, bar, rows) : rows;
