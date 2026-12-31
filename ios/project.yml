@@ -74,6 +74,8 @@ targets:
         # A shared Arabic conversation opens the app. The website's /.well-known/apple-app-site-association must name it.
         com.apple.developer.associated-domains:
           - applinks:mujassir.com
+        # Hifz and listening on the car's screen. Apple allows it for the app's identifier.
+        com.apple.developer.carplay-audio: true
     # Keys the generated Info.plist cannot express; Xcode merges them with the INFOPLIST_KEY_ settings below.
     info:
       path: Daura/Info.plist
@@ -92,6 +94,17 @@ targets:
           - INAlternativeAppName: Daura Ilmiyah
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The car's screen (CarScene.swift) is a scene of its own beside the phone's.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: Car
+                UISceneClassName: CPTemplateApplicationScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarScene
+        # An iPad has no CarPlay, and keeps its one window.
+        UIApplicationSceneManifest~ipad:
+          UIApplicationSupportsMultipleScenes: false
         # The widgets open the app with daura:// links.
         CFBundleURLTypes:
           - CFBundleURLName: com.mujassir.daura

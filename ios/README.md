@@ -108,6 +108,15 @@ after the blinks, and the highlight goes away five seconds later. With it on the
 not saved as read; once a finger moves it, it is. Before anything was played, listening starts at the reading place. The idle widget shows the
 listening place, which is where its button goes on.
 
+## Hifz in the car
+
+"Hey Siri, Hifz in Daura" recites each ayah three times, with a silence after each to recite it from memory, and starts again after the last one
+(`HifzDrill.swift`). The app never listens. It takes the surah and the ticked ayat of Hifz practice; with "Practise Al-Mulk in Daura", that surah.
+`HifzDrillPlan` holds the order and the length of the silences, with no sound in it. `MushafAudio` plays it on the path of the translation voice: where a
+translation would be, it plays a silent file (`SilentSound`), as iOS would suspend the app during a timer. The drill does not move the listening place.
+`CarScene.swift` is the list on the car's screen. It needs the CarPlay audio entitlement, which Apple gave the app's identifier.
+iOS allows ten sets of Siri phrases and all ten are used, so "I prayed" and "Mark Fajr as prayed" are one set.
+
 ## View Options
 
 In the ⋯ menu of a surah (`FlowingLines.swift`): Continuous or New Line (standard), the text size, the line height (1 to 5),

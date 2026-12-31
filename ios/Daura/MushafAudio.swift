@@ -205,8 +205,8 @@ final class MushafAudio {
         didSet {
             guard word != oldValue else { return }
             WidgetSync.wordChanged(word)
-            // A lesson, or a part asked for in practice, is not where somebody was listening.
-            if let word, let text, lesson == nil, last == nil { ListeningPlace.save(text.verseIndex(forWord: word), text: text) }
+            // A lesson, Hifz by ear, or a part asked for in practice, is not where somebody was listening.
+            if let word, let text, lesson == nil, last == nil, drill == nil { ListeningPlace.save(text.verseIndex(forWord: word), text: text) }
         }
     }
     var error: String?
@@ -220,6 +220,8 @@ final class MushafAudio {
 
     /// One ayah by itself, for a student. Called when it has been recited, not when it is stopped.
     @ObservationIgnored private var lesson: (@MainActor () -> Void)?
+    /// Hifz by ear: each ayah, then a silence to recite it in. The silence plays where a translation would.
+    @ObservationIgnored private var drill: HifzDrillPlan?
     /// How fast a lesson is recited, at the same pitch: 1 is the reciter's own speed.
     var speed: Float = 1 {
         didSet {
@@ -276,6 +278,7 @@ final class MushafAudio {
     func play(fromVerse verse: Int, through: Int? = nil, translated: Bool = true, reciter: Int? = nil, lesson: (@MainActor () -> Void)? = nil, text: MushafText) async {
         Praise.shared.stop()
         self.text = text
+        drill = nil
         withTranslation = translated && lesson == nil
         last = lesson == nil ? through : verse
         if lesson != nil { stopPlayerOnly() } // an earlier ayah must not go on while this one loads
@@ -295,6 +298,36 @@ final class MushafAudio {
         }
         let offset = chapter.verses.first(where: { $0.verse == verse })?.from ?? 0
         start(chapter, surah: surah, at: lesson == nil && verse == text.verseIndex(surah: surah, ayah: 1) ? 0 : offset)
+    }
+
+    /// Recites the ayat of the plan, all of one surah, with silences, until it is stopped.
+    func playHifz(_ asked: HifzDrillPlan, text: MushafText) async {
+        Praise.shared.stop()
+        stop()
+        self.text = text
+        withTranslation = false
+        last = nil
+        playingReciter = reciterID
+        let ticket = request
+        error = nil
+        state = .loading
+        let surah = text.verseSurah[asked.verse], loaded = await chapter(surah, text: text)
+        guard ticket == request else { return }
+        // Only what the reciter has a time for.
+        guard let loaded, let plan = HifzDrillPlan(verses: asked.verses.filter { verse in loaded.verses.contains { $0.verse == verse } }),
+              let first = loaded.verses.first(where: { $0.verse == plan.verse }) else {
+            state = .idle
+            error = "The recitation could not load. Check your connection."
+            return
+        }
+        drill = plan
+        start(loaded, surah: surah, at: first.from)
+    }
+
+    /// Recites the ayah the drill is at, from its start.
+    private func reciteDrill() {
+        guard let drill, let index = current?.verses.firstIndex(where: { $0.verse == drill.verse }) else { return }
+        playStretch(index)
     }
 
     /// Shows a translation, and reads it aloud if it has a recording and that was not turned off; 0 for Arabic only.
@@ -352,6 +385,13 @@ final class MushafAudio {
     func skipAyah(_ step: Int) {
         guard lesson == nil, let player, let verses = current?.verses, !verses.isEmpty else { return }
         let now = player.currentTime().seconds * 1000
+        if var plan = drill {
+            let from = verses.first { $0.verse == plan.verse }?.from ?? 0
+            if step > 0 { plan.next() } else { plan.previous(playedFor: (now - from) / 1000) }
+            drill = plan
+            reciteDrill()
+            return
+        }
         var target = cursor + step
         if step < 0, verses.indices.contains(cursor), translating || now - verses[cursor].from > 2000 { target = cursor }
         guard verses.indices.contains(target) else {
@@ -362,7 +402,7 @@ final class MushafAudio {
     }
 
     private func seek(to milliseconds: Double) {
-        guard lesson == nil else { return }
+        guard lesson == nil, drill == nil else { return }
         if stretch != nil, let verses = current?.verses {
             playStretch(verses.lastIndex { $0.from <= milliseconds } ?? 0, at: milliseconds)
             return
@@ -384,6 +424,7 @@ final class MushafAudio {
         player = nil
         dropClip()
         lesson = nil
+        drill = nil
         stretch = nil
         current = nil
         word = nil
@@ -401,7 +442,7 @@ final class MushafAudio {
         activateSession()
         let item = AVPlayerItem(url: chapter.url)
         item.audioTimePitchAlgorithm = .timeDomain // made for voices
-        stretch = withTranslation && voice != nil
+        stretch = drill != nil || (withTranslation && voice != nil)
             ? chapter.verses.lastIndex { $0.from <= milliseconds } ?? 0 : nil
         if lesson != nil, let timing = chapter.verses.first(where: { $0.verse == last }) {
             item.forwardPlaybackEndTime = CMTime(value: CMTimeValue(end(of: timing)), timescale: 1000)
@@ -461,17 +502,26 @@ final class MushafAudio {
         dropClip()
     }
 
-    // MARK: Translation after each ayah
+    // MARK: Translation, or a silence, after each ayah
 
-    /// Makes the Arabic stop at the end of this ayah, and gets its translation ready.
+    /// Makes the Arabic stop at the end of this ayah, and gets ready what comes after it.
     private func limit(to index: Int) {
-        guard let verses = current?.verses, verses.indices.contains(index), let voice, let text, let player else { return }
+        guard let verses = current?.verses, verses.indices.contains(index), let text, let player else { return }
+        let timing = verses[index], ends = drill == nil ? timing.to : end(of: timing)
+        let after: URL
+        if drill != nil {
+            after = SilentSound.file(seconds: HifzDrillPlan.silence(after: (ends - timing.from) / 1000))
+        } else if let voice {
+            let ayah = text.verseAyah[timing.verse]
+            after = RecitationStore.shared.localClip(voice.id, surah, ayah) ?? voice.url(surah: surah, ayah: ayah)
+        } else {
+            return
+        }
         stretch = index
         cursor = index
-        player.currentItem?.forwardPlaybackEndTime = CMTime(value: CMTimeValue(verses[index].to), timescale: 1000)
+        player.currentItem?.forwardPlaybackEndTime = CMTime(value: CMTimeValue(ends), timescale: 1000)
         dropClip()
-        let ayah = text.verseAyah[verses[index].verse]
-        let item = AVPlayerItem(url: RecitationStore.shared.localClip(voice.id, surah, ayah) ?? voice.url(surah: surah, ayah: ayah))
+        let item = AVPlayerItem(url: after)
         clip = AVPlayer(playerItem: item)
         for name in [AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification] {
             clipObservers.append(NotificationCenter.default.addObserver(forName: name, object: item, queue: .main) { [weak self] _ in
@@ -491,11 +541,13 @@ final class MushafAudio {
 
     private func playStretch(_ index: Int, at milliseconds: Double? = nil) {
         guard let verses = current?.verses, verses.indices.contains(index), let player else { return }
+        // Going back, the new end is before where it is now.
+        if drill != nil { player.pause() }
         limit(to: index)
         let time = CMTime(value: CMTimeValue(milliseconds ?? verses[index].from), timescale: 1000)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] done in
             Task { @MainActor in
-                guard let self, done, self.stretch == index else { return }
+                guard let self, done || self.drill != nil, self.stretch == index, self.player === player else { return }
                 if self.state == .playing { self.player?.play() }
                 self.updateNowPlaying()
             }
@@ -520,6 +572,9 @@ final class MushafAudio {
             finishedSurah()
             return
         }
+        // Late word of an ayah that was left by "next" or "previous".
+        if drill != nil, translating || !atEndOfStretch { return }
+        drill?.advance()
         translating = true
         // Without a connection the translation cannot load: go on with the Arabic.
         clipStatus = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
@@ -530,10 +585,23 @@ final class MushafAudio {
             }
         }
         if state == .playing { clip.play() }
+        if drill != nil { updateNowPlaying() }
+    }
+
+    /// The end of the ayah, or of the recording, which can be a little before the time the last ayah is said to end.
+    private var atEndOfStretch: Bool {
+        guard let player, let item = player.currentItem else { return false }
+        let ends = [item.forwardPlaybackEndTime.seconds, item.duration.seconds].filter(\.isFinite).min() ?? 0
+        return player.currentTime().seconds >= ends - 0.5
     }
 
     private func clipEnded() {
         guard translating, let stretch, let verses = current?.verses else { return }
+        if drill != nil {
+            drill?.advance()
+            reciteDrill()
+            return
+        }
         if verses[stretch].verse == last || stretch + 1 >= verses.count {
             finishedSurah()
         } else {
@@ -625,6 +693,7 @@ final class MushafAudio {
     /// What the lock screen, Control Center and CarPlay show: surah and ayah, reciter, photo and progress.
     private func updateNowPlaying() {
         let center = MPNowPlayingInfoCenter.default()
+        MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled = drill == nil
         guard state != .idle, let text, let current, let player else {
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
@@ -645,6 +714,14 @@ final class MushafAudio {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         } else if let last = current.verses.last {
             info[MPMediaItemPropertyPlaybackDuration] = last.to / 1000
+        }
+        if let drill, current.verses.indices.contains(cursor) {
+            info[MPMediaItemPropertyTitle] = "Hifz · \(chapter?.name ?? "Surah \(surah)") · Ayah \(text.verseAyah[verse])"
+            if drill.silent { info[MPMediaItemPropertyArtist] = "Your turn · \(drill.round) of \(HifzDrillPlan.repeats)" }
+            // The time of this ayah or this silence, not of the whole surah.
+            let timing = current.verses[cursor], length = (end(of: timing) - timing.from) / 1000
+            info[MPMediaItemPropertyPlaybackDuration] = drill.silent ? HifzDrillPlan.silence(after: length) : length
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0, drill.silent ? clip?.currentTime().seconds ?? 0 : player.currentTime().seconds - timing.from / 1000)
         }
         if let art = artwork[playingReciter] { info[MPMediaItemPropertyArtwork] = art }
         center.nowPlayingInfo = info

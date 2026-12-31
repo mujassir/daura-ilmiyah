@@ -207,16 +207,18 @@ struct MarkPrayerIntent: AppIntent {
     static let title: LocalizedStringResource = "Mark a Prayer as Prayed"
     static let description = IntentDescription("Ticks off a prayer in Daura's prayer tracker.")
 
-    @Parameter(title: "Prayer") var prayer: DailyPrayerChoice
+    /// None: the prayer whose time it is.
+    @Parameter(title: "Prayer") var prayer: DailyPrayerChoice?
 
     static var parameterSummary: some ParameterSummary { Summary("Mark \(\.$prayer) as prayed") }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        .result(dialog: IntentDialog(stringLiteral: PrayerMarking.mark(prayer.kind)))
+        .result(dialog: IntentDialog(stringLiteral: PrayerMarking.mark(prayer?.kind)))
     }
 }
 
+/// For the shortcuts people made with it. Siri's phrases for it are with MarkPrayerIntent, as iOS allows only ten sets of them.
 struct MarkCurrentPrayerIntent: AppIntent {
     static let title: LocalizedStringResource = "Mark This Prayer as Prayed"
     static let description = IntentDescription("Ticks off the prayer whose time it is now.")
@@ -237,7 +239,7 @@ struct SurahEntity: AppEntity {
     var name: String
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "Surah \(id)", synonyms: Self.otherNames(name).map { "\($0)" })
+        DisplayRepresentation(title: "\(name)", subtitle: "Surah \(id)", synonyms: (Self.otherNames(name) + ["Surah \(id)"]).map { "\($0)" })
     }
 
     /// The name as people say it: "Al-Baqarah" is also "Baqarah" and "Surah Baqarah", and "Ya-Sin" is "Ya Sin" and "Yasin".
@@ -434,13 +436,17 @@ struct DauraShortcuts: AppShortcutsProvider {
             "I prayed \(\.$prayer) in \(.applicationName)",
             "Log \(\.$prayer) in \(.applicationName)",
             "Tick \(\.$prayer) in \(.applicationName)",
-        ], shortTitle: "Mark a Prayer", systemImageName: "checkmark.circle")
-
-        AppShortcut(intent: MarkCurrentPrayerIntent(), phrases: [
             "I prayed in \(.applicationName)",
             "Mark my prayer in \(.applicationName)",
             "Log my salah in \(.applicationName)",
-        ], shortTitle: "I Prayed", systemImageName: "checkmark.circle.fill")
+        ], shortTitle: "Mark a Prayer", systemImageName: "checkmark.circle")
+
+        AppShortcut(intent: StartHifzIntent(), phrases: [
+            "Hifz in \(.applicationName)",
+            "Start Hifz in \(.applicationName)",
+            "Practise Hifz in \(.applicationName)",
+            "Practise \(\.$surah) in \(.applicationName)",
+        ], shortTitle: "Hifz", systemImageName: "repeat")
 
         AppShortcut(intent: PlayQuranIntent(), phrases: [
             "Play Qur'an in \(.applicationName)",
