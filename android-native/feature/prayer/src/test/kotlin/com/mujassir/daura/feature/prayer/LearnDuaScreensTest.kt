@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
@@ -50,6 +51,10 @@ import com.mujassir.daura.core.data.db.DauraDatabase
 import com.mujassir.daura.core.data.db.DocWriter
 import com.mujassir.daura.core.data.net.Downloader
 import com.mujassir.daura.core.data.people.People
+import com.mujassir.daura.core.data.people.FamilyRole
+import com.mujassir.daura.core.data.place.PlaceStore
+import com.mujassir.daura.core.data.prayer.Azkar
+import com.mujassir.daura.core.data.prayer.TasbeehLog
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
 import com.mujassir.daura.core.data.settings.SupportLanguage
@@ -121,6 +126,27 @@ class LearnDuaScreensTest {
         val folder = System.getenv("DAURA_PAGES") ?: return
         compose.waitForIdle()
         File(folder, "dua-$name.png").outputStream().use { compose.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    @Test fun `the morning azkar, ticked and opened`() {
+        val people = People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope).apply { start(FamilyRole.None, emptySet(), null) }
+        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers()), PlaceStore(context, settings, scope), scope)
+        show { AzkarScreen(Azkar.Morning, "", {}, opened::add, ticks, model) }
+        wait("0 of 7 said")
+        compose.onNodeWithContentDescription("In the morning").performClick()
+        wait("1 of 7 said")
+        compose.onNodeWithContentDescription("In the morning").assertIsOn()
+        save("azkar")
+        compose.onAllNodesWithText("Listen and more").onFirst().performClick()
+        assertEquals(Routes.LearnDua("morning"), opened.last())
+    }
+
+    @Test fun `the evening azkar in the dark look with large text`() {
+        val people = People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope).apply { start(FamilyRole.None, emptySet(), null) }
+        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers()), PlaceStore(context, settings, scope), scope)
+        show(dark = true, fontScale = 1.6f) { AzkarScreen(Azkar.Evening, "2026-12-29", {}, opened::add, ticks, model) }
+        wait("0 of 5 said")
+        save("azkar-evening")
     }
 
     @Test fun `the sets, and searching`() {

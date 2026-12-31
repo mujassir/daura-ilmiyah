@@ -39,6 +39,24 @@ struct Dhikr: Identifiable, Equatable {
     var opening: String { arabic.components(separatedBy: " وَحْدَهُ").first ?? arabic }
 }
 
+/// The duas said every morning and every evening. Their words, meanings and sources are in Duas, in the set "Morning and evening".
+enum Azkar: String, CaseIterable, Identifiable {
+    case morning, evening
+
+    var id: Self { self }
+    var title: String { self == .morning ? "Morning azkar" : "Evening azkar" }
+    /// Ids of the duas, in the order to say them. The same lists are in the Android app (TasbeehLog.kt), and a test there compares them.
+    var duas: [String] {
+        switch self {
+        case .morning: ["morning", "day-begins", "best-forgiveness", "protection", "health", "as-many-as-creation", "hundred-tasbih"]
+        // Without "day-begins", whose words are for the morning, and "as-many-as-creation", which is only for the morning.
+        case .evening: ["evening", "best-forgiveness", "protection", "health", "hundred-tasbih"]
+        }
+    }
+    /// The set of Duas that they are all from.
+    static let set = "morning"
+}
+
 /// Which tasbeeh each person ticked off on each day. Kept on this device only and never synced.
 @Observable
 final class TasbeehLog {
@@ -52,11 +70,14 @@ final class TasbeehLog {
     enum Item: Hashable {
         case salah(PrayerKind)
         case dhikr(Dhikr)
+        /// A dua by its id. Many are said both in the morning and in the evening, each with a tick of its own.
+        case azkar(Azkar, String)
 
         fileprivate var mark: String {
             switch self {
             case .salah(let kind): "salah.\(kind.rawValue)"
             case .dhikr(let dhikr): dhikr.id
+            case .azkar(let azkar, let dua): "azkar.\(azkar.rawValue).\(dua)"
             }
         }
 
@@ -121,6 +142,11 @@ final class TasbeehLog {
 
     func dailyCount(by person: String, on day: Date) -> Int {
         Dhikr.daily.filter { isTicked(.dhikr($0), by: person, on: day) }.count
+    }
+
+    /// How many of the morning's or the evening's duas were said.
+    func azkarCount(_ azkar: Azkar, by person: String, on day: Date) -> Int {
+        azkar.duas.filter { isTicked(.azkar(azkar, $0), by: person, on: day) }.count
     }
 
     /// Forgets a child who was removed, with the counts from before there were ticks.

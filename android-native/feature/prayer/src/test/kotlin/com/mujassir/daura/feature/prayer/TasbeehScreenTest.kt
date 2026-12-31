@@ -33,12 +33,14 @@ import com.mujassir.daura.core.data.people.FamilyRole
 import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.people.Who
 import com.mujassir.daura.core.data.place.PlaceStore
+import com.mujassir.daura.core.data.prayer.Azkar
 import com.mujassir.daura.core.data.prayer.PrayerDay
 import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.prayer.TasbeehItem
 import com.mujassir.daura.core.data.prayer.TasbeehLog
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.design.DauraTheme
+import com.mujassir.daura.core.design.Routes
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -72,10 +74,12 @@ class TasbeehScreenTest {
     private val model = TasbeehViewModel(people, log, places, scope)
     private val today by lazy { runBlocking { PrayerDay.at(Instant.now(), places.current()).day } }
 
+    private val opened = mutableListOf<Any>()
+
     @Before fun start() = people.start(FamilyRole.None, emptySet(), null)
 
     private fun show(dark: Boolean = false, fontScale: Float = 1f) = compose.setContent {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { DauraTheme(dark) { Surface { TasbeehScreen({}, model) } } }
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { DauraTheme(dark) { Surface { TasbeehScreen({}, opened::add, model) } } }
     }
     private fun wait(text: String) = compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun waitNode(name: String, state: String) = compose.waitUntil(20_000) {
@@ -130,6 +134,21 @@ class TasbeehScreenTest {
         save("dark-week")
     }
 
+    @Test fun `the morning and evening azkar`() {
+        tick(TasbeehItem.Dua(Azkar.Morning, "protection"), daysAgo = 1)
+        show()
+        wait("Morning azkar")
+        compose.onNodeWithText("0 of 7").performScrollTo().assertExists()
+        tap("Previous day")
+        wait("1 of 7")
+        compose.onNodeWithText("Evening azkar").performScrollTo().performClick()
+        assertEquals(Routes.Azkar(isEvening = true, "${today.minusDays(1)}"), opened.last())
+        compose.onNodeWithText("Week").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("1 of 7", substring = true).performScrollTo().performClick()
+        assertEquals(Routes.Azkar(isEvening = false, "${today.minusDays(1)}"), opened.last())
+        save("azkar-week")
+    }
+
     @Test fun `two weeks in all`() {
         tick(TasbeehItem.AfterSalah(PrayerKind.Fajr), daysAgo = 13)
         show()
@@ -166,5 +185,6 @@ class TasbeehScreenTest {
         assertEquals("Nothing ticked yet today", summary(0, 0))
         assertEquals("2 of 5 salah", summary(2, 0))
         assertEquals("0 of 5 salah · 1 of 3 daily", summary(0, 1))
+        assertEquals("0 of 5 salah · 4 azkar", summary(0, 0, 4))
     }
 }

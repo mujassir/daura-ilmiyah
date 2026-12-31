@@ -47,6 +47,8 @@ object Routes {
     @Serializable data object SalahAlert
     @Serializable data object Tracker
     @Serializable data object Tasbeeh
+    /** The duas of a morning or an evening, to tick off. [day]: "2026-12-29"; empty for today. */
+    @Serializable data class Azkar(val isEvening: Boolean, val day: String = "")
     @Serializable data object Qibla
     /** [query]: a search already made, to show one dua. */
     @Serializable data class Duas(val query: String = "")

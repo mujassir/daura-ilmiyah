@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -78,8 +79,11 @@ import kotlin.math.sqrt
 @Composable
 fun DauraScreen(
     title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, bottomBar: @Composable () -> Unit = {},
-    snackbar: SnackbarHostState? = null, floating: @Composable () -> Unit = {}, widest: Dp = ReadableWidth, content: @Composable (PaddingValues) -> Unit,
+    snackbar: SnackbarHostState? = null, floating: @Composable () -> Unit = {}, widest: Dp = ReadableWidth,
+    /** The colour behind it all, for a screen that says something with it. */
+    ground: Color = Color.Unspecified, content: @Composable (PaddingValues) -> Unit,
 ) {
+    val behind = ground.takeOrElse { Daura.colors.canvas }
     val scroll = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -87,12 +91,12 @@ fun DauraScreen(
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { NavigationButtons(onBack) }, actions = actions, scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Daura.colors.canvas, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = behind, scrolledContainerColor = ground.takeOrElse { MaterialTheme.colorScheme.surfaceContainer }),
             )
         },
         bottomBar = bottomBar, floatingActionButton = floating,
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
-        containerColor = Daura.colors.canvas,
+        containerColor = behind,
     ) { padding ->
         if (!isWide || widest == Dp.Infinity) content(padding)
         else BoxWithConstraints { content(if (maxWidth > widest + 48.dp) Margins(padding, (maxWidth - widest) / 2) else padding) }

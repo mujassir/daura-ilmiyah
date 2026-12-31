@@ -8,6 +8,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.mujassir.daura.core.data.prayer.Azkar
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.design.rememberSlots
 
@@ -16,13 +17,17 @@ fun NavGraphBuilder.prayerGraph(nav: NavController) {
     composable<Routes.Prayer> { PrayerScreen(back, { nav.navigate(Routes.Qibla) }, { nav.navigate(Routes.Tracker) }, { nav.navigate(Routes.Tasbeeh) }, { nav.navigate(Routes.SalahAlert) { launchSingleTop = true } }) }
     composable<Routes.SalahAlert> { SalahAlertScreen(back) }
     composable<Routes.Tracker> { TrackerScreen(back) }
-    composable<Routes.Tasbeeh> { TasbeehScreen(back) }
+    composable<Routes.Tasbeeh> { TasbeehScreen(back, { nav.navigate(it) { launchSingleTop = true } }) }
+    composable<Routes.Azkar> { it.toRoute<Routes.Azkar>().let { one -> AzkarScreen(if (one.isEvening) Azkar.Evening else Azkar.Morning, one.day, back, { route -> nav.navigate(route) { launchSingleTop = true } }) } }
     composable<Routes.Qibla> { QiblaScreen(back) }
     composable<Routes.Learn> { LearnScreen({ nav.navigate(it) }) { rememberSlots().quiz().Card(Modifier.padding(top = 8.dp)) { nav.navigate(it) { launchSingleTop = true } } } }
     composable<Routes.Duas> { DuasScreen(back, it.toRoute<Routes.Duas>().query) }
     val open: (Any) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
     composable<Routes.LearnDuas> { LearnDuasScreen(back, open) }
-    composable<Routes.LearnDuaSet> { LearnDuaSetScreen(it.toRoute<Routes.LearnDuaSet>().set, back, open) }
+    composable<Routes.LearnDuaSet> {
+        val set = it.toRoute<Routes.LearnDuaSet>().set
+        LearnDuaSetScreen(set, back, open, extra = if (set == Azkar.SET) ({ AzkarToday(open) }) else null)
+    }
     composable<Routes.LearnDua> { it.toRoute<Routes.LearnDua>().let { dua -> LearnDuaScreen(dua.id, dua.quranOnly, back) } }
     // The first screen of its tab.
     composable<Routes.LearnHadith> { LearnDuasScreen(null, open, hiltViewModel<LearnHadithModel>()) }

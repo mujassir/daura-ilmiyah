@@ -241,7 +241,7 @@ Big, the Hijri date comes first: "13 Rajab 1448 AH · Tuesday, 22 December".
 |---|---|---|---|
 | `prayer` | "Next Prayer" | Always | [Next prayer card](#4-next-prayer-card). Tap opens the prayer times. Long-press: menu for Small, Medium, Big |
 | `tracker` | "Prayer Tracker" | Always | Heading "Prayer tracker", then [the tracker](#9-prayer-tracker-and-streak) |
-| `tasbeeh` | "Tasbeeh" | Always | "`N` of 5 salah · `N` of 3 daily" or "Nothing ticked yet today". Opens [the ticks](#tasbeeh) |
+| `tasbeeh` | "Tasbeeh" | Always | "`N` of 5 salah · `N` of 3 daily · `N` azkar" (without those at 0) or "Nothing ticked yet today". Opens [the ticks](#tasbeeh) |
 | `quran` | "Qur'an" | Always | Continue reading, and continue listening or the player while a recitation is on |
 | `children` | "Children" | At least one child is shown | A row for each child and each place the child learns in |
 | `qaida` | "Noorani Qaida" | The Qaida has been opened once | Page and progress. Opens the Qaida home |
@@ -747,6 +747,8 @@ Opens from the Prayer screen ("Tick off your dhikr"), from its card on Today, an
 - **Counts from 1.1.9** become ticks once: a once-a-day dhikr that reached 100 on a day is ticked. Counts after salah don't say which salah
   they were for, and the free counter has nothing to tick, so neither is carried over.
 
+**Morning and evening azkar.** Between "After each salah" and "Once a day" are "Morning azkar" and "Evening azkar", each with how many are ticked. Each opens its duas for that day: a tick, the number of times, the Arabic, the pronunciation if it is on, the meaning, the source, and "Listen and more", which opens the dua's page in Duas (not for a child, who has the earlier list). The set "Morning and evening" in Duas has the same two rows for today. In the week each has a line of rings, and a day opens its azkar. The texts are those of the set in `learn-duas.json`; the lists of ids are the same in both apps, and a test compares them. The evening leaves out `day-begins`, whose words are for the morning, and `as-many-as-creation`, which is only for the morning. The marks are `azkar.morning.<id>` and `azkar.evening.<id>`.
+
 Source, iOS: [TasbeehLog.swift](../../../ios/Daura/TasbeehLog.swift) · [TasbeehViews.swift](../../../ios/Daura/TasbeehViews.swift).
 Android: [TasbeehLog.kt](../../core/data/src/main/kotlin/com/mujassir/daura/core/data/prayer/TasbeehLog.kt) (table `tasbeeh_ticks`; `tasbeeh_log` holds the counts from 1.1.9 and is read once, by the migration to version 3) · [Tasbeeh.kt](../../feature/prayer/src/main/kotlin/com/mujassir/daura/feature/prayer/Tasbeeh.kt)
 
@@ -760,10 +762,11 @@ A compass that shows which way to turn. Everyone, from the Prayer tab or the Tod
 
 ### Screen
 
-- A round card that turns with the phone: ticks every 5°, longer every 30°, N (red), E, S, W, and a small Kaaba at the Qibla bearing with a gold line to it. A fixed arrow at the top shows where the phone points.
-- Text: "Turn right" or "Turn left" with "`N`° to the right" or "to the left"; or "You are facing the Qibla". Aligned turns the ring, the arrow and the text green.
-- Three numbers: "Qibla" and "Heading" in degrees, "Kaaba" in km, all without decimals.
-- "Hold your iPhone flat, away from metal and magnets."
+- **The dial** is a map of the world around the place, turning with the phone, drawn so that a straight line from the middle is a true direction. In the middle is a prayer mat that points to the Kaaba, with a dashed line to the edge and a dot at Makkah. N (red), E, S and W are on the map. The Kaaba and the sun are outside the ring, each in its true direction. A fixed arrow at the top shows where the phone points. There are no degree marks.
+- **Text:** "Turn right `N`°" or "Turn left `N`°", with "until the prayer mat points straight up"; or "You are facing the Qibla" with "Lay your mat along the phone". Aligned makes the whole screen deep green, also in the light look.
+- **"Check with the sun"**, by day only: "When you face the Qibla now, the sun is ahead, 34° to the left."
+- "Qibla `N`° from north" and "Kaaba `N` km".
+- "Hold your phone flat, away from metal and magnets." Within 40 km of the Kaaba also "You are close to the Kaaba, and Daura knows only roughly where you are…". Without a compass: the bearing, a dial with north up and no arrow.
 
 ### Workflow
 
@@ -776,9 +779,11 @@ A compass that shows which way to turn. Everyone, from the Prayer tab or the Tod
 
 - Kaaba: 21.422487, 39.826206.
 - Bearing from true north: `x = sin(Δlng) · cos(latK)`, `y = cos(lat) · sin(latK) − sin(lat) · cos(latK) · cos(Δlng)`, `bearing = (atan2(x, y) + 360) mod 360`.
-- `turn = ((bearing − heading + 540) mod 360) − 180`. Above 0 is right. **Aligned when |turn| < 5°.**
+- `turn = ((bearing − heading + 540) mod 360) − 180`. Above 0 is right. **Aligned under 5°, and no longer above 7°**, so that the haptic does not repeat at the edge.
 - Distance: haversine with radius 6371.0088 km.
 - Heading: true north when iOS has it, otherwise magnetic north. A new value for every 1° of change.
+- The sun: declination and equation of time as in [the prayer times](#5-prayer-time-calculation), without the bending of its light by the air. It is shown between 0° and 75° above the horizon, and moves every minute. Its angle from the Qibla in words: under 8° "straight ahead"; under 80° "ahead, `N`° to the left"; to 100° "on your left"; to 172° "behind you, to the left"; then "right behind you".
+- The map: azimuthal equidistant, with the Kaaba at 0.65 of the way to the edge, and the edge 1,500 to 19,000 km away. The outlines are `qibla-land.json`, made by `ios/tools/qibla_art.py` from Natural Earth (public domain), with the pictures of the mat, the Kaaba and the sun.
 
 | Test place | Bearing | Distance |
 |---|---|---|
@@ -792,20 +797,20 @@ A compass that shows which way to turn. Everyone, from the Prayer tab or the Tod
 
 - Rotation-vector sensor for the heading, with `GeomagneticField` added to get true north; Android gives magnetic north. This is needed to match iOS.
 - Correct for the screen's rotation, smooth the values, and always animate the short way across north (359° to 1°).
-- Show a hint to move the phone in a figure of eight when accuracy is low, and a still picture with the bearing when there is no compass. iOS has neither.
-- Use a little margin (for example, on under 5°, off above 7°) so that the haptic does not repeat at the edge.
+- Show a hint to move the phone in a figure of eight when accuracy is low, and a still picture with the bearing when there is no compass. iOS has only the second.
 - For TalkBack, announce turning and alignment, but not every degree. Keep the screen on while it is open.
 
 ### Acceptance checks
 
 - [ ] The five bearings and distances match the table.
 - [ ] Turning through north never spins the card the long way.
+- [ ] The sun on the dial is where the real sun is, with the phone flat.
 - [ ] Heading agrees with a real compass corrected to true north, within the sensor's accuracy.
 - [ ] The sensor stops when the screen is left or the app goes to the background.
 
 ### Source
 
-[PrayerViews.swift](../../../ios/Daura/PrayerViews.swift) (`QiblaView`, `QiblaDial`, `KaabaGlyph`, `Compass`) · [PrayerCalculator.swift](../../../ios/Shared/PrayerCalculator.swift) (`Geo`)
+[PrayerViews.swift](../../../ios/Daura/PrayerViews.swift) (`QiblaView`, `QiblaDial`, `Compass`) · [QiblaMap.swift](../../../ios/Daura/QiblaMap.swift) · [PrayerCalculator.swift](../../../ios/Shared/PrayerCalculator.swift) (`Geo`, `sunPlace`). Android: `QiblaScreen.kt`, `Qibla.kt`, `QiblaMap.kt`
 
 ---
 
@@ -1252,7 +1257,7 @@ Only the keys that these screens own or read. iOS keeps them in UserDefaults; no
 | `azan` | True or false | false | Reminders |
 | `today.layout`, `today.prayerSize`, `today.lastOpened` | Text, text, date | See [Today](#3-today) | Today |
 | `prayer.log` | Map of day to list | Empty | Tracker, widget |
-| `tasbeeh.ticks` | Map of person and day to a list: dhikr ids, and `salah.fajr` to `salah.isha` | From `tasbeeh.log` | Tasbeeh |
+| `tasbeeh.ticks` | Map of person and day to a list: dhikr ids, `salah.fajr` to `salah.isha`, and `azkar.morning.<id>` and `azkar.evening.<id>` | From `tasbeeh.log` | Tasbeeh |
 | `tasbeeh.log`, `tasbeeh.chosen` | Map of person, day and dhikr to a count; map of person to dhikr. Only read, once | Empty | Tasbeeh |
 | `widget.snapshot` | JSON | None | Widgets |
 | `salah.language`, `salah.person`, `salah.aloud` | Text, text, true or false | `en`, `man`, false | Hidden animation |

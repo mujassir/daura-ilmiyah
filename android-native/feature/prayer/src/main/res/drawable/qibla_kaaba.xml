@@ -1,0 +1,23 @@
+<!-- Made by ios/tools/qibla_art.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="68dp" android:height="68dp" android:viewportWidth="68" android:viewportHeight="68">
+    <group android:translateX="34" android:translateY="34">
+        <path android:pathData="M-31,25A31,7 0 1 1 31,25A31,7 0 1 1 -31,25Z" android:fillColor="#000000" android:fillAlpha="0.22" />
+        <path android:pathData="M-29.00,13.00L-4.00,23.00L29.00,14.00L29.00,18.00L-4.00,29.00L-29.00,17.00Z" android:fillColor="#E9E4D8" />
+        <path android:pathData="M-4.00,23.00L29.00,14.00L29.00,18.00L-4.00,29.00Z" android:fillColor="#C9C2B2" />
+        <path android:pathData="M-26.00,-17.00L2.00,-26.00L26.00,-18.00L26.00,15.00L-4.00,26.00L-26.00,14.00Z" android:fillColor="#111214" android:strokeColor="#F4EFE2" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M-26.00,-17.00L-4.00,-9.00L-4.00,26.00L-26.00,14.00Z" android:fillColor="#0E0F11" />
+        <path android:pathData="M-4.00,-9.00L26.00,-18.00L26.00,15.00L-4.00,26.00Z" android:fillColor="#26282C" />
+        <path android:pathData="M-21.60,-2.04L-21.60,15.45M-17.20,-0.11L-17.20,17.82M-12.80,1.83L-12.80,20.20M-8.40,3.76L-8.40,22.57" android:strokeColor="#24262A" android:strokeWidth="0.9" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M2.00,3.73L2.00,22.76M8.00,1.76L8.00,20.57M14.00,-0.20L14.00,18.39M20.00,-2.17L20.00,16.20" android:strokeColor="#3A3D42" android:strokeWidth="0.9" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M-26.00,-17.00L2.00,-26.00L26.00,-18.00L-4.00,-9.00Z" android:fillColor="#C9C4B8" />
+        <path android:pathData="M-21.00,-17.00L2.00,-24.00L21.00,-18.00L-4.00,-11.50Z" android:fillColor="#E9E4D8" />
+        <path android:pathData="M-26.00,-10.80L-4.00,-2.00L-4.00,3.60L-26.00,-5.84Z" android:fillColor="#B98A2E" />
+        <path android:pathData="M-4.00,-2.00L26.00,-11.40L26.00,-6.12L-4.00,3.60Z" android:fillColor="#E8BD5A" />
+        <path android:pathData="M-24.24,-8.53L-22.70,-7.90L-22.70,-6.00L-24.24,-6.65ZM-20.83,-7.14L-19.29,-6.51L-19.29,-4.57L-20.83,-5.22ZM-17.42,-5.74L-15.88,-5.11L-15.88,-3.14L-17.42,-3.79ZM-14.01,-4.35L-12.47,-3.71L-12.47,-1.71L-14.01,-2.35ZM-10.60,-2.95L-9.06,-2.32L-9.06,-0.28L-10.60,-0.92ZM-7.19,-1.55L-5.65,-0.92L-5.65,1.16L-7.19,0.51Z" android:fillColor="#6B4C12" />
+        <path android:pathData="M-1.60,-1.01L0.50,-1.67L0.50,0.41L-1.60,1.08ZM3.05,-2.48L5.15,-3.15L5.15,-1.08L3.05,-0.41ZM7.70,-3.96L9.80,-4.62L9.80,-2.58L7.70,-1.90ZM12.35,-5.43L14.45,-6.09L14.45,-4.07L12.35,-3.39ZM17.00,-6.90L19.10,-7.56L19.10,-5.56L17.00,-4.88ZM21.65,-8.37L23.75,-9.04L23.75,-7.05L21.65,-6.38Z" android:fillColor="#8A6418" />
+        <path android:pathData="M0.80,5.51L9.20,2.74L9.20,17.75L0.80,20.77Z" android:fillColor="#F3D27C" />
+        <path android:pathData="M2.00,6.85L8.00,4.84L8.00,18.18L2.00,20.34Z" android:fillColor="#C8952F" />
+        <path android:pathData="M5.00,5.84L5.00,19.26" android:strokeColor="#7D5A14" android:strokeWidth="1" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

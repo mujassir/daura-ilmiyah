@@ -157,6 +157,17 @@ enum PrayerCalculator {
         return (decl, q / 15 - ra)
     }
 
+    /// Where the sun stands in the sky. The air bends its light a little near the horizon, which is left out.
+    static func sunPlace(latitude: Double, longitude: Double, at now: Date) -> SunPlace {
+        let days = now.timeIntervalSince1970 / 86_400
+        let sun = sun(days + 2440587.5)
+        // How far the earth has turned since the sun was due south or north, in degrees.
+        let turned = ((days - floor(days)) * 24 + longitude / 15 - fixHour(12 - sun.eqt)) * 15
+        let up = sinDeg(latitude) * sinDeg(sun.decl) + cosDeg(latitude) * cosDeg(sun.decl) * cosDeg(turned)
+        let north = cosDeg(latitude) * sinDeg(sun.decl) - sinDeg(latitude) * cosDeg(sun.decl) * cosDeg(turned)
+        return SunPlace(azimuth: fixAngle(atan2Deg(-cosDeg(sun.decl) * sinDeg(turned), north)), altitude: asinDeg(up))
+    }
+
     private static func midDay(_ jDate: Double, _ time: Double) -> Double {
         let eqt = sun(jDate + time).eqt
         return fixHour(12 - eqt)
@@ -198,6 +209,15 @@ enum PrayerCalculator {
     private static func acotDeg(_ x: Double) -> Double { atan(1 / x) * 180 / .pi }
 }
 
+struct SunPlace: Equatable {
+    /// Degrees clockwise from true north.
+    var azimuth: Double
+    /// Degrees above the horizon, below 0 at night.
+    var altitude: Double
+    /// High overhead it shows no direction, and at night there is none.
+    var showsTheWay: Bool { altitude > 0 && altitude < 75 }
+}
+
 enum Geo {
     static let kaaba = (lat: 21.422487, lng: 39.826206)
 
@@ -208,6 +228,25 @@ enum Geo {
         let x = sin(dl) * cos(p2)
         let y = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
         return (atan2(x, y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    /// How far to turn from `heading` to `bearing`: -180 to 180, above 0 is to the right.
+    static func turn(to bearing: Double, from heading: Double) -> Double {
+        let turn = (bearing - heading + 540).truncatingRemainder(dividingBy: 360)
+        return (turn < 0 ? turn + 360 : turn) - 180
+    }
+
+    /// Where to look for the sun when facing the Qibla: "ahead, 33° to the left".
+    static func sunWords(qibla: Double, sun: SunPlace) -> String {
+        let turn = Int(turn(to: sun.azimuth, from: qibla).rounded())
+        let side = turn > 0 ? "right" : "left"
+        return switch abs(turn) {
+        case 0...7: "straight ahead"
+        case 8...79: "ahead, \(abs(turn))° to the \(side)"
+        case 80...100: "on your \(side)"
+        case 101...172: "behind you, to the \(side)"
+        default: "right behind you"
+        }
     }
 
     static func distanceKm(_ lat1: Double, _ lng1: Double, _ lat2: Double, _ lng2: Double) -> Double {
