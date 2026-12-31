@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -122,28 +123,49 @@ class LearnDuaScreensTest {
     }
     private fun wait(until: () -> Boolean) = compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); until() }
     private fun wait(text: String) = wait { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
-    private fun save(name: String) {
+    private fun save(name: String, ofSheet: Boolean = false) {
         val folder = System.getenv("DAURA_PAGES") ?: return
         compose.waitForIdle()
-        File(folder, "dua-$name.png").outputStream().use { compose.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, it) }
+        File(folder, "dua-$name.png").outputStream().use { (if (ofSheet) compose.onNode(isDialog()) else compose.onAllNodes(isRoot()).onFirst()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
     @Test fun `the morning azkar, ticked and opened`() {
         val people = People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope).apply { start(FamilyRole.None, emptySet(), null) }
-        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers()), PlaceStore(context, settings, scope), scope)
+        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers(), settings), PlaceStore(context, settings, scope), scope)
         show { AzkarScreen(Azkar.Morning, "", {}, opened::add, ticks, model) }
         wait("0 of 7 said")
         compose.onNodeWithContentDescription("In the morning").performClick()
         wait("1 of 7 said")
         compose.onNodeWithContentDescription("In the morning").assertIsOn()
         save("azkar")
+        // The shortest is on top.
         compose.onAllNodesWithText("Listen and more").onFirst().performClick()
-        assertEquals(Routes.LearnDua("morning"), opened.last())
+        assertEquals(Routes.LearnDua("hundred-tasbih"), opened.last())
+    }
+
+    @Test fun `adding and removing a dua of the morning, the shortest first`() {
+        val ids = duas.shortestFirst(Azkar.Morning.duas).map { it.id }
+        assertEquals(listOf("hundred-tasbih", "morning", "as-many-as-creation", "protection", "health", "best-forgiveness", "day-begins"), ids)
+        val people = People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope).apply { start(FamilyRole.None, emptySet(), null) }
+        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers(), settings), PlaceStore(context, settings, scope), scope)
+        show { AzkarScreen(Azkar.Morning, "", {}, opened::add, ticks, model) }
+        wait("0 of 7 said")
+        compose.onNodeWithContentDescription("Add or remove duas").performClick()
+        wait("In this list")
+        compose.onNodeWithContentDescription("Remove In the morning").performClick()
+        wait("0 of 6 said")
+        save("azkar-sheet", ofSheet = true)
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("On waking up")
+        wait { compose.onAllNodesWithContentDescription("Add On waking up").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Add On waking up").performClick()
+        wait("0 of 7 said")
+        compose.onNodeWithContentDescription("Remove On waking up").assertExists()
     }
 
     @Test fun `the evening azkar in the dark look with large text`() {
         val people = People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope).apply { start(FamilyRole.None, emptySet(), null) }
-        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers()), PlaceStore(context, settings, scope), scope)
+        val ticks = TasbeehViewModel(people, TasbeehLog(db.prayers(), settings), PlaceStore(context, settings, scope), scope)
         show(dark = true, fontScale = 1.6f) { AzkarScreen(Azkar.Evening, "2026-12-29", {}, opened::add, ticks, model) }
         wait("0 of 5 said")
         save("azkar-evening")

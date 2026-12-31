@@ -1,6 +1,6 @@
 # Share with a preview: ayat, hadith and duas
 
-A plan. Steps 1 and 2 of the order of work are built, for iPhone, iPad (`SharePreview.swift`, `SharePhoto.swift`), and Android phones and tablets
+A plan. Steps 1, 2 and 5 of the order of work are built, for iPhone, iPad (`SharePreview.swift`, `SharePhoto.swift`, `ShareVideo.swift`), and Android phones and tablets
 ([On Android](#on-android)); the rest is not. It answers points 1 and 2 of [issue 31](https://github.com/mujassir/daura-ilmiyah/issues/31).
 
 Before this, every Share button sent plain text straight to the iOS share sheet, and the mushafs had only Copy. With this
@@ -75,6 +75,44 @@ opens the system photo picker (`PhotosPicker`). It needs no permission: the app 
 wallpaper is one of their own photos can pick it there. Apple's built-in wallpapers are not in the photo library, and we
 do not copy them into the app: they are Apple's.
 
+## The video
+
+An ayah, or a dua from the Qur'an, can also be shared as a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
+**Picture | Video** is at the top of the preview, for a whole ayah and for the 54 duas of Learn that are from the Qur'an. It always opens as a picture. Hadith, other duas and the verse of the day have no video.
+
+- **The card is the picture's:** the same layout, style, background, fonts, sizes and translation, and a still background. The one line more is the
+  reciter's name, "Recited by …", which is not in Share Text.
+- **Under the card:** Play, the reciter and how many ayat. The reciter is the app's until another is chosen here, which does not change the app's.
+- **Several ayat** follow each other, each on its own card: up to 10 of the surah, for as long as they take a minute or less together
+  (`ShareVideoPlan`). One ayah is always allowed, however long, as long as its words fit on the card. No ayah is ever cut.
+- **A dua** is one card, with its title, and only its own words are heard, as when it plays in Learn. A reciter whose times do not have its first or last word
+  cannot be chosen for it: the preview says so. On 31 December 2026 that was 6 of the 648 pairs of a dua and a Quran.com reciter.
+- **The word being recited** has the accent's colour, or the first text colour where the text has the accent already. Mark Each Word, in the Text
+  tab, turns it off. A reciter without word times has none marked. Its letters are coloured, not the ground behind them, which would reach under the words beside it.
+- **The recitation is as it was recorded:** one piece from the first ayah to the last, at its own speed and with nothing over it, and 0.3 seconds
+  of quiet before it and 0.7 after. The pause the Muallim recording leaves for the student is left out after the last ayah.
+- **Play, Share and Save to Photos** make the video, once: it is kept until a choice changes. It can be stopped at any time, which leaves no file.
+- **Made on the device** and sent nowhere: 15 pictures a second, H.264 and AAC, in an MP4 file.
+
+| Shape | Pixels |
+|---|---|
+| Vertical | 720 × 1280 |
+| Portrait | 720 × 900 |
+| Square | 720 × 720 |
+| Horizontal | 1280 × 720 |
+
+**Fetching the recitation.** A surah that is not downloaded needs the internet. Its file can be more than a hundred megabytes, so only the part that is
+needed is asked for (`RecitationCut`): at one bit rate the place of any moment in an MP3 is known. Where the bit rate changes, or the server
+gives no parts, the whole surah is fetched, and deleted once the video is made. Checked on 31 December 2026 on recordings of the 12 reciters of
+Quran.com: a part began within 50 milliseconds of where the whole file has it, and Ayat al-Kursi took 2 MB or less. The bit rate changed in 3 of the
+84 recordings looked at; one is AbdulBaset's Murattal of Al-Baqarah, 137 MB, for which one ayah fetches all of it.
+
+| | iPhone and iPad | Android |
+|---|---|---|
+| The part of the recording | `RecitationCut.swift` | `core/audio`, `RecitationCut.kt` |
+| The times and the making | `ShareVideo.swift`, with `QaidaVideoWriter` | `core/share`, `ShareVideo.kt`, with `VideoMaker` |
+| Tests | `ShareVideoTests` | `RecitationCutTest`, `ShareVideoTest`, `ShareRulesTest` |
+
 ## The photo library
 
 Real photos: nine in the first version, of sky and nature, with no people in them. Worship comes later. Each is chosen for a calm upper half, where the text goes in style A: in the middle it would cover the sun or the waterfall.
@@ -130,7 +168,7 @@ It has the same choices, styles, measures and photos (taken from `ios/Daura/Reso
 
 | | iPhone and iPad | Android |
 |---|---|---|
-| Save | Save to Photos, after iOS asks for "add only" | Save Picture, to Pictures/Daura. No permission |
+| Save | Save to Photos, after iOS asks for "add only" | Save to Photos, to Pictures/Daura, or Movies/Daura for a video. No permission |
 | Your Photo | `PhotosPicker` | The system photo picker; its copy is not in the phone's backup |
 | Beside the card | iPad on its side | Tablet on its side, and phone on its side |
 
@@ -143,10 +181,13 @@ device and measures the contrast behind the text.
 2. Built: the nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
 3. Favourite styles, several ayat on one card, long text over several pictures, two translations together.
 4. Later: the seven worship photos.
-5. Later: a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
+5. Built: a short video of ayat, and of duas from the Qur'an, with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
 
 ## Before release
 
+- **Each reciter's recordings:** whether they may be passed on in a video, which is more than playing them in the app. The recordings are from Quran.com and MP3Quran.net.
+  A reciter whose recordings may not be shared has to be left out of the video's list.
+- The video on real phones: sound and text together from the first ayah to the last, a long ayah, and playing it in WhatsApp, vertical and horizontal.
 - The terms of each Qur'an, hadith and dua translation for sharing: the app's own notes call them for personal study, and some may ask for
   the translator to be named, which the cards do not do.
 - The licence record is complete for every photo in the build.

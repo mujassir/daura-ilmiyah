@@ -118,6 +118,7 @@ and, with New Line, the ayah number in the corner and the translation, both off 
 Share on an ayah (the surah reader and the mushafs), the verse of the day, a hadith or a dua opens a preview of a picture card
 (`SharePreview.swift`; the plan is [`docs/share-preview.md`](docs/share-preview.md)). It has the shape, the style, the background, the text and the translation
 to choose, kept for the next time in `ShareLook`, and sends the picture or the text, saves it to Photos or copies it.
+An ayah, a few in a row, or a dua from the Qur'an can also be a short video with a reciter's voice (`ShareVideo.swift`), made on the device.
 
 - The words are made as large as fits the card. Where they would be too small to read, nothing is cut off: only the text can be shared.
 - The styles are a full photo, a photo with a panel, a page over a photo, and plain. It starts with the full photo, and then with the one chosen last.

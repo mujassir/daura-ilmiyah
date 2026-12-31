@@ -45,7 +45,7 @@ enum Azkar: String, CaseIterable, Identifiable {
 
     var id: Self { self }
     var title: String { self == .morning ? "Morning azkar" : "Evening azkar" }
-    /// Ids of the duas, in the order to say them. The same lists are in the Android app (TasbeehLog.kt), and a test there compares them.
+    /// Ids of the duas, until a person adds or removes some: `TasbeehLog.duas`. The screen puts the shortest first. The same lists are in the Android app (TasbeehLog.kt), and a test there compares them.
     var duas: [String] {
         switch self {
         case .morning: ["morning", "day-begins", "best-forgiveness", "protection", "health", "as-many-as-creation", "hundred-tasbih"]
@@ -53,7 +53,7 @@ enum Azkar: String, CaseIterable, Identifiable {
         case .evening: ["evening", "best-forgiveness", "protection", "health", "hundred-tasbih"]
         }
     }
-    /// The set of Duas that they are all from.
+    /// The set of Duas that they are all from, until others are added.
     static let set = "morning"
 }
 
@@ -89,6 +89,10 @@ final class TasbeehLog {
     /// Up to 1.1.9 each dhikr was counted: person, then day, then dhikr and its count.
     private static let countsKey = "tasbeeh.log"
 
+    private static let listsKey = "tasbeeh.azkar"
+
+    /// Person, then "morning" or "evening", then the ids of the duas they chose. Only lists that are not the app's own.
+    private var lists: [String: [String: [String]]]
     /// Person, then day ("2026-12-20"), then what was ticked.
     private var people: [String: [String: [String]]]
     @ObservationIgnored private let defaults: UserDefaults
@@ -99,6 +103,7 @@ final class TasbeehLog {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         self.calendar = calendar
+        lists = defaults.dictionary(forKey: Self.listsKey) as? [String: [String: [String]]] ?? [:]
         if let kept = defaults.dictionary(forKey: Self.key) as? [String: [String: [String]]] {
             people = kept
         } else {
@@ -144,13 +149,37 @@ final class TasbeehLog {
         Dhikr.daily.filter { isTicked(.dhikr($0), by: person, on: day) }.count
     }
 
-    /// How many of the morning's or the evening's duas were said.
+    /// How many of the morning's or the evening's duas were said, of those in the list now.
     func azkarCount(_ azkar: Azkar, by person: String, on day: Date) -> Int {
-        azkar.duas.filter { isTicked(.azkar(azkar, $0), by: person, on: day) }.count
+        duas(azkar, of: person).filter { isTicked(.azkar(azkar, $0), by: person, on: day) }.count
     }
 
-    /// Forgets a child who was removed, with the counts from before there were ticks.
+    // MARK: The duas of the morning and the evening
+
+    func duas(_ azkar: Azkar, of person: String) -> [String] { lists[person]?[azkar.rawValue] ?? azkar.duas }
+
+    /// Adds a dua to a person's morning or evening, or removes it. Its ticks stay, and count again once it is back.
+    func choose(_ dua: String, in azkar: Azkar, isIn: Bool, by person: String) {
+        let others = duas(azkar, of: person).filter { $0 != dua }
+        keep(isIn ? others + [dua] : others, azkar, person)
+    }
+
+    /// Back to the app's own list.
+    func resetDuas(_ azkar: Azkar, of person: String) { keep(nil, azkar, person) }
+
+    private func keep(_ duas: [String]?, _ azkar: Azkar, _ person: String) {
+        var own = lists[person] ?? [:]
+        own[azkar.rawValue] = duas.flatMap { Set($0) == Set(azkar.duas) ? nil : $0 }
+        lists[person] = own.isEmpty ? nil : own
+        defaults.set(lists, forKey: Self.listsKey)
+    }
+
+    /// Forgets a child who was removed, with their lists of duas and the counts from before there were ticks.
     func remove(_ person: String) {
+        if lists[person] != nil {
+            lists[person] = nil
+            defaults.set(lists, forKey: Self.listsKey)
+        }
         if people[person] != nil {
             people[person] = nil
             defaults.set(people, forKey: Self.key)

@@ -749,6 +749,8 @@ Opens from the Prayer screen ("Tick off your dhikr"), from its card on Today, an
 
 **Morning and evening azkar.** Between "After each salah" and "Once a day" are "Morning azkar" and "Evening azkar", each with how many are ticked. Each opens its duas for that day: a tick, the number of times, the Arabic, the pronunciation if it is on, the meaning, the source, and "Listen and more", which opens the dua's page in Duas (not for a child, who has the earlier list). The set "Morning and evening" in Duas has the same two rows for today. In the week each has a line of rings, and a day opens its azkar. The texts are those of the set in `learn-duas.json`; the lists of ids are the same in both apps, and a test compares them. The evening leaves out `day-begins`, whose words are for the morning, and `as-many-as-creation`, which is only for the morning. The marks are `azkar.morning.<id>` and `azkar.evening.<id>`.
 
+The shortest dua is on top, by its Arabic letters without the vowel signs. "Add or Remove Duas", in the bar and under the last dua, opens a sheet: "In this list", to remove, and all the other duas of Duas by their sets, to add, with a search and "Reset to Default". The morning and the evening have a list each, and so has each person. It counts for every day shown: the ticks of a removed dua stay, but count only once it is back. Every dua can be removed; then the row says "No duas".
+
 Source, iOS: [TasbeehLog.swift](../../../ios/Daura/TasbeehLog.swift) · [TasbeehViews.swift](../../../ios/Daura/TasbeehViews.swift).
 Android: [TasbeehLog.kt](../../core/data/src/main/kotlin/com/mujassir/daura/core/data/prayer/TasbeehLog.kt) (table `tasbeeh_ticks`; `tasbeeh_log` holds the counts from 1.1.9 and is read once, by the migration to version 3) · [Tasbeeh.kt](../../feature/prayer/src/main/kotlin/com/mujassir/daura/feature/prayer/Tasbeeh.kt)
 
@@ -1257,6 +1259,7 @@ Only the keys that these screens own or read. iOS keeps them in UserDefaults; no
 | `today.layout`, `today.prayerSize`, `today.lastOpened` | Text, text, date | See [Today](#3-today) | Today |
 | `prayer.log` | Map of day to list | Empty | Tracker, widget |
 | `tasbeeh.ticks` | Map of person and day to a list: dhikr ids, `salah.fajr` to `salah.isha`, and `azkar.morning.<id>` and `azkar.evening.<id>` | From `tasbeeh.log` | Tasbeeh |
+| `tasbeeh.azkar` | Map of person and `morning` or `evening` to a list of dua ids. On Android a text for each: `<person>/tasbeeh.azkar.morning`, ids separated by commas | The app's own lists | Tasbeeh |
 | `tasbeeh.log`, `tasbeeh.chosen` | Map of person, day and dhikr to a count; map of person to dhikr. Only read, once | Empty | Tasbeeh |
 | `widget.snapshot` | JSON | None | Widgets |
 | `salah.language`, `salah.person`, `salah.aloud` | Text, text, true or false | `en`, `man`, false | Hidden animation |
