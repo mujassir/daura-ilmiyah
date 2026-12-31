@@ -96,7 +96,7 @@ export function checkPlan(body: Fields): Plan {
   const picked = pickedIn(body.picked);
   return {
     ...(picked && { picked }),
-    title: text(body.title, "The quiz title", 30), date, time, zone, languages,
+    title: text(body.title, "The quiz title", 35), date, time, zone, languages,
     maxQuestions: whole(body.maxQuestions, "Max questions", 5, 50),
     answerSeconds: whole(body.answerSeconds, "Max answer time", 10, 60),
     joinSeconds: whole(body.joinSeconds, "Joining opens", 30, 600),
