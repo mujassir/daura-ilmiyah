@@ -10,6 +10,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.mujassir.daura.core.data.prayer.Azkar
 import com.mujassir.daura.core.design.Routes
+import com.mujassir.daura.core.design.isOverSearch
 import com.mujassir.daura.core.design.rememberSlots
 
 fun NavGraphBuilder.prayerGraph(nav: NavController) {
@@ -30,7 +31,7 @@ fun NavGraphBuilder.prayerGraph(nav: NavController) {
     }
     composable<Routes.LearnDua> { it.toRoute<Routes.LearnDua>().let { dua -> LearnDuaScreen(dua.id, dua.quranOnly, back) } }
     // The first screen of its tab.
-    composable<Routes.LearnHadith> { LearnDuasScreen(null, open, hiltViewModel<LearnHadithModel>()) }
+    composable<Routes.LearnHadith> { LearnDuasScreen(if (nav.isOverSearch()) back else null, open, hiltViewModel<LearnHadithModel>()) }
     composable<Routes.HadithSet> { LearnDuaSetScreen(it.toRoute<Routes.HadithSet>().set, back, open, hiltViewModel<LearnHadithModel>()) }
     composable<Routes.OneHadith> { LearnDuaScreen(it.toRoute<Routes.OneHadith>().id, false, back, hiltViewModel<LearnHadithModel>()) }
     composable<Routes.HadithBook> { HadithBookScreen(it.toRoute<Routes.HadithBook>().book, back, open) }
