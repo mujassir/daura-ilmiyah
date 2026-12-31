@@ -988,6 +988,7 @@ struct ArabicQuizView: View {
             }
         }
         .onAppear { if questions.isEmpty { start() } }
+        .onDisappear { Praise.shared.stop() }
         .sensoryFeedback(trigger: picked) { _, now in
             now.map { $0 == questions[number].answer ? .success : .error }
         }
@@ -995,6 +996,7 @@ struct ArabicQuizView: View {
     }
 
     private func start() {
+        Praise.shared.stop()
         questions = ArabicCourse.questions(ArabicCourse.lessons(place.unit), for: place)
         orders = questions.map { Array($0.options.indices).shuffled() }
         (number, right, picked, result) = (0, 0, nil, nil)
@@ -1011,7 +1013,9 @@ struct ArabicQuizView: View {
     private func goOn() {
         guard number + 1 < questions.count else {
             let percent = ArabicScore.percent(right: right, of: questions.count)
+            let best = ArabicStore.shared.progress.score(place)
             ArabicStore.shared.finished(place, percent: percent)
+            Praise.shared.say(Praise.kind(.init(score: Double(percent) / 100, minimum: Double(ArabicScore.enough) / 100, before: best.map { Double($0) / 100 })), in: .arabicQuiz)
             withAnimation(.snappy) { result = percent }
             return
         }

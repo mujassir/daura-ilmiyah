@@ -7,9 +7,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -56,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -66,11 +69,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.semantics.Role
@@ -167,10 +171,8 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
             }
             // Before Android 12 the app is always light.
             if (Build.VERSION.SDK_INT >= 31) AppearanceSection(model)
-            LanguageSection(model)
-            val praise by model.praise.choice.collectAsStateWithLifecycle(model.praise.now)
-            PraiseSection(praise, model.praise::turn, model.praise::choose, model.praise::choose)
-            DisposableEffect(Unit) { onDispose { model.praise.stop() } }
+            val language by model.language.collectAsStateWithLifecycle()
+            SupportSection(language, model::use)
             SettingsGroup("Qur'an") {
                 if (rows.checking) {
                     FeatureRow("Recitation Checking", Icons.AutoMirrored.Rounded.FactCheck, Tints.purple, onClick = { onOpen(Routes.RecitationChecking) }) { Arrow() }
@@ -184,6 +186,9 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
                 Line()
                 FeatureRow("Offline Recitations", Icons.Rounded.DownloadForOffline, Daura.colors.green, onClick = { onOpen(Routes.OfflineRecitations) }) { Arrow() }
             }
+            val praise by model.praise.choice.collectAsStateWithLifecycle(model.praise.now)
+            PraiseSection(praise, model.praise::turn, model.praise::choose, model.praise::choose)
+            DisposableEffect(Unit) { onDispose { model.praise.stop() } }
             PrayerSection(prayer) { onOpen(Routes.SalahAlert) }
             SettingsGroup("About") {
                 val context = LocalContext.current
@@ -243,44 +248,50 @@ private fun AppearanceSection(model: SettingsViewModel) {
     }
 }
 
+/** The one that is chosen can be tapped again: that sets Learn Salah, Duas and Hadith back to it. */
 @Composable
-private fun LanguageSection(model: SettingsViewModel) = SettingsGroup(footer = "Shown beside the English names in Learn, and used to explain tajweed. It also sets the translations in Learn Salah, Duas and Hadith, which you can change there.") {
-    val language by model.language.collectAsStateWithLifecycle()
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        FeatureRow("Supporting Language", Icons.Rounded.Language, Tints.blue, subtitle = language.title, onClick = { isOpen = true }) { Icon(Icons.Rounded.UnfoldMore, null, tint = Daura.colors.muted) }
-        // The language that is chosen can be tapped again: that sets Learn Salah, Duas and Hadith back to it.
-        DropdownMenu(isOpen, { isOpen = false }) {
-            for (one in SupportLanguage.entries) DropdownMenuItem({ Text(one.title) }, { model.use(one); isOpen = false }, leadingIcon = { RadioButton(one == language, null) })
-        }
-    }
+internal fun SupportSection(language: SupportLanguage, onChoose: (SupportLanguage) -> Unit) = SettingsGroup("Supporting Language", "Shown beside the English names in Learn, and used to explain tajweed. It also sets the translations in Learn Salah, Duas and Hadith, which you can change there.") {
+    Step(null) { for (one in SupportLanguage.entries) Pill(ownName(one.key), one == language, says = one.title) { onChoose(one) } }
 }
 
-/** The spoken feedback: on or off, whose voice, and in which language. Tapping a voice plays it. */
+private fun ownName(key: String) = when (key) { "ur" -> "اردو"; "ar" -> "العربية"; else -> "English" }
+
+/** The spoken feedback: on or off, in which language, and whose voice. Tapping either plays a sample. */
 @Composable
 internal fun PraiseSection(choice: Praise.Choice, onTurn: (Boolean) -> Unit, onVoice: (Praise.Voice) -> Unit, onLanguage: (Praise.Language) -> Unit) =
-    SettingsGroup(footer = "A few kind words when a Nazra or Hifz practice ends. Tap a voice to hear it.") {
+    SettingsGroup("Learning") {
         val haptics = rememberHaptics()
         Row(Modifier.fillMaxWidth().toggleable(choice.isOn, role = Role.Switch) { haptics.tick(); onTurn(it) }.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            FeatureRow("Voice Feedback", Icons.Rounded.RecordVoiceOver, Daura.colors.green, Modifier.weight(1f))
+            FeatureRow("Voice Feedback", Icons.Rounded.RecordVoiceOver, Daura.colors.green, Modifier.weight(1f), subtitle = "Kind words when you finish a practice or quiz in Qaida, Nazra, Hifz or Arabic")
             Switch(choice.isOn, null)
         }
         if (choice.isOn) {
             Line()
-            Row(Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                for (one in Praise.Voice.entries) FilterChip(one == choice.voice, { onVoice(one) }, { Text(one.title) }, Modifier.heightIn(min = 48.dp),
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp)) })
-            }
+            Step("1. Language") { for (one in Praise.Language.entries) Pill(ownName(one.key), one == choice.language, says = one.title) { onLanguage(one) } }
             Line()
-            var isOpen by remember { mutableStateOf(false) }
-            Box {
-                FeatureRow("Language", Icons.Rounded.Translate, Tints.blue, subtitle = choice.language.title, onClick = { isOpen = true }) { Icon(Icons.Rounded.UnfoldMore, null, tint = Daura.colors.muted) }
-                DropdownMenu(isOpen, { isOpen = false }) {
-                    for (one in Praise.Language.entries) DropdownMenuItem({ Text(one.title) }, { onLanguage(one); isOpen = false }, leadingIcon = { RadioButton(one == choice.language, null) })
-                }
-            }
+            Step("2. Voice, tap to hear it") { for (one in Praise.Voice.entries) Pill(one.title, one == choice.voice, Icons.AutoMirrored.Rounded.VolumeUp) { onVoice(one) } }
         }
     }
+
+/** Its choices go to a next line where they don't fit, as with large text. */
+@Composable
+private fun Step(title: String?, choices: @Composable FlowRowScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+    if (title != null) Text(title, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), content = choices)
+}
+
+@Composable
+private fun FlowRowScope.Pill(title: String, isPicked: Boolean, icon: ImageVector? = null, /** For TalkBack. */ says: String = title, onClick: () -> Unit) {
+    val ink = if (isPicked) MaterialTheme.colorScheme.onPrimary else Daura.colors.green
+    Row(
+        Modifier.weight(1f).clip(CircleShape).background(if (isPicked) MaterialTheme.colorScheme.primary else Daura.colors.green.copy(alpha = 0.12f))
+            .selectable(isPicked, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = ink)
+        Text(title, if (says == title) Modifier else Modifier.semantics { contentDescription = says }, color = ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
 
 @Composable
 private fun PrayerSection(prayer: PrayerControls, onAlert: () -> Unit) {

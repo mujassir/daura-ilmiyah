@@ -3,6 +3,7 @@ package com.mujassir.daura.feature.arabic
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.arabic.ArabicClips
 import com.mujassir.daura.core.audio.arabic.ArabicPlayer
 import com.mujassir.daura.core.content.arabic.ArabicContent
@@ -19,8 +20,8 @@ import com.mujassir.daura.recitemodel.ReciteModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +91,7 @@ class ArabicModel @Inject constructor(
 
 /** One question at a time, from a lesson or a whole unit. It stays when the phone is turned. */
 @HiltViewModel
-class QuizModel @Inject constructor(saved: SavedStateHandle, private val content: ArabicContent, private val store: ArabicStore) : ViewModel() {
+class QuizModel @Inject constructor(saved: SavedStateHandle, private val content: ArabicContent, private val store: ArabicStore, private val praise: Praise) : ViewModel() {
     data class State(
         val place: ArabicPlace,
         /** null while they are read. */
@@ -113,6 +114,7 @@ class QuizModel @Inject constructor(saved: SavedStateHandle, private val content
     init { start() }
 
     fun start(place: ArabicPlace = _state.value.place) {
+        praise.stop()
         _state.value = State(place)
         viewModelScope.launch {
             val questions = ArabicCourse.questions(content.lessons(place.unit), place)
@@ -135,7 +137,11 @@ class QuizModel @Inject constructor(saved: SavedStateHandle, private val content
         if (now.picked == null || now.result != null) return
         if (!now.isLast) { _state.value = now.copy(number = now.number + 1, picked = null); return }
         val percent = ArabicScore.percent(now.right, now.questions!!.size)
+        val best = store.progress.value.score(now.place)
         store.finished(now.place, percent)
         _state.update { it.copy(result = percent) }
+        praise.say(Praise.kind(percent / 100.0, ArabicScore.ENOUGH / 100.0, best?.let { it / 100.0 }), Praise.Place.ArabicQuiz)
     }
+
+    override fun onCleared() = praise.stop()
 }

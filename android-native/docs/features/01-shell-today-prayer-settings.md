@@ -866,8 +866,7 @@ looks in every language, whatever the vowel marks. Everyone but a child, from Le
 - [ ] A hadith dua plays in flight mode; a dua from the Qur'an plays just its words. Turning the page stops the sound.
 
 **Supporting Language** (Settings; `SupportLanguage.kt`): English, or Urdu, which shows the Urdu names beside the English ones in Learn, on Today
-and in the lessons, and turns the translations of Learn Salah, Duas and Hadith to it. Choosing Urdu in any of those asks once whether to change the
-setting.
+and in the lessons. It is chosen with two buttons, which also turn the translations of Learn Salah, Duas and Hadith to it. Choosing Urdu inside Learn Salah, Duas or Hadith asks once whether to change the setting.
 
 ### Hadith
 

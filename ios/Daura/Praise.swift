@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// A few kind words, spoken when a Nazra or Hifz practice ends, before its report. The clips come with the app, so they work offline
+/// A few kind words, spoken when a practice or a quiz in Qaida, Nazra, Hifz or Learn Arabic ends, before its report. The clips come with the app, so they work offline
 /// (made by tools/praise_voices.py). They never play over the Qur'an: a recitation or the microphone ends them.
 @MainActor
 final class Praise {
@@ -11,6 +11,25 @@ final class Praise {
 
     /// What is said. Each has three ways of saying it.
     enum Kind: String { case perfect, memory, better, great, hints, streak, passed, again, early }
+
+    /// Where it is said. Some lines speak of ayat, of reciting or of each word, and are only said where that is so.
+    enum Place {
+        case quran, qaida, dialogue, arabicQuiz
+
+        func lines(_ kind: Kind) -> [Int] {
+            switch (self, kind) {
+            case (.quran, _): [1, 2, 3]
+            case (.qaida, .perfect), (.qaida, .better), (.qaida, .again): [2, 3]
+            case (.qaida, .great), (.dialogue, .great): [1, 2]
+            case (.dialogue, .perfect): [1, 3]
+            case (.arabicQuiz, .perfect): [3]
+            case (.arabicQuiz, .great): [2]
+            case (_, .better): [2, 3]
+            case (_, .again): [3]
+            default: [1, 2, 3]
+            }
+        }
+    }
 
     enum Voice: String, CaseIterable, Identifiable {
         case man, woman
@@ -27,6 +46,14 @@ final class Praise {
             case .english: "English"
             case .urdu: "Urdu (اردو)"
             case .arabic: "Arabic (العربية)"
+            }
+        }
+        /// On its button.
+        var ownName: String {
+            switch self {
+            case .english: "English"
+            case .urdu: "اردو"
+            case .arabic: "العربية"
             }
         }
         /// The one chosen, or else the app's supporting language.
@@ -85,9 +112,9 @@ final class Praise {
 
     /// Says it a moment after the practice ends, once. The phone's silent switch is respected. Returns the line, for its report.
     @discardableResult
-    func say(_ kind: Kind) -> Line {
-        let before = last[kind] ?? 0 // not the same words twice running
-        let number: Int = [1, 2, 3].filter { $0 != before }.randomElement() ?? 1
+    func say(_ kind: Kind, in place: Place = .quran) -> Line {
+        let lines = place.lines(kind)
+        let number: Int = lines.filter { $0 != last[kind] }.randomElement() ?? lines[0] // not the same words twice running, if there are others
         last[kind] = number
         let line = Line(kind: kind, number: number)
         stop()
@@ -132,7 +159,29 @@ final class Praise {
     }
 }
 
-/// The voice feedback in Settings: on or off, whose voice, and in which language. Tapping a voice plays it.
+/// On a report: says again what was said at its end. Not there while the voice feedback is off.
+struct PraiseButton: View {
+    let line: Praise.Line?
+    /// Stops what else is heard there.
+    var quiet: () -> Void = {}
+    @AppStorage(Praise.onKey) private var speaks = true
+
+    var body: some View {
+        if let line, speaks {
+            Button { quiet(); Praise.shared.replay(line) } label: {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.green)
+                    .frame(width: 44, height: 44)
+                    .background(Palette.green.opacity(0.12), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hear the feedback again")
+        }
+    }
+}
+
+/// The voice feedback in Settings: on or off, in which language, and whose voice. Tapping either plays a sample.
 struct PraiseSettings: View {
     @AppStorage(Praise.onKey) private var on = true
     @AppStorage(Praise.voiceKey) private var voice = Praise.Voice.man
@@ -143,49 +192,88 @@ struct PraiseSettings: View {
     private var language: Praise.Language { .resolve(chosen, support: support) }
 
     var body: some View {
-        Section {
+        Section("Learning") {
             Toggle(isOn: $on) {
-                Label { Text("Voice Feedback").foregroundStyle(Palette.ink) } icon: { Image(systemName: "waveform") }
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Voice Feedback").foregroundStyle(Palette.ink)
+                        Text("Kind words when you finish a practice or quiz in Qaida, Nazra, Hifz or Arabic").font(.footnote).foregroundStyle(Palette.muted)
+                    }
+                } icon: { Image(systemName: "waveform") }
             }
             .tint(Palette.green)
             .onChange(of: on) { if !on { Praise.shared.stop() } }
             if on {
-                HStack(spacing: 8) {
-                    Text("Voice").foregroundStyle(Palette.ink)
-                    Spacer(minLength: 8)
-                    ForEach(Praise.Voice.allCases) { option in button(option) }
+                step("1. Language") {
+                    ForEach(Praise.Language.allCases) { option in
+                        button(option.ownName, script: option.rawValue, picked: option == language, says: option.title) {
+                            // The supporting language again: follow it from now on.
+                            chosen = option.rawValue == support.rawValue ? "" : option.rawValue
+                            Praise.shared.sample(voice, in: option)
+                        }
+                    }
                 }
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } // not from the text in the buttons
-                Picker("Language", selection: Binding(get: { language }, set: { new in
-                    // The supporting language again: follow it from now on.
-                    chosen = new.rawValue == support.rawValue ? "" : new.rawValue
-                    Praise.shared.sample(voice, in: new)
-                })) {
-                    ForEach(Praise.Language.allCases) { Text($0.title).tag($0) }
+                step("2. Voice, tap to hear it") {
+                    ForEach(Praise.Voice.allCases) { option in
+                        button(option.title, symbol: "speaker.wave.2.fill", picked: option == voice, says: "\(option.title)’s voice") {
+                            voice = option
+                            Praise.shared.sample(option, in: language)
+                        }
+                    }
                 }
             }
-        } footer: {
-            Text("A few kind words when a Nazra or Hifz practice ends. Tap a voice to hear it.")
         }
         .onDisappear { Praise.shared.stop() }
     }
 
-    private func button(_ option: Praise.Voice) -> some View {
-        let picked = option == voice
-        return Button {
-            voice = option
-            Praise.shared.sample(option, in: language)
-        } label: {
-            Label(option.title, systemImage: "speaker.wave.2.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(picked ? .white : Palette.green)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 40)
-                .background(picked ? Palette.green : Palette.green.opacity(0.12), in: Capsule())
+    private func step(_ title: String, @ViewBuilder buttons: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.footnote).foregroundStyle(Palette.muted)
+            ChoiceRow(buttons: buttons)
+        }
+        .padding(.vertical, 4)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+
+    private func button(_ title: String, symbol: String? = nil, script: String = "en", picked: Bool, says: String, action: @escaping () -> Void) -> some View {
+        ChoiceButton(title: title, symbol: symbol, script: script, picked: picked, action: action).accessibilityLabel(says).accessibilityHint("Plays a sample")
+    }
+}
+
+/// Buttons to choose one of, in a row; under each other where they don't fit, as with large text.
+struct ChoiceRow<Buttons: View>: View {
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { buttons }
+            VStack(spacing: 8) { buttons }
+        }
+    }
+}
+
+struct ChoiceButton: View {
+    var title: String
+    var symbol: String?
+    /// The language the title is written in.
+    var script = "en"
+    var picked: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let symbol { Image(systemName: symbol) }
+                Text(title).lineLimit(1).fixedSize().typesettingLanguage(.init(languageCode: .init(script)))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(picked ? .white : Palette.green)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(picked ? QuizLook.green : Palette.green.opacity(0.12), in: Capsule()) // dark enough for white in dark mode too
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(option.title)’s voice")
-        .accessibilityHint("Plays a sample")
         .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }

@@ -82,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.DauraCard
+import com.mujassir.daura.core.design.HearAgainButton
 import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.ProgressRing
 import com.mujassir.daura.core.media.ShareAction
@@ -90,7 +91,7 @@ import com.mujassir.daura.reciteengine.SaidWord
 
 /** The end of a practice: how it went, the words to work on, sharing, and every line to hear again. */
 @Composable
-internal fun ReportPage(practice: Practice, report: DialogueReport, voices: WordVoices, files: @Composable () -> ReportFiles, onClose: () -> Unit) {
+internal fun ReportPage(practice: Practice, report: DialogueReport, voices: WordVoices, files: @Composable () -> ReportFiles, onClose: () -> Unit, /** Says again what was said at the end. */ onHear: (() -> Unit)? = null) {
     val state by voices.state.collectAsStateWithLifecycle()
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     val focus = report.focus.take(16)
@@ -105,7 +106,7 @@ internal fun ReportPage(practice: Practice, report: DialogueReport, voices: Word
     }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding(), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 680.dp).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-            Summary(report, focus) { chosen = it }
+            Summary(report, focus, onHear) { chosen = it }
             if (report.said > 0) {
                 val made = files()
                 ShareButtons(listOf(
@@ -128,15 +129,18 @@ internal fun ReportPage(practice: Practice, report: DialogueReport, voices: Word
 }
 
 @Composable
-private fun Summary(report: DialogueReport, focus: List<DialogueReport.Word>, onWord: (Int) -> Unit) = DauraCard(padding = 18.dp) {
+private fun Summary(report: DialogueReport, focus: List<DialogueReport.Word>, onHear: (() -> Unit)?, onWord: (Int) -> Unit) = DauraCard(padding = 18.dp) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
             Score(report)
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                 Text(report.headline, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
                 Text(report.position, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Daura.colors.green)
                 report.details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted) }
             }
+        }
+            if (onHear != null) HearAgainButton(onHear)
         }
         if (report.checked > 0) Tallies(report)
         if (focus.isNotEmpty()) FocusWords(focus, onWord)

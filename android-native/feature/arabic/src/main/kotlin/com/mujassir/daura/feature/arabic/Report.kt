@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.arabic
 
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.mic.Wave
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
@@ -10,6 +11,7 @@ import com.mujassir.daura.reciteengine.SaidWord
 import java.time.Instant
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** How a practice of a dialogue went, for the screen and for the files to share. */
@@ -45,6 +47,14 @@ internal data class DialogueReport(
         if (said == 0) return "Nothing said this time"
         val ratio = ratio ?: return "Well done!"
         return if (ratio == 1.0 && said == mine.size) "Masha'Allah! All right" else if (ratio >= 0.9) "Very good" else if (ratio >= 0.6) "Good, keep going" else "Keep practising"
+    }
+
+    /** The kind words for it. null when nothing was said. [before]: the share the time before, on the same screen. */
+    fun praise(before: Double?): Praise.Kind? {
+        if (said == 0) return null
+        if (said * 10 < mine.size * 9) return Praise.Kind.Early
+        val ratio = ratio ?: return Praise.Kind.Passed // the words were not checked
+        return Praise.kind(if (said < mine.size) min(ratio, 0.99) else ratio, before = before)
     }
 
     val details: List<String> get() = buildList {

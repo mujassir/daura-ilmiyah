@@ -66,6 +66,15 @@ class PraiseTest {
         assertEquals(Kind.Perfect, roundPraise(listOf(one(1, 1, 5), one(2, 1, 10)), 1, listOf(1)))
     }
 
+    @Test fun `outside the Qur'an only lines that fit are said`() {
+        for (place in Praise.Place.entries) for (kind in Kind.entries) assertTrue("$place $kind", place.lines(kind).let { it.isNotEmpty() && it.all { line -> line in 1..Praise.LINES } })
+        for (kind in Kind.entries) assertEquals(listOf(1, 2, 3), Praise.Place.Quran.lines(kind))
+        // "Let's go over these ayat", "Excellent recitation" and "your recitation".
+        for (place in Praise.Place.entries - Praise.Place.Quran) { assertTrue(1 !in place.lines(Kind.Again)); assertTrue(3 !in place.lines(Kind.Great)); assertTrue(1 !in place.lines(Kind.Better)) }
+        for (place in listOf(Praise.Place.Dialogue, Praise.Place.ArabicQuiz)) assertTrue(2 !in place.lines(Kind.Perfect) + place.lines(Kind.Again))
+        assertEquals(listOf(3), Praise.Place.ArabicQuiz.lines(Kind.Perfect))
+    }
+
     @Test fun `the language follows the app until another is chosen`() {
         assertEquals(Praise.Language.Urdu, Praise.Language.of("", SupportLanguage.Urdu))
         assertEquals(Praise.Language.Arabic, Praise.Language.of("ar", SupportLanguage.Urdu))

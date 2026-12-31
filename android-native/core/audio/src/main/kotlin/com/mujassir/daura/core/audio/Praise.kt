@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * A few kind words, spoken when a Nazra or Hifz practice ends, before its report. The clips come with the app, so they work offline
+ * A few kind words, spoken when a practice or a quiz in Qaida, Nazra, Hifz or Learn Arabic ends, before its report. The clips come with the app, so they work offline
  * (made by ios/tools/praise_voices.py). They never play over the Qur'an: a recitation, a word or the microphone ends them.
  */
 @Singleton
@@ -34,6 +34,18 @@ class Praise @Inject constructor(
     /** What is said. Each has three ways of saying it. */
     enum class Kind(val key: String) {
         Perfect("perfect"), Memory("memory"), Better("better"), Great("great"), Hints("hints"), Streak("streak"), Passed("passed"), Again("again"), Early("early")
+    }
+    /** Where it is said. Some lines speak of ayat, of reciting or of each word, and are only said where that is so. */
+    enum class Place {
+        Quran, Qaida, Dialogue, ArabicQuiz;
+        fun lines(kind: Kind): List<Int> = when {
+            this == Quran -> listOf(1, 2, 3)
+            kind == Kind.Better || this == Qaida && (kind == Kind.Perfect || kind == Kind.Again) -> listOf(2, 3)
+            kind == Kind.Great -> if (this == ArabicQuiz) listOf(2) else listOf(1, 2)
+            kind == Kind.Perfect -> if (this == Dialogue) listOf(1, 3) else listOf(3)
+            kind == Kind.Again -> listOf(3)
+            else -> listOf(1, 2, 3)
+        }
     }
     enum class Voice(val key: String, val title: String) {
         Man("man", "Man"), Woman("woman", "Woman");
@@ -67,8 +79,9 @@ class Praise @Inject constructor(
     fun choose(language: Language) { settings[LANGUAGE] = if (language.key == support.now.key) "" else language.key; sample() }
 
     /** Says it a moment after the practice ends, once; not on a phone that is silent. Returns the line, for its report. */
-    fun say(kind: Kind): Line {
-        val line = Line(kind, (1..LINES).filter { it != last[kind] }.random()) // not the same words twice running
+    fun say(kind: Kind, place: Place = Place.Quran): Line {
+        val lines = place.lines(kind)
+        val line = Line(kind, lines.filter { it != last[kind] }.ifEmpty { lines }.random()) // not the same words twice running, if there are others
         last[kind] = line.number
         stop()
         val sounds = context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL

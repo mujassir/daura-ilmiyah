@@ -651,12 +651,15 @@ struct QaidaAttemptSummary: View {
     @State private var reviewing = false
     @State private var showChild = true
     private let review: Bool
+    /// What was said at its end, to hear it again.
+    private let praise: Praise.Line?
     /// How much of a video is made, 0...1.
     @State private var made = 0.0
 
-    init(lesson: QaidaLessonPlan, attempt: QaidaAttempt, review: Bool = true) {
+    init(lesson: QaidaLessonPlan, attempt: QaidaAttempt, review: Bool = true, praise: Praise.Line? = nil) {
         self.lesson = lesson
         self.review = review
+        self.praise = praise
         report = QaidaLessonReport(lesson: lesson, attempt: attempt)
     }
 
@@ -665,7 +668,10 @@ struct QaidaAttemptSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header
+            HStack(alignment: .top, spacing: 8) {
+                header
+                PraiseButton(line: praise) { clips.stop() }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Every item").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                 WordFlow(spacing: 6, lineSpacing: 6) {
@@ -695,7 +701,7 @@ struct QaidaAttemptSummary: View {
                     .foregroundStyle(Palette.muted)
             }
             if attempt.hasRecordings, review {
-                Button { reviewing = true } label: {
+                Button { clips.stop(); Praise.shared.stop(); reviewing = true } label: {
                 Label("Review the Recitation", systemImage: "play.rectangle.fill").foregroundStyle(.white).font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
@@ -884,6 +890,7 @@ struct QaidaAttemptSummary: View {
 
     private func share(_ id: String, _ make: @escaping () async throws -> URL) {
         clips.stop()
+        Praise.shared.stop()
         preparing = id
         made = 0
         Task {
@@ -900,8 +907,18 @@ struct QaidaAttemptSummary: View {
         if clips.playing == item.id {
             clips.stop()
         } else if let url = QaidaLessonStore.recordingURL(item, attempt: attempt.id) {
+            Praise.shared.stop()
             clips.play(url, id: item.id)
         }
+    }
+}
+
+extension QaidaLessonPlan {
+    /// The kind words for an attempt that is kept. Nothing when nothing was heard.
+    func praise(_ attempt: QaidaAttempt) -> Praise.Kind? {
+        guard attempt.items.contains(where: { $0.result != .skipped }) else { return nil }
+        let earlier = attempts.prefix { $0.id != attempt.id }.last
+        return Praise.kind(.init(score: complete(attempt).score, minimum: minimum, before: earlier.map { complete($0).score }))
     }
 }
 
@@ -913,6 +930,7 @@ struct QaidaPracticeView: View {
     @State private var runner: QaidaLessonRunner
     @State private var speech = ReciteModel.shared
     @State private var confirmStop = false
+    @State private var praise: Praise.Line?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -969,7 +987,16 @@ struct QaidaPracticeView: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            Praise.shared.stop()
             runner.stop()
+        }
+        .onChange(of: runner.phase) { _, phase in
+            if phase == .finished, let attempt = runner.attempt {
+                praise = (QaidaLessonStore.shared.lesson(lesson.id) ?? lesson).praise(attempt).map { Praise.shared.say($0, in: .qaida) }
+            } else if praise != nil { // the missed ones come next
+                Praise.shared.stop()
+                praise = nil
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { runner.pause() }
@@ -1196,7 +1223,7 @@ struct QaidaPracticeView: View {
             }
             .padding(.top, 8)
         }
-        QaidaAttemptSummary(lesson: saved, attempt: attempt)
+        QaidaAttemptSummary(lesson: saved, attempt: attempt, praise: praise)
         if saved.isQuiz {
             Text(saved.passed ? "Quiz passed. Masha’Allah!"
                  : saved.quizLeft == 0 ? "Not passed, and no retries are left."

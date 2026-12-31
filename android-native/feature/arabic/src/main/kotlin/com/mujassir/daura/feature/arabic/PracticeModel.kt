@@ -7,6 +7,8 @@ import android.media.AudioManager
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mujassir.daura.core.content.arabic.ArabicSide
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.RecitationPlayer
 import com.mujassir.daura.core.audio.WordAudio
 import com.mujassir.daura.core.audio.arabic.ArabicClips
@@ -21,9 +23,9 @@ import com.mujassir.daura.core.content.quran.QuranContent
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.setting
 import com.mujassir.daura.core.media.SoundFiles
+import com.mujassir.daura.reciteengine.Listening
 import com.mujassir.daura.recitemodel.RecitationChecker
 import com.mujassir.daura.recitemodel.ReciteModel
-import com.mujassir.daura.reciteengine.Listening
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -34,6 +36,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
@@ -91,7 +97,7 @@ internal class PhonePracticeStage @Inject constructor(
 /** A practice stays when the phone is turned. */
 @HiltViewModel
 internal class PracticeModel @Inject constructor(saved: SavedStateHandle, private val content: ArabicContent, private val stage: PhonePracticeStage, private val quran: QuranContent,
-    private val audio: WordAudio, private val clips: ArabicClips, @ApplicationContext private val context: Context,
+    private val audio: WordAudio, private val clips: ArabicClips, @ApplicationContext private val context: Context, private val praise: Praise,
 ) : ViewModel(), VoiceSource {
     private val place = ArabicPlace(saved["unit"] ?: "", saved["lesson"] ?: 1)
     private val way = saved.get<String>("way")
@@ -118,7 +124,30 @@ internal class PracticeModel @Inject constructor(saved: SavedStateHandle, privat
     override suspend fun hear(sound: FloatArray) = stage.hear(sound)
     override suspend fun clip(line: ArabicLine): FloatArray? = try { line.audio?.let { SoundFiles.read(context, clips.fetch(it), to = 27.0) } } catch (_: IOException) { null }
     override suspend fun recited(place: Int, line: ArabicLine): File? = quran.text().recited(place, line)?.let { audio.clear(it.surah, it.ayah, it.number) }
-    override suspend fun play(file: File) = audio.play(file)
+    override suspend fun play(file: File): Boolean { praise.stop(); return audio.play(file) }
+
+    /** What was said at the end; null while the voice feedback is off. */
+    private val _said = MutableStateFlow<Praise.Line?>(null)
+    val said: Flow<Praise.Line?> = combine(_said, praise.choice) { line, choice -> line.takeIf { choice.isOn } }
+    fun sayAgain(line: Praise.Line) { voices.stop(); praise.replay(line) }
+
+    /** Once each time it ends. */
+    private suspend fun sayHowItWent(practice: Practice) {
+        // The part they said, and how much of it was right.
+        var before: Pair<ArabicSide, Double?>? = null
+        practice.state.map { it.phase == Practice.Phase.Finished }.distinctUntilChanged().collectLatest { isOver ->
+            praise.stop()
+            _said.value = null
+            if (!isOver) return@collectLatest
+            practice.settled()
+            val report = report(practice)
+            val far = practice.state.value.far
+            val went = report.praise(before?.takeIf { it.first == far }?.second) ?: return@collectLatest
+            before = far to report.ratio
+            // Not over a word or a line they are hearing already.
+            if (voices.state.value.let { it.playing == null && it.line == null }) _said.value = praise.say(went, Praise.Place.Dialogue)
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -126,13 +155,17 @@ internal class PracticeModel @Inject constructor(saved: SavedStateHandle, privat
             position = position(place, course)
             topic = course.lesson(place)?.title
             val lines = content.lesson(place)?.dialogue.orEmpty()
-            if (lines.isNotEmpty()) _practice.value = Practice(PracticeWay.of(way, lines), items(place, lines, "d"), stage, viewModelScope)
+            if (lines.isEmpty()) return@launch
+            val practice = Practice(PracticeWay.of(way, lines), items(place, lines, "d"), stage, viewModelScope)
+            _practice.value = practice
+            sayHowItWent(practice)
         }
         viewModelScope.launch { stage.trouble.collect { _practice.value?.pause() } }
         viewModelScope.launch { stage.prepare() }
     }
 
     override fun onCleared() {
+        praise.stop()
         _practice.value?.close()
         voices.clear()
         stage.finish()

@@ -30,6 +30,16 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.mujassir.daura.core.data.settings.SupportLanguages
+import com.mujassir.daura.core.audio.Praise
+import com.mujassir.daura.core.audio.ReciterPhotos
+import com.mujassir.daura.core.content.quran.ReadingPlaces
+import com.mujassir.daura.core.audio.RecitationSource
+import com.mujassir.daura.core.audio.RecitationPlayer
+import com.mujassir.daura.core.content.quran.TranslationTexts
+import com.mujassir.daura.core.audio.offline.OfflineRecitations
+import com.mujassir.daura.core.data.AppMessages
+import com.mujassir.daura.core.content.quran.QuranContent
 import com.mujassir.daura.core.audio.WordAudio
 import com.mujassir.daura.core.audio.mic.Microphone
 import com.mujassir.daura.core.audio.mic.Wave
@@ -118,6 +128,14 @@ class ScreensTest {
     private val downloader = Downloader(OkHttpClient.Builder().addInterceptor { throw IOException("no internet") }.build())
     private val sounds = QaidaSounds(app, downloader, scope)
     private val exporter = QaidaExporter(app, content, sounds, store)
+    private val praise = run {
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("no internet") }.build()
+        val quran = QuranContent(ContentFiles(app), scope)
+        val messages = AppMessages()
+        val offline = OfflineRecitations(app, http, downloader, quran, TranslationTexts(app, http, quran), settings, messages, scope)
+        val player = RecitationPlayer(app, http, RecitationSource(app, http, quran, offline), offline, quran, ReadingPlaces(settings, people, quran), settings, messages, ReciterPhotos(app, downloader))
+        Praise(app, WordAudio(app, downloader), settings, SupportLanguages(settings), player)
+    }
     private val vault = object : KeyVault { override fun read(): String? = null; override fun write(key: String) {}; override fun delete() {} }
     private val session = FamilySession(vault, settings, people, db.sync(), FamilyAddress("http://127.0.0.1:1/"))
     private val models = ViewModelStore()
@@ -165,7 +183,7 @@ class ScreensTest {
     private fun save(bitmap: Bitmap, name: String) = File(File("build/reports/screens").apply { mkdirs() }, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 90, it) }
 
     private fun lessonModel(lesson: QaidaLessonPlan) = LessonModel(app, SavedStateHandle(mapOf("id" to lesson.id.key)), desk, session)
-    private fun practice(lesson: QaidaLessonPlan) = PracticeModel(SavedStateHandle(mapOf("lesson" to lesson.id.key, "missed" to false, "fresh" to false)), desk, stage(), sounds, ReciteModel(app, downloader, scope))
+    private fun practice(lesson: QaidaLessonPlan) = PracticeModel(SavedStateHandle(mapOf("lesson" to lesson.id.key, "missed" to false, "fresh" to false)), desk, stage(), sounds, ReciteModel(app, downloader, scope), praise)
     private fun checker() = RecitationChecker(app, ReciteModel(app, downloader, scope), scope)
     private fun stage() = PhoneStage(app, QaidaPlayer(app, sounds), QaidaEar(Microphone(app)), QaidaCheck(sounds, checker(), content), { LessonCamera(app) }, desk)
     private fun haveChecker() = File(app.noBackupFilesDir, "recite-model/android-v1.onnx").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(1)) }
@@ -259,7 +277,7 @@ class ScreensTest {
         val lesson = lesson(0, 9, today)
         val first = practise(lesson, right = 4, day = today.minusDays(1))
         practise(lesson)
-        val result = ResultModel(desk, exporter, WordAudio(app, downloader))
+        val result = ResultModel(desk, exporter, WordAudio(app, downloader), praise)
         show { QaidaLessonContent(first.id.key, NavController(app), lessonModel(lesson)) { result } }
         until { sees("Tap an item to hear") }
         assertTrue(sees("Attempt 1") && sees("Not yet") && sees("50%") && sees("Comments on ${first.id.key}"))
@@ -320,9 +338,9 @@ class ScreensTest {
     @Test fun passed() {
         val lesson = lesson(0, 9)
         val attempt = practise(lesson)
-        val result = ResultModel(desk, exporter, WordAudio(app, downloader))
+        val result = ResultModel(desk, exporter, WordAudio(app, downloader), praise)
         val now = stateOf(lesson) { it.copy(phase = QaidaRunner.Phase.Finished, attempt = attempt) }
-        show { Page(androidx.compose.foundation.layout.PaddingValues()) { Finished(now, { result }, {}, {}) } }
+        show { Page(androidx.compose.foundation.layout.PaddingValues()) { Finished(now, { result }, {}, {}, onHear = {}) } }
         until { sees("Tap an item") }
         assertTrue(sees("Lesson passed!") && sees("Practise the Missed Ones (4)"))
         picture("passed")
