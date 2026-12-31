@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,12 +36,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
@@ -49,8 +50,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -99,7 +100,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -116,6 +116,7 @@ import com.mujassir.daura.core.content.quran.Translation
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.Daura
+import com.mujassir.daura.core.design.UrduText
 import com.mujassir.daura.core.design.rememberHaptics
 import kotlin.math.roundToInt
 
@@ -155,10 +156,6 @@ private fun SharePreviewScreen(state: ShareState, model: SharePreviewModel) {
         topBar = {
             TopAppBar(
                 { if (state.piece.isRecited) Kinds(state.film != null, model::show) else Text("Preview", fontWeight = FontWeight.SemiBold) }, navigationIcon = { IconButton(SharePreviews::close) { Icon(Icons.Rounded.Close, "Cancel") } },
-                actions = {
-                    if (state.before != null) IconButton(model::undo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo Shuffle") }
-                    IconButton(model::shuffle) { Icon(Icons.Rounded.Shuffle, "Shuffle") }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Daura.colors.canvas),
             )
         },
@@ -229,14 +226,32 @@ private fun Voice(state: ShareState, film: ShareFilm, canPlay: Boolean, model: S
     FilledIconButton(if (isPlaying) model::stopFilm else model::play, Modifier.size(48.dp), enabled = isPlaying || canPlay) {
         Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, if (isPlaying) "Stop" else "Play the Video")
     }
-    val name = { reciter: Reciter -> if (reciter.isMurattal) reciter.name else "${reciter.name}, ${reciter.style}" }
-    Picker(name(state.reciter), "Reciter", Modifier.weight(1f)) { close ->
-        for (one in Reciter.all) Item(name(one), one == state.reciter) { close(); model.change { it.copy(reciter = one.id) } }
+    var isChoosing by rememberSaveable { mutableStateOf(false) }
+    Person("Reciter", state.reciter.name, { ReciterAvatar(state.reciter, model.reciterPhotos, 38.dp) }, Modifier.weight(1f), { isChoosing = true }) {
+        // Beside the number of ayat there is only room for one of the names.
+        if (film.most == 1) ArabicLabel(state.reciter.arabic, Modifier.weight(1f, fill = false), size = 14.sp, color = Daura.colors.muted, font = ArabicFont.System, maxLines = 1)
+        if (!state.reciter.isMurattal) Text(state.reciter.style, style = MaterialTheme.typography.labelSmall, color = Daura.colors.goldDeep, maxLines = 1)
     }
+    if (isChoosing) ReciterSheet(state.reciter, model.reciterPhotos, { one -> model.change { it.copy(reciter = one.id) } }) { isChoosing = false }
     val ayat = { count: Int -> if (count == 1) "1 ayah" else "$count ayat" }
     if (film.most > 1) Picker(ayat(film.ayat), "Ayat", Modifier.width(112.dp)) { close ->
         for (count in 1..film.most) Item(ayat(count), count == film.ayat) { close(); model.recite(count) }
     }
+}
+
+/** Whose voice or words they are, as in the bar of the readers. Opens the same list as there. */
+@Composable
+private fun Person(title: String, name: String, avatar: @Composable () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit, detail: @Composable RowScope.() -> Unit) = Row(
+    modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Daura.colors.card).clickable(onClickLabel = "Choose the ${title.lowercase()}", role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "$title: $name" }.heightIn(min = 52.dp).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+) {
+    avatar()
+    Column(Modifier.weight(1f)) {
+        Text(name, style = MaterialTheme.typography.titleSmall, color = Daura.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = detail)
+    }
+    Icon(Icons.Rounded.UnfoldMore, null, tint = Daura.colors.muted)
 }
 
 @Composable
@@ -378,11 +393,17 @@ private fun TextOptions(state: ShareState, model: SharePreviewModel) {
 private fun TranslationOptions(state: ShareState, model: SharePreviewModel) {
     Toggle("Translation", state.look.showsMeaning) { on -> model.change { it.copy(showsMeaning = on) } }
     if (state.look.showsMeaning) {
-        if (state.piece.verse != null) Menu("Translator", state.translation.translator) { close ->
-            for ((language, all) in Translation.offered.groupBy { it.language }) {
-                Text(language, Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelMedium, color = Daura.colors.muted)
-                for (one in all) Item(one.translator, one == state.translation) { close(); model.change { it.choose(one, state.support) } }
+        if (state.piece.verse != null) {
+            var isChoosing by rememberSaveable { mutableStateOf(false) }
+            val chosen = state.translation
+            Person("Translator", chosen.translator, { Initials(chosen.translator, Modifier.size(38.dp).clip(CircleShape), 38.dp) }, onClick = { isChoosing = true }) {
+                Text(chosen.language, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+                chosen.nativeTranslator?.let {
+                    if (chosen.rightToLeft) UrduText(it, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+                    else Text(it, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+            if (isChoosing) TranslatorSheet(chosen, { one -> model.change { it.choose(one, state.support) } }) { isChoosing = false }
         } else if (state.piece.languages.size > 1) Choices("Language", state.piece.languages, state.language, SalahLanguage::title) { new -> model.change { it.choose(new, state.support) } }
     }
     if (state.piece.hasPronunciation) Toggle("Pronunciation", state.look.showsPronunciation) { on -> model.change { it.copy(showsPronunciation = on) } }
@@ -421,17 +442,6 @@ private fun <T> Choices(title: String, all: List<T>, chosen: T, name: (T) -> Str
 }
 
 @Composable
-private fun Menu(title: String, chosen: String, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Box {
-    var isOpen by remember { mutableStateOf(false) }
-    Option(Modifier.selectable(false, role = Role.DropdownList) { isOpen = true }) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.ink)
-        Text(chosen, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.green, textAlign = TextAlign.End)
-        Icon(Icons.Rounded.ArrowDropDown, null, tint = Daura.colors.muted)
-    }
-    DropdownMenu(isOpen, { isOpen = false }) { items { isOpen = false } }
-}
-
-@Composable
 private fun Item(title: String, isOn: Boolean, onClick: () -> Unit) =
     DropdownMenuItem({ Text(title) }, onClick, Modifier.semantics { selected = isOn }, trailingIcon = { if (isOn) Icon(Icons.Rounded.Check, null, tint = Daura.colors.green) })
 
@@ -442,7 +452,7 @@ private fun Tile(name: String, isOn: Boolean, modifier: Modifier, onClick: () ->
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.fillMaxWidth().height(76.dp).clip(shape).border(if (isOn) 3.dp else 1.dp, if (isOn) Daura.colors.green else Daura.colors.line, shape)) {
         Box(Modifier.fillMaxSize().padding(if (isOn) 3.dp else 1.dp).clip(RoundedCornerShape(10.dp))) { picture() }
-        if (isOn) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).background(Color.White, androidx.compose.foundation.shape.CircleShape), tint = Color(0xFF1F6438))
+        if (isOn) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).background(Color.White, CircleShape), tint = Color(0xFF1F6438))
     }
     Text(name, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal, color = Daura.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

@@ -1,8 +1,5 @@
 package com.mujassir.daura.feature.quran
 
-import androidx.compose.ui.geometry.Rect as ComposeRect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.CornerRadius
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Rect
@@ -42,14 +39,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -72,9 +72,11 @@ import com.mujassir.daura.core.content.quran.QuranText
 import com.mujassir.daura.core.content.quran.Ruku
 import com.mujassir.daura.core.content.quran.Script
 import com.mujassir.daura.core.content.tajweed.TajweedText
-import com.mujassir.daura.core.design.indoPakParahs
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.Daura
+import com.mujassir.daura.core.design.indoPakParahs
+import com.mujassir.daura.core.share.Note
+import com.mujassir.daura.core.share.SheetTitle
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt

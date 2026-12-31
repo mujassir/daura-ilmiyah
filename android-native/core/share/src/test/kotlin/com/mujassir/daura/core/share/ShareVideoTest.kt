@@ -16,9 +16,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import com.mujassir.daura.core.audio.Reciter
+import com.mujassir.daura.core.audio.ListenSettings
 import com.mujassir.daura.core.audio.Passage
 import com.mujassir.daura.core.audio.RecitationCut
 import com.mujassir.daura.core.audio.RecitationSource
+import com.mujassir.daura.core.audio.ReciterPhotos
 import com.mujassir.daura.core.audio.SurahAudio
 import com.mujassir.daura.core.audio.SurahTimings
 import com.mujassir.daura.core.audio.offline.OfflineRecitations
@@ -145,6 +148,7 @@ class ShareVideoTest {
         val offline = OfflineRecitations(context, http, downloader, quran, texts, settings, AppMessages(), scope)
         val model = SharePreviewModel(
             context, settings, SupportLanguages(settings), quran, texts, photos, cards, RecitationSource(context, http, quran, offline), ShareVideos(context, cards, RecitationCut(http, downloader)),
+            ReciterPhotos(context, downloader),
         )
         compose.setContent { DauraTheme(false) { Surface { SharePreviewHost(model) } } }
         settings[ShareLook.setting] = """{"style":"Plain"}"""
@@ -222,8 +226,26 @@ class ShareVideoTest {
         compose.onNodeWithText("Text").performClick()
         wait("Mark Each Word")
         page("video-text")
+        // The translator, from the readers' list. Theirs stays as it is.
+        val readers = settings[ListenSettings.translation]
+        compose.onAllNodesWithText("Translation").onFirst().performClick()
+        wait("Saheeh International")
+        page("video-translator")
+        compose.onNodeWithText("Saheeh International").performClick()
+        wait("Al-Hilali & Khan")
+        assertFalse("There is a switch for that", has("Arabic Only"))
+        assertFalse("The video does not read it aloud", has("Audio"))
+        page("translators")
+        compose.onNodeWithText("Al-Hilali & Khan").performClick()
+        compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); model.state.value!!.translation.id == 203 }
+        assertEquals(readers, settings[ListenSettings.translation])
         // Another reciter, whose recitation is not here.
-        model.change { it.copy(reciter = 12) }
+        compose.onNodeWithText("Mishary Rashid Alafasy").performClick()
+        val other = Reciter.all[1]
+        wait(other.name)
+        page("reciters")
+        compose.onAllNodesWithText(other.name).onFirst().performClick()
+        compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); model.state.value!!.reciter == other }
         wait("This recitation needs the internet")
         page("video-offline")
         assertFalse(model.state.value!!.canFilm)

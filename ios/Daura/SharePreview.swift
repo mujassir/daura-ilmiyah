@@ -612,20 +612,17 @@ struct SharePreview: View {
     @State private var problem: Problem?
     @State private var film = ShareFilm()
     @State private var isChoosingReciter = false
+    @State private var isChoosingTranslator = false
     @AppStorage("quran.translation") private var appTranslation = 20
     @AppStorage(SupportLanguage.key) private var support = SupportLanguage.english
     @Environment(\.dismiss) private var dismiss
-    /// Which backgrounds are open to choose from, and Shuffle keeps to.
+    /// Which backgrounds are open to choose from.
     @State private var group: Group
     @State private var own = SharePhoto.own
     @State private var picked: PhotosPickerItem?
     @State private var isPicking = false
-    /// The look before Shuffle.
-    @State private var before: ShareLook?
     /// There is room for the options beside the card.
     @State private var isWide = false
-    /// The photos Shuffle has not shown yet, for each group.
-    @State private var waiting: [Group: [String]] = [:]
 
     private enum Group: String, CaseIterable { case all = "All", sky = "Sky", nature = "Nature", plain = "Plain" }
 
@@ -751,10 +748,6 @@ struct SharePreview: View {
                             .pickerStyle(.segmented).frame(width: 170)
                     }
                 }
-                if before != nil {
-                    ToolbarItem(placement: .cancellationAction) { Button("Undo Shuffle", systemImage: "arrow.uturn.backward", action: undo) }
-                }
-                ToolbarItem(placement: .primaryAction) { Button("Shuffle", systemImage: "shuffle", action: shuffle) }
             }
         }
         .tint(Palette.green)
@@ -839,7 +832,13 @@ struct SharePreview: View {
                 .buttonStyle(.plain)
                 .disabled(!isPlaying && !canSend).opacity(isPlaying || canSend ? 1 : 0.4)
                 .accessibilityLabel(isPlaying ? "Stop" : "Play the Video")
-                Button { isChoosingReciter = true } label: { choice(reciter.style == "Murattal" ? reciter.name : "\(reciter.name), \(reciter.style)") }
+                Button { isChoosingReciter = true } label: {
+                    person(reciter.name) { ReciterAvatar(reciter: reciter, size: 38) } detail: {
+                        // Beside the number of ayat there is only room for one of the names.
+                        if film.most == 1 { Text(reciter.arabic).arabicFont(size: 14, relativeTo: .caption) }
+                        if reciter.style != "Murattal" { Text(reciter.style).font(.caption2.weight(.semibold)).foregroundStyle(Palette.goldDeep).fixedSize() }
+                    }
+                }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Reciter: \(reciter.name), \(reciter.style)")
                 if film.most > 1 {
@@ -857,6 +856,22 @@ struct SharePreview: View {
     }
 
     private func ayat(_ count: Int) -> String { count == 1 ? "1 ayah" : "\(count) ayat" }
+
+    /// Whose voice or words they are, as in the bar under the mushaf. Opens the same list as there.
+    private func person(_ name: String, @ViewBuilder avatar: () -> some View, @ViewBuilder detail: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            avatar()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.leading)
+                HStack(spacing: 6) { detail() }.foregroundStyle(Palette.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Palette.muted)
+        }
+        .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 5).frame(minHeight: 50)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+    }
 
     private func choice(_ title: String) -> some View {
         HStack(spacing: 6) {
@@ -999,7 +1014,6 @@ struct SharePreview: View {
                     SharePhoto.removeOwn()
                     if look.photoID == own?.id { look.photoID = SharePhoto.library.first?.id ?? "" }
                     own = nil
-                    before = nil
                 }
             }
         }
@@ -1073,11 +1087,17 @@ struct SharePreview: View {
             Toggle("Translation", isOn: $look.showsMeaning).optionRow()
             if look.showsMeaning {
                 if piece.verse != nil {
-                    row("Translator") {
-                        Picker("Translator", selection: Binding(get: { translation?.id ?? appTranslation }, set: { look.choose(translation: $0, support) })) {
-                            ForEach(QuranTranslation.languages) { language in
-                                Section(language.name) { ForEach(language.translations) { Text($0.translator).tag($0.id) } }
+                    if let translation {
+                        Button { isChoosingTranslator = true } label: {
+                            person(translation.translator) { TranslatorAvatar(translation: translation, size: 38) } detail: {
+                                Text(translation.language).font(.caption).fixedSize()
+                                if let native = translation.nativeTranslator { Text(native).font(.caption).typesettingLanguage(.init(identifier: translation.code)) }
                             }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Translator: \(translation.translator), \(translation.language)")
+                        .sheet(isPresented: $isChoosingTranslator) {
+                            TranslationPickerSheet(selection: translation.id) { look.choose(translation: $0, support) }
                         }
                     }
                 } else if piece.languages.count > 1 {
@@ -1144,39 +1164,11 @@ struct SharePreview: View {
         if look.style == .plain { look.style = .photo }
     }
 
-    /// Another photo of the open group, and none twice before all were shown.
-    private func shuffle() {
-        if group == .plain { group = .all }
-        let now = look.style == .plain ? nil : look.photoID
-        var left = (waiting[group] ?? []).filter { $0 != now }
-        if left.isEmpty { left = photos.map(\.id).filter { $0 != now }.shuffled() }
-        guard let next = left.popLast().flatMap(SharePhoto.find) else { return }
-        waiting[group] = left
-        before = look
-        look.shade = 0
-        look.blur = 0
-        look.ink = 0
-        use(next)
-    }
-
-    /// Brings back the background from before Shuffle, and nothing else that was changed since.
-    private func undo() {
-        guard let before else { return }
-        look.photoID = before.photoID
-        look.shade = before.shade
-        look.blur = before.blur
-        look.ink = before.ink
-        look.style = before.style
-        if look.style == .plain { group = .plain }
-        self.before = nil
-    }
-
     private func keep(_ item: PhotosPickerItem) async {
         picked = nil // so that the same one can be picked again
         guard let data = try? await item.loadTransferable(type: Data.self),
               let photo = await Task.detached(operation: { SharePhoto.keep(data) }).value else { problem = .own; return }
         own = photo
-        before = nil
         use(photo)
     }
 

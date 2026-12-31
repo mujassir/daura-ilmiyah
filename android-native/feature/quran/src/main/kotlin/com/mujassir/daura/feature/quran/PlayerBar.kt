@@ -1,7 +1,5 @@
 package com.mujassir.daura.feature.quran
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,17 +13,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -59,9 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -76,17 +68,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mujassir.daura.core.audio.Recitation
 import com.mujassir.daura.core.audio.Reciter
-import com.mujassir.daura.core.audio.ReciterPhotos
 import com.mujassir.daura.core.audio.Repeat
 import com.mujassir.daura.core.audio.Voice
 import com.mujassir.daura.core.content.quran.QuranText
 import com.mujassir.daura.core.content.quran.Translation
-import com.mujassir.daura.core.design.ArabicFont
-import com.mujassir.daura.core.design.ArabicLabel
-import com.mujassir.daura.core.design.Badge
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.UrduText
 import com.mujassir.daura.core.design.rememberHaptics
+import com.mujassir.daura.core.share.ReciterAvatar
+import com.mujassir.daura.core.share.ReciterSheet
+import com.mujassir.daura.core.share.SheetTitle
+import com.mujassir.daura.core.share.TranslationRow
+import com.mujassir.daura.core.share.translations
 
 /** The sheets of the player bar. */
 private enum class Sheet { Player, Reciters, Translations }
@@ -214,62 +207,6 @@ private fun Choice(title: String, value: String, onClick: () -> Unit) {
     }
 }
 
-/** The reciter's photo, or initials until it is there. */
-@Composable
-fun ReciterAvatar(reciter: Reciter, photos: ReciterPhotos, size: Dp, modifier: Modifier = Modifier) {
-    val photo by key(reciter.photo) { produceState(photos.now(reciter)) { if (value == null) value = photos.load(reciter) } }
-    val shape = modifier.size(size).clip(CircleShape)
-    photo?.let { Image(it.asImageBitmap(), null, shape, contentScale = ContentScale.Crop) } ?: Initials(reciter.name, shape, size)
-}
-
-@Composable
-internal fun Initials(name: String, modifier: Modifier, size: Dp) {
-    Box(modifier.background(Daura.colors.gold.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        val letters = name.split(' ').filter { it.isNotEmpty() && it[0].isLetter() }.take(2).joinToString("") { it.take(1) }
-        Text(letters, color = Daura.colors.goldDeep, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.34f).sp, modifier = Modifier.semantics { contentDescription = "" })
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ReciterSheet(chosen: Reciter, photos: ReciterPhotos, onChoose: (Reciter) -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, containerColor = Daura.colors.canvas) {
-        SheetTitle("Reciter")
-        LazyColumn {
-            items(Reciter.all, { it.id }) { reciter ->
-                Row(
-                    Modifier.fillMaxWidth().selectable(reciter == chosen, role = Role.RadioButton) { onChoose(reciter); onClose() }.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 8.dp),
-                    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-                ) {
-                    ReciterAvatar(reciter, photos, 46.dp)
-                    ReciterNames(reciter, Modifier.weight(1f))
-                    if (reciter == chosen) Icon(Icons.Rounded.Check, null, tint = Daura.colors.green)
-                }
-            }
-            item { Note(Reciter.SOURCES) }
-        }
-    }
-}
-
-@Composable
-internal fun ReciterNames(reciter: Reciter, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(reciter.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = Daura.colors.ink)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ArabicLabel(reciter.arabic, size = 14.sp, color = Daura.colors.muted, font = ArabicFont.System)
-            Badge(reciter.style, if (reciter.isMurattal) Daura.colors.muted else Daura.colors.goldDeep)
-        }
-    }
-}
-
-@Composable
-internal fun SheetTitle(title: String) = Text(
-    title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink,
-)
-
-@Composable
-internal fun Note(text: String) = Text(text, Modifier.padding(horizontal = 20.dp, vertical = 16.dp), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
-
 /** One translation for both readers, and whether it is read aloud. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -295,40 +232,8 @@ fun TranslationSheet(listen: ListenViewModel, onClose: () -> Unit) {
                 }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Daura.colors.line)
             }
-            for ((language, all) in Translation.offered.groupBy { it.language }) {
-                item {
-                    val native = all.first().nativeLanguage
-                    Text(
-                        if (native == language) language else "$language · $native", Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleSmall, color = Daura.colors.green,
-                    )
-                }
-                items(all, { it.id }) { translation ->
-                    TranslationRow(translation.translator, Voice.of(translation.id)?.credit, translation, translation == shown) { listen.player.choose(translation); onClose() }
-                }
-            }
-            item { Note("Translations from Quran.com and QuranEnc.com. Recordings from EveryAyah.com and QuranEnc.com.") }
+            translations(shown) { listen.player.choose(it); onClose() }
         }
-    }
-}
-
-@Composable
-private fun TranslationRow(title: String, detail: String?, translation: Translation?, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 6.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-    ) {
-        Initials(if (translation == null) "ع" else title, Modifier.size(40.dp).clip(CircleShape), 40.dp)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Daura.colors.ink)
-            translation?.nativeTranslator?.let {
-                if (translation.rightToLeft) UrduText(it, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
-                else Text(it, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
-            }
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
-        }
-        if (translation != null && Voice.of(translation.id) != null) Badge("Audio")
-        if (selected) Icon(Icons.Rounded.Check, null, tint = Daura.colors.green)
     }
 }
 
