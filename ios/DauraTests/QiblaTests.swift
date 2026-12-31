@@ -46,6 +46,7 @@ final class QiblaTests: XCTestCase {
     func testLandAndSeaAreWhereTheyAre() {
         for (name, latitude, longitude) in [("Lahore", 31.52, 74.36), ("New York", 40.71, -74.01), ("Santiago", -33.45, -70.67), ("Auckland", -36.85, 174.76), ("Madrid", 40.42, -3.7)] {
             let map = QiblaMap(land: QiblaMap.land, latitude: latitude, longitude: longitude)
+            let drawn = map.path.cgPath
             let edge = Geo.distanceKm(latitude, longitude, Geo.kaaba.lat, Geo.kaaba.lng) / map.kaaba / 6371.0088
             let from = latitude * .pi / 180, points = 600
             let wrong = (0..<points).count { number in
@@ -53,7 +54,8 @@ final class QiblaTests: XCTestCase {
                 let lat = asin(sin(from) * cos(away * edge) + cos(from) * sin(away * edge) * cos(way))
                 let lng = longitude + atan2(sin(way) * sin(away * edge) * cos(from), cos(away * edge) - sin(from) * sin(lat)) * 180 / .pi
                 let real = QiblaMap.land.count { QiblaMap.contains($0, longitude: lng * 100, latitude: lat * 18_000 / .pi) } % 2 == 1
-                return map.path.contains(CGPoint(x: away * sin(way), y: -away * cos(way)), eoFill: true) != real
+                // Not `Path.contains`: it is wrong where the map is inside out, though the path is drawn right.
+                return drawn.contains(CGPoint(x: away * sin(way), y: -away * cos(way)), using: .evenOdd) != real
             }
             XCTAssertLessThan(wrong, points / 60, name)
         }

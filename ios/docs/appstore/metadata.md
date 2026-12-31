@@ -130,6 +130,17 @@ New in Daura 1.1.11
 • Enroll with name only: your name is now sent to the organisers when you enroll, so that they know who is coming.
 ```
 
+## Version 1.1.12
+
+**What's New in This Version** (4,000)
+
+```
+New in Daura 1.1.12
+
+• A new Qibla: the dial is a map of the world that turns with you, and a prayer mat points to the Kaaba. The screen turns green when you face it. By day, check the compass with the sun.
+• Morning and evening azkar: tick off the duas each day, in Tasbeeh and in Duas.
+```
+
 ## App Privacy
 
 **Without the Family feature in the build** (`FAMILY_API_URL` empty): Data Not Collected.
