@@ -507,7 +507,7 @@ class QuizScreensTest {
     @Test fun `a question stays the same page to its end`() {
         var state by mutableStateOf(state(Stage.Question, question()))
         show { Live(state) }
-        see("Question 2 of 5", "A made-up question?", "Tap once.", "Leave")
+        see("Question 2 of 5", "A made-up question?", "You can change your answer until time is up.", "Leave")
         miss(*telling.toTypedArray(), "Loading the next question")
         compose.onNodeWithText("Five").assertIsEnabled().performClick()
         assertEquals(listOf(1 to "o2"), chosen)
@@ -516,9 +516,14 @@ class QuizScreensTest {
 
         state = state(Stage.Question, question(choice = "o2"))
         see("Sending…")
-        for (option in options) compose.onNodeWithText(option.text.en).assertIsNotEnabled()
+        // Another answer can still be chosen, until the time is up.
+        for (option in options) compose.onNodeWithText(option.text.en).run { if (option.id == "o2") assertIsNotEnabled() else assertIsEnabled() }
         state = state(Stage.Question, question(choice = "o2", isSent = true))
-        see("Answer sent")
+        see("Answer sent. You can still change it.")
+        val other = options.first { it.id != "o2" }
+        compose.onNodeWithText(other.text.en).performClick()
+        assertEquals(listOf(1 to "o2", 1 to other.id), chosen)
+        assertEquals(before, top())
         assertEquals("the timer runs on", 1, said("19 seconds left"))
         compose.onNode(hasText("Five") and hasStateDescription("Your answer")).assertIsDisplayed()
         save("sent")
@@ -526,6 +531,7 @@ class QuizScreensTest {
         state = state(Stage.Question, question(choice = "o2", isSent = true, isClosed = true, gone = 20_600))
         // The pause: that the answer is in, and that the next question is coming. Nothing of right or wrong.
         see("Answer submitted", "Loading the next question")
+        for (option in options) compose.onNodeWithText(option.text.en).assertIsNotEnabled()
         miss("wrong", "Wrong", "Right", "point", "in 2", "You missed this one", "Answer sent")
         assertEquals(1, said("0 seconds left"))
         assertEquals(before, top())
@@ -595,7 +601,7 @@ class QuizScreensTest {
         language = SalahLanguage.Roman
         see("Ek farzi sawal?", "Question 2 of 5")
         language = SalahLanguage.Urdu
-        see("ایک فرضی سوال؟", "Tap once.")
+        see("ایک فرضی سوال؟", "You can change your answer until time is up.")
     }
 
     @Test fun `the player's language is not in this quiz, said once`() {
@@ -896,7 +902,7 @@ class QuizScreensTest {
     @Test fun `a question of the demo is marked as one`() {
         val demo = QuizDemo.start(1_000, "device").pass(6_000)
         show { DemoPlay(demo.state, SalahLanguage.English, { 7_000L }, { opened += "leave" }) { index, option -> chosen += index to option } }
-        see("Question 1 of 3", "Demo", "How many prayers are obligatory each day?", "Tap once. You cannot change it after.")
+        see("Question 1 of 3", "Demo", "How many prayers are obligatory each day?", "You can change your answer until time is up.")
         miss("Connection lost")
         compose.onNodeWithText("Five").performScrollTo().performClick()
         assertEquals(listOf(0 to "c"), chosen)

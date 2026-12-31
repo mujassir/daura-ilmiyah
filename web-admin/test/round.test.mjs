@@ -77,10 +77,11 @@ live("a whole round: enrolled players take the places, a better player who is no
   phones.yusuf.send({ type: "answer", index: 0, choice: right(mine.yusuf) });
   phones.omar.send({ type: "answer", index: 0, choice: wrong(same) });
   assert.equal((await phones.omar.until("accepted")).choice, wrong(same));
-  // The first answer is final.
+  // It can be changed while the question is open, and changed back.
   phones.omar.send({ type: "answer", index: 0, choice: right(same) });
+  phones.omar.send({ type: "answer", index: 0, choice: wrong(same) });
   await wait(50);
-  assert.deepEqual(phones.omar.messages.filter((message) => message.type === "accepted").map((message) => message.choice), [wrong(same), wrong(same)]);
+  assert.deepEqual(phones.omar.messages.filter((message) => message.type === "accepted").map((message) => message.choice), [wrong(same), right(same), wrong(same)]);
   assert.ok(!phones.maryam.messages.some((message) => message.type === "closed"), "open for the whole time, although everyone has answered");
 
   const closed = await phones.maryam.until("closed");
@@ -276,7 +277,7 @@ live("one, two and three languages: phones get only those", async (app) => {
 });
 
 live("an answer sent again, also after reconnecting, counts once with its first time", async (app) => {
-  const round = await app.round({ in: 4, join: 2, questions: 1, answer: 3 }), { right, wrong } = await app.key(round.id);
+  const round = await app.round({ in: 4, join: 2, questions: 1, answer: 3 }), { right } = await app.key(round.id);
   await wait(round.startsAt - 1800 - Date.now());
   const device = id(), phone = await app.connect(round.id, { name: "Omar", device }), { key } = await phone.until("welcome"), asked = await phone.until("question");
   await wait(asked.opensAt + 200 - Date.now());
@@ -288,7 +289,7 @@ live("an answer sent again, also after reconnecting, counts once with its first 
   phone.close();
   const back = await app.connect(round.id, { key, device });
   assert.equal((await back.until("question")).yourChoice, right(asked));
-  back.send({ type: "answer", index: 0, choice: wrong(asked) });
+  back.send({ type: "answer", index: 0, choice: right(asked) });
   assert.equal((await back.until("accepted")).choice, right(asked));
   assert.equal(phone.messages.filter((message) => message.type === "accepted").length, 2);
   await back.until("finished");

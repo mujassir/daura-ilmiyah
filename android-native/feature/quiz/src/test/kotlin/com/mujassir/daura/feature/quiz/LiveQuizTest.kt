@@ -185,7 +185,7 @@ class LiveQuizTest {
         assertNull(question.choice)
         assertEquals(listOf("en", "ur"), live.state.value.languages)
         live.choose(0, "a")
-        live.choose(0, "b") // the first is final
+        live.choose(0, "a") // the same one again is nothing new
         until { table.said.size == 2 }
         assertEquals("""{"type":"answer","index":0,"choice":"a"}""", table.said[1])
         assertFalse(live.state.value.question!!.isSent)
@@ -197,6 +197,35 @@ class LiveQuizTest {
         table.say("""{"type":"finished","roundId":"r1"}""")
         wait { it.stage == Stage.Finished }
         assertEquals(2, table.said.size)
+    }
+
+    @Test fun `an answer can be changed until the time is up, and the last tap counts`() {
+        enter()
+        ask(closes = now + 3_000)
+        wait { it.stage == Stage.Question }
+        live.choose(0, "a")
+        until { table.said.size == 2 }
+        live.choose(0, "b")
+        until { table.said.size == 3 }
+        assertEquals("""{"type":"answer","index":0,"choice":"b"}""", table.said[2])
+        // The reply to the first tap does not undo the second.
+        table.say("""{"type":"accepted","index":0,"choice":"a"}""")
+        table.say("""{"type":"count","joined":131}""")
+        wait { it.joined == 131 }
+        live.state.value.question!!.let { assertEquals("b", it.choice); assertFalse(it.isSent) }
+        // Nor does the question, sent again with what the server had before the change.
+        ask(mine = "a", closes = live.state.value.question!!.closesAt)
+        table.say("""{"type":"count","joined":132}""")
+        wait { it.joined == 132 }
+        live.state.value.question!!.let { assertEquals("b", it.choice); assertFalse(it.isSent) }
+        table.say("""{"type":"accepted","index":0,"choice":"b"}""")
+        wait { it.question!!.isSent }
+        until { now >= live.state.value.question!!.closesAt }
+        live.choose(0, "a")
+        live.state.value.question!!.let { assertEquals("locked", "b", it.choice); assertTrue(it.isSent) }
+        // The server's word is the one that counts in the end.
+        shut("a")
+        assertEquals("a", wait { it.question!!.isClosed }.question!!.choice)
     }
 
     @Test fun `it comes back with its key, and sends what was tapped meanwhile`() {
@@ -223,9 +252,8 @@ class LiveQuizTest {
         until { table.said.size == 3 }
         assertEquals(listOf("""{"type":"answer","index":0,"choice":"a"}"""), table.said.drop(1).distinct())
         assertFalse("not said before it is confirmed", live.state.value.question!!.isSent)
-        // The server kept an earlier one.
-        table.say("""{"type":"accepted","index":0,"choice":"b"}""")
-        assertEquals("b", wait { it.question!!.isSent }.question!!.choice)
+        table.say("""{"type":"accepted","index":0,"choice":"a"}""")
+        assertEquals("a", wait { it.question!!.isSent }.question!!.choice)
         val said = table.said.size
         Thread.sleep(1_800)
         assertEquals(said, table.said.size)
@@ -268,7 +296,7 @@ class LiveQuizTest {
         assertEquals("b", question.choice)
         assertTrue(question.isSent)
         live.choose(0, "a")
-        assertEquals("b", live.state.value.question!!.choice)
+        live.state.value.question!!.let { assertEquals("a", it.choice); assertFalse(it.isSent) }
     }
 
     @Test fun `too late`() {

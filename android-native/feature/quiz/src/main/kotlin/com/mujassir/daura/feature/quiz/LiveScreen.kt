@@ -198,7 +198,7 @@ private fun WaitingRoom(state: LiveState, round: QuizRound?, title: String, lang
                                 val mine = total - state.first
                                 if (state.isLate) Rule(Icons.Rounded.PlayArrow, if (mine == 1) "You joined late, so you play the last question" else "You joined late, so you play the $mine questions that are left: ${state.first + 1} to $total")
                                 Rule(Icons.Rounded.Schedule, if (mine == 1) "${round.answerSeconds} seconds for the question" else "${round.answerSeconds} seconds for each of the ${count(mine, "question")}")
-                                Rule(Icons.Rounded.Check, "Your first tap is final")
+                                Rule(Icons.Rounded.Check, "You can change your answer until time is up")
                                 Rule(Icons.Rounded.EmojiEvents, "${count(round.points, "point")} for each right answer. Speed only separates equal scores.")
                                 Rule(Icons.Rounded.Star, "The right answers and your points come at the end")
                             }
@@ -287,7 +287,7 @@ internal fun QuestionPage(state: LiveState, question: LiveQuestion, language: Sa
             }
             val asked: @Composable (Modifier) -> Unit = { modifier -> QuizWords(question.text, language, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier.fillMaxWidth().semantics { heading() }, Daura.colors.ink) }
             val answers: @Composable ColumnScope.() -> Unit = {
-                question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, question.choice == null && !isOver, isLow, isOver) { onChoose(question.index, option.id) } }
+                question.options.forEachIndexed { index, option -> Option(question, option, if (isUrdu) urdu(index + 1) else "${'A' + index}", language, question.choice != option.id && !question.isLate && !isOver, isLow, isOver) { onChoose(question.index, option.id) } }
             }
             if (isLow) Row(Modifier.weight(1f).padding(horizontal = 16.dp), Arrangement.spacedBy(20.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(remember(question.index) { androidx.compose.foundation.ScrollState(0) }).padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { if (!state.isConnected) Lost(Daura.colors.ink); asked(Modifier); if (isOver) PauseCard(question, now, time) else Below(question) }
@@ -360,7 +360,7 @@ private fun Option(question: LiveQuestion, option: QuizOption, letter: String, l
     val isMine = question.choice == option.id
     val shape = RoundedCornerShape(20.dp)
     Row(
-        Modifier.fillMaxWidth().alpha(if (isMine) 1f else if (isOver) 0.45f else if (question.choice == null) 1f else 0.6f).clip(shape).background(Daura.colors.card).background(if (isMine) Daura.colors.ink.copy(alpha = 0.08f) else Color.Transparent)
+        Modifier.fillMaxWidth().alpha(if (isMine || isOpen) 1f else if (isOver) 0.45f else 0.6f).clip(shape).background(Daura.colors.card).background(if (isMine) Daura.colors.ink.copy(alpha = 0.08f) else Color.Transparent)
             .border(if (isMine) 2.dp else 1.5.dp, if (isMine) Daura.colors.ink else Daura.colors.line, shape)
             .clickable(isOpen, role = Role.Button) { haptics.tick(); onChoose() }
             .semantics(mergeDescendants = true) { selected = isMine; if (isMine) stateDescription = MINE }.heightIn(min = if (isLow) 52.dp else 64.dp).padding(horizontal = 16.dp, vertical = if (isLow) 4.dp else 10.dp),
@@ -385,9 +385,9 @@ private const val MINE = "Your answer"
 private fun Below(question: LiveQuestion) = InDirection(SalahLanguage.English) {
     val tap = when {
         question.isLate -> "Too late"
-        question.isSent -> "Answer sent"
+        question.isSent -> "Answer sent. You can still change it."
         question.choice != null -> "Sending…"
-        else -> "Tap once. You cannot change it after."
+        else -> "You can change your answer until time is up."
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Text(

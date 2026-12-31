@@ -550,9 +550,6 @@ export class Room extends DurableObject<Env> {
   private async answer(socket: WebSocket, message: Fields, at: number): Promise<void> {
     const entry = this.entryOf(socket), { index, choice } = message;
     if (!this.state || !entry || typeof index !== "number" || !Number.isInteger(index)) return;
-    const kept = this.sql.exec<{ choice: string }>("SELECT choice FROM answers WHERE question = ? AND entry = ?", index, entry.id).toArray()[0];
-    // The first answer is final. Sent again, for example after a lost connection, it is confirmed as it was.
-    if (kept) return this.send(socket, { type: "accepted", index, choice: kept.choice });
     // A phone shows the coming question by itself when its time is here. If the clock of the round is a moment late, the first
     // answer opens it, at the time that phones were told. After its whole time, for example after a long stop, the clock does.
     const coming = this.coming(), opens = coming?.index === index && at >= coming.opensAt && at <= coming.opensAt + this.state.config!.answerSeconds * 1000 + GRACE;
@@ -561,13 +558,18 @@ export class Room extends DurableObject<Env> {
     if (opens) await this.ctx.storage.setAlarm(this.due()!);
   }
 
+  /** The last choice counts, until the question closes, with the time it was made. */
   private take(socket: WebSocket, entry: Entry, index: number, choice: unknown, at: number): void {
+    const kept = this.sql.exec<{ choice: string }>("SELECT choice FROM answers WHERE question = ? AND entry = ?", index, entry.id).toArray()[0];
+    // Sent again, for example after a lost connection, it is confirmed as it was, with its first time.
+    if (kept?.choice === choice) return this.send(socket, { type: "accepted", index, choice });
     const state = this.state!, open = state.phase === "question" && index === state.index && index >= entry.first && at <= state.closesAt + GRACE, question = state.questions[this.at(entry, index)];
     // Also for a question that has not opened, or a choice it does not have.
-    if (!open || !question?.options.some((option) => option.id === choice)) return this.send(socket, { type: "late", index });
+    // An answer that is there already stays, and the phone is told which.
+    if (!open || !question?.options.some((option) => option.id === choice)) return this.send(socket, kept ? { type: "accepted", index, choice: kept.choice } : { type: "late", index });
     const ms = Math.max(0, Math.min(at, state.closesAt) - state.opensAt);
-    this.sql.exec("INSERT INTO answers (question, entry, choice, correct, ms) VALUES (?, ?, ?, ?, ?)", index, entry.id, choice as string, choice === question.correct ? 1 : 0, ms);
-    if (this.answered?.index === index) this.answered.n++;
+    this.sql.exec("INSERT OR REPLACE INTO answers (question, entry, choice, correct, ms) VALUES (?, ?, ?, ?, ?)", index, entry.id, choice as string, choice === question.correct ? 1 : 0, ms);
+    if (!kept && this.answered?.index === index) this.answered.n++;
     this.send(socket, { type: "accepted", index, choice });
   }
 
@@ -682,7 +684,11 @@ export class Room extends DurableObject<Env> {
     const before = this.live.get(entry.id);
     socket.serializeAttachment(entry.id);
     this.live.set(entry.id, socket);
-    if (before && before !== socket) close(before);
+    if (before && before !== socket) {
+      // What it still has to say is older than what comes from here: it must not change an answer back.
+      before.serializeAttachment(null);
+      close(before);
+    }
     this.send(socket, { type: "welcome", serverTime: Date.now(), startsAt: state.startsAt, key, joined: this.entries.size, total: state.questions.length, languages: state.config?.languages ?? [], first: entry.first, firstOpensAt: this.firstOpensAt(entry), me: { name: entry.name, registered: entry.registered, enrolled: entry.enrolled } });
     // Someone who joined late waits for their first question, and is told nothing of the ones before.
     if ((state.phase === "question" || state.phase === "pause") && state.index >= entry.first) {

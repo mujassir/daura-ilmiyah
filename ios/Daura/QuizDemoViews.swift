@@ -87,7 +87,7 @@ struct QuizDemoView: View {
             }
             VStack(alignment: .leading, spacing: 12) {
                 QuizPoint(text: "It plays like the real quiz")
-                QuizPoint(text: "Your first tap is final")
+                QuizPoint(text: "You can change your answer until time is up")
                 QuizPoint(text: "The right answers come at the end")
                 QuizPoint(text: "These questions are never in the real quiz")
                 QuizPoint(text: "No points and no places", isYes: false)

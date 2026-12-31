@@ -601,8 +601,11 @@ test("an admin sees a quiz live: joining, each question, and the end", async () 
     const before = await live();
     assert.deepEqual([before.phase, before.index, before.answered, before.closed.length], ["question", index, 0, index]);
     for (const [name, well] of Object.entries(does)) {
-      phones[name].send({ type: "answer", index, choice: (well ? right : wrong)(asked[name]) });
-      await phones[name].until("accepted", (one) => one.index === index);
+      // The other way first, and then changed: only the last one is counted, and as one answer.
+      for (const choice of [(well ? wrong : right)(asked[name]), (well ? right : wrong)(asked[name])]) {
+        phones[name].send({ type: "answer", index, choice });
+        await phones[name].until("accepted", (one) => one.index === index && one.choice === choice);
+      }
     }
     const open = await live();
     assert.deepEqual([open.answered, open.closed, open.top], [Object.keys(does).length, before.closed, before.top], "nothing about the open question but how many answered");
