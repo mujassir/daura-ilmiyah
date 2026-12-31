@@ -675,8 +675,12 @@ struct ReciterGrid: View {
 struct TranslationGrid: View {
     /// The translation in use; 0 for Arabic only.
     let selection: Int
-    /// With Arabic Only and what is read aloud, which are the reader's.
+    /// With Arabic Only and Read Aloud, which are the reader's.
     var isForReader = true
+    /// Says which can be read aloud.
+    var hasVoices = true
+    /// Has no others.
+    var onlyVoices = false
     var choose: (Int) -> Void
     private var audio: MushafAudio { .shared }
 
@@ -684,7 +688,7 @@ struct TranslationGrid: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if isForReader { current }
-                ForEach(QuranTranslation.languages) { language in
+                ForEach(onlyVoices ? QuranTranslation.voiced : QuranTranslation.languages) { language in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(language.name == language.native ? language.name : "\(language.name) · \(language.native)")
                             .font(.headline)
@@ -694,7 +698,7 @@ struct TranslationGrid: View {
                         }
                     }
                 }
-                Text("Translations from Quran.com and QuranEnc.com.\(isForReader ? " Recordings from EveryAyah.com and QuranEnc.com." : "")")
+                Text("Translations from Quran.com and QuranEnc.com.\(hasVoices ? " Recordings from EveryAyah.com and QuranEnc.com." : "")")
                     .font(.footnote)
                     .foregroundStyle(Palette.muted)
             }
@@ -753,7 +757,7 @@ struct TranslationGrid: View {
     }
 
     private func card(_ translation: QuranTranslation, showLanguage: Bool = false) -> some View {
-        let selected = translation.id == selection, voice = isForReader ? translation.voice : nil
+        let selected = translation.id == selection, voice = hasVoices ? translation.voice : nil
         return Button { choose(translation.id) } label: {
             HStack(spacing: 12) {
                 TranslatorAvatar(translation: translation, size: 56)

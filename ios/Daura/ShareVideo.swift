@@ -52,7 +52,7 @@ struct SpelledAyah {
 
 /// When each ayah and each word shows. Times are in seconds, from the start of the video.
 struct ShareVideoPlan {
-    /// `words`: from when on, counted from the start of its page, and which word is said then, as the reciter's times count it. 0: none.
+    /// `words`: from when on, counted from the start of its page, and which word is said then, as the reciter's times count it. 0: none; `meaning`: the translation is read aloud.
     struct Page { let verse: Int; let seconds: Double; let words: [(from: Double, word: Int)] }
 
     let pages: [Page]
@@ -60,25 +60,69 @@ struct ShareVideoPlan {
 
     /// Quiet before and after the recitation, so that no player cuts into it.
     static let lead = 0.3, tail = 0.7
-    /// How long several ayat may take together, and how many they may be. One is never too long.
+    /// How long a video of several ayat may be, with the translation where that is read aloud, and how many they may be. One is never too long.
     static let mostSeconds = 60.0
     static let mostAyat = 10
 
-    init(_ passage: RecitationPassage) {
-        let whole = Self.lead + passage.seconds + Self.tail
-        func at(_ ms: Double) -> Double { Self.lead + (ms - passage.from) / 1000 }
-        let starts = passage.verses.enumerated().map { $0 == 0 ? 0 : at($1.from) } + [whole]
-        pages = passage.verses.enumerated().map { index, verse in
-            let start = starts[index], length = starts[index + 1] - start
+    /// Quiet before and after a translation that is read aloud.
+    static let pause = 0.5
+    /// In place of a word: the translation. Its recordings do not tell when each word is said, so all of it is marked.
+    static let meaning = -1
+
+    /// `meanings`: how many seconds the translation of each ayah is read aloud after it; empty for none.
+    init(_ passage: RecitationPassage, meanings: [Double] = []) {
+        let last = passage.verses.count - 1
+        pages = zip(passage.verses, passage.stretches).enumerated().map { index, one in
+            let (verse, stretch) = one, start = index == 0 ? Self.lead : 0
+            let end = start + (stretch.to - stretch.from) / 1000
+            var length = index == last ? end + Self.tail : end
+            if meanings.indices.contains(index) { length += Self.pause + meanings[index] + (index == last ? 0 : Self.pause) }
             var words: [(from: Double, word: Int)] = []
             // In the order they are said: a reciter may go back to say some again.
             for word in verse.words.sorted(by: { $0.from < $1.from }) where words.last?.word != word.position {
-                words.append((max(at(word.from) - start, 0), word.position))
+                words.append((max(start + (word.from - stretch.from) / 1000, 0), word.position))
             }
-            if !words.isEmpty, index == passage.verses.count - 1 { words.append((whole - Self.tail - start, 0)) }
+            if !words.isEmpty { words.append((end, 0)) }
+            if meanings.indices.contains(index) {
+                let start = end + Self.pause
+                words += [(start, Self.meaning), (start + meanings[index], 0)]
+            }
             return Page(verse: verse.verse, seconds: length, words: words.filter { $0.from < length })
         }
-        seconds = whole
+        seconds = pages.map(\.seconds).reduce(0, +)
+    }
+
+    /// How many of these ayat a video has time for, from the first on. `meanings`: as above, or as many as are known.
+    static func most(_ passages: [RecitationPassage], meanings: [Double]?) -> Int {
+        let fitting = passages.prefix { passage in
+            guard let meanings else { return ShareVideoPlan(passage).seconds <= mostSeconds }
+            let count = passage.verses.count
+            return meanings.count >= count && ShareVideoPlan(passage, meanings: Array(meanings.prefix(count))).seconds <= mostSeconds
+        }
+        return max(fitting.count, 1)
+    }
+}
+
+extension RecitationPassage {
+    /// Where each of its ayat begins and ends in the recording. Together they are all of it.
+    var stretches: [(from: Double, to: Double)] {
+        let starts = verses.indices.map { index in
+            index == 0 ? from : max(verses[index - 1].to, min(verses[index].from, verses[index].words.first?.from ?? .infinity))
+        } + [to]
+        return verses.indices.map { (starts[$0], starts[$0 + 1]) }
+    }
+
+    /// Which of its ayat is heard at a moment of the recording, and which word of it; 0 before the first.
+    func place(at moment: Double) -> (page: Int, word: Int) {
+        let page = stretches.lastIndex { $0.from <= moment } ?? 0
+        let word = verses[page].words.filter { $0.from <= moment }.max { $0.from < $1.from }
+        return (page, word?.position ?? 0)
+    }
+
+    /// The same while one ayah is heard alone. Its end is the moment the next one begins, and a player stops at it or a little after.
+    func place(at moment: Double, in page: Int) -> (page: Int, word: Int) {
+        let stretch = stretches[page]
+        return place(at: max(stretch.from, min(moment, stretch.to - 1)))
     }
 }
 
@@ -120,21 +164,25 @@ enum ShareVideoMaker {
     /// How much of the work the sound is.
     private static let sound = 0.2
 
-    /// `cards`: for each ayah of the passage, or one for a dua. The video is in a folder of its own. Cancelling stops it and leaves no file.
-    static func file(_ cards: [Card], look: ShareLook, recitation: URL, passage: RecitationPassage, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+    /// `cards`: for each ayah of the passage, or one for a dua. `meanings`: a recording to hear after each of them; empty for none. The video is in a folder of its own. Cancelling stops it and leaves no file.
+    static func file(_ cards: [Card], look: ShareLook, recitation: URL, passage: RecitationPassage, meanings: [URL] = [], progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // A phone that goes to sleep stops the video being made.
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         do {
-            // The recitation is one piece from the first ayah to the last, as it was recorded.
             let part = try await RecitationCut.part(recitation, from: passage.from, to: passage.to, in: folder) { progress($0 * sound) }
             let voice = folder.appendingPathComponent("voice.m4a"), silent = folder.appendingPathComponent("picture.mp4")
-            try await write(part.file, from: passage.from / 1000 - part.start, seconds: passage.seconds, to: voice)
+            let rate = try AVAudioFile(forReading: part.file).processingFormat.sampleRate
+            var read: [[Float]] = []
+            for (index, url) in meanings.enumerated() { read.append(try await samples(url, rate: rate, in: folder, name: "meaning-\(index).mp3")) }
+            // Without a translation the recitation is one piece from the first ayah to the last, as it was recorded.
+            let stretches = read.isEmpty ? [(from: passage.from, to: passage.to)] : passage.stretches
+            try await write(part.file, stretches.map { ($0.from / 1000 - part.start, ($0.to - $0.from) / 1000) }, meanings: read, to: voice)
             progress(sound)
 
-            let plan = ShareVideoPlan(passage)
+            let plan = ShareVideoPlan(passage, meanings: read.map { Double($0.count) / rate })
             let writer = try QaidaVideoWriter(to: silent, size: look.shape.size, bits: 1_500_000)
             var done = 0.0
             for (page, card) in zip(plan.pages, cards) {
@@ -145,7 +193,7 @@ enum ShareVideoMaker {
                     let seconds = (index + 1 < words.count ? words[index + 1].from : page.seconds) - word.from
                     if seconds <= 0 { continue }
                     try Task.checkCancellation()
-                    try await writer.add(slide(card.content, look, fit: fit, marked: word.word > 0 ? card.letters(word.word) : nil), seconds: seconds)
+                    try await writer.add(slide(card.content, look, fit: fit, marked: word.word > 0 ? card.letters(word.word) : nil, marksMeaning: word.word == ShareVideoPlan.meaning), seconds: seconds)
                     done += seconds
                     progress(sound + (1 - sound) * 0.95 * done / plan.seconds)
                 }
@@ -166,8 +214,8 @@ enum ShareVideoMaker {
         }
     }
 
-    private static func slide(_ content: ShareCardContent, _ look: ShareLook, fit: ShareFit, marked: Range<Int>?) throws -> CGImage {
-        let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit, marked: marked))
+    private static func slide(_ content: ShareCardContent, _ look: ShareLook, fit: ShareFit, marked: Range<Int>?, marksMeaning: Bool) throws -> CGImage {
+        let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit, marked: marked, marksMeaning: marksMeaning))
         renderer.scale = QaidaVideoExporter.scale
         renderer.isOpaque = true
         guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
@@ -177,14 +225,43 @@ enum ShareVideoMaker {
     /// How many seconds a recording may be shorter than its times say: the end of a file.
     private nonisolated static let missing = 0.5
 
+    /// A whole recording, as one channel at another sample rate. It is downloaded if it is not on this device.
+    private nonisolated static func samples(_ source: URL, rate: Double, in folder: URL, name: String) async throws -> [Float] {
+        var url = source
+        if !source.isFileURL {
+            let (file, response) = try await URLSession.shared.download(from: source)
+            url = folder.appendingPathComponent(name)
+            try FileManager.default.moveItem(at: file, to: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        }
+        let file = try AVAudioFile(forReading: url)
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: file.processingFormat, to: format),
+              let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384),
+              let made = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32_768) else { throw CocoaError(.fileReadCorruptFile) }
+        converter.downmix = true
+        var all: [Float] = []
+        while true {
+            try Task.checkCancellation()
+            var problem: NSError?
+            let state = converter.convert(to: made, error: &problem) { _, status in
+                guard file.framePosition < file.length, (try? file.read(into: read)) != nil, read.frameLength > 0 else { status.pointee = .endOfStream; return nil }
+                status.pointee = .haveData
+                return read
+            }
+            if let problem { throw problem }
+            if let sound = made.floatChannelData?[0] { all.append(contentsOf: UnsafeBufferPointer(start: sound, count: Int(made.frameLength))) }
+            if state == .endOfStream || state == .error || made.frameLength == 0 { break }
+        }
+        guard !all.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return all
+    }
+
     /// The recitation as mono AAC at its own sample rate, with the quiet before and after it. It is read and written a piece at a time.
-    private nonisolated static func write(_ source: URL, from: Double, seconds: Double, to url: URL) async throws {
+    /// `stretches`: its parts, in seconds of the file. `meanings`: what is heard after each of them; empty for none.
+    private nonisolated static func write(_ source: URL, _ stretches: [(from: Double, seconds: Double)], meanings: [[Float]], to url: URL) async throws {
         let file = try AVAudioFile(forReading: source)
         let rate = file.processingFormat.sampleRate, channels = Int(file.processingFormat.channelCount)
-        let first = AVAudioFramePosition((max(from, 0) * rate).rounded()), wanted = Int((seconds * rate).rounded())
-        let count = min(wanted, Int(file.length - first))
-        // A recitation that is not all there is not sent: it would stop in the middle of an ayah.
-        guard Double(wanted - count) <= missing * rate, count > 0 else { throw CocoaError(.fileReadCorruptFile) }
         let bits = rate >= 44_100 ? 128_000 : rate >= 32_000 ? 96_000 : 48_000
         let made = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: bits],
                                    commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -197,38 +274,53 @@ enum ShareVideoMaker {
         let mono = try buffer(made.processingFormat), read = try buffer(file.processingFormat)
         guard let samples = mono.floatChannelData?[0] else { throw CocoaError(.fileWriteUnknown) }
 
-        func quiet(_ seconds: Double) throws {
-            var left = Int(seconds * rate)
-            while left > 0 {
-                let part = min(left, size)
-                for index in 0..<part { samples[index] = 0 }
+        /// Writes `count` samples, of which `sample` gives each.
+        func add(_ count: Int, _ sample: (Int) -> Float) throws {
+            var done = 0
+            while done < count {
+                let part = min(count - done, size)
+                for index in 0..<part { samples[index] = sample(done + index) }
                 mono.frameLength = AVAudioFrameCount(part)
                 try made.write(from: mono)
-                left -= part
+                done += part
             }
         }
+        func quiet(_ seconds: Double) throws { try add(Int(seconds * rate)) { _ in 0 } }
 
         try quiet(ShareVideoPlan.lead)
-        file.framePosition = first
-        // It comes up and goes down within a hundredth of a second, so that it does not click where it was cut.
-        let edge = max(1, min(Int(rate / 100), count / 2))
-        var done = 0
-        while done < count {
-            try Task.checkCancellation()
-            try file.read(into: read, frameCount: AVAudioFrameCount(min(size, count - done)))
-            let part = Int(read.frameLength)
-            guard part > 0, let sound = read.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
-            for index in 0..<part {
-                var sample: Float = 0
-                for channel in 0..<channels { sample += sound[channel][index] }
-                let near = min(done + index, count - 1 - done - index)
-                samples[index] = sample / Float(channels) * (near < edge ? Float(near) / Float(edge) : 1)
+        for (number, stretch) in stretches.enumerated() {
+            let first = AVAudioFramePosition((max(stretch.from, 0) * rate).rounded()), wanted = Int((stretch.seconds * rate).rounded())
+            let count = min(wanted, Int(file.length - first))
+            // A recitation that is not all there is not sent: it would stop in the middle of an ayah.
+            guard Double(wanted - count) <= missing * rate, count > 0 else { throw CocoaError(.fileReadCorruptFile) }
+            file.framePosition = first
+            // It comes up and goes down within a hundredth of a second, so that it does not click where it was cut.
+            let edge = max(1, min(Int(rate / 100), count / 2))
+            var done = 0
+            while done < count {
+                try Task.checkCancellation()
+                try file.read(into: read, frameCount: AVAudioFrameCount(min(size, count - done)))
+                let part = Int(read.frameLength)
+                guard part > 0, let sound = read.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
+                for index in 0..<part {
+                    var sample: Float = 0
+                    for channel in 0..<channels { sample += sound[channel][index] }
+                    let near = min(done + index, count - 1 - done - index)
+                    samples[index] = sample / Float(channels) * (near < edge ? Float(near) / Float(edge) : 1)
+                }
+                mono.frameLength = AVAudioFrameCount(part)
+                try made.write(from: mono)
+                done += part
             }
-            mono.frameLength = AVAudioFrameCount(part)
-            try made.write(from: mono)
-            done += part
+            try quiet(Double(wanted - count) / rate)
+            if meanings.indices.contains(number) {
+                let meaning = meanings[number]
+                try quiet(ShareVideoPlan.pause)
+                try add(meaning.count) { meaning[$0] }
+                if number < stretches.count - 1 { try quiet(ShareVideoPlan.pause) }
+            }
         }
-        try quiet(ShareVideoPlan.tail + Double(wanted - count) / rate)
+        try quiet(ShareVideoPlan.tail)
     }
 }
 
@@ -247,7 +339,7 @@ extension SharePiece {
     }
 }
 
-/// The video of the preview: whose voice it has, how far it is made, and playing it.
+/// The video of the preview: whose voice it has, how far it is made, and hearing its sound without making it.
 @Observable @MainActor
 final class ShareFilm {
     /// What a video was made of: while none of it changes it is not made again.
@@ -255,6 +347,8 @@ final class ShareFilm {
         let cards: [ShareCardContent]
         let look: ShareLook
         let reciter: Int
+        /// Who reads the translation aloud after each ayah.
+        let voice: TranslationVoice?
     }
 
     /// A video is made of it, and not a picture.
@@ -266,19 +360,27 @@ final class ShareFilm {
     private(set) var isFailed = false
     /// It failed as the recording is here, but its times do not tell where the words are.
     private(set) var isMissing = false
-    /// How many ayat there is time for.
+    /// How many ayat there is time for, with the translation where that is read aloud.
     private(set) var most = 1
+    /// The same for the recitation alone.
+    @ObservationIgnored private var longest = 1
     /// From 0 to 1, while it is made.
     private(set) var progress: Double?
-    /// Plays it over its card.
-    private(set) var player: AVPlayer?
+    /// While its sound is heard: which card, and which word of it is said, as the reciter's times count it. 0: none; `ShareVideoPlan.meaning`: the translation.
+    private(set) var place: (page: Int, word: Int)?
+    /// How many seconds the video will take; nil until it is known.
+    private(set) var length: Double?
+    /// How long the translations read aloud are.
+    @ObservationIgnored private var lengths: [URL: Double] = [:]
+    /// Waits for the sound to come.
+    private(set) var isLoading = false
 
     var count: Int { min(wanted, most) }
 
     /// Whose recitation it is.
     @ObservationIgnored private var heard = 0
     @ObservationIgnored private var work: Task<Void, Never>?
-    @ObservationIgnored private var ended: NSObjectProtocol?
+    @ObservationIgnored private var players: [AVPlayer] = []
     @ObservationIgnored private var made: (order: Order, url: URL)?
     /// Another app may still be reading the last one.
     @ObservationIgnored private var isSent = false
@@ -294,7 +396,8 @@ final class ShareFilm {
         guard !Task.isCancelled else { return }
         // A reciter's recording may not have the ayah, or not say when its words are said.
         guard let found, piece.passage(found, count: 1, text: text) != nil else { (isFailed, isMissing) = (true, found != nil); return }
-        most = piece.verse.map { RecitationPassage.most(found.verses, verse: $0, limit: ShareVideoPlan.mostAyat, seconds: ShareVideoPlan.mostSeconds) } ?? 1
+        longest = piece.verse.map { RecitationPassage.most(found.verses, verse: $0, limit: ShareVideoPlan.mostAyat, seconds: ShareVideoPlan.mostSeconds) } ?? 1
+        most = longest
         recitation = found
         heard = reciter
     }
@@ -308,10 +411,11 @@ final class ShareFilm {
         }
         forget()
         guard let recitation, let passage = piece.passage(recitation, count: cards.count, text: text) else { return failed() }
+        let meanings = Self.meanings(passage, order.voice, text)
         progress = 0
         work = Task { [weak self] in
             do {
-                let url = try await ShareVideoMaker.file(cards, look: order.look, recitation: recitation.url, passage: passage) { [weak self] done in
+                let url = try await ShareVideoMaker.file(cards, look: order.look, recitation: recitation.url, passage: passage, meanings: meanings) { [weak self] done in
                     // Once it was stopped it has nothing more to say.
                     if self?.progress != nil, !Task.isCancelled { self?.progress = done }
                 }
@@ -328,24 +432,113 @@ final class ShareFilm {
         }
     }
 
-    func play(_ url: URL) {
+    /// Where the translation of each ayah is read aloud.
+    private static func meanings(_ passage: RecitationPassage, _ voice: TranslationVoice?, _ text: MushafText) -> [URL] {
+        guard let voice else { return [] }
+        return passage.verses.map { one in
+            let surah = text.verseSurah[one.verse], ayah = text.verseAyah[one.verse]
+            return RecitationStore.shared.localClip(voice.id, surah, ayah) ?? voice.url(surah: surah, ayah: ayah)
+        }
+    }
+
+    /// Finds how long the video will be, before it is made, and how many ayat there is time for.
+    func measure(_ piece: SharePiece, voice: TranslationVoice?, text: MushafText) async {
+        length = nil
+        guard let recitation else { return }
+        let passages = (1...longest).compactMap { piece.passage(recitation, count: $0, text: text) }
+        guard let all = passages.last else { return }
+        let meanings = Self.meanings(all, voice, text)
+        let missing = meanings.filter { lengths[$0] == nil }
+        await withTaskGroup(of: (URL, Double?).self) { group in
+            for url in missing { group.addTask { (url, try? await AVURLAsset(url: url).load(.duration).seconds) } }
+            for await (url, seconds) in group { if let seconds, seconds.isFinite { lengths[url] = seconds } }
+        }
+        guard !Task.isCancelled else { return }
+        // Up to the first that could not be reached: from there on the length is not known.
+        let found = Array(meanings.map { lengths[$0] }.prefix { $0 != nil }.compactMap(\.self))
+        let most = ShareVideoPlan.most(passages, meanings: voice == nil ? nil : found)
+        if self.most != most { self.most = most }
+        guard passages.indices.contains(count - 1), voice == nil || found.count >= count else { return }
+        length = ShareVideoPlan(passages[count - 1], meanings: Array(found.prefix(count))).seconds
+    }
+
+    /// Only the sound: the reciter and, with a `voice`, the translation after each ayah. No video is made for it.
+    func play(_ piece: SharePiece, voice: TranslationVoice?, text: MushafText, failed: @escaping @MainActor () -> Void) {
+        stop()
+        guard let recitation, let passage = piece.passage(recitation, count: count, text: text) else { return failed() }
         MushafAudio.shared.pause()
         ArabicPlayer.shared.stop()
         Praise.shared.stop()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let next = AVPlayer(url: url)
-        ended = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: next.currentItem, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.stop() }
+        let meanings = Self.meanings(passage, voice, text)
+        let stretches = meanings.isEmpty ? [(from: passage.from, to: passage.to)] : passage.stretches
+        place = (0, 0)
+        isLoading = true
+        work = Task { [weak self] in
+            do {
+                let reciter = AVPlayer(url: recitation.url)
+                for (index, stretch) in stretches.enumerated() {
+                    // It is fetched while the ayah is heard.
+                    let meaning = meanings.isEmpty ? nil : AVPlayer(url: meanings[index])
+                    self?.players = [reciter, meaning].compactMap(\.self)
+                    try await self?.hear(reciter, from: stretch.from, to: stretch.to) { [weak self] moment in
+                        let now = meanings.isEmpty ? passage.place(at: min(moment, passage.to - 1)) : passage.place(at: moment, in: index)
+                        if let place = self?.place, place != now { self?.place = now }
+                    }
+                    guard let meaning else { continue }
+                    self?.place = (index, 0)
+                    try await Task.sleep(for: .seconds(ShareVideoPlan.pause))
+                    try await self?.hear(meaning) { [weak self] _ in
+                        if self?.place?.word != ShareVideoPlan.meaning { self?.place = (index, ShareVideoPlan.meaning) }
+                    }
+                    self?.place = (index, 0)
+                    if index < stretches.count - 1 { try await Task.sleep(for: .seconds(ShareVideoPlan.pause)) }
+                }
+                if !Task.isCancelled { self?.stop() }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                stop()
+                if !(error is CancellationError) { failed() }
+            }
         }
-        player = next
-        next.play()
     }
 
-    /// Pauses, and goes on.
-    func toggle() {
-        guard let player else { return }
-        if player.timeControlStatus == .paused { player.play() } else { player.pause() }
+    /// Returns when it was heard, from one moment to another in milliseconds, or all of it.
+    private func hear(_ player: AVPlayer, from: Double = 0, to: Double? = nil, follow: (Double) -> Void = { _ in }) async throws {
+        guard let item = player.currentItem else { return }
+        let ended = Ended(item)
+        func time(_ ms: Double) -> CMTime { CMTime(seconds: ms / 1000, preferredTimescale: 1000) }
+        if let to { item.forwardPlaybackEndTime = time(to) }
+        if from > 0 { await player.seek(to: time(from), toleranceBefore: .zero, toleranceAfter: .zero) }
+        try Task.checkCancellation()
+        player.play()
+        var waited = 0.0, still = 0.0
+        while !ended.isSo {
+            try await Task.sleep(for: .milliseconds(40))
+            if item.status == .failed { throw item.error ?? URLError(.cannotLoadFromNetwork) }
+            let isWaiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            if isLoading != isWaiting { isLoading = isWaiting }
+            waited = isWaiting ? waited + 0.04 : 0
+            if waited > 30 { throw URLError(.timedOut) }
+            // A call or another app took the sound, or the headphones were pulled out.
+            still = player.timeControlStatus == .paused ? still + 0.04 : 0
+            if still > 0.5 { throw CancellationError() }
+            if !isWaiting { follow(player.currentTime().seconds * 1000) }
+        }
+    }
+
+    /// Whether an item was played to its end.
+    @MainActor private final class Ended {
+        private(set) var isSo = false
+        private var watch: NSObjectProtocol?
+
+        init(_ item: AVPlayerItem) {
+            watch = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isSo = true }
+            }
+        }
+        deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
     }
 
     /// Stops making it, or playing it. What is half made is gone.
@@ -353,10 +546,10 @@ final class ShareFilm {
         work?.cancel()
         work = nil
         progress = nil
-        player?.pause()
-        player = nil
-        if let ended { NotificationCenter.default.removeObserver(ended) }
-        ended = nil
+        players.forEach { $0.pause() }
+        players = []
+        place = nil
+        isLoading = false
     }
 
     func sent() { isSent = true }
@@ -374,17 +567,4 @@ final class ShareFilm {
     }
 
     private static func remove(_ url: URL) { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-}
-
-/// The video alone, without buttons over the ayah.
-struct ShareFilmView: UIViewRepresentable {
-    let player: AVPlayer
-
-    func makeUIView(context: Context) -> Screen { Screen() }
-    func updateUIView(_ screen: Screen, context: Context) { screen.layer.player = player }
-
-    final class Screen: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        override var layer: AVPlayerLayer { super.layer as! AVPlayerLayer }
-    }
 }

@@ -152,6 +152,37 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual(marks(2), [[0, 1], [2000, 2], [5000, 0]], "None is marked once it is over")
     }
 
+    func testTheMinuteOfAVideoCountsTheTranslationToo() {
+        let passages = (1...4).compactMap { RecitationPassage(ikhlas, verse: 0, count: $0) }
+        XCTAssertEqual(passages.count, 4)
+        func most(_ meanings: [Double]?) -> Int { ShareVideoPlan.most(passages, meanings: meanings) }
+        XCTAssertEqual(most(nil), 4)
+        XCTAssertEqual(most([1, 1, 1, 1]), 4)
+        XCTAssertEqual(most([4, 4, 4, 4]), 3, "The recitation alone would have had room")
+        XCTAssertEqual(most([20, 20, 20, 20]), 2)
+        XCTAssertEqual(most([90, 4, 4, 4]), 1, "One is never too long")
+        XCTAssertEqual(most([4, 4]), 2, "Not past a translation whose length is not known")
+        XCTAssertEqual(most([]), 1)
+    }
+
+    func testATranslationReadAloudComesAfterItsAyah() throws {
+        let passage = try XCTUnwrap(RecitationPassage(ikhlas, verse: 0, count: 2))
+        XCTAssertEqual(passage.stretches.map { [$0.from, $0.to] }, [[9500, 12_220], [12_220, 15_080]], "A word that begins early is not cut")
+        let plan = ShareVideoPlan(passage, meanings: [4, 6])
+        XCTAssertEqual(plan.pages[0].seconds, 0.3 + 2.72 + 0.5 + 4 + 0.5, accuracy: 1e-9)
+        XCTAssertEqual(plan.pages[1].seconds, 2.86 + 0.5 + 6 + 0.7, accuracy: 1e-9)
+        XCTAssertEqual(plan.seconds, plan.pages[0].seconds + plan.pages[1].seconds, accuracy: 1e-9)
+        let marks = plan.pages.map { $0.words.suffix(3).map { [Int(($0.from * 1000).rounded()), $0.word] } }
+        XCTAssertEqual(marks[0], [[3020, 0], [3520, ShareVideoPlan.meaning], [7520, 0]], "The translation is marked while it is read, and no word")
+        XCTAssertEqual(marks[1], [[2860, 0], [3360, ShareVideoPlan.meaning], [9360, 0]])
+        func place(_ moment: Double) -> [Int] { let place = passage.place(at: moment); return [place.page, place.word] }
+        XCTAssertEqual([9000, 9600, 11_500, 12_300, 14_000].map(place), [[0, 0], [0, 1], [0, 4], [1, 1], [1, 2]])
+        // Heard alone, an ayah stays on its card to the end and past it.
+        func alone(_ moment: Double, _ page: Int) -> [Int] { let place = passage.place(at: moment, in: page); return [place.page, place.word] }
+        XCTAssertEqual([12_219, 12_220, 12_260].map { alone($0, 0) }, [[0, 4], [0, 4], [0, 4]])
+        XCTAssertEqual([12_200, 12_220, 15_080].map { alone($0, 1) }, [[1, 1], [1, 1], [1, 2]])
+    }
+
     func testTheWordsOfAnAyahAreFoundInWhatIsDrawn() {
         let ayah = SpelledAyah(["بِسْمِ", "", "ج د", "ه"])
         XCTAssertEqual(ayah.text, "بِسْمِ ج د ه")
@@ -165,6 +196,33 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual([SpelledAyah.Spelling.indopak, .uthmani].map { $0.word(4, surah: 37, ayah: 130) }, [3, 4])
     }
 
+    /// `SHARE_CARDS`, a folder: keeps the cards there to look at.
+    @MainActor func testTheWordsAreAtTheTopTheMiddleOrTheBottom() throws {
+        let kept = try JSONDecoder().decode(ShareLook.self, from: JSONEncoder().encode(ShareLook()))
+        XCTAssertEqual(kept.textPlace, .top, "Over a photo, as before there was a choice")
+        let content = ShareCardContent(title: nil, parts: [.init(heading: nil, arabic: "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ", hafs: nil, pronunciation: nil, meaning: "In the name of Allah, the Entirely Merciful, the Especially Merciful.")],
+                                       source: "Al-Fatihah 1:1", grade: nil, strength: nil, credits: [], code: "en", isUrdu: false)
+        for style in ShareStyle.allCases {
+            for shape in ShareShape.allCases {
+                var look = ShareLook()
+                (look.style, look.shape) = (style, shape)
+                let first = look.textPlace
+                look.textPlace = .middle
+                XCTAssertEqual(look.textPlace, style == .panel && shape != .horizontal ? .bottom : .middle, "A panel has no middle")
+                var pictures: [Data] = []
+                for place in look.places {
+                    look.textPlace = place
+                    let fit = try XCTUnwrap(ShareCard.fit(content, look)), image = try XCTUnwrap(ShareCard.picture(content, look, fit: fit))
+                    let data = try XCTUnwrap(image.jpegData(compressionQuality: 0.8))
+                    pictures.append(data)
+                    if let folder = ProcessInfo.processInfo.environment["SHARE_CARDS"] { try data.write(to: URL(fileURLWithPath: "\(folder)/\(style.rawValue)-\(shape.rawValue)-\(place.rawValue).jpg")) }
+                }
+                XCTAssertEqual(Set(pictures).count, look.places.count, "\(style) \(shape)")
+                XCTAssertTrue(look.places.contains(first))
+            }
+        }
+    }
+
     func testALookKeptBeforeThereWereVideos() throws {
         var kept = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ShareLook())) as? [String: Any])
         XCTAssertNil(kept["reciter"])
@@ -173,6 +231,7 @@ final class ShareVideoTests: XCTestCase {
         let look = try JSONDecoder().decode(ShareLook.self, from: JSONSerialization.data(withJSONObject: kept))
         XCTAssertEqual(look.ink, 2)
         XCTAssertTrue(look.marksWords)
+        XCTAssertFalse(look.readsMeaning)
         XCTAssertNotEqual(look.markColor, look.inkColor, "The word being said is never in the colour of the others")
     }
 }
