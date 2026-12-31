@@ -2,7 +2,7 @@ package com.mujassir.daura.feature.prayer
 
 import android.content.ClipData
 import android.text.format.Formatter
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,20 +68,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -89,17 +81,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,7 +111,6 @@ import com.mujassir.daura.core.design.DauraScreen
 import com.mujassir.daura.core.design.HadithGrade
 import com.mujassir.daura.core.design.HeroCard
 import com.mujassir.daura.core.design.LoadingState
-import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.Nastaliq
 import com.mujassir.daura.core.design.Routes
@@ -283,7 +267,7 @@ internal fun bookColumns(room: Dp, fontScale: Float) = (if (room >= 680.dp) 6 el
 /** Each book as its cover, without headings: the colour tells Sihah Sitta from the others. */
 internal fun LazyListScope.shelves(books: List<HadithBook>, columns: Int, state: HadithLibrary.State, onOpen: (HadithBook) -> Unit) = itemsIndexed(books.chunked(columns), { index, _ -> "books-$index" }) { _, row ->
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        for (book in row) BookTile(book, state.has(book), book.id in state.getting, if (columns > 3) 100.dp else 88.dp, Modifier.weight(1f)) { onOpen(book) }
+        for (book in row) BookTile(book, state.has(book), book.id in state.getting, if (columns > 3) 110.dp else 96.dp, Modifier.weight(1f)) { onOpen(book) }
         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }
@@ -302,47 +286,29 @@ private fun BookTile(book: HadithBook, isHere: Boolean, isGetting: Boolean, widt
     }
 }
 
-private val CoverGreen = Color(0xFF1F6538)
-private val CoverGold = Color(0xFF96691A)
-private val CoverLine = Color(0xFFECD08A)
-private val CoverCream = Color(0xFFFFF6DC)
+/** The picture of a book's cover, from the iPhone app. */
+internal fun bookCover(slug: String) = when (slug) {
+    "bukhari" -> R.drawable.hadith_book_bukhari
+    "muslim" -> R.drawable.hadith_book_muslim
+    "nasai" -> R.drawable.hadith_book_nasai
+    "abudawud" -> R.drawable.hadith_book_abudawud
+    "tirmidhi" -> R.drawable.hadith_book_tirmidhi
+    "ibnmajah" -> R.drawable.hadith_book_ibnmajah
+    "riyadussalihin" -> R.drawable.hadith_book_riyadussalihin
+    "bulugh" -> R.drawable.hadith_book_bulugh
+    "forty" -> R.drawable.hadith_book_forty
+    "adab" -> R.drawable.hadith_book_adab
+    "mishkat" -> R.drawable.hadith_book_mishkat
+    "malik" -> R.drawable.hadith_book_malik
+    "shamail" -> R.drawable.hadith_book_shamail
+    "hisn" -> R.drawable.hadith_book_hisn
+    else -> null
+}
 
-/** A closed book, green for Sihah Sitta and gold for the others, with its number in an eight-pointed star and its Arabic name. */
+/** A closed book in leather with its Arabic name, green for Sihah Sitta and brown for the others. */
 @Composable
-private fun BookCover(book: HadithBook, modifier: Modifier) {
-    val font = LocalArabicFont.current
-    val assets = LocalContext.current.assets
-    val measurer = rememberTextMeasurer()
-    val name = remember(book, font) { font.styled(book.shortArabic, 16.sp, assets) }
-    Canvas(modifier.aspectRatio(84f / 106f)) {
-        // Drawn in units of a cover 84 wide, whatever its size on the screen and the phone's text size.
-        val unit = size.width / 84
-        fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float, width: Float, color: Color) = drawLine(color, at(x1, y1), at(x2, y2), width * unit)
-        fun shape(top: Float, bottom: Float, left: Float, right: Float) = Path().apply {
-            addRoundRect(RoundRect(Rect(at(5f, top), at(79f, bottom)), CornerRadius(left * unit), CornerRadius(right * unit), CornerRadius.Zero, CornerRadius(left * unit)))
-        }
-        val color = if (book.isSihahSitta) CoverGreen else CoverGold
-        drawPath(shape(3f, 96f, 9f, 3f), color)
-        // The edges of the pages, between the back cover and the front.
-        val pages = shape(88f, 102f, 7f, 0f)
-        drawPath(pages, CoverCream)
-        drawPath(pages, color, style = Stroke(2 * unit))
-        for (y in listOf(93f, 97.5f)) line(14f, y, 78f, y, 1f, CoverLine)
-        line(17f, 3f, 17f, 87f, 2f, Color.Black.copy(alpha = 0.22f))
-
-        for (angle in listOf(0f, 45f)) rotate(angle, at(48f, 33f)) { drawRect(CoverLine, at(35.5f, 20.5f), Size(25 * unit, 25 * unit), style = Stroke(1.2f * unit)) }
-        val density = Density(unit, 1f)
-        fun write(text: AnnotatedString, style: TextStyle, center: Offset, widest: Float, tallest: Float) {
-            val laid = measurer.measure(text, style.copy(color = CoverCream), softWrap = false, density = density)
-            val fit = minOf(1f, widest * unit / laid.size.width, tallest * unit / laid.size.height)
-            scale(fit, center) { drawText(laid, topLeft = center - Offset(laid.size.width / 2f, laid.size.height / 2f)) }
-        }
-        write(AnnotatedString("${book.id}"), TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), at(48f, 33f), 24f, 24f)
-        for (y in listOf(56f, 82f)) line(26f, y, 70f, y, 0.8f, CoverLine)
-        // The name fits between the lines, in any of the Arabic fonts.
-        write(name, TextStyle(textDirection = TextDirection.Rtl, localeList = LocaleList("ar")), at(48f, 69f), 46f, 34f)
-    }
+private fun BookCover(book: HadithBook, modifier: Modifier) = Box(modifier.aspectRatio(330f / 475f)) {
+    bookCover(book.slug)?.let { Image(painterResource(it), null, Modifier.fillMaxSize()) }
 }
 
 /** Its name and its grade. */
