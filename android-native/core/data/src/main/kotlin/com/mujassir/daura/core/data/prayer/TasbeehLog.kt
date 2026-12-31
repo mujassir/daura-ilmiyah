@@ -2,10 +2,13 @@ package com.mujassir.daura.core.data.prayer
 
 import com.mujassir.daura.core.data.db.PrayerDao
 import com.mujassir.daura.core.data.db.TasbeehTickEntity
+import com.mujassir.daura.core.data.settings.AppSettings
+import com.mujassir.daura.core.data.settings.setting
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -40,8 +43,9 @@ enum class Dhikr(
 }
 
 /**
- * The duas said every morning and every evening, in the order to say them. [duas] are ids of the set "Morning and evening"
- * of Duas, where their words, meanings and sources are. The same lists are in the iPhone app (TasbeehLog.swift).
+ * The duas said every morning and every evening. [duas] are ids of the set "Morning and evening" of Duas, where their words,
+ * meanings and sources are. They are the list until a person adds or removes some: [TasbeehHistory.duas]. The screen puts
+ * the shortest first. The same lists are in the iPhone app (TasbeehLog.swift).
  */
 enum class Azkar(/** Kept with the ticks, so it never changes. */ val key: String, val title: String, val duas: List<String>) {
     Morning("morning", "Morning azkar", listOf("morning", "day-begins", "best-forgiveness", "protection", "health", "as-many-as-creation", "hundred-tasbih")),
@@ -49,7 +53,7 @@ enum class Azkar(/** Kept with the ticks, so it never changes. */ val key: Strin
     Evening("evening", "Evening azkar", listOf("evening", "best-forgiveness", "protection", "health", "hundred-tasbih"));
 
     companion object {
-        /** The set of Duas that they are all from. */
+        /** The set of Duas that they are all from, until others are added. */
         const val SET = "morning"
     }
 }
@@ -64,16 +68,17 @@ sealed interface TasbeehItem {
     data class Dua(val azkar: Azkar, val dua: String) : TasbeehItem { override val mark get() = "azkar.${azkar.key}.$dua" }
 }
 
-/** What one person ticked on each day. */
-data class TasbeehHistory(private val days: Map<LocalDate, Set<String>> = emptyMap()) {
+/** What one person ticked on each day. [lists]: the ids of the duas they chose for the morning and the evening, where these are not the app's own. */
+data class TasbeehHistory(private val days: Map<LocalDate, Set<String>> = emptyMap(), private val lists: Map<Azkar, List<String>> = emptyMap()) {
+    fun duas(azkar: Azkar) = lists[azkar] ?: azkar.duas
     fun isTicked(item: TasbeehItem, day: LocalDate) = days[day]?.contains(item.mark) == true
     fun isTicked(kind: PrayerKind, day: LocalDate) = isTicked(TasbeehItem.AfterSalah(kind), day)
     fun isTicked(dhikr: Dhikr, day: LocalDate) = isTicked(TasbeehItem.Daily(dhikr), day)
     /** After how many of the day's five salah the tasbeeh were said. */
     fun salah(day: LocalDate) = PrayerKind.daily.count { isTicked(it, day) }
     fun daily(day: LocalDate) = Dhikr.daily.count { isTicked(it, day) }
-    /** How many of the morning's or the evening's duas were said. */
-    fun azkar(azkar: Azkar, day: LocalDate) = azkar.duas.count { isTicked(TasbeehItem.Dua(azkar, it), day) }
+    /** How many of the morning's or the evening's duas were said, of those in the list now. */
+    fun azkar(azkar: Azkar, day: LocalDate) = duas(azkar).count { isTicked(TasbeehItem.Dua(azkar, it), day) }
 }
 
 /**
@@ -81,10 +86,29 @@ data class TasbeehHistory(private val days: Map<LocalDate, Set<String>> = emptyM
  * [com.mujassir.daura.core.data.people.Who.person], and a day is that of the prayers: [PrayerDay].
  */
 @Singleton
-class TasbeehLog @Inject constructor(private val dao: PrayerDao) {
-    fun history(person: String): Flow<TasbeehHistory> = dao.tasbeeh(person).map { rows ->
-        TasbeehHistory(rows.mapNotNull { row -> runCatching { LocalDate.parse(row.day) to row.item }.getOrNull() }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() })
-    }.distinctUntilChanged()
+class TasbeehLog @Inject constructor(private val dao: PrayerDao, private val settings: AppSettings) {
+    fun history(person: String): Flow<TasbeehHistory> = combine(days(person), lists(person), ::TasbeehHistory).distinctUntilChanged()
+
+    private fun days(person: String) = dao.tasbeeh(person).map { rows ->
+        rows.mapNotNull { row -> runCatching { LocalDate.parse(row.day) to row.item }.getOrNull() }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    /** The ids with commas between them. Not there while the list is the app's own, and empty when every dua was removed. */
+    private fun list(person: String, azkar: Azkar) = setting("tasbeeh.azkar.${azkar.key}", azkar.duas.joinToString(",")).of(person)
+    private fun ids(kept: String) = kept.split(',').filter { it.isNotEmpty() }
+    private fun lists(person: String): Flow<Map<Azkar, List<String>>> =
+        combine(Azkar.entries.map { azkar -> settings.flow(list(person, azkar)).map { azkar to ids(it) } }) { it.toMap() }
+
+    /** Adds a dua to a person's morning or evening, or removes it. Its ticks stay, and count again once it is back. */
+    fun choose(person: String, azkar: Azkar, dua: String, isIn: Boolean) {
+        val setting = list(person, azkar)
+        val others = ids(settings[setting]) - dua
+        val chosen = if (isIn) others + dua else others
+        if (chosen.toSet() == azkar.duas.toSet()) settings.remove(setting) else settings[setting] = chosen.joinToString(",")
+    }
+
+    /** Back to the app's own list. */
+    fun resetDuas(person: String, azkar: Azkar) = settings.remove(list(person, azkar))
 
     /** Ticks it, or takes the tick back. */
     suspend fun toggle(person: String, item: TasbeehItem, day: LocalDate) = dao.toggle(TasbeehTickEntity(person, day.toString(), item.mark))

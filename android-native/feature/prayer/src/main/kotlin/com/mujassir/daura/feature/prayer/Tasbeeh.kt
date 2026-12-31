@@ -115,6 +115,10 @@ class TasbeehViewModel @Inject constructor(people: People, private val log: Tasb
 
     /** A tick just tapped is saved even when the screen closes at once. */
     fun toggle(item: TasbeehItem, day: LocalDate) { state.value?.let { scope.launch { log.toggle(it.person, item, day) } } }
+
+    /** Adds a dua to the morning's or the evening's, or removes it. */
+    fun choose(azkar: Azkar, dua: String, isIn: Boolean) { state.value?.let { log.choose(it.person, azkar, dua, isIn) } }
+    fun resetDuas(azkar: Azkar) { state.value?.let { log.resetDuas(it.person, azkar) } }
 }
 
 /** The way to the tasbeeh from the Prayer screen. */
@@ -285,11 +289,12 @@ private fun Week(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit
     }
     for (azkar in Azkar.entries) WeekCard(azkar.title, "Tap a day to open them", null, days) { daysBack, place ->
         val count = state.history.azkar(azkar, date(daysBack))
+        val all = state.history.duas(azkar).size
         WeekDay(
             format.weekday(date(daysBack)), daysBack == 0,
             place.clickable(onClickLabel = "Open them", role = Role.Button) { onOpen(azkar.route(date(daysBack))) }
-                .semantics(mergeDescendants = true) { contentDescription = "${azkar.title}, ${spoken(daysBack)}, $count of ${azkar.duas.size}" },
-        ) { CountRing(count, azkar.duas.size) }
+                .semantics(mergeDescendants = true) { contentDescription = "${azkar.title}, ${spoken(daysBack)}, $count of $all" },
+        ) { CountRing(count, all) }
     }
     for (dhikr in Dhikr.daily) WeekCard(dhikr.title, "${dhikr.target} times", dhikr.opening, days) { daysBack, place ->
         val isOn = state.history.isTicked(dhikr, date(daysBack))
@@ -329,7 +334,8 @@ private fun WeekDay(name: String, isToday: Boolean, modifier: Modifier, mark: @C
 /** How many of the day's five salah were followed by the tasbeeh, or how many azkar were said: a ring, and a full tick once all are. */
 @Composable
 private fun CountRing(count: Int, all: Int) {
-    if (count == 0 || count == all) return TickCircle(count == all, 28.dp)
+    // Without a dua in the list there is nothing to say, and no full tick.
+    if (count == 0 || count == all) return TickCircle(count > 0, 28.dp)
     ProgressRing(count / all.toFloat(), Daura.colors.green, Modifier.size(28.dp), width = 4.dp) {
         // It has to fit in the ring, whatever the text size.
         val size = with(LocalDensity.current) { 12.dp.toSp() }
