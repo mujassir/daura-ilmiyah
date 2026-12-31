@@ -1,12 +1,19 @@
 package com.mujassir.daura.core.share
 
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mujassir.daura.core.content.ContentFiles
 import com.mujassir.daura.core.content.hadith.FullHadith
 import com.mujassir.daura.core.design.ArabicFont
+import com.mujassir.daura.core.media.Slide
+import com.mujassir.daura.core.media.VideoMaker
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -48,6 +55,31 @@ class ShareCardsTest {
             save("${photo.id}-$style-$shape-$place-$name", card.bitmap)
         }
         assertEquals("Too bright behind the text", emptyList<String>(), dim)
+    }
+
+    /** A video that is longer than its clip: behind the card it moves, and goes on when the clip begins again. It is left in `cards` too. */
+    @Test fun aClipGoesRoundBehindTheCard() = runBlocking {
+        val loop = photos.loops().first { it.id == "over-the-sea" }
+        val design = ShareDesign(ShareLook(), ArabicFont.IndoPak)
+        val words = cards.fit(short, design)!!
+        val space = cards.space(design, words, loop)!!
+        val clip = File(folder, "clip.part").also { file -> context.assets.open(loop.clip(space.width, space.height)).use { from -> file.outputStream().use(from::copyTo) } }
+        val card = cards.draw(short, design, loop, scale = words.scale, clear = true).bitmap
+        val whole = RectF(0f, 0f, space.width, space.height)
+        val slide = Slide(17.0, ground = Slide.Ground(clip, whole, space.place(720, 1280).toAndroidRectF())) { it.drawBitmap(card, null, whole, Paint(Paint.FILTER_BITMAP_FLAG)) }
+        val made = VideoMaker.make(listOf(slide), File(folder, "moving.mp4"), form = VideoMaker.Form(360, 640, 3_000_000, fps = 24))
+        clip.delete()
+        val source = MediaMetadataRetriever().apply { setDataSource(made.path) }
+        val first = photos.still(space)
+        // In the sea, below the words and their shade.
+        fun differs(seconds: Double): Double {
+            val picture = source.getFrameAtTime((seconds * 1e6).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)!!
+            val spots = (900 until 1270 step 10).flatMap { y -> (10 until 710 step 10).map { x -> picture.getPixel(x, y) to first.getPixel(x, y) } }
+            return spots.sumOf { (a, b) -> listOf(16, 8, 0).sumOf { abs((a shr it and 255) - (b shr it and 255)) } } / 3.0 / spots.size
+        }
+        val (start, middle, again) = listOf(0.0, 8.0, 16.0).map(::differs)
+        source.release()
+        assertTrue("$start $middle $again", middle > start * 1.5 && abs(again - start) < (middle - start) / 2)
     }
 
     /** The photo and its shade alone, without the words, behind where they are: gold must have a contrast of 4.5 to 1 on all of it. */

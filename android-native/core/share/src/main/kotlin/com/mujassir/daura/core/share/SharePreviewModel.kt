@@ -71,7 +71,7 @@ object SharePreviews {
 }
 
 /** Which backgrounds are open to choose from. */
-internal enum class ShareGroup { All, Sky, Nature, Plain }
+internal enum class ShareGroup { All, /** For a video only. */ Moving, Sky, Nature, Plain }
 
 internal enum class ShareProblem(val title: String, val text: String) {
     Picture("Could Not Make the Picture", "Please try again."),
@@ -107,7 +107,7 @@ internal data class ShareFilm(
 
 internal data class ShareState(
     val piece: SharePiece, val look: ShareLook, val font: ArabicFont, val support: SupportLanguage, val translation: Translation, val reciter: Reciter = Reciter.find(0),
-    val library: List<SharePhoto> = emptyList(), val own: SharePhoto? = null, val group: ShareGroup = ShareGroup.All,
+    val library: List<SharePhoto> = emptyList(), val loops: List<SharePhoto> = emptyList(), val own: SharePhoto? = null, val group: ShareGroup = ShareGroup.All,
     /** An ayah and those after it, by their verse index: their references, and their words in the letters of the font and in the Madinah Mushaf's own spelling. */
     val ayat: Map<Int, SalahText> = emptyMap(), val arabic: Map<Int, Map<ArabicFont, SpelledAyah>> = emptyMap(),
     /** Their translations that are here, by the translation's id and then the verse index. */
@@ -117,9 +117,12 @@ internal data class ShareState(
     /** The picture as it is now was saved. */ val isSaved: Boolean = false, val problem: ShareProblem? = null,
 ) {
     val design = ShareDesign(look, font)
-    val photo get() = own?.takeIf { it.id == look.photo } ?: library.firstOrNull { it.id == look.photo } ?: library.firstOrNull()
+    /** The clip of a video, or the photo. */
+    val photo get() = moving ?: own?.takeIf { it.id == look.photo } ?: library.firstOrNull { it.id == look.photo } ?: library.firstOrNull()
     val language get() = look.language(support).takeIf { it in piece.languages } ?: piece.languages.firstOrNull() ?: SalahLanguage.English
-    val photos get() = library.filter { group == ShareGroup.All || it.group == group.name.lowercase() }
+    val moving get() = loops.firstOrNull { film != null && it.id == look.moving }
+    val groups get() = ShareGroup.entries.filter { it != ShareGroup.Moving || film != null }
+    val photos get() = (if (film != null) library + loops else library).filter { group == ShareGroup.All || it.group == group.name.lowercase() }
 
     /** The ayat on the cards: one, or those of the video. */
     val verses: List<Int> get() = piece.verse?.let { first -> List(film?.ayat ?: 1) { first + it } }.orEmpty()
@@ -198,9 +201,9 @@ class SharePreviewModel @Inject constructor(
                         val drawn = shown.of
                         val design = ShareDesign(drawn.look, drawn.font)
                         val scales = fitted?.takeIf { it.first == drawn }?.second ?: drawn.contents.map { cards.fit(it, design)?.scale }.also { fitted = drawn to it }
-                        val picture = cards.draw(drawn.contents[shown.page], design, drawn.photo, scale = scales[shown.page], marked = shown.marked, marksMeaning = shown.marksMeaning)
+                        val picture = cards.draw(drawn.contents[shown.page], design, drawn.photo, scale = scales[shown.page], marked = shown.marked, marksMeaning = shown.marksMeaning, clear = drawn.photo.isMoving)
                         // Those that follow must have room too.
-                        SharePicture(picture.bitmap, scales.all { it != null })
+                        SharePicture(picture.bitmap, scales.all { it != null }, picture.space)
                     }
                 } catch (reason: CancellationException) { throw reason } catch (error: Exception) { failed(ShareProblem.Picture, error); null }
             }
@@ -215,7 +218,7 @@ class SharePreviewModel @Inject constructor(
         val look = try { json.decodeFromString<ShareLook>(settings[ShareLook.setting]) } catch (_: SerializationException) { ShareLook() }.openedAt(LocalTime.now().hour)
         settings[ShareLook.setting] = json.encodeToString(look)
         _state.value = ShareState(
-            piece, look, font(look), support.now, translation(look), reciter(look), photos.library(), photos.own(), if (look.style == ShareStyle.Plain) ShareGroup.Plain else ShareGroup.All,
+            piece, look, font(look), support.now, translation(look), reciter(look), photos.library(), photos.loops(), photos.own(), if (look.style == ShareStyle.Plain) ShareGroup.Plain else ShareGroup.All,
         )
         if (piece.quran != null) return coroutineScope {
             launch { listen(piece) }
@@ -348,7 +351,8 @@ class SharePreviewModel @Inject constructor(
 
     internal fun use(ground: ShareGround) = change { it.copy(ground = ground, style = ShareStyle.Plain) }
 
-    internal fun use(photo: SharePhoto) = change { it.copy(photo = photo.id, style = if (it.style == ShareStyle.Plain) ShareStyle.Photo else it.style) }
+    /** The photo stays chosen under a clip, for a picture. */
+    internal fun use(photo: SharePhoto) = change { it.copy(photo = if (photo.isMoving) it.photo else photo.id, moving = photo.id.takeIf { photo.isMoving }, style = if (it.style == ShareStyle.Plain) ShareStyle.Photo else it.style) }
 
     internal fun keep(uri: Uri) = viewModelScope.launch {
         val photo = try { photos.keep(uri) } catch (error: IOException) { return@launch failed(ShareProblem.Own, error) } catch (error: SecurityException) { return@launch failed(ShareProblem.Own, error) }
@@ -365,6 +369,9 @@ class SharePreviewModel @Inject constructor(
 
     internal suspend fun thumbnail(photo: SharePhoto): Bitmap? = withContext(Dispatchers.IO) { try { photos.thumbnail(photo) } catch (_: IOException) { null } }
 
+    /** The first picture of a clip, in the cut that suits its space. */
+    internal suspend fun still(space: ShareSpace): Bitmap? = withContext(Dispatchers.IO) { try { photos.still(space) } catch (_: IOException) { null } }
+
     // The video
 
     /** What the last one was made of, and where it is. [isSent]: another app may still be reading it. */
@@ -377,7 +384,7 @@ class SharePreviewModel @Inject constructor(
     /** A picture, or a video. */
     internal fun show(isVideo: Boolean) {
         stopFilm()
-        _state.update { it?.copy(film = if (isVideo) it.film ?: ShareFilm() else null, isSaved = false) }
+        _state.update { it?.copy(film = if (isVideo) it.film ?: ShareFilm() else null, group = if (!isVideo && it.group == ShareGroup.Moving) ShareGroup.All else it.group, isSaved = false) }
     }
 
     /** How many ayat, from the one that is shared on. */

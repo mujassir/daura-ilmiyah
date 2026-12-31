@@ -1,0 +1,15 @@
+{
+  "loops": [
+    {"id": "blue-sky", "name": "Blue Sky", "group": "moving", "by": "", "focus": {"vertical": 0.6, "horizontal": 0.6}},
+    {"id": "moonlit-clouds", "name": "Moonlit Clouds", "group": "moving", "by": "", "focus": {"vertical": 0.7, "horizontal": 0.7}},
+    {"id": "white-clouds", "name": "White Clouds", "group": "moving", "by": "", "focus": {"vertical": 0.6, "horizontal": 0.6}},
+    {"id": "red-sunset", "name": "Red Sunset", "group": "moving", "by": "", "focus": {"vertical": 0.7, "horizontal": 0.7}},
+    {"id": "misty-morning", "name": "Misty Morning", "group": "moving", "by": "", "focus": {"vertical": 0.62, "horizontal": 0.62}},
+    {"id": "over-the-sea", "name": "Over the Sea", "group": "moving", "by": "", "focus": {"vertical": 0.6, "horizontal": 0.6}},
+    {"id": "moonlit-flight", "name": "Moonlit Flight", "group": "moving", "by": "", "focus": {"vertical": 0.65, "horizontal": 0.65}},
+    {"id": "great-flock", "name": "Great Flock", "group": "moving", "by": "", "focus": {"vertical": 0.62, "horizontal": 0.62}},
+    {"id": "deep-night", "name": "Deep Night", "group": "moving", "by": "", "focus": {"vertical": 0.5, "horizontal": 0.5}},
+    {"id": "shooting-stars", "name": "Shooting Stars", "group": "moving", "by": "", "focus": {"vertical": 0.7, "horizontal": 0.7}},
+    {"id": "star-trails", "name": "Star Trails", "group": "moving", "by": "", "focus": {"vertical": 0.6, "horizontal": 0.6}}
+  ]
+}

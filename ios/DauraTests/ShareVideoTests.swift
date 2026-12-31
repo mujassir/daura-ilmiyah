@@ -234,4 +234,65 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertFalse(look.readsMeaning)
         XCTAssertNotEqual(look.markColor, look.inkColor, "The word being said is never in the colour of the others")
     }
+
+    func testAMovingBackgroundIsForAVideoOnly() throws {
+        XCTAssertEqual(SharePhoto.loops.count, 11)
+        XCTAssertTrue(Set(SharePhoto.loops.map(\.id)).isDisjoint(with: SharePhoto.library.map(\.id)))
+        for loop in SharePhoto.loops {
+            XCTAssertTrue(loop.isMoving)
+            for shape in ShareShape.allCases {
+                XCTAssertNotNil(loop.clip(for: shape.size), "\(loop.id) \(shape)")
+                XCTAssertNotNil(loop.picture(for: shape.size), "\(loop.id) \(shape)")
+            }
+        }
+        var look = ShareLook()
+        look.choose(try XCTUnwrap(SharePhoto.find("sea")))
+        look.choose(SharePhoto.loops[3])
+        look = try JSONDecoder().decode(ShareLook.self, from: JSONEncoder().encode(look))
+        XCTAssertEqual(look.shown(isVideo: true).photo, SharePhoto.loops[3])
+        XCTAssertEqual(look.shown(isVideo: false).photo?.id, "sea", "A picture has the photo chosen last")
+        look.choose(try XCTUnwrap(SharePhoto.find("forest")))
+        XCTAssertEqual(look.shown(isVideo: true).photo?.id, "forest", "A photo takes its place")
+    }
+
+    /// The clip begins again where it ended, and its times go on.
+    func testAClipGoesRound() async throws {
+        let url = try XCTUnwrap(SharePhoto.loops.first?.clip(for: ShareShape.vertical.size))
+        let opened = await QaidaClipLoop(url)
+        let loop = try XCTUnwrap(opened)
+        XCTAssertEqual(loop.size, CGSize(width: 720, height: 1280))
+        for time in [0, 8, 15.9, 16, 16.1, 40] {
+            let image = await loop.image(at: time)
+            XCTAssertNotNil(image, "\(time)")
+        }
+    }
+
+    /// The card of a video is clear exactly where its clip is drawn.
+    @MainActor func testTheCardIsClearWhereTheClipIs() throws {
+        let content = ShareCardContent(title: nil, parts: [.init(heading: nil, arabic: "بِسْمِ اللّٰهِ", hafs: nil, pronunciation: nil, meaning: "In the name of Allah")],
+                                       source: "Al-Fatihah 1:1", grade: nil, strength: nil, credits: [], code: "en", isUrdu: false)
+        for shape in ShareShape.allCases {
+            var look = ShareLook()
+            (look.style, look.shape) = (.panel, shape)
+            look.choose(SharePhoto.loops[0])
+            for place in look.places {
+                look.textPlace = place
+                let fit = try XCTUnwrap(ShareCard.fit(content, look)), space = try XCTUnwrap(ShareCard.space(look, fit: fit))
+                let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit, motion: .clear))
+                let image = try XCTUnwrap(renderer.cgImage), size = shape.size
+                func alpha(_ point: CGPoint) -> UInt8 {
+                    var pixel = [UInt8](repeating: 0, count: 4)
+                    let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.draw(image, in: CGRect(x: -point.x, y: point.y - size.height + 1, width: size.width, height: size.height))
+                    return pixel[3]
+                }
+                let area = space.area.insetBy(dx: 3, dy: 3)
+                XCTAssertEqual(alpha(CGPoint(x: area.midX, y: area.midY)), 0, "\(shape) \(place)")
+                XCTAssertEqual(alpha(CGPoint(x: area.minX, y: area.minY)), 0, "\(shape) \(place)")
+                // Just beyond the line at its edge there is paper.
+                let paper = look.isSideBySide ? CGPoint(x: space.area.maxX + 8, y: 8) : CGPoint(x: 8, y: place == .top ? space.area.minY - 8 : space.area.maxY + 8)
+                XCTAssertEqual(alpha(paper), 255, "\(shape) \(place)")
+            }
+        }
+    }
 }

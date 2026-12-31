@@ -183,17 +183,27 @@ enum ShareVideoMaker {
             progress(sound)
 
             let plan = ShareVideoPlan(passage, meanings: read.map { Double($0.count) / rate })
-            let writer = try QaidaVideoWriter(to: silent, size: look.shape.size, bits: 1_500_000)
+            // As many pictures a second as the clip behind it has, and fewer where only the words change.
+            let clip = look.style == .plain ? nil : look.moving
+            let writer = try QaidaVideoWriter(to: silent, size: look.shape.size, bits: clip == nil ? 1_500_000 : 3_000_000, rate: clip == nil ? 15 : 24)
+            var ground: QaidaVideoWriter.Ground?
             var done = 0.0
             for (page, card) in zip(plan.pages, cards) {
                 // The words keep their size while they are marked.
                 guard let fit = ShareCard.fit(card.content, look) else { throw CocoaError(.fileWriteUnknown) }
+                if let clip, let (area, subject) = ShareCard.space(look, fit: fit) {
+                    // The clip runs on from card to card. All of them have the same cut, as only the height of a panel's photo changes.
+                    guard let url = clip.clip(for: area.size) else { throw CocoaError(.fileNoSuchFile) }
+                    let last = ground?.loop
+                    guard let loop = await last?.url == url ? last : QaidaClipLoop(url) else { throw CocoaError(.fileReadCorruptFile) }
+                    ground = .init(loop: loop, area: area, place: clip.place(loop.size, in: area.size, subject: subject).offsetBy(dx: area.minX, dy: area.minY))
+                }
                 let words = [(from: 0.0, word: 0)] + (look.marksWords ? page.words : [])
                 for (index, word) in words.enumerated() {
                     let seconds = (index + 1 < words.count ? words[index + 1].from : page.seconds) - word.from
                     if seconds <= 0 { continue }
                     try Task.checkCancellation()
-                    try await writer.add(slide(card.content, look, fit: fit, marked: word.word > 0 ? card.letters(word.word) : nil, marksMeaning: word.word == ShareVideoPlan.meaning), seconds: seconds)
+                    try await writer.add(slide(card.content, look, fit: fit, marked: word.word > 0 ? card.letters(word.word) : nil, marksMeaning: word.word == ShareVideoPlan.meaning, isClear: ground != nil), seconds: seconds, ground: ground)
                     done += seconds
                     progress(sound + (1 - sound) * 0.95 * done / plan.seconds)
                 }
@@ -214,10 +224,10 @@ enum ShareVideoMaker {
         }
     }
 
-    private static func slide(_ content: ShareCardContent, _ look: ShareLook, fit: ShareFit, marked: Range<Int>?, marksMeaning: Bool) throws -> CGImage {
-        let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit, marked: marked, marksMeaning: marksMeaning))
+    private static func slide(_ content: ShareCardContent, _ look: ShareLook, fit: ShareFit, marked: Range<Int>?, marksMeaning: Bool, isClear: Bool) throws -> CGImage {
+        let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit, marked: marked, marksMeaning: marksMeaning, motion: isClear ? .clear : .still))
         renderer.scale = QaidaVideoExporter.scale
-        renderer.isOpaque = true
+        renderer.isOpaque = !isClear
         guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
         return image
     }

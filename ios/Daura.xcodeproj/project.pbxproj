@@ -170,6 +170,7 @@
 		9AAE5526973E0A0C766CE162 /* 11.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6CAABB55D4B9B634C20C51AC /* 11.webp */; };
 		9ACC8EEA43EA93A91EA504E6 /* TasbeehTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4C495FB88B1F76C1CB0A0B /* TasbeehTests.swift */; };
 		9AF98F8FC8F55B9BC318BAD3 /* QuizWinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92AD97ADBC2F1DF781752B6B /* QuizWinner.swift */; };
+		5A10095E0C1D4E7FA3B2C6D1 /* share-loops in Resources */ = {isa = PBXBuildFile; fileRef = 5A10095F0C1D4E7FA3B2C6D2 /* share-loops */; };
 		9B26DE40F0144F626B607B7E /* share-photos in Resources */ = {isa = PBXBuildFile; fileRef = DEBE1D6E2632EE69A724F05C /* share-photos */; };
 		9C89FC6FBCE1CE606EE1E7E0 /* timezones.txt in Resources */ = {isa = PBXBuildFile; fileRef = AA2A7F33D4265C0A352FE30F /* timezones.txt */; };
 		9D1613A5884705F443DBECD8 /* DauraWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 030F2586F8267C113FF6F62B /* DauraWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -559,6 +560,7 @@
 		DCAB6AA9D2D22B76C4685971 /* 07.webp */ = {isa = PBXFileReference; path = 07.webp; sourceTree = "<group>"; };
 		DE324FB396B32FCE2BA41A5B /* TazkiyahViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TazkiyahViews.swift; sourceTree = "<group>"; };
 		DE7DED223A8F42DB0AE9DEB3 /* TazkiyahTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TazkiyahTests.swift; sourceTree = "<group>"; };
+		5A10095F0C1D4E7FA3B2C6D2 /* share-loops */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "share-loops"; path = "Daura/Resources/share-loops"; sourceTree = SOURCE_ROOT; };
 		DEBE1D6E2632EE69A724F05C /* share-photos */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "share-photos"; path = "Daura/Resources/share-photos"; sourceTree = SOURCE_ROOT; };
 		DF2D0FA4A0F771027BCA05F3 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 		DF423FEC258C912261D0B211 /* translator-84.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "translator-84.jpg"; sourceTree = "<group>"; };
@@ -899,6 +901,7 @@
 				6F6678BA79E507658FECFC9F /* salah-en.json */,
 				579363E72275A86749A38951 /* salah-steps.json */,
 				BFA0E64F625CABFDAB27F7B7 /* salah.json */,
+				5A10095F0C1D4E7FA3B2C6D2 /* share-loops */,
 				DEBE1D6E2632EE69A724F05C /* share-photos */,
 				BBF0C411A7A565C74F4D58D6 /* silence.caf */,
 				9972166FE1FFD210B6B2B537 /* tajweed.json */,
@@ -1234,6 +1237,7 @@
 				B0C12FE342A0498FEF57A33A /* salah-en.json in Resources */,
 				D2C31991AB51BD6C3DAEA298 /* salah-steps.json in Resources */,
 				530A369FC6F4A0F72223DCA5 /* salah.json in Resources */,
+				5A10095E0C1D4E7FA3B2C6D1 /* share-loops in Resources */,
 				9B26DE40F0144F626B607B7E /* share-photos in Resources */,
 				ABED59A935714485BE6CD793 /* silence.caf in Resources */,
 				E0198F343D9D095FD5F6A9E0 /* tajweed.json in Resources */,

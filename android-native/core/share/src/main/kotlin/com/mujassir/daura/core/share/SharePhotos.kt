@@ -26,12 +26,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /**
- * A photo behind the cards. [group]: `sky` or `nature`, or null for the user's own. [by]: the photographer. [focus]: how far down its
+ * A photo behind the cards, or a clip behind those of a video. [group]: `sky`, `nature` or `moving`, or null for the user's own. [by]: the photographer. [focus]: how far down its
  * subject is, in the vertical and the horizontal cut.
  */
 @Serializable
 data class SharePhoto(val id: String, val name: String, val group: String? = null, val by: String = "", val focus: Map<String, Float> = emptyMap()) {
     val isOwn get() = group == null
+    val isMoving get() = group == "moving"
+
+    /** Where the clip is among the app's files. */
+    internal fun clip(width: Float, height: Float) = "share-loops/$id-${cut(width, height)}.mp4"
 
     /** Where a picture goes to fill a space, with its subject about this far down. */
     internal fun place(pictureWidth: Int, pictureHeight: Int, width: Float, height: Float, subject: Float): Rect {
@@ -43,6 +47,9 @@ data class SharePhoto(val id: String, val name: String, val group: String? = nul
     }
 
     internal companion object {
+        /** The pixels of a clip. */
+        fun clipSize(width: Float, height: Float) = if (cut(width, height) == "horizontal") 1280 to 720 else 720 to 1280
+
         /** The cut that suits a space of this shape. The user's own photo has only one. */
         fun cut(width: Float, height: Float) = if (width > height * 1.2f) "horizontal" else "vertical"
     }
@@ -62,6 +69,12 @@ class SharePhotos @Inject constructor(@ApplicationContext private val context: C
     private var library: List<SharePhoto>? = null
     suspend fun library(): List<SharePhoto> = library ?: files.json("share-photos/photos.json", Record.serializer()).photos.also { library = it }
 
+    @Serializable private class Loops(val loops: List<SharePhoto>)
+
+    private var loops: List<SharePhoto>? = null
+    /** The moving backgrounds, for videos only. What is drawn of them here is their first picture. */
+    suspend fun loops(): List<SharePhoto> = loops ?: files.json("share-loops/loops.json", Loops.serializer()).loops.also { loops = it }
+
     /** The photo with this id, or the first where the user's own was removed. */
     suspend fun find(id: String): SharePhoto = own()?.takeIf { it.id == id } ?: library().let { all -> all.firstOrNull { it.id == id } ?: all.first() }
 
@@ -75,8 +88,11 @@ class SharePhotos @Inject constructor(@ApplicationContext private val context: C
         return pictures[key] ?: read(photo, cut, 2160).also { pictures.put(key, it) }
     }
 
+    @Throws(IOException::class)
+    internal fun still(space: ShareSpace): Bitmap = picture(space.photo, space.width, space.height)
+
     private fun read(photo: SharePhoto, cut: String, most: Int): Bitmap {
-        fun source() = if (photo.isOwn) ImageDecoder.createSource(file(photo.id)) else ImageDecoder.createSource(context.assets, "share-photos/${photo.id}-$cut.heic")
+        fun source() = if (photo.isOwn) ImageDecoder.createSource(file(photo.id)) else ImageDecoder.createSource(context.assets, if (photo.isMoving) "share-loops/${photo.id}-$cut.jpg" else "share-photos/${photo.id}-$cut.heic")
         // The device's HEIC decoder can fail while it is starting or busy: once more before it counts.
         return try { decode(source(), most) } catch (_: IOException) { decode(source(), most) }
     }
@@ -124,11 +140,14 @@ class SharePhotos @Inject constructor(@ApplicationContext private val context: C
         Canvas(into).drawBitmap(step, 0f, 0f, null)
     }
 
+    /** How bright each spot of a clip ever is, which was measured when it was made. */
+    private fun brightest(photo: SharePhoto, cut: String) = decode(ImageDecoder.createSource(context.assets, "share-loops/${photo.id}-$cut-light.png"), 2160)
+
     /** How bright the photo is where it lies behind a card of this size. */
     internal fun light(photo: SharePhoto, width: Float, height: Float, subject: Float): ShareLight = "${photo.id}-$width-$height-$subject".let { key ->
         lights[key] ?: run {
             val spots = Bitmap.createBitmap((width / ShareLight.SPOT).toInt(), (height / ShareLight.SPOT).toInt(), Bitmap.Config.ARGB_8888)
-            fill(spots, picture(photo, width, height), photo, subject)
+            fill(spots, if (photo.isMoving) brightest(photo, SharePhoto.cut(width, height)) else picture(photo, width, height), photo, subject)
             val pixels = IntArray(spots.width * spots.height)
             spots.getPixels(pixels, 0, spots.width, 0, 0, spots.width, spots.height)
             ShareLight.of(pixels, spots.width).also { lights.put(key, it) }

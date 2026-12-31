@@ -1,10 +1,15 @@
+import AVFoundation
 import ImageIO
 import SwiftUI
 
-// The photos behind the share cards (docs/share-preview.md): nine that come with the app, and the user's own.
+// What is behind the share cards (docs/share-preview.md): nine photos that come with the app, the user's own, and the moving backgrounds of videos.
 
 struct SharePhoto: Codable, Identifiable, Hashable {
-    enum Group: String, Codable { case sky, nature }
+    enum Group: String, Codable {
+        case sky, nature
+        /// A clip that goes round, for videos only. What is drawn of it as a photo is its first picture.
+        case moving
+    }
 
     let id: String
     let name: String
@@ -20,6 +25,18 @@ struct SharePhoto: Codable, Identifiable, Hashable {
         guard let url = Bundle.main.url(forResource: "photos", withExtension: "json", subdirectory: "share-photos"), let data = try? Data(contentsOf: url) else { return [] }
         return (try? JSONDecoder().decode(Record.self, from: data).photos) ?? []
     }()
+
+    /// The moving backgrounds.
+    static let loops: [SharePhoto] = {
+        struct Record: Decodable { let loops: [SharePhoto] }
+        guard let url = Bundle.main.url(forResource: "loops", withExtension: "json", subdirectory: "share-loops"), let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode(Record.self, from: data).loops) ?? []
+    }()
+
+    var isMoving: Bool { group == .moving }
+
+    /// The clip, in the cut that suits a space of this shape.
+    func clip(for size: CGSize) -> URL? { Bundle.main.url(forResource: "\(id)-\(cut(for: size))", withExtension: "mp4", subdirectory: "share-loops") }
 
     /// The photo with this id. One of the user's own may have been removed.
     static func find(_ id: String) -> SharePhoto? {
@@ -41,7 +58,8 @@ struct SharePhoto: Codable, Identifiable, Hashable {
     private func cut(for size: CGSize) -> String { size.width > size.height * 1.2 ? "horizontal" : "vertical" }
 
     private func url(_ cut: String) -> URL? {
-        group == nil ? Self.ownURL(id) : Bundle.main.url(forResource: "\(id)-\(cut)", withExtension: "heic", subdirectory: "share-photos")
+        if isMoving { return Bundle.main.url(forResource: "\(id)-\(cut)", withExtension: "jpg", subdirectory: "share-loops") }
+        return group == nil ? Self.ownURL(id) : Bundle.main.url(forResource: "\(id)-\(cut)", withExtension: "heic", subdirectory: "share-photos")
     }
 
     func picture(for size: CGSize) -> UIImage? { picture(cut(for: size), pixels: 2160) }
@@ -53,6 +71,11 @@ struct SharePhoto: Codable, Identifiable, Hashable {
         guard let url = url(cut), let source = CGImageSourceCreateWithURL(url as CFURL, nil), let picture = Self.small(source, pixels: pixels) else { return nil }
         Self.pictures.setObject(picture, forKey: key)
         return picture
+    }
+
+    /// How bright each spot of a clip ever is, which was measured when it was made.
+    private func brightest(for size: CGSize) -> UIImage? {
+        Bundle.main.url(forResource: "\(id)-\(cut(for: size))-light", withExtension: "png", subdirectory: "share-loops").flatMap { UIImage(contentsOfFile: $0.path) }
     }
 
     private static func small(_ source: CGImageSource, pixels: Int) -> UIImage? {
@@ -112,7 +135,7 @@ struct SharePhoto: Codable, Identifiable, Hashable {
 
     private func measure(in size: CGSize, subject: Double) -> Light {
         let spot = Light.spot, columns = Int(size.width / spot), rows = Int(size.height / spot)
-        guard let picture = picture(for: size), let image = picture.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+        guard let picture = isMoving ? brightest(for: size) : picture(for: size), let image = picture.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: columns, height: rows, bitsPerComponent: 8, bytesPerRow: columns * 4, space: space,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return Light(rows: []) }
         let place = place(picture.size, in: size, subject: subject)
@@ -159,24 +182,98 @@ struct SharePhoto: Codable, Identifiable, Hashable {
     static func removeOwn() { try? FileManager.default.removeItem(at: ownFolder) }
 }
 
+/// What is seen of a moving background.
+enum ShareMotion {
+    /// Its first picture.
+    case still
+    case playing
+    /// Nothing: the clip is drawn behind the card.
+    case clear
+}
+
 /// A photo that fills its space.
 struct SharePhotoFill: View {
     let photo: SharePhoto
     let size: CGSize
     let subject: Double
     var blur = 0.0
+    var motion = ShareMotion.still
+
+    var body: some View {
+        if photo.isMoving, motion == .clear {
+            Color.clear.frame(width: size.width, height: size.height)
+        } else if photo.isMoving {
+            // Never blurred. The clip has the measures of its first picture, which shows until it plays.
+            SharePhotoStill(photo: photo, size: size, subject: subject, clip: motion == .playing ? photo.clip(for: size) : nil)
+        } else {
+            SharePhotoStill(photo: photo, size: size, subject: subject, blur: blur)
+        }
+    }
+}
+
+private struct SharePhotoStill: View {
+    let photo: SharePhoto
+    let size: CGSize
+    let subject: Double
+    var blur = 0.0
+    var clip: URL?
 
     var body: some View {
         if let picture = photo.picture(for: size) {
             let place = photo.place(picture.size, in: size, subject: subject)
-            Image(uiImage: picture).resizable().interpolation(.high)
+            let filled = Image(uiImage: picture).resizable().interpolation(.high)
+                .overlay { if let clip { ShareLoopPlayer(url: clip) } }
                 .frame(width: place.width, height: place.height)
                 .offset(x: place.minX, y: place.minY)
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
-                .blur(radius: blur, opaque: true)
-                .clipped()
+            // A clip cannot play in a blurred view, even where it is not blurred at all.
+            if blur > 0 { filled.blur(radius: blur, opaque: true).clipped() } else { filled.clipped() }
         } else {
             Palette.greenDeep.frame(width: size.width, height: size.height)
+        }
+    }
+}
+
+/// Plays a clip round and round. It has no sound, and leaves that of others alone.
+private struct ShareLoopPlayer: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> Screen { Screen() }
+    func updateUIView(_ view: Screen, context: Context) { view.play(url) }
+    static func dismantleUIView(_ view: Screen, coordinator: ()) { view.stop() }
+
+    final class Screen: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        private var url: URL?
+        private var player: AVQueuePlayer?
+        private var looper: AVPlayerLooper?
+        private var watch: NSObjectProtocol?
+
+        func play(_ url: URL) {
+            guard url != self.url else { return }
+            stop()
+            self.url = url
+            let player = AVQueuePlayer()
+            player.isMuted = true
+            player.allowsExternalPlayback = false
+            player.preventsDisplaySleepDuringVideoPlayback = false
+            looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+            (layer as? AVPlayerLayer)?.player = player
+            (layer as? AVPlayerLayer)?.videoGravity = .resize
+            self.player = player
+            player.play()
+            // It stops when the app is left.
+            watch = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.player?.play() }
+            }
+        }
+
+        func stop() {
+            player?.pause()
+            looper?.disableLooping()
+            (layer as? AVPlayerLayer)?.player = nil
+            if let watch { NotificationCenter.default.removeObserver(watch) }
+            (url, player, looper, watch) = (nil, nil, nil, nil)
         }
     }
 }

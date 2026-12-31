@@ -3,6 +3,7 @@ package com.mujassir.daura.core.share
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.ui.graphics.toAndroidRectF
 import com.mujassir.daura.core.audio.Passage
 import com.mujassir.daura.core.audio.RecitationCut
 import com.mujassir.daura.core.audio.SurahAudio
@@ -102,8 +103,12 @@ class ShareVideos @Inject constructor(@ApplicationContext private val context: C
             progress(SOUND)
             val plan = ShareVideoPlan(passage, read.map { it.size / RATE.toDouble() })
             val sound = sound(passage, voice, read)
-            val slides = plan.pages.zip(all) { page, card -> slide(page, card, design, photo) }
-            val form = VideoMaker.Form(design.shape.width, design.shape.height, 1_500_000, RATE, 128_000)
+            val moves = photo.isMoving && design.style != ShareStyle.Plain
+            val clips = mutableMapOf<String, File>()
+            // The decoder reads a file of its own. It goes with the sounds, once the video is made.
+            fun clip(name: String) = clips.getOrPut(name) { File(folder, "ground-${clips.size}.part").also { file -> context.assets.open(name).use { from -> file.outputStream().use(from::copyTo) } } }
+            val slides = plan.pages.zip(all) { page, card -> slide(page, card, design, photo, if (moves) ::clip else null) }
+            val form = VideoMaker.Form(design.shape.width, design.shape.height, if (moves) 3_000_000 else 1_500_000, RATE, 128_000, if (moves) MOVING else STILL)
             VideoMaker.make(slides, File(folder, "Daura.mp4"), { progress(SOUND + it * (1 - SOUND)) }, form, sound)
         } catch (error: Throwable) {
             folder.deleteRecursively()
@@ -123,21 +128,29 @@ class ShareVideos @Inject constructor(@ApplicationContext private val context: C
         return sound.also { heard = key to it }
     }
 
-    private fun slide(page: ShareVideoPlan.Page, card: ShareVideoCard, design: ShareDesign, photo: SharePhoto): Slide {
+    private fun slide(page: ShareVideoPlan.Page, card: ShareVideoCard, design: ShareDesign, photo: SharePhoto, clip: ((String) -> File)?): Slide {
         // The words keep their size while they are marked.
-        val scale by lazy { cards.fit(card.content, design)?.scale ?: throw IOException("The ayah does not fit on the card") }
+        val fitted by lazy { cards.fit(card.content, design) ?: throw IOException("The ayah does not fit on the card") }
         fun draw(word: Int): (android.graphics.Canvas) -> Unit = { canvas ->
-            val picture = cards.draw(card.content, design, photo, scale = scale, marked = if (word > 0) card.letters(word) else null, marksMeaning = word == Passage.MEANING).bitmap
+            val picture = cards.draw(card.content, design, photo, scale = fitted.scale, marked = if (word > 0) card.letters(word) else null, marksMeaning = word == Passage.MEANING, clear = clip != null).bitmap
             canvas.drawBitmap(picture, null, RectF(0f, 0f, design.shape.width.toFloat(), design.shape.height.toFloat()), smooth)
             picture.recycle()
         }
         val words = if (design.look.marksWords) page.words else emptyList()
-        return Slide(page.seconds, later = words.map { (from, word) -> Slide.Later(from, draw(word)) }, draw = draw(0))
+        val ground = clip?.let {
+            val space = cards.space(design, fitted, photo)!!
+            val (wide, high) = SharePhoto.clipSize(space.width, space.height)
+            Slide.Ground(it(photo.clip(space.width, space.height)), RectF(space.left, space.top, space.left + space.width, space.top + space.height), space.place(wide, high).toAndroidRectF())
+        }
+        return Slide(page.seconds, later = words.map { (from, word) -> Slide.Later(from, draw(word)) }, ground = ground, draw = draw(0))
     }
 
     internal companion object {
         /** Better than a lesson's voice needs, as it is a reciter's. */
         const val RATE = 44_100
+        /** Pictures a second: as many as the clips have, and fewer where only the words change. */
+        private const val MOVING = 24
+        private const val STILL = 15
         /** How much of the work the sound is. */
         private const val SOUND = 0.2f
         /** How many seconds a recording may be shorter than its times say: the end of a file. */
