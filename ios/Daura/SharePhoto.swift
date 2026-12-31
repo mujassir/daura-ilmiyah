@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import ImageIO
 import SwiftUI
 
@@ -19,6 +20,14 @@ struct SharePhoto: Codable, Identifiable, Hashable {
     let by: String
     /// How far down its subject is, in the vertical and the horizontal cut.
     let focus: [String: Double]
+    /// The clips of a moving background that are fetched when they are chosen, by their cut. nil where they come with the app.
+    var clips: [String: Clip]?
+
+    struct Clip: Codable, Hashable {
+        /// With its version, so that another clip has another name.
+        let name: String
+        let sha256: String
+    }
 
     static let library: [SharePhoto] = {
         struct Record: Decodable { let photos: [SharePhoto] }
@@ -35,8 +44,14 @@ struct SharePhoto: Codable, Identifiable, Hashable {
 
     var isMoving: Bool { group == .moving }
 
-    /// The clip, in the cut that suits a space of this shape.
-    func clip(for size: CGSize) -> URL? { Bundle.main.url(forResource: "\(id)-\(cut(for: size))", withExtension: "mp4", subdirectory: "share-loops") }
+    /// What is to be fetched for a space of this shape; nil where the clip comes with the app.
+    func fetched(for size: CGSize) -> Clip? { clips?[cut(for: size)] }
+
+    /// The clip, in the cut that suits a space of this shape. nil while it is not on this device.
+    func clip(for size: CGSize) -> URL? {
+        if let clip = fetched(for: size) { return ShareClips.kept(clip) }
+        return Bundle.main.url(forResource: "\(id)-\(cut(for: size))", withExtension: "mp4", subdirectory: "share-loops")
+    }
 
     /// The photo with this id. One of the user's own may have been removed.
     static func find(_ id: String) -> SharePhoto? {
@@ -182,6 +197,66 @@ struct SharePhoto: Codable, Identifiable, Hashable {
     static func removeOwn() { try? FileManager.default.removeItem(at: ownFolder) }
 }
 
+/// The clips of the moving backgrounds that do not come with the app. Each is fetched when it is chosen, and kept where the system may clear it.
+@Observable @MainActor
+final class ShareClips {
+    static let shared = ShareClips()
+
+    nonisolated private static let source = URL(string: "https://content.mujassir.com/share-loops")!
+    nonisolated static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("ShareLoops", isDirectory: true)
+    nonisolated private static func place(of clip: SharePhoto.Clip) -> URL { folder.appendingPathComponent("\(clip.name).mp4") }
+
+    /// The file, if it is here.
+    nonisolated static func kept(_ clip: SharePhoto.Clip) -> URL? {
+        let url = place(of: clip)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// 0...1 for each that is being fetched, by its name.
+    private(set) var getting: [String: Double] = [:]
+    /// Those that could not be fetched the last time.
+    private(set) var failed: Set<String> = []
+    @ObservationIgnored private var work: [String: Task<URL, Error>] = [:]
+
+    /// How far the clips of a background are; nil while none is being fetched.
+    func progress(of photo: SharePhoto) -> Double? { photo.clips?.values.compactMap { getting[$0.name] }.min() }
+
+    /// Fetches it, unless it is here. Whoever asks while it is on its way waits for the same one.
+    @discardableResult func get(_ clip: SharePhoto.Clip) async throws -> URL {
+        if let url = Self.kept(clip) { return url }
+        if let task = work[clip.name] { return try await task.value }
+        failed.remove(clip.name)
+        getting[clip.name] = 0
+        let task = Task {
+            defer { (work[clip.name], getting[clip.name]) = (nil, nil) }
+            do {
+                let loaded = try await Download.file(Self.source.appendingPathComponent("\(clip.name).mp4")) { value in
+                    if self.getting[clip.name] != nil { self.getting[clip.name] = value }
+                }
+                return try await Task.detached { try Self.install(loaded, clip) }.value
+            } catch {
+                failed.insert(clip.name)
+                throw error
+            }
+        }
+        work[clip.name] = task
+        return try await task.value
+    }
+
+    /// It only gets its name when it is whole.
+    nonisolated private static func install(_ loaded: URL, _ clip: SharePhoto.Clip) throws -> URL {
+        let files = FileManager.default
+        defer { try? files.removeItem(at: loaded) }
+        let sum = SHA256.hash(data: try Data(contentsOf: loaded, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+        guard sum == clip.sha256 else { throw CocoaError(.fileReadCorruptFile) }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = place(of: clip)
+        try? files.removeItem(at: url)
+        try files.moveItem(at: loaded, to: url)
+        return url
+    }
+}
+
 /// What is seen of a moving background.
 enum ShareMotion {
     /// Its first picture.
@@ -204,6 +279,8 @@ struct SharePhotoFill: View {
             Color.clear.frame(width: size.width, height: size.height)
         } else if photo.isMoving {
             // Never blurred. The clip has the measures of its first picture, which shows until it plays.
+            // It is drawn again when a clip has come.
+            let _ = ShareClips.shared.getting.isEmpty
             SharePhotoStill(photo: photo, size: size, subject: subject, clip: motion == .playing ? photo.clip(for: size) : nil)
         } else {
             SharePhotoStill(photo: photo, size: size, subject: subject, blur: blur)

@@ -54,7 +54,7 @@ final class QuizStore {
     /// Rounds put into the calendar from here.
     private(set) var calendar: String?
 
-    @ObservationIgnored private var secrets = QuizSecrets.load()
+    @ObservationIgnored private var secrets: QuizSecrets
     @ObservationIgnored private var fetched: Int64?
     @ObservationIgnored private var tried: Int64?
     @ObservationIgnored private var isAsking = false
@@ -69,8 +69,9 @@ final class QuizStore {
         return new
     }()
 
-    /// The app has one, `shared`; the tests make their own, which read what is saved.
-    init() {
+    /// The app has one, `shared`; the tests make their own, which read what is saved, but not whose email was confirmed on this device: they give their own `secrets`.
+    init(secrets own: QuizSecrets = .load()) {
+        secrets = own
         let defaults = UserDefaults.standard
         func saved<T: Decodable>(_ key: String) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         next = saved("quiz.next")

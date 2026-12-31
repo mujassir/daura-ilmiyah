@@ -89,7 +89,7 @@ internal class ShareVideoCard(val content: ShareContent, val letters: (Int) -> I
 
 /** Makes the videos, on this device. */
 @Singleton
-class ShareVideos @Inject constructor(@ApplicationContext private val context: Context, private val cards: ShareCards, private val cut: RecitationCut) {
+class ShareVideos @Inject constructor(@ApplicationContext private val context: Context, private val cards: ShareCards, private val cut: RecitationCut, private val loops: ShareClips) {
     /** The last recitation, as the look of the card changes more often. */
     private var heard: Pair<String, FloatArray>? = null
 
@@ -104,10 +104,14 @@ class ShareVideos @Inject constructor(@ApplicationContext private val context: C
             val plan = ShareVideoPlan(passage, read.map { it.size / RATE.toDouble() })
             val sound = sound(passage, voice, read)
             val moves = photo.isMoving && design.style != ShareStyle.Plain
-            val clips = mutableMapOf<String, File>()
-            // The decoder reads a file of its own. It goes with the sounds, once the video is made.
-            fun clip(name: String) = clips.getOrPut(name) { File(folder, "ground-${clips.size}.part").also { file -> context.assets.open(name).use { from -> file.outputStream().use(from::copyTo) } } }
-            val slides = plan.pages.zip(all) { page, card -> slide(page, card, design, photo, if (moves) ::clip else null) }
+            val copied = mutableMapOf<String, File>()
+            // A video is never made without the clip that was chosen: it waits for it. One that comes with the app is copied, as the decoder reads a file; it goes with the sounds, once the video is made.
+            val clip: suspend (ShareSpace) -> File = { space ->
+                photo.fetched(space.width, space.height)?.let { loops.get(it) } ?: photo.asset(space.width, space.height).let { name ->
+                    copied.getOrPut(name) { File(folder, "ground-${copied.size}.part").also { file -> context.assets.open(name).use { from -> file.outputStream().use(from::copyTo) } } }
+                }
+            }
+            val slides = plan.pages.zip(all) { page, card -> slide(page, card, design, photo, clip.takeIf { moves }) }
             val form = VideoMaker.Form(design.shape.width, design.shape.height, if (moves) 3_000_000 else 1_500_000, RATE, 128_000, if (moves) MOVING else STILL)
             VideoMaker.make(slides, File(folder, "Daura.mp4"), { progress(SOUND + it * (1 - SOUND)) }, form, sound)
         } catch (error: Throwable) {
@@ -128,7 +132,7 @@ class ShareVideos @Inject constructor(@ApplicationContext private val context: C
         return sound.also { heard = key to it }
     }
 
-    private fun slide(page: ShareVideoPlan.Page, card: ShareVideoCard, design: ShareDesign, photo: SharePhoto, clip: ((String) -> File)?): Slide {
+    private suspend fun slide(page: ShareVideoPlan.Page, card: ShareVideoCard, design: ShareDesign, photo: SharePhoto, clip: (suspend (ShareSpace) -> File)?): Slide {
         // The words keep their size while they are marked.
         val fitted by lazy { cards.fit(card.content, design) ?: throw IOException("The ayah does not fit on the card") }
         fun draw(word: Int): (android.graphics.Canvas) -> Unit = { canvas ->
@@ -140,7 +144,7 @@ class ShareVideos @Inject constructor(@ApplicationContext private val context: C
         val ground = clip?.let {
             val space = cards.space(design, fitted, photo)!!
             val (wide, high) = SharePhoto.clipSize(space.width, space.height)
-            Slide.Ground(it(photo.clip(space.width, space.height)), RectF(space.left, space.top, space.left + space.width, space.top + space.height), space.place(wide, high).toAndroidRectF())
+            Slide.Ground(it(space), RectF(space.left, space.top, space.left + space.width, space.top + space.height), space.place(wide, high).toAndroidRectF())
         }
         return Slide(page.seconds, later = words.map { (from, word) -> Slide.Later(from, draw(word)) }, ground = ground, draw = draw(0))
     }

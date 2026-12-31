@@ -1,3 +1,5 @@
+import CryptoKit
+import SwiftUI
 import XCTest
 @testable import Daura
 
@@ -241,10 +243,15 @@ final class ShareVideoTests: XCTestCase {
         for loop in SharePhoto.loops {
             XCTAssertTrue(loop.isMoving)
             for shape in ShareShape.allCases {
-                XCTAssertNotNil(loop.clip(for: shape.size), "\(loop.id) \(shape)")
+                if let clip = loop.fetched(for: shape.size) {
+                    XCTAssertTrue(clip.name.hasPrefix("\(loop.id)-") && clip.sha256.count == 64, clip.name)
+                } else {
+                    XCTAssertNotNil(loop.clip(for: shape.size), "\(loop.id) \(shape)")
+                }
                 XCTAssertNotNil(loop.picture(for: shape.size), "\(loop.id) \(shape)")
             }
         }
+        XCTAssertEqual(SharePhoto.loops.filter { $0.clips == nil }.map(\.id), ["shooting-stars"], "One comes with the app, for where there is no internet")
         var look = ShareLook()
         look.choose(try XCTUnwrap(SharePhoto.find("sea")))
         look.choose(SharePhoto.loops[3])
@@ -255,9 +262,46 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual(look.shown(isVideo: true).photo?.id, "forest", "A photo takes its place")
     }
 
+    /// Fetched once, and only kept when it is the file it should be.
+    @MainActor func testAClipIsFetchedWhenItIsChosen() async throws {
+        URLProtocol.registerClass(ClipServer.self)
+        defer { URLProtocol.unregisterClass(ClipServer.self) }
+        let sum = SHA256.hash(data: ClipServer.file).map { String(format: "%02x", $0) }.joined()
+        let clip = SharePhoto.Clip(name: "test-\(UUID().uuidString)", sha256: sum), clips = ShareClips()
+        XCTAssertNil(ShareClips.kept(clip))
+        async let one = clips.get(clip)
+        async let other = clips.get(clip)
+        let (first, second) = try await (one, other)
+        defer { try? FileManager.default.removeItem(at: first) }
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(try Data(contentsOf: first), ClipServer.file)
+        XCTAssertEqual(ShareClips.kept(clip), first)
+        XCTAssertTrue(clips.getting.isEmpty && clips.failed.isEmpty)
+
+        let wrong = SharePhoto.Clip(name: "test-\(UUID().uuidString)", sha256: String(repeating: "0", count: 64))
+        do { try await clips.get(wrong); XCTFail("Another file was taken for the clip") } catch {}
+        XCTAssertNil(ShareClips.kept(wrong))
+        XCTAssertEqual(clips.failed, [wrong.name])
+        XCTAssertTrue(clips.getting.isEmpty)
+    }
+
+    /// Answers for the clips of a test.
+    private final class ClipServer: URLProtocol {
+        static let file = Data("A clip".utf8)
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.path.hasPrefix("/share-loops/test-") == true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Self.file)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
     /// The clip begins again where it ended, and its times go on.
     func testAClipGoesRound() async throws {
-        let url = try XCTUnwrap(SharePhoto.loops.first?.clip(for: ShareShape.vertical.size))
+        let url = try XCTUnwrap(SharePhoto.loops.first { $0.clips == nil }?.clip(for: ShareShape.vertical.size))
         let opened = await QaidaClipLoop(url)
         let loop = try XCTUnwrap(opened)
         XCTAssertEqual(loop.size, CGSize(width: 720, height: 1280))

@@ -905,7 +905,7 @@ final class QuizTests: XCTestCase {
     }
 
     /// A store that finds "Bilal" enrolled for `names`, with reminders for r1 and r2. What was saved before comes back after the test.
-    @MainActor private func nameOnly(_ names: [String]) throws -> () -> QuizStore {
+    @MainActor private func nameOnly(_ names: [String], token: String? = nil) throws -> () -> QuizStore {
         let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded", "quiz.named.unsent"]
         let before = keys.map { ($0, defaults.object(forKey: $0)) }
         addTeardownBlock {
@@ -919,7 +919,8 @@ final class QuizTests: XCTestCase {
         defaults.set("Bilal", forKey: "quiz.name")
         defaults.set(Dictionary(uniqueKeysWithValues: names.map { ($0, "Bilal") }), forKey: "quiz.named")
         defaults.set(try JSONEncoder().encode(["r1": play(start), "r2": play(start + 604_800_000)]), forKey: "quiz.reminded")
-        return { QuizStore() }
+        // Not those of whoever uses the app on this simulator.
+        return { QuizStore(secrets: QuizSecrets(token: token)) }
     }
 
     @MainActor func testDeletingANameOnlyEnrollment() async throws {
@@ -934,6 +935,14 @@ final class QuizTests: XCTestCase {
             XCTAssertEqual(store.name, "")
             XCTAssertEqual(Set(store.reminded.keys), ["r2"])
         }
+    }
+
+    /// It is also the name of a confirmed email.
+    @MainActor func testDeletingANameOnlyEnrollmentKeepsTheNameOfAnEmail() async throws {
+        let store = try nameOnly(["r1"], token: "token")()
+        await store.deleteNameOnly(for: "r1")
+        XCTAssertEqual(store.named, [:])
+        XCTAssertEqual(store.name, "Bilal")
     }
 
     @MainActor func testEnrollingWithANameOnlyWithoutAConnection() async throws {

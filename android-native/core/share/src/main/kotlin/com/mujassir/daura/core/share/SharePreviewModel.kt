@@ -169,7 +169,7 @@ internal val Translation.code get() = when (language) { "Urdu" -> "ur"; "Tamil" 
 class SharePreviewModel @Inject constructor(
     @ApplicationContext private val context: Context, private val settings: AppSettings, private val support: SupportLanguages, private val quran: QuranContent, private val texts: TranslationTexts,
     private val photos: SharePhotos, private val cards: ShareCards, private val recitations: RecitationSource, private val videos: ShareVideos,
-    private val clips: TranslationClips, private val player: PassagePlayer,
+    private val spoken: TranslationClips, internal val clips: ShareClips, private val player: PassagePlayer,
     internal val reciterPhotos: ReciterPhotos,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ShareState?>(null)
@@ -212,6 +212,7 @@ class SharePreviewModel @Inject constructor(
 
     private suspend fun open(piece: SharePiece?) {
         stopFilm()
+        fetching?.cancel()
         made?.let(::forget)
         made = null
         if (piece == null) { _state.value = null; return }
@@ -287,10 +288,10 @@ class SharePreviewModel @Inject constructor(
             val verses = (passages.lastOrNull() ?: return@collectLatest).verses.map { one -> one.verse }
             val found = mutableListOf<Double>()
             if (voice != null) {
-                if (verses.take(it.ayat).any { one -> clips.known(voice, text.surahOf(one), text.ayahOf(one)) == null }) film { film -> film.copy(length = null) }
+                if (verses.take(it.ayat).any { one -> spoken.known(voice, text.surahOf(one), text.ayahOf(one)) == null }) film { film -> film.copy(length = null) }
                 // A few at a time: only as many are fetched as there is time for. And up to the first that could not be reached: from there on the length is not known.
                 for (some in verses.chunked(3)) {
-                    val lengths = coroutineScope { some.map { one -> async { try { clips.seconds(voice, text.surahOf(one), text.ayahOf(one)) } catch (_: IOException) { null } } }.awaitAll() }
+                    val lengths = coroutineScope { some.map { one -> async { try { spoken.seconds(voice, text.surahOf(one), text.ayahOf(one)) } catch (_: IOException) { null } } }.awaitAll() }
                     found += lengths.takeWhile { one -> one != null }.filterNotNull()
                     if (null in lengths || ShareVideoPlan.most(passages, found) < found.size) break
                 }
@@ -372,6 +373,13 @@ class SharePreviewModel @Inject constructor(
     /** The first picture of a clip, in the cut that suits its space. */
     internal suspend fun still(space: ShareSpace): Bitmap? = withContext(Dispatchers.IO) { try { photos.still(space) } catch (_: IOException) { null } }
 
+    private var fetching: Job? = null
+    /** The clip behind the card; null where it comes with the app. One that was chosen before it is not waited for any more. */
+    internal fun fetch(clip: ShareClip?) {
+        fetching?.cancel()
+        fetching = if (clip == null) null else viewModelScope.launch { try { clips.get(clip) } catch (error: IOException) { Log.w("Daura", "Share preview: ${clip.name}", error) } }
+    }
+
     // The video
 
     /** What the last one was made of, and where it is. [isSent]: another app may still be reading it. */
@@ -414,7 +422,7 @@ class SharePreviewModel @Inject constructor(
             try {
                 val text = quran.text()
                 val passage = passage(state.piece, state.film.ayat, audio, text) ?: throw IOException("The recording does not have these words")
-                val meanings = state.voice?.let { voice -> passage.verses.map { clips.uri(voice, text.surahOf(it.verse), text.ayahOf(it.verse)) } }.orEmpty()
+                val meanings = state.voice?.let { voice -> passage.verses.map { spoken.uri(voice, text.surahOf(it.verse), text.ayahOf(it.verse)) } }.orEmpty()
                 player.play(audio, passage, meanings, ShareVideoPlan.PAUSE, { waits -> film { it.copy(isLoading = waits) } }) { place -> film { it.copy(place = place) } }
             } catch (reason: CancellationException) { throw reason } catch (error: IOException) { failed(ShareProblem.Sound, error) }
             film { it.copy(place = null, isLoading = false) }
@@ -455,7 +463,7 @@ class SharePreviewModel @Inject constructor(
         fun tell(done: Float?) = film { if (job.isActive) it.copy(progress = done) else it }
         tell(0f)
         try {
-            val meanings = state.voice?.let { voice -> passage.verses.map { clips.file(voice, text.surahOf(it.verse), text.ayahOf(it.verse)) } }.orEmpty()
+            val meanings = state.voice?.let { voice -> passage.verses.map { spoken.file(voice, text.surahOf(it.verse), text.ayahOf(it.verse)) } }.orEmpty()
             return videos.make(all, state.design, state.photo!!, audio, passage, meanings, ::tell).also { made = Made(of, it) }
         } finally { tell(null) }
     }

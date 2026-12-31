@@ -30,12 +30,15 @@ import kotlinx.serialization.Serializable
  * subject is, in the vertical and the horizontal cut.
  */
 @Serializable
-data class SharePhoto(val id: String, val name: String, val group: String? = null, val by: String = "", val focus: Map<String, Float> = emptyMap()) {
+data class SharePhoto(val id: String, val name: String, val group: String? = null, val by: String = "", val focus: Map<String, Float> = emptyMap(), /** The clips that are fetched when they are chosen, by their cut; empty where they come with the app. */ val clips: Map<String, ShareClip> = emptyMap()) {
     val isOwn get() = group == null
     val isMoving get() = group == "moving"
 
-    /** Where the clip is among the app's files. */
-    internal fun clip(width: Float, height: Float) = "share-loops/$id-${cut(width, height)}.mp4"
+    /** What is to be fetched for a space of this shape; null where the clip comes with the app. */
+    internal fun fetched(width: Float, height: Float) = clips[cut(width, height)]
+
+    /** Where a clip that comes with the app is among its files. */
+    internal fun asset(width: Float, height: Float) = "share-loops/$id-${cut(width, height)}.mp4"
 
     /** Where a picture goes to fill a space, with its subject about this far down. */
     internal fun place(pictureWidth: Int, pictureHeight: Int, width: Float, height: Float, subject: Float): Rect {
