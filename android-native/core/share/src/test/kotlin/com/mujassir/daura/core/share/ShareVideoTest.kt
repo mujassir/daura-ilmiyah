@@ -152,7 +152,7 @@ class ShareVideoTest {
 
     @Test fun `a moving background shows through every card that has a photo`() = runBlocking {
         val loops = photos.loops()
-        assertEquals(11, loops.size)
+        assertEquals(15, loops.size)
         assertTrue(loops.all { it.isMoving })
         assertTrue("An id is one of a photo or of a clip", (loops + photos.library()).groupBy { it.id }.all { it.value.size == 1 })
         val content = ShareContent(null, listOf(ShareContent.Part(null, "بِسْمِ اللّٰهِ", null, null, "In the name of Allah")), "Al-Fatihah 1:1", null, null, listOf("Recited by Mishary Rashid Alafasy"), "en", false)

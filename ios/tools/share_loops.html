@@ -172,6 +172,103 @@ function trails(c, w, H, t) {
   ridge(c, w, H, .88, .05, '#0a1a33', 1); ridge(c, w, H, .95, .04, '#050d1c', 4);
 }
 
+// Flowers
+
+const twinkling = (c, w, H, t, y = .45) => { for (let i = 0; i < 45 * Math.max(1, w / H); i++) orb(c, WHITE, rnd(i) * w, rnd(i + 99) * H * y, H * .004, .35 + .4 * wave(t, 1.2, i * 2)); };
+/** Lights that rise from the ground and fade at the top. */
+const fireflies = (c, w, H, t, colour, many) => {
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < many * Math.max(1, w / H); i++) {
+    const y = mod(rnd(i + 7) - t / L, 1);
+    orb(c, colour, rnd(i + 31) * w + .03 * H * wave(t, .6, i), y * H, H * .011, Math.sin(y * Math.PI) * (.55 + .45 * wave(t, 2, i * 3)));
+  }
+  c.globalCompositeOperation = 'source-over';
+};
+const petal = (c, r, wide) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(wide * .75, -r * .25, wide, -r * .82, 0, -r); c.bezierCurveTo(-wide, -r * .82, -wide * .75, -r * .25, 0, 0); };
+const light = (c, colour, x, y, r, a) => { c.globalCompositeOperation = 'lighter'; orb(c, colour, x, y, r, a); c.globalCompositeOperation = 'source-over'; };
+/** One seen from above. `open` is from 0 to 1. */
+function flower(c, colour, x, y, r, open, turn, petals = 8) {
+  light(c, colour, x, y, r * 2.8, .22 + .5 * open);
+  c.save(); c.translate(x, y); c.scale(1, .78); c.rotate(turn);
+  for (let row = 0; row < 2; row++) {
+    c.rotate(TAU / petals / 2);
+    for (let k = 0; k < petals; k++) { c.rotate(TAU / petals); petal(c, r * (row ? .66 : 1), r * (.16 + .2 * open) * 8 / petals); c.fillStyle = `rgba(${colour},${row ? .95 : .6})`; c.fill(); }
+  }
+  c.restore();
+  orb(c, '255,250,220', x, y, r * .5, .7 + .3 * open);
+}
+function tulip(c, colour, x, y, r, open, lean) {
+  light(c, colour, x, y - r * .6, r * 2.6, .2 + .45 * open);
+  c.save(); c.translate(x, y); c.rotate(lean);
+  const g = c.createLinearGradient(0, 0, 0, -r * 1.7);
+  g.addColorStop(0, `rgba(${colour},.75)`); g.addColorStop(1, '#fff3e0'); c.fillStyle = g;
+  for (const [a, alpha] of [[-.5, .95], [.5, .95], [-.25, .75], [.25, .75], [0, 1]]) { c.save(); c.rotate(a * (.45 + .75 * open)); c.globalAlpha = alpha; petal(c, r * 1.7, r * .5); c.fill(); c.restore(); }
+  c.restore();
+}
+/** Flowers on stems that sway, open and close, the nearest in front. */
+const garden = (sky, colours, { many, size, top, stem, lights, tulips = false, petals = 8 }) => (c, w, H, t) => {
+  fill(c, w, H, ...sky);
+  twinkling(c, w, H, t);
+  const n = Math.round(many * Math.max(1, w / H * 1.35));
+  for (let i = 0; i < n; i++) {
+    const near = i / n, phase = rnd(i) * TAU, s = (.035 + .05 * near) * size, sway = wave(t, .8, phase) * .018 * H, open = .5 + .5 * wave(t, .75, phase);
+    const foot = (mod(i * .618, 1) * 1.1 - .05) * w, x = foot + sway, y = (top + (.92 - top) * near) * H, r = s * H * (.6 + .5 * open), colour = colours[i % colours.length];
+    c.strokeStyle = stem; c.lineWidth = H * s * .08; c.beginPath(); c.moveTo(foot, H * 1.05); c.quadraticCurveTo(foot - sway, (y + H) / 2, x, y); c.stroke();
+    if (tulips) tulip(c, colour, x, y, r, open, sway / H * 6); else flower(c, colour, x, y, r, open, sway / H * 6 + phase, petals);
+  }
+  fireflies(c, w, H, t, lights, 26);
+};
+function lotuses(c, w, H, t) {
+  fill(c, w, H, '#0b1030', '#1c2a5e', '#3c3a72', '#142a4c', '#071427');
+  twinkling(c, w, H, t, .4);
+  const shore = H * .52, mx = w / 2, my = H * .435, mr = H * .034;
+  orb(c, '190,210,255', mx, my, mr * 5, .35);
+  c.fillStyle = '#fff8e2'; c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fill();
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 34; i++) {
+    const q = i / 34, wide = Math.min(w, H * .8) * (.05 + .16 * q) * (.6 + .4 * wave(t, 1.1, i * 2.3));
+    c.fillStyle = `rgba(200,210,255,${.05 + .2 * (1 - q) * (.6 + .4 * wave(t, 1.4, i * 1.7))})`;
+    c.beginPath(); c.ellipse(mx + wave(t, .6, i) * H * .017, shore + q * q * (H - shore), wide, H * (.0016 + .002 * q), 0, 0, TAU); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+  const all = [[.2, .6, .05], [.78, .64, .06], [.46, .72, .075], [.12, .82, .09], [.86, .86, .1], [.48, .95, .11]];
+  if (w > H) all.splice(2, 0, [.36, .62, .05], [.93, .7, .065], [.64, .74, .075], [.28, .77, .08]);
+  all.forEach(([across, down, size], i) => {
+    const open = .5 + .5 * wave(t, .55, i * 1.7), r = size * H, x = across * w + wave(t, .3, i) * H * .007, y = down * H + wave(t, .8, i) * H * .003, colour = ['255,160,205', '255,205,225', '215,175,255'][i % 3];
+    for (let k = 0; k < 3; k++) {
+      const q = mod(2 * t / L + k / 3 + i * .2, 1);
+      c.strokeStyle = `rgba(190,215,255,${.32 * (1 - q) * Math.min(1, q * 8)})`; c.lineWidth = H * .0015; c.beginPath(); c.ellipse(x, y, r * (.8 + q * 1.7), r * (.2 + q * .45), 0, 0, TAU); c.stroke();
+    }
+    c.fillStyle = '#0f4a48'; c.beginPath(); c.ellipse(x, y + r * .05, r * 1.15, r * .28, 0, 0, TAU); c.fill();
+    light(c, colour, x, y - r * .35, r * 1.9, .2 + .4 * open);
+    c.save(); c.translate(x, y + r * .08);
+    for (const [n, long, wide, alpha] of [[4, 1, .26, .75], [3, .88, .27, .88], [2, .72, .26, 1]]) for (let k = -n; k <= n; k++) {
+      c.save(); c.rotate(k / n * (.5 + .75 * open) * (long + .05)); petal(c, r * long * (k % 2 ? 1 : .96), r * wide);
+      const g = c.createLinearGradient(0, 0, 0, -r * long);
+      g.addColorStop(0, '#fff2d2'); g.addColorStop(.35, `rgb(${colour})`); g.addColorStop(1, '#fff4fa');
+      c.globalAlpha = alpha; c.fillStyle = g; c.fill(); c.restore();
+    }
+    c.restore();
+    orb(c, '255,225,150', x, y - r * .12, r * .45, .5 + .4 * open);
+  });
+  fireflies(c, w, H, t, '255,225,190', 18);
+}
+function blossoms(c, w, H, t) {
+  fill(c, w, H, '#1a1040', '#4a1f5e', '#8a3563', '#3a1440');
+  orb(c, '255,170,190', w * .5, H * .62, H * .55, .4);
+  // Each goes one place on in its row while the loop lasts, and begins again below where nobody sees it. The nearest are larger, and faster.
+  const rows = Math.round(12 * Math.max(1, w / H * 1.35));
+  for (let i = 0; i < rows; i++) {
+    const near = i / rows, n = near < .35 ? 4 : near < .75 ? 3 : 2, r = H * .05 * (.35 + .65 * near);
+    for (let k = 0; k < n; k++) {
+      // All of it comes from how far it is, so that it is what the next one was.
+      const q = mod((k + t / L) / n + rnd(i), 1), open = .55 + .45 * Math.sin(q * 9 * n + i), x = mod(i * .618, 1) * 1.1 - .05 + .12 * Math.sin(q * 5 + i * 2) * H / Math.max(w, H);
+      flower(c, ['255,170,200', '255,215,170', '225,170,255'][i % 3], x * w, (1.16 - 1.32 * q) * H, r * (.75 + .25 * open), open, q * n * 3.6 * (i % 2 ? 1 : -1) + i, i % 3 ? 6 : 8);
+    }
+  }
+  fireflies(c, w, H, t, '255,225,190', 30);
+}
+
 /** By their id in loops.json. `quality`: x265's, where less is finer. Soft clouds need it finer, and among many small things that move nobody sees that it is not. */
 const SCENES = {
   'blue-sky': { seconds: 16, quality: 17, draw: shader('clouds', ['#9ed1f2', '#1757a8', '#fffbf2', '#94adcc'], [1, .36, 1, 0]) },
@@ -182,6 +279,10 @@ const SCENES = {
   'over-the-sea': { seconds: 16, draw: flocks(shader('sea'), ['#7a3b4c', '#4a2540', '#241228'], { y: [.24, .36, .5] }) },
   'moonlit-flight': { seconds: 16, draw: flocks(shader('dusk', ['#4f6fa0', '#223a6e', '#080f2c', '#1a2a52', '#0a1230', '#fff7dc', '#8fb0e6'], [.11, .35, .25, 1]), ['#2a3a66', '#141f45', '#070c22'], { y: [.57, .63, .7], speed: .8 }) },
   'great-flock': { seconds: 20, quality: 27, draw: great(shader('dusk', ['#ffd08a', '#e88a6a', '#5b6a9c', '#6a4a62', '#2e2038', '#fff2c8', '#ffb060'], [.06, .2, .3, 1]), '#2b1a30') },
+  'lotus-lake': { seconds: 20, draw: lotuses },
+  'lantern-tulips': { seconds: 20, draw: garden(['#1b0f33', '#4b1d4c', '#6d2b46', '#1c0c1e'], ['255,120,90', '255,170,80', '255,105,140'], { many: 14, size: .95, top: .55, stem: '#3c5a3a', lights: '255,205,130', tulips: true }) },
+  'floating-blossoms': { seconds: 20, draw: blossoms },
+  'blue-meadow': { seconds: 20, draw: garden(['#04122b', '#0a3355', '#0a4f60', '#032029'], ['90,200,255', '120,150,255', '110,245,225'], { many: 60, size: .52, top: .5, stem: '#0c4a3e', lights: '150,240,255', petals: 6 }) },
   'deep-night': { seconds: 20, draw: deep },
   'shooting-stars': { seconds: 20, draw: shooting },
   'star-trails': { seconds: 20, quality: 26, draw: trails },

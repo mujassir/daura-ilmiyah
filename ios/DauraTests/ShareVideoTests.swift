@@ -238,7 +238,7 @@ final class ShareVideoTests: XCTestCase {
     }
 
     func testAMovingBackgroundIsForAVideoOnly() throws {
-        XCTAssertEqual(SharePhoto.loops.count, 11)
+        XCTAssertEqual(SharePhoto.loops.count, 15)
         XCTAssertTrue(Set(SharePhoto.loops.map(\.id)).isDisjoint(with: SharePhoto.library.map(\.id)))
         for loop in SharePhoto.loops {
             XCTAssertTrue(loop.isMoving)

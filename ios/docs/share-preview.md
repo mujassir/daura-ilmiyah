@@ -78,7 +78,7 @@ An ayah, or a dua from the Qur'an, can also be shared as a short video with the 
 
 - **The card is the picture's:** the same layout, style, background, fonts, sizes and translation. The one line more is the
   reciter's name, "Recited by …", which is not in Share Text.
-- **Moving backgrounds:** eleven clips of sky, birds and stars, under Moving in the Background tab and after the photos in All ([below](#the-moving-backgrounds)).
+- **Moving backgrounds:** fifteen clips of sky, birds, flowers and stars, under Moving in the Background tab and after the photos in All ([below](#the-moving-backgrounds)).
   One takes the photo's place on the card, in every style that has a photo. A picture has the photo that was chosen last.
 - **On the card's lower edge:** Play and the length, which are not in the video. They are at the top where the words are at the bottom, and under the card where there is room.
 - **The Audio tab** has the reciter, Translation Audio and the translator. The reciter is the app's until another is chosen here, which does not change the app's.
@@ -170,7 +170,7 @@ Read on 26 December 2026 from each site's own page. This is not legal advice.
 
 ## The moving backgrounds
 
-Blue Sky, Moonlit Clouds, White Clouds, Red Sunset, Misty Morning, Over the Sea, Moonlit Flight, Great Flock, Deep Night, Shooting Stars and Star Trails. Each is a clip of
+Blue Sky, Moonlit Clouds, White Clouds, Red Sunset, Misty Morning, Over the Sea, Moonlit Flight, Great Flock, Lotus Lake, Lantern Tulips, Floating Blossoms, Blue Meadow, Deep Night, Shooting Stars and Star Trails. Each is a clip of
 16 or 20 seconds that ends where it begins, so it goes round without a seam for as long as the video is, and runs on from ayah to ayah.
 
 - **Drawn by our own code,** not filmed: there is nothing to license, and no person or place in them. The scenes are in `tools/share_loops.html`, and `tools/share_loops.mjs` makes the files from them.
@@ -178,7 +178,7 @@ Blue Sky, Moonlit Clouds, White Clouds, Red Sunset, Misty Morning, Over the Sea,
 - **Fetched when it is chosen:** a clip comes from `content.mujassir.com/share-loops/`, only in the cut the card needs, and is checked by its SHA-256 (`ShareClips`). A ring on its tile shows how far it is, and its first picture is on the card until then.
   It is kept in the cache, which the system may clear and which is not in backups. Share and Save to Photos wait for it: a video is never made without it. Without the internet the preview says so.
 - **Shooting Stars comes with the app,** as the smallest (0.8 MB), so that one of them works without the internet. It has no `clips` in `loops.json`.
-- **For a new or changed clip** run `tools/share_loops.mjs`, and upload what it made before the app update. A file in the cloud is never replaced, as older apps have its checksum: a changed one has a new number in its name.
+- **For a new or changed clip** run `tools/share_loops.mjs` (a new one is put into `loops.json` first, with `"clips": {}`), and upload what it made before the app update. A file in the cloud is never replaced, as older apps have its checksum: a changed one has a new number in its name.
 - **The shade** is worked out from the brightest each spot ever is (`-light.png`, measured when the clip is made), so that the text can be read all the way through. The birds and stars that pass are part of that.
 - **In the preview** the clip plays behind the card. With Reduce Motion, or Android's animations turned off, its first picture is shown there; the video that is made moves all the same.
 - **Blur** is not offered for them.
