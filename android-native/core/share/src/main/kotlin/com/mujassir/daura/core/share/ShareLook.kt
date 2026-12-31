@@ -60,6 +60,10 @@ data class ShareLook(
     /** null: the app's own Arabic font. */
     val arabicFont: String? = null,
     val showsMeaning: Boolean = true, val showsPronunciation: Boolean = false,
+    /** Of a video. null: the reciter chosen in the app. */
+    val reciter: Int? = null,
+    /** The word being recited has a colour of its own. */
+    val marksWords: Boolean = true,
     /** null until one is chosen here: a translation, or a language, other than the supporting one's. */
     private val translation: Int? = null, private val language: String? = null,
     /** The supporting language they were chosen with. With another one they no longer count. */
@@ -98,6 +102,8 @@ internal class ShareDesign(val look: ShareLook, val font: ArabicFont) {
     val accent = if (isLight) brown else paleGold
     val inks = inks(isLight)
     val ink = inks[look.ink.coerceIn(inks.indices)].color
+    /** Of the word being recited: the gold, or the first colour where the text is gold itself. */
+    val mark = if (ink == accent) inks.first().color else accent
 
     /** The photo of a panel is beside the words in a horizontal card, else above them, where it takes the room they leave. */
     val isSideBySide = style == ShareStyle.Panel && shape == ShareShape.Horizontal

@@ -28,9 +28,11 @@ object SoundFiles {
 
     /**
      * Part of any sound file, in seconds. null when it cannot be read. Only that part is decoded, so a letter near the end of
-     * a long recording comes as quickly as the first.
+     * a long recording comes as quickly as the first. [rate]: how many samples a second it is given with. [exact]: the file is read
+     * through up to the part, which is slower: in a long MP3 the phone can only guess where a moment is.
      */
-    suspend fun read(file: File, from: Double = 0.0, to: Double = Double.MAX_VALUE): FloatArray? = read({ it.setDataSource(file.path) }, from, to)
+    suspend fun read(file: File, from: Double = 0.0, to: Double = Double.MAX_VALUE, rate: Int = RATE, exact: Boolean = false): FloatArray? =
+        read({ it.setDataSource(file.path) }, from, to, rate, exact)
 
     /** The same for a file, or an asset of the app (`asset:///`). */
     suspend fun read(context: Context, uri: Uri, from: Double = 0.0, to: Double = Double.MAX_VALUE): FloatArray? {
@@ -38,7 +40,7 @@ object SoundFiles {
         return read({ source -> context.assets.openFd(asset).use { source.setDataSource(it.fileDescriptor, it.startOffset, it.length) } }, from, to)
     }
 
-    private suspend fun read(open: (MediaExtractor) -> Unit, from: Double, to: Double): FloatArray? = withContext(Dispatchers.IO) {
+    private suspend fun read(open: (MediaExtractor) -> Unit, from: Double, to: Double, wanted: Int = RATE, exact: Boolean = false): FloatArray? = withContext(Dispatchers.IO) {
         val source = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -50,7 +52,9 @@ object SoundFiles {
             var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             // A little earlier, as a frame of AAC needs the one before it.
-            source.seekTo(max(0L, (from * 1e6).toLong() - 100_000), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            val early = max(0L, (from * 1e6).toLong() - 100_000)
+            if (!exact) source.seekTo(early, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            else while (source.sampleTime in 0 until early) { currentCoroutineContext().ensureActive(); if (!source.advance()) break }
             val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }
             decoder.configure(format, null, null, 0)
             decoder.start()
@@ -96,7 +100,7 @@ object SoundFiles {
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break@loop
                 } else if (fed && ++idle > 400) break@loop
             }
-            if (count == 0) null else resampled(samples.copyOf(count), rate, RATE)
+            if (count == 0) null else resampled(samples.copyOf(count), rate, wanted)
         } catch (_: IOException) { null } catch (_: IllegalStateException) { null } catch (_: IllegalArgumentException) { null } finally {
             codec?.release()
             source.release()
@@ -133,10 +137,10 @@ object SoundFiles {
     private const val PHASES = 256
 
     /** 16-bit sound compressed as AAC, whole, in memory. */
-    internal suspend fun encode(sound: ShortArray, bits: Int = 64_000): Pair<MediaFormat, List<Packet>> {
+    internal suspend fun encode(sound: ShortArray, bits: Int = 64_000, rate: Int = RATE): Pair<MediaFormat, List<Packet>> {
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         try {
-            codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1).apply {
+            codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
                 setInteger(MediaFormat.KEY_BIT_RATE, bits)
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -155,12 +159,12 @@ object SoundFiles {
                     val buffer = codec.getInputBuffer(place)!!.apply { clear() }.order(ByteOrder.LITTLE_ENDIAN)
                     val count = min(sound.size - at, buffer.remaining() / 2)
                     buffer.asShortBuffer().put(sound, at, count)
-                    codec.queueInputBuffer(place, 0, count * 2, at * 1_000_000L / RATE, 0)
+                    codec.queueInputBuffer(place, 0, count * 2, at * 1_000_000L / rate, 0)
                     at += count
                 }
                 drain(false)
             }
-            codec.feedEnd(at * 1_000_000L / RATE) { drain(false) }
+            codec.feedEnd(at * 1_000_000L / rate) { drain(false) }
             drain(true)
             return (format ?: throw IOException("Nothing was encoded")) to packets
         } finally { codec.release() }

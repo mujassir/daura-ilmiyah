@@ -77,6 +77,13 @@ class MediaTest {
         assertEquals(0, all[(4.2 * 16000).toInt() + 1].toInt()) // cut where the slide ends
     }
 
+    @Test fun soundAtAnotherRate() {
+        val all = VideoMaker.soundtrack(listOf(Slide(1.0) {}, Slide(1.0, FloatArray(44100) { 0.5f }) {}), 44_100)
+        assertEquals(88_200, all.size)
+        assertEquals(0, all[44_099].toInt())
+        assertEquals(16383, all[44_100].toInt())
+    }
+
     @Test fun wave() {
         assertEquals(0, VideoMaker.peaks(FloatArray(10)).size)
         val peaks = VideoMaker.peaks(FloatArray(4000) { if (it < 2000) 0.5f else 0f })
