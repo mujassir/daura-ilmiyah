@@ -486,7 +486,7 @@ async function settleReport(request: Request, env: Env, me: Admin, now: number, 
       DB.prepare("UPDATE players SET name = ?3 WHERE name = ?2 AND id IN (SELECT player_id FROM results WHERE round_id = ?1 AND name = ?2 AND place <= 3)").bind(report.round_id, report.name, HIDDEN),
       DB.prepare("UPDATE results SET name = ?3 WHERE round_id = ?1 AND name = ?2 AND place <= 3").bind(report.round_id, report.name, HIDDEN),
       // On the certificate too, also if they wrote another name there.
-      DB.prepare("UPDATE certificates SET name = NULL, fixed = 1 WHERE round_id = ?1 AND player_id IN (SELECT value FROM json_each(?2))").bind(report.round_id, JSON.stringify(owners.results.map((row) => row.player_id))),
+      DB.prepare("UPDATE certificates SET name = NULL, arabic_name = NULL, fixed = 1 WHERE round_id = ?1 AND player_id IN (SELECT value FROM json_each(?2))").bind(report.round_id, JSON.stringify(owners.results.map((row) => row.player_id))),
       ...owners.results.map((row) => log(env, me, now, "Hid a reported name", row.player_id)),
     ]);
   } else await log(env, me, now, "Dismissed a report about a name").run();

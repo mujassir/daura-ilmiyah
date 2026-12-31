@@ -3,6 +3,9 @@
  * hairline borders, one teal accent and a red brand mark, in light and dark. The tokens and the shared parts are copied
  * from there; what is only for the quiz is at the end.
  */
+/* Only for the names on the certificate of attendance: the letters of its design. Loaded when one is made. */
+@font-face { font-family: Amiri; font-weight: 700; src: url("fonts/Amiri-Bold.ttf") format("truetype"); }
+
 :root {
   color-scheme: light;
 
@@ -453,6 +456,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .answer input[type=radio] { justify-self: center; }
 .answer input[type=text] { width: 100%; }
 .error { color: var(--bad); font-weight: 550; }
+input[readonly] { background: var(--bg); color: var(--text-2); }
+#person { display: grid; gap: 18px; }
 
 #toast { display: flex; align-items: center; gap: 10px; position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--surface-solid); box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 60; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }

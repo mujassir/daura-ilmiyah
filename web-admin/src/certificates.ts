@@ -6,6 +6,9 @@ import type { Env } from "./env";
 import { type Asked, type Round, rulesOf } from "./rounds";
 import type { Settings } from "./settings";
 
+/** Names on certificates may be whole names, so they can be longer than a player's. */
+export const LONGEST_NAME = 40;
+
 export interface Rules { given: boolean; course: string; instructor: string; passMark: number }
 export const USUAL: Rules = { given: true, course: "Sifat Salat an-Nabi ﷺ Course", instructor: "Shaikh Inam Ullah", passMark: 60 };
 
@@ -39,11 +42,11 @@ export const RESULT_WORDS: Record<Result, string> = { "1": "1st place", "2": "2n
 
 /** One line of a quiz's list. `key` names the person for the admin page. */
 export interface Person {
-  key: string; id: string | null; playerId: string | null; entryId: string | null; email: string | null; name: string; fixed: boolean; completed: boolean; mailed: string | null;
+  key: string; id: string | null; playerId: string | null; entryId: string | null; email: string | null; name: string; arabicName: string | null; fixed: boolean; completed: boolean; mailed: string | null;
   played: Played | null; percent: number | null; certificate: Verdict | null;
 }
 
-interface Row { id: string | null; player_id: string | null; entry_id: string | null; email: string | null; name: string; fixed: number | null; completed: number | null; approved_at: number | null; withdrawn: number | null; mailed: string | null; points: number | null; ms: number | null; right: number | null; first: number | null; place: number | null }
+interface Row { id: string | null; player_id: string | null; entry_id: string | null; email: string | null; name: string; arabic_name: string | null; fixed: number | null; completed: number | null; approved_at: number | null; withdrawn: number | null; mailed: string | null; points: number | null; ms: number | null; right: number | null; first: number | null; place: number | null }
 
 /** Everyone of a quiz: who enrolled with an email, who played, and whom an admin added. */
 const PEOPLE = `WITH people AS (
@@ -52,7 +55,7 @@ const PEOPLE = `WITH people AS (
   UNION SELECT player_id, NULL, NULL FROM certificates WHERE round_id = ?1 AND player_id IS NOT NULL
   UNION SELECT NULL, entry_id, NULL FROM results WHERE round_id = ?1 AND player_id IS NULL AND name <> 'Deleted player'
   UNION SELECT NULL, NULL, id FROM certificates WHERE round_id = ?1 AND player_id IS NULL AND entry_id IS NULL)
-SELECT c.id, people.player_id, people.entry_id, COALESCE(players.email, c.email) AS email, COALESCE(c.name, r.name, players.name) AS name, c.fixed, c.completed, c.approved_at, c.withdrawn, c.mailed,
+SELECT c.id, people.player_id, people.entry_id, COALESCE(players.email, c.email) AS email, COALESCE(c.name, r.name, players.name) AS name, c.arabic_name, c.fixed, c.completed, c.approved_at, c.withdrawn, c.mailed,
   r.points, r.total_ms AS ms, r.right_count AS right, r.first, r.place
 FROM people LEFT JOIN players ON players.id = people.player_id
   LEFT JOIN certificates c ON c.id = COALESCE(people.cert, (SELECT id FROM certificates WHERE player_id = people.player_id AND +round_id = ?1), (SELECT id FROM certificates WHERE round_id = ?1 AND entry_id = people.entry_id))
@@ -62,7 +65,7 @@ const personOf = (row: Row, rules: Rules, questions: number, ahead: (one: Played
   const played = row.points === null ? null : { points: row.points, ms: row.ms!, right: row.right!, total: questions - row.first!, place: row.place };
   return {
     key: row.player_id ? `p:${row.player_id}` : row.entry_id ? `e:${row.entry_id}` : `c:${row.id}`,
-    id: row.id, playerId: row.player_id, entryId: row.entry_id, email: row.email, name: row.name, fixed: !!row.fixed, completed: !!row.completed, mailed: row.mailed, played, percent: played && percent(played),
+    id: row.id, playerId: row.player_id, entryId: row.entry_id, email: row.email, name: row.name, arabicName: row.arabic_name, fixed: !!row.fixed, completed: !!row.completed, mailed: row.mailed, played, percent: played && percent(played),
     certificate: verdict(rules, played, played ? ahead(played) : 0, { completed: !!row.completed, approved: row.approved_at !== null, withdrawn: !!row.withdrawn }),
   };
 };

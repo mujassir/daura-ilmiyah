@@ -2,7 +2,7 @@ import { readBank, writeBank } from "./bank.js";
 import { CHAPTERS } from "./book.js";
 import { watch } from "./live.js";
 import { certificateList } from "./certificates.js";
-import { busy, call, chip, city, confirm, dialog, empty, field, firstPage, fresh, get, guard, h, help, icon, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, segments, table, toast, until, when } from "./ui.js";
+import { busy, call, chip, city, confirm, dialog, empty, field, firstPage, fresh, get, guard, h, help, icon, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, save, segments, table, toast, until, when } from "./ui.js";
 import { FileProblem, readXlsx } from "./xlsx.js";
 
 const head = (title, text, ...buttons) => h("div.page-head", {}, h("div", {}, h("h1", {}, title), text && h("p", {}, text)), buttons);
@@ -522,13 +522,6 @@ export async function questions(box, _argument, current) {
     h("button.btn", { type: "button", disabled: !all.length, onclick: busy(async () => { save(await writeBank(all), `quiz-questions-${new Date().toLocaleDateString("en-CA")}.xlsx`); toast(`${many(all.length, "question")} exported: the whole bank.`); }) }, "Export to Excel"),
     h("button.btn.primary", { type: "button", onclick: () => edit(null, put) }, icon("plus", 16), "Add a question")), summary, list.element,
     h("p.after", {}, "Turn a question off if the schools differ on it. It stays here but is never drawn."));
-}
-
-/** Gives the browser a file to download. */
-function save(file, name) {
-  const link = h("a", { href: URL.createObjectURL(file), download: name });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 const KINDS = { problem: ["Problem", "bad"], change: ["Change", "warn"], new: ["New", "good"] };

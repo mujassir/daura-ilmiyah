@@ -304,6 +304,23 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
 80. Whoever came first, second or third first sees a green page with a party popper: "Masha'Allah! You came 1st" and "See the results". The first
     place gets the most confetti. It is there once, when the results are opened for the first time, never for an older quiz, and it does not wait for the
     certificate's approval. With reduced motion the confetti is still. (Chosen by the user from drawings on 31 December.)
+81. The association's certificate of attendance, beside the three of decision 73, which stay as they were. (Asked by the user on 31 December.)
+    - Only for people marked as having completed the course, with the mark that was there already. The service refuses everyone else, and refuses
+      all when one of several has no mark. Only an admin can download it, for one person or for all in one PDF; the apps do not know of it.
+    - The design is the association's own PDF and stays as it is, also its marks: "80 out of 100, Very Good" is printed in its picture and is the
+      same for everyone. Only the name is put in, in the place of the dots. (The user chose this over each player's own marks.) So this is the one
+      certificate that shows marks.
+    - The PDF has two signatures and a stamp, and this repository is public: an admin adds it to a quiz in the Certificates tab, and it is only in
+      the database (`attendance_designs`). Never commit it, or a picture of it. The tests use a made-up one.
+    - The page writes the names after the end of the PDF, so the design is kept byte for byte (`public/admin/attendance.js`). The browser draws
+      the letters in Amiri, the font of the design, bold and in the gold of the course's title (asked by the user) (`public/admin/fonts`, under the SIL Open Font License), and joins Arabic and Urdu ones rightly. Their places are made for this one design, so another PDF is refused.
+    - Both lines have the same name, unless an admin writes one in Arabic for the Arabic line. In the Arabic line
+      it starts right after the words before it (asked by the user); in the English one a short name stands in the middle. A longer one runs on past the dots, and
+      gets smaller letters only when there is no room left. (Assumed.)
+    - The dots beside a person open one form: the email, which cannot be changed, the English name and the Arabic name, with Save and Close. (Asked by
+      the user.) So the page no longer offers to take a certificate back (decision 73); the service still can, and one that was taken back can be given
+      back from the form.
+    - A certificate that was taken back (decision 73) does not take this one away; unmarking the course does. (Assumed.)
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in

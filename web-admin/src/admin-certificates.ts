@@ -1,7 +1,8 @@
 // The Certificates tab of a quiz in the admin page.
 
+import { arabicName, attendance, hasDesign, removeDesign, saveDesign } from "./attendance";
 import { nothing, show } from "./certificate-page";
-import { ensure, peopleOf, type Person, personIn, type Rules, rulesFor, said } from "./certificates";
+import { ensure, LONGEST_NAME, peopleOf, type Person, personIn, type Rules, rulesFor, said } from "./certificates";
 import { randomKey } from "./crypto";
 import { canSend, sendCertificate } from "./email";
 import type { Env } from "./env";
@@ -10,8 +11,6 @@ import { playerName } from "./names";
 import { findRound, type Round } from "./rounds";
 import { readSettings } from "./settings";
 
-/** Names on certificates may be whole names, so they can be longer than a player's. */
-export const LONGEST_NAME = 40;
 /** Emails sent for one press of the button. The page asks again until none are left. */
 const AT_ONCE = 25;
 interface Admin { id: string }
@@ -24,11 +23,11 @@ const about = (one: Person) => `${one.certificate!.kind}:${one.certificate!.resu
 const toMail = (one: Person) => one.email !== null && one.certificate?.state === "ready" && one.mailed !== about(one);
 
 async function list(env: Env, round: Round, rules: Rules): Promise<Response> {
-  const people = await peopleOf(env, round.id, rules);
+  const [people, design] = await Promise.all([peopleOf(env, round.id, rules), hasDesign(env, round.id)]);
   return json({
-    rules, finished: round.state === "finished", toMail: people.filter(toMail).length,
+    rules, design, finished: round.state === "finished", toMail: people.filter(toMail).length,
     people: people.map((one) => ({
-      key: one.key, name: one.name, email: one.email, completed: one.completed, place: one.played?.place ?? null, percent: one.percent, passed: one.percent === null ? null : one.percent >= rules.passMark && one.played!.right > 0,
+      key: one.key, name: one.name, arabicName: one.arabicName, email: one.email, completed: one.completed, place: one.played?.place ?? null, percent: one.percent, passed: one.percent === null ? null : one.percent >= rules.passMark && one.played!.right > 0,
       certificate: one.certificate, mailed: !!one.certificate && one.mailed === about(one), added: one.key.startsWith("c:"),
     })),
   });
@@ -43,7 +42,14 @@ export async function certificates(request: Request, env: Env, me: Admin, now: n
   if (method === "PUT" && path.length === 1) return saveRules(env, me, now, round, rules, await readJson(request));
   if (method !== "POST" || path.length !== 2) throw notFound();
   if (what === "mail") return mail(env, me, now, round, rules);
+  if (what === "design") {
+    const { pdf } = await readJson(request, 1536 * 1024);
+    await (pdf === null ? removeDesign(env, round.id) : saveDesign(env, round.id, pdf, now));
+    await log(env, me, now, pdf === null ? "Removed the attendance certificate of a quiz" : "Added the attendance certificate of a quiz").run();
+    return list(env, round, rules);
+  }
   const body = await readJson(request, 256 * 1024);
+  if (what === "attendance") return attendance(env, round.id, rules, await chosen(env, round, rules, body));
   if (what === "add") await add(env, me, now, round, body);
   else if (what === "remove") await remove(env, me, now, round, body);
   else if (what === "complete") {
@@ -57,8 +63,12 @@ export async function certificates(request: Request, env: Env, me: Admin, now: n
     if (typeof body.withdrawn !== "boolean") throw invalid("Choose whether the certificate is taken back.");
     await decide(env, me, now, round, await chosen(env, round, rules, body), "withdrawn = ?2", body.withdrawn ? 1 : 0, body.withdrawn ? "Took back the certificate of" : "Gave back the certificate of");
   } else if (what === "name") {
-    const name = playerName(body.name, LONGEST_NAME);
-    await decide(env, me, now, round, (await chosen(env, round, rules, body)).slice(0, 1), "fixed = 1, name = ?2", name, "Changed the name on the certificate of");
+    // Both are checked before one is saved.
+    const name = body.name === undefined ? null : playerName(body.name, LONGEST_NAME), arabic = body.arabicName === undefined ? null : arabicName(body.arabicName);
+    if (name === null && arabic === null) throw invalid("Enter a name.");
+    const person = (await chosen(env, round, rules, body)).slice(0, 1);
+    if (name !== null) await decide(env, me, now, round, person, "fixed = 1, name = ?2", name, "Changed the name on the certificate of");
+    if (arabic !== null) await decide(env, me, now, round, person, "arabic_name = NULLIF(?2, '')", arabic, "Changed the Arabic name on the certificate of");
   } else throw notFound();
   return list(env, round, rules);
 }
