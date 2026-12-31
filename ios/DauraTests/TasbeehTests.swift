@@ -41,6 +41,19 @@ final class TasbeehTests: XCTestCase {
         XCTAssertEqual(log.salahCount(by: me, on: day), 1)
     }
 
+    func testAzkar() {
+        log.toggle(.azkar(.evening, "protection"), by: me, on: day)
+        log.toggle(.azkar(.evening, "evening"), by: me, on: day)
+        XCTAssertTrue(log.isTicked(.azkar(.evening, "protection"), by: me, on: day))
+        XCTAssertFalse(log.isTicked(.azkar(.morning, "protection"), by: me, on: day))
+        XCTAssertEqual(log.azkarCount(.evening, by: me, on: day), 2)
+        XCTAssertEqual(log.azkarCount(.morning, by: me, on: day), 0)
+        // They are not counted with the others.
+        XCTAssertEqual(log.salahCount(by: me, on: day) + log.dailyCount(by: me, on: day), 0)
+        // Every dua of the set is in one of the two lists, and no other.
+        XCTAssertEqual(Set(Azkar.allCases.flatMap(\.duas)), Set(DuaLibrary.duas.duas(in: Azkar.set).map(\.id)))
+    }
+
     func testEachPersonAndDayApart() {
         let next = day.addingTimeInterval(86_400)
         log.toggle(.salah(.fajr), by: me, on: day)

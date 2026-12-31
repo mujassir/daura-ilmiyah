@@ -1,5 +1,6 @@
 package com.mujassir.daura.core.data.prayer
 
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -36,4 +37,17 @@ object Qibla {
 
     /** One of eight directions, such as "W". */
     fun compassPoint(bearing: Double): String = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[(bearing / 45).roundToInt().mod(8)]
+
+    /** Where to look for the sun when facing the Qibla: "ahead, 33° to the left". */
+    fun sunWords(bearing: Double, sun: SunPlace): String {
+        val turn = turn(sun.azimuth, bearing).roundToInt()
+        val side = if (turn > 0) "right" else "left"
+        return when (abs(turn)) {
+            in 0..7 -> "straight ahead"
+            in 8..79 -> "ahead, ${abs(turn)}° to the $side"
+            in 80..100 -> "on your $side"
+            in 101..172 -> "behind you, to the $side"
+            else -> "right behind you"
+        }
+    }
 }

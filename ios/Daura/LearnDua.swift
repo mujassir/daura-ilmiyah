@@ -582,6 +582,7 @@ private struct DuaSetView: View {
                     DuaName(group.name(in: book), isTitle: true, in: book).accessibilityAddTraits(.isHeader)
                     Text("\(duas.count) \(book.many) · \(read.count(duas)) read").font(.footnote).opacity(0.8)
                 }
+                if book == .duas, group == .set(Azkar.set) { AzkarToday() }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
                     ForEach(duas) { dua in
                         Button { place = DuaPlace(dua: dua.id, isQuranOnly: group == .quran) } label: {
@@ -882,5 +883,160 @@ private struct DuaPage: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Morning and evening azkar
+
+// The duas of the set "Morning and evening", to tick off each day. The ticks are kept with the tasbeeh.
+
+/// The two of a day, each with how many of its duas are ticked.
+struct AzkarCard: View {
+    var person: String
+    var day: Date
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Azkar.allCases) { azkar in
+                if azkar != Azkar.allCases.first { Divider().overlay(Palette.line) }
+                NavigationLink { AzkarView(azkar: azkar, day: day) } label: { row(azkar) }.buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func row(_ azkar: Azkar) -> some View {
+        let count = TasbeehLog.shared.azkarCount(azkar, by: person, on: day), all = azkar.duas.count
+        return HStack(spacing: 14) {
+            IconTile(symbol: azkar == .morning ? "sun.max.fill" : "moon.stars.fill", tint: azkar == .morning ? Palette.goldDeep : Palette.green, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(azkar.title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                Text("\(count) of \(all)").font(.footnote).foregroundStyle(Palette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if count == all { TickCircle(isOn: true, size: 28) }
+            Chevron()
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Today's two, on the page of their duas.
+private struct AzkarToday: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            AzkarCard(person: TasbeehLog.person, day: TrackedDay(now: context.date, place: .current(model), log: .shared).day)
+        }
+    }
+}
+
+/// The duas of one morning or evening, each with a tick.
+struct AzkarView: View {
+    let azkar: Azkar
+    let day: Date
+    @State private var place: DuaPlace?
+    @State private var pickReciter = false
+    private var log: TasbeehLog { .shared }
+
+    var body: some View {
+        let person = TasbeehLog.person
+        let duas = azkar.duas.compactMap { id in DuaLibrary.duas.duas.first { $0.id == id } }
+        let count = log.azkarCount(azkar, by: person, on: day)
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                HeroCard(patternOffset: CGSize(width: 180, height: -90)) {
+                    Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).opacity(0.88)
+                    Text(count == duas.count ? "All \(duas.count) said" : "\(count) of \(duas.count) said")
+                        .font(.title2.weight(.bold))
+                        .contentTransition(.numericText())
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(duas) { dua in
+                    let item = TasbeehLog.Item.azkar(azkar, dua.id)
+                    // A child's view keeps the earlier list of duas, so there they don't open the dua's own page.
+                    AzkarRow(dua: dua, isOn: log.isTicked(item, by: person, on: day), toggle: { log.toggle(item, by: person, on: day) },
+                             open: ChildStore.shared.only == nil ? { place = DuaPlace(dua: dua.id) } : nil)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .animation(.snappy, value: count)
+        }
+        .dauraScreen()
+        .navigationTitle(azkar.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu { DuaOptions(book: .duas, pickReciter: $pickReciter) } label: { Label("More", systemImage: "ellipsis") }
+            }
+        }
+        .modifier(DuaReciterSheet(isPresented: $pickReciter))
+        .navigationDestination(item: $place) { DuaPagesView(book: .duas, place: $0) }
+    }
+}
+
+/// A dua with its tick. `open` shows its own page, where it can be heard.
+private struct AzkarRow: View {
+    var dua: LearnDua
+    var isOn: Bool
+    var toggle: () -> Void
+    var open: (() -> Void)?
+    @AppStorage private var meaning: DuaMeaning
+    @AppStorage private var pronunciation: Bool
+
+    init(dua: LearnDua, isOn: Bool, toggle: @escaping () -> Void, open: (() -> Void)?) {
+        (self.dua, self.isOn, self.toggle, self.open) = (dua, isOn, toggle, open)
+        _meaning = AppStorage(wrappedValue: .standard, LearnBook.duas.meaning)
+        _pronunciation = AppStorage(wrappedValue: false, LearnBook.duas.pronunciation)
+    }
+
+    var body: some View {
+        let times = dua.lines.count == 1 ? dua.lines[0].times : nil
+        VStack(alignment: .leading, spacing: 10) {
+            Button(action: toggle) {
+                HStack(spacing: 14) {
+                    TickCircle(isOn: isOn, size: 30)
+                    DuaName(dua.title, in: .duas).foregroundStyle(Palette.ink)
+                    if let times { Badge(text: "\(times) times", tint: Palette.goldDeep).fixedSize() }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.selection, trigger: isOn)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(dua.title.en + (times.map { ", \($0) times" } ?? ""))
+            .accessibilityValue(isOn ? "Ticked" : "Not ticked")
+            .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { toggle() }
+            Divider().overlay(Palette.line)
+            ForEach(Array(dua.lines.enumerated()), id: \.offset) { _, line in
+                ArabicVerseText(line.ar, size: 26, relativeTo: .title2).foregroundStyle(Palette.ink)
+                if pronunciation {
+                    Text(line.tr).font(.subheadline.italic()).foregroundStyle(Palette.goldDeep).fixedSize(horizontal: false, vertical: true)
+                }
+                if meaning == .urdu {
+                    DuaUrdu(line.ur).foregroundStyle(Palette.muted)
+                } else {
+                    Text(meaning.of(line.meaning)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 8) {
+                Text(dua.source.joined(separator: ", ")).font(.footnote).foregroundStyle(Palette.muted)
+                Spacer(minLength: 0)
+                if let open {
+                    Button(action: open) { Text("Listen and more").font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Palette.green)
+                }
+            }
+        }
+        .card(padding: 14, radius: 18)
     }
 }

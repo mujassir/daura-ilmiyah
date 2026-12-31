@@ -30,6 +30,7 @@
 		23E139924637FD7308252859 /* QuizCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54649C1145CF499150EAC221 /* QuizCore.swift */; };
 		2408AF765174DCB89FD427B4 /* QuizDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398E24590E5D6F5A6063B69A /* QuizDemo.swift */; };
 		2489EF9264BEB9D9CDBA4839 /* learn-duas.json in Resources */ = {isa = PBXBuildFile; fileRef = F737AB0ED092851CDE180A44 /* learn-duas.json */; };
+		454E4A0471277EABC41EEB28 /* qibla-land.json in Resources */ = {isa = PBXBuildFile; fileRef = 773B68D81737BCBEC45F4D83 /* qibla-land.json */; };
 		24A1EBE2740F6E5E026870F7 /* SalahProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6709E8DD742D246E5988E8BB /* SalahProgress.swift */; };
 		24C7A4530A516AC7B31738F0 /* QuizLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC2B6471FF3E9E91B8FC7DB4 /* QuizLive.swift */; };
 		2723FBFB7CEA40D19378F519 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40F209D80FBC261780D74691 /* Theme.swift */; };
@@ -40,6 +41,7 @@
 		2A152B6DE744FC809BBF5021 /* HadithBookViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F2A4AA220924761E2573B4B /* HadithBookViews.swift */; };
 		2A4822A0194FC0BAEC587E6F /* SiriIntentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1821DBF139ADF46647F46B6 /* SiriIntentsTests.swift */; };
 		2D35C12C4D53D5F6AE08B857 /* TasbeehTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75349B86B46083C58F00ED84 /* TasbeehTests.swift */; };
+		059470795899B3459289B5ED /* QiblaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BB83185A25883215C1F933 /* QiblaTests.swift */; };
 		2B642262F64F66907AE9907D /* QuranLessonVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9044B17A85D2E12E8DFF6A51 /* QuranLessonVideo.swift */; };
 		2BB4A81678518BE008577520 /* QuranLessons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C6D1171C00AB0B09AD9F609 /* QuranLessons.swift */; };
 		2CD59AE7F51BD9300DDBC594 /* ArabicReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2B8A7E8E767CCB83160D55E /* ArabicReport.swift */; };
@@ -200,6 +202,7 @@
 		B919CCF9973CDBB22BC3D7AD /* TazkiyahStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A279334BE88A28EFF0179674 /* TazkiyahStore.swift */; };
 		BB35704844328D6D8DEDE6B7 /* FamilyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D4B4E75AC4263E59D7D42F4 /* FamilyApp.swift */; };
 		BB8B1B84B84196AABA9A09BD /* SurahSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */; };
+		7D3612928C2CCF579C240925 /* QiblaMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E75EACD357FBDB2D30A840E /* QiblaMap.swift */; };
 		BBEB812EC1568844F8EE4D86 /* FamilySync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3721E44BF0CB7F7C62984714 /* FamilySync.swift */; };
 		BC5F50E31909CFADCA2ED1D3 /* QaidaTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2710A019CC7B5FC56FE043 /* QaidaTrackView.swift */; };
 		BD67675941DB11096F93DDB4 /* learn-hadith.json in Resources */ = {isa = PBXBuildFile; fileRef = 0175B63A258217249EB8DA56 /* learn-hadith.json */; };
@@ -517,6 +520,7 @@
 		C62AD39A2E363E913D29C17A /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		C6478A2BC56D5CC83E42EEC2 /* recite-model */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "recite-model"; path = "Daura/Resources/recite-model"; sourceTree = SOURCE_ROOT; };
 		CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurahSearch.swift; sourceTree = "<group>"; };
+		6E75EACD357FBDB2D30A840E /* QiblaMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QiblaMap.swift; sourceTree = "<group>"; };
 		CADAAA04AB599FEA2B55E486 /* translator-35.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "translator-35.jpg"; sourceTree = "<group>"; };
 		CC5790D86B0190D08BBBB47F /* Praise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Praise.swift; sourceTree = "<group>"; };
 		CC7224CA3497C47495EF4BF2 /* QuranViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranViews.swift; sourceTree = "<group>"; };
@@ -544,6 +548,7 @@
 		E05B837C970E5C24AED4DF18 /* SharePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePhoto.swift; sourceTree = "<group>"; };
 		E1821DBF139ADF46647F46B6 /* SiriIntentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriIntentsTests.swift; sourceTree = "<group>"; };
 		75349B86B46083C58F00ED84 /* TasbeehTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasbeehTests.swift; sourceTree = "<group>"; };
+		20BB83185A25883215C1F933 /* QiblaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QiblaTests.swift; sourceTree = "<group>"; };
 		E1C9A8F61655F8C17208BD4F /* DauraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DauraApp.swift; sourceTree = "<group>"; };
 		E257CC3EFB2A3286B2681D9A /* 25.webp */ = {isa = PBXFileReference; path = 25.webp; sourceTree = "<group>"; };
 		E3189AF288F6261E19289290 /* 21.webp */ = {isa = PBXFileReference; path = 21.webp; sourceTree = "<group>"; };
@@ -567,6 +572,7 @@
 		F5FD54DB42DCDCD8C2A8E24C /* AyahFinderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AyahFinderTests.swift; sourceTree = "<group>"; };
 		F6901DC85B1DC59D06345A78 /* LineTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineTurn.swift; sourceTree = "<group>"; };
 		F737AB0ED092851CDE180A44 /* learn-duas.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "learn-duas.json"; sourceTree = "<group>"; };
+		773B68D81737BCBEC45F4D83 /* qibla-land.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "qibla-land.json"; sourceTree = "<group>"; };
 		F7D175A5659143AEB23D39E9 /* 31.webp */ = {isa = PBXFileReference; path = 31.webp; sourceTree = "<group>"; };
 		F7D1E8DF1B2AEAA39EA2DEBF /* 32.webp */ = {isa = PBXFileReference; path = 32.webp; sourceTree = "<group>"; };
 		F9196865C86459807AA1589C /* reciter-times */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "reciter-times"; path = "Daura/Resources/reciter-times"; sourceTree = SOURCE_ROOT; };
@@ -623,6 +629,7 @@
 				1B3F8859C0DE819FFCC75DA3 /* QuizTests.swift */,
 				E1821DBF139ADF46647F46B6 /* SiriIntentsTests.swift */,
 				75349B86B46083C58F00ED84 /* TasbeehTests.swift */,
+				20BB83185A25883215C1F933 /* QiblaTests.swift */,
 				A0330E57B43035E18F379979 /* TazkiyahTests.swift */,
 			);
 			path = DauraTests;
@@ -786,6 +793,7 @@
 				A3894AF0127E1E6220EE7C34 /* SpeechListener.swift */,
 				44C002741B2A6B7870DB4D1F /* SupportLanguage.swift */,
 				CA3801945E2C958D3F1BA7F7 /* SurahSearch.swift */,
+				6E75EACD357FBDB2D30A840E /* QiblaMap.swift */,
 				88704FCA1E252DA448A32E47 /* Tajweed.swift */,
 				81C07C8542C9655421BB09FA /* TajweedColours.swift */,
 				A714379A90BD57BE4E41B8A2 /* TajweedUrdu.swift */,
@@ -848,6 +856,7 @@
 				5649D07A1C2D25ADE40D98F3 /* IndoPakNastaleeq.ttf */,
 				E59E75C083296A3D1BCDC9F8 /* islam-basics-license.txt */,
 				F737AB0ED092851CDE180A44 /* learn-duas.json */,
+				773B68D81737BCBEC45F4D83 /* qibla-land.json */,
 				0175B63A258217249EB8DA56 /* learn-hadith.json */,
 				3DA24445870C7128A318DC65 /* mushaf-15.json */,
 				74CE3CFBF32C12CD91D10B99 /* mushaf-16.json */,
@@ -1160,6 +1169,7 @@
 				9224819983DF93B218171012 /* duas.json in Resources */,
 				8E9128DCD970FB51218A64E0 /* islam-basics-license.txt in Resources */,
 				2489EF9264BEB9D9CDBA4839 /* learn-duas.json in Resources */,
+				454E4A0471277EABC41EEB28 /* qibla-land.json in Resources */,
 				D0AA48D3BE501C635DD16E89 /* learn-hadith.json in Resources */,
 				B38097F1082807E2E891F8DA /* mushaf-15.json in Resources */,
 				C748017761640F2DD587ACF5 /* mushaf-16.json in Resources */,
@@ -1352,6 +1362,7 @@
 				75EDF49BDEF31E0A2E3E65D4 /* SpeechListener.swift in Sources */,
 				F7AF543B793E75FEC6303CA7 /* SupportLanguage.swift in Sources */,
 				BB8B1B84B84196AABA9A09BD /* SurahSearch.swift in Sources */,
+				7D3612928C2CCF579C240925 /* QiblaMap.swift in Sources */,
 				76A28FCDA6F492A3D585AA68 /* Tajweed.swift in Sources */,
 				6F1557ABF8B9C0E50DE328B3 /* TajweedColours.swift in Sources */,
 				5C7974E7484A4B78EF5DA1A0 /* TajweedUrdu.swift in Sources */,
@@ -1396,6 +1407,7 @@
 				5B176CFC2699C163B3C8482B /* QuizTests.swift in Sources */,
 				2A4822A0194FC0BAEC587E6F /* SiriIntentsTests.swift in Sources */,
 				2D35C12C4D53D5F6AE08B857 /* TasbeehTests.swift in Sources */,
+				059470795899B3459289B5ED /* QiblaTests.swift in Sources */,
 				DC01F5F8C7865445E129B655 /* TazkiyahTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

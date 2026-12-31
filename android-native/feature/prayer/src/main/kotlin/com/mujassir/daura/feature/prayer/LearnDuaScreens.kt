@@ -114,7 +114,7 @@ import kotlinx.coroutines.launch
 
 /** The menu with the options that every screen has. [first] and [last]: the screen's own entries. */
 @Composable
-private fun DuaMenu(model: LearnBookModel, first: @Composable (close: () -> Unit) -> Unit = {}, last: @Composable (close: () -> Unit) -> Unit = {}) {
+internal fun DuaMenu(model: LearnBookModel, first: @Composable (close: () -> Unit) -> Unit = {}, last: @Composable (close: () -> Unit) -> Unit = {}) {
     var isOpen by remember { mutableStateOf(false) }
     var reciters by rememberSaveable { mutableStateOf(false) }
     val options by model.options.collectAsStateWithLifecycle()
@@ -264,7 +264,7 @@ private fun Cover(duas: LearnDuas, options: DuaOptions, read: SalahRead, book: L
 // A set
 
 @Composable
-fun LearnDuaSetScreen(set: String, onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookModel = hiltViewModel<LearnDuaModel>()) {
+fun LearnDuaSetScreen(set: String, onBack: () -> Unit, onOpen: (Any) -> Unit, model: LearnBookModel = hiltViewModel<LearnDuaModel>(), /** Under the name of the set. */ extra: (@Composable () -> Unit)? = null) {
     val duas by model.duas.collectAsStateWithLifecycle()
     val options by model.options.collectAsStateWithLifecycle()
     val read by model.read.collectAsStateWithLifecycle()
@@ -290,6 +290,7 @@ fun LearnDuaSetScreen(set: String, onBack: () -> Unit, onOpen: (Any) -> Unit, mo
                         Text((if (model.book == LearnBook.Duas) count(shown.size, "dua") else "${shown.size} hadith") + " · $done read", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
                     }
                 }
+                if (extra != null) item("extra") { extra() }
                 cards(shown, columns) { dua, modifier -> DuaCard(dua, duas, options.language, read, current, model.book, modifier) { onOpen(model.book.route(dua.id, set == LearnDuas.QURAN)) } }
             }
         }

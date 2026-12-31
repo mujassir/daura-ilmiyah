@@ -11,6 +11,7 @@ import com.mujassir.daura.core.data.family.FakeService
 import com.mujassir.daura.core.data.family.Phone
 import com.mujassir.daura.core.data.json.key
 import com.mujassir.daura.core.data.people.Who
+import com.mujassir.daura.core.data.prayer.Azkar
 import com.mujassir.daura.core.data.prayer.Dhikr
 import com.mujassir.daura.core.data.prayer.PrayerKind
 import com.mujassir.daura.core.data.prayer.TasbeehHistory
@@ -130,6 +131,26 @@ class TasbeehLogTest {
         db.prayers().deleteAll("child")
         db.openHelper.readableDatabase.query("SELECT (SELECT count(*) FROM tasbeeh_log WHERE person = 'child') + (SELECT count(*) FROM tasbeeh_ticks WHERE person = 'child')").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
         db.close()
+    }
+
+    @Test fun `morning and evening azkar are ticked apart`() {
+        val evening = TasbeehItem.Dua(Azkar.Evening, "protection")
+        runBlocking { log.toggle(me, evening, day); log.toggle(me, TasbeehItem.Dua(Azkar.Evening, "evening"), day) }
+        assertTrue(history().isTicked(evening, day))
+        assertFalse(history().isTicked(TasbeehItem.Dua(Azkar.Morning, "protection"), day))
+        assertEquals(2, history().azkar(Azkar.Evening, day))
+        assertEquals(0, history().azkar(Azkar.Morning, day))
+        assertEquals(0, history().azkar(Azkar.Evening, day.plusDays(1)))
+        // They are not counted with the others.
+        assertEquals(0, history().salah(day) + history().daily(day))
+    }
+
+    @Test fun `the azkar are all in Duas, and the same as in the iPhone app`() {
+        val duas = Json.parseToJsonElement(File("../../../ios/Daura/Resources/learn-duas.json").readText()).jsonObject.getValue("duas").jsonArray
+            .filter { it.jsonObject.getValue("set").jsonPrimitive.content == Azkar.SET }.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        assertEquals(duas.toSet(), Azkar.entries.flatMap { it.duas }.toSet())
+        val ios = File("../../../ios/Daura/TasbeehLog.swift").readText()
+        for (azkar in Azkar.entries) assertTrue(azkar.title, azkar.duas.joinToString(", ", "[", "]") { "\"$it\"" } in ios)
     }
 
     @Test fun `the same dhikr as in the iPhone app`() {

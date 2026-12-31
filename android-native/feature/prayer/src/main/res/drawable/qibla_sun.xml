@@ -1,0 +1,8 @@
+<!-- Made by ios/tools/qibla_art.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="46dp" android:height="46dp" android:viewportWidth="46" android:viewportHeight="46">
+    <group android:translateX="23" android:translateY="23">
+        <path android:pathData="M0.00,-14.00L0.00,-20.00M9.90,-9.90L14.14,-14.14M14.00,-0.00L20.00,-0.00M9.90,9.90L14.14,14.14M0.00,14.00L0.00,20.00M-9.90,9.90L-14.14,14.14M-14.00,0.00L-20.00,0.00M-9.90,-9.90L-14.14,-14.14" android:strokeColor="#E8961E" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M-11,0.0A11,11 0 1 1 11,0.0A11,11 0 1 1 -11,0.0Z" android:fillColor="#F6B73C" />
+    </group>
+</vector>

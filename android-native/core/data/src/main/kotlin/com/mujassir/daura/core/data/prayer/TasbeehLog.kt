@@ -39,12 +39,29 @@ enum class Dhikr(
     }
 }
 
+/**
+ * The duas said every morning and every evening, in the order to say them. [duas] are ids of the set "Morning and evening"
+ * of Duas, where their words, meanings and sources are. The same lists are in the iPhone app (TasbeehLog.swift).
+ */
+enum class Azkar(/** Kept with the ticks, so it never changes. */ val key: String, val title: String, val duas: List<String>) {
+    Morning("morning", "Morning azkar", listOf("morning", "day-begins", "best-forgiveness", "protection", "health", "as-many-as-creation", "hundred-tasbih")),
+    /** Without "day-begins", whose words are for the morning, and "as-many-as-creation", which is only for the morning. */
+    Evening("evening", "Evening azkar", listOf("evening", "best-forgiveness", "protection", "health", "hundred-tasbih"));
+
+    companion object {
+        /** The set of Duas that they are all from. */
+        const val SET = "morning"
+    }
+}
+
 /** One thing to tick off. [mark] is what is kept, as in the iPhone app. */
 sealed interface TasbeehItem {
     val mark: String
 
     data class AfterSalah(val kind: PrayerKind) : TasbeehItem { override val mark get() = "salah.${kind.key}" }
     data class Daily(val dhikr: Dhikr) : TasbeehItem { override val mark get() = dhikr.id }
+    /** [dua]: its id. Many are said both in the morning and in the evening, each with a tick of its own. */
+    data class Dua(val azkar: Azkar, val dua: String) : TasbeehItem { override val mark get() = "azkar.${azkar.key}.$dua" }
 }
 
 /** What one person ticked on each day. */
@@ -55,6 +72,8 @@ data class TasbeehHistory(private val days: Map<LocalDate, Set<String>> = emptyM
     /** After how many of the day's five salah the tasbeeh were said. */
     fun salah(day: LocalDate) = PrayerKind.daily.count { isTicked(it, day) }
     fun daily(day: LocalDate) = Dhikr.daily.count { isTicked(it, day) }
+    /** How many of the morning's or the evening's duas were said. */
+    fun azkar(azkar: Azkar, day: LocalDate) = azkar.duas.count { isTicked(TasbeehItem.Dua(azkar, it), day) }
 }
 
 /**
