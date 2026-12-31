@@ -16,7 +16,7 @@ leaves it the height of the screen. Share, Save to Photos and Share Text are at 
 |---|---|---|
 | Layout: shape | Vertical 9:16, horizontal 16:9, square, portrait 4:5 | Vertical |
 | Layout: style | Full photo, photo and panel, framed page, plain (below) | Full photo |
-| Background | A photo from the library below, a plain colour or pattern, or the user's own picture | By the time of day (below) |
+| Background | A photo from the library below, a plain colour or pattern, or the user's own picture. For a video also a moving one | By the time of day (below) |
 | Shade | How strong the layer between photo and text is, and blur | Just dark enough to read the text |
 | Text size | One slider for the Arabic, one for the translation | Auto, to fit the card |
 | Arabic font | The app's own list (`ArabicFont`) | The font chosen in the app |
@@ -76,8 +76,10 @@ do not copy them into the app: they are Apple's.
 An ayah, or a dua from the Qur'an, can also be shared as a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
 **Picture | Video** is beside the card, for a whole ayah and for the 54 duas of Learn that are from the Qur'an. It always opens as a picture. Hadith, other duas and the verse of the day have no video.
 
-- **The card is the picture's:** the same layout, style, background, fonts, sizes and translation, and a still background. The one line more is the
+- **The card is the picture's:** the same layout, style, background, fonts, sizes and translation. The one line more is the
   reciter's name, "Recited by …", which is not in Share Text.
+- **Moving backgrounds:** eleven clips of sky, birds and stars, under Moving in the Background tab and after the photos in All ([below](#the-moving-backgrounds)).
+  One takes the photo's place on the card, in every style that has a photo. A picture has the photo that was chosen last.
 - **On the card's lower edge:** Play and the length, which are not in the video. They are at the top where the words are at the bottom, and under the card where there is room.
 - **The Audio tab** has the reciter, Translation Audio and the translator. The reciter is the app's until another is chosen here, which does not change the app's.
   It shows the reciter's photo and opens the readers' own list. The translator is chosen the same way.
@@ -96,7 +98,7 @@ An ayah, or a dua from the Qur'an, can also be shared as a short video with the 
   While it is Yes, the translation cannot be turned off or changed in the Text tab. Duas have no such option.
   While it is read, all of it has the colour of the word being recited, as its recordings do not tell when each word is said. Mark Each Word turns off both.
 - **Share and Save to Photos** make the video, once: it is kept until a choice changes. It can be stopped at any time, which leaves no file.
-- **Made on the device** and sent nowhere: 15 pictures a second, H.264 and AAC, in an MP4 file.
+- **Made on the device** and sent nowhere: 15 pictures a second, or 24 with a moving background, H.264 and AAC, in an MP4 file.
 
 | Shape | Pixels |
 |---|---|
@@ -165,6 +167,18 @@ Read on 26 December 2026 from each site's own page. This is not legal advice.
 - They are made by `tools/share_photos.py`, and take 3.7 MB. `photos.json` beside them is the record of each, with its group and where its subject is.
 - The app works out the shade itself, for the user's own photo too: it finds the brightest spot behind the text, and darkens that part until every
   text colour has a contrast of at least 4.5 to 1. The slider can only make it stronger.
+
+## The moving backgrounds
+
+Blue Sky, Moonlit Clouds, White Clouds, Red Sunset, Misty Morning, Over the Sea, Moonlit Flight, Great Flock, Deep Night, Shooting Stars and Star Trails. Each is a clip of
+16 or 20 seconds that ends where it begins, so it goes round without a seam for as long as the video is, and runs on from ayah to ayah.
+
+- **Drawn by our own code,** not filmed: there is nothing to license, and no person or place in them. The scenes are in `tools/share_loops.html`, and `tools/share_loops.mjs` makes the files from them.
+- **In the app,** in `Resources/share-loops`, for both apps: vertical (720 × 1280) and horizontal (1280 × 720), 24 pictures a second, HEVC, without sound. All of them take 30 MB. `loops.json` has their names and order.
+- **The shade** is worked out from the brightest each spot ever is (`-light.png`, measured when the clip is made), so that the text can be read all the way through. The birds and stars that pass are part of that.
+- **In the preview** the clip plays behind the card. With Reduce Motion, or Android's animations turned off, its first picture is shown there; the video that is made moves all the same.
+- **Blur** is not offered for them.
+- **Later** they may be fetched when they are chosen, and not come with the app.
 
 ## On Android
 

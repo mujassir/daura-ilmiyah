@@ -206,6 +206,30 @@ struct QaidaCameraPreview: UIViewRepresentable {
     }
 }
 
+/// Reads a clip round and round, for drawing behind the slides of a video.
+final class QaidaClipLoop {
+    let url: URL
+    /// In pixels.
+    let size: CGSize
+    private let seconds: Double
+    private var turn = 0
+    private var frames: QaidaClipFrames
+
+    init?(_ url: URL) async {
+        guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+              let (range, size) = try? await track.load(.timeRange, .naturalSize), range.duration.seconds > 0, let frames = await QaidaClipFrames(url) else { return nil }
+        (self.url, self.size, self.frames, seconds) = (url, size, frames, range.duration.seconds)
+    }
+
+    /// Times must not go back.
+    func image(at time: Double) async -> CGImage? {
+        // A little on, so that no rounding gives the picture before.
+        let now = time + 0.005, round = Int(now / seconds)
+        if round != turn, let again = await QaidaClipFrames(url) { (frames, turn) = (again, round) }
+        return frames.image(at: now - Double(turn) * seconds)
+    }
+}
+
 /// Reads a clip's pictures in order, for drawing into the shared video.
 final class QaidaClipFrames {
     private let reader: AVAssetReader

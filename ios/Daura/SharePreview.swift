@@ -230,6 +230,8 @@ struct ShareLook: Codable, Equatable {
     var reciter: Int?
     private var marks: Bool?
     private var reads: Bool?
+    /// The clip behind it, in place of the photo; nil for none. A picture has the photo.
+    var movingID: String?
 
     private static let key = "share.look"
 
@@ -297,7 +299,21 @@ struct ShareLook: Codable, Equatable {
         get { marks ?? true }
         set { marks = newValue }
     }
-    var photo: SharePhoto? { SharePhoto.find(photoID) ?? SharePhoto.library.first }
+    /// The clip of a video, or the photo.
+    var photo: SharePhoto? { moving ?? SharePhoto.find(photoID) ?? SharePhoto.library.first }
+    var moving: SharePhoto? { movingID.flatMap { id in SharePhoto.loops.first { $0.id == id } } }
+
+    /// As it is on the card of a video, or of a picture.
+    func shown(isVideo: Bool) -> ShareLook {
+        var look = self
+        if !isVideo { look.movingID = nil }
+        return look
+    }
+
+    /// The photo stays chosen under a clip, for a picture.
+    mutating func choose(_ photo: SharePhoto) {
+        if photo.isMoving { movingID = photo.id } else { (photoID, movingID) = (photo.id, nil) }
+    }
 
     /// The ground the text is on.
     var isLight: Bool {
@@ -374,13 +390,14 @@ struct ShareCard: View {
     var marked: Range<Int>?
     /// The translation is in that colour, while it is read aloud.
     var marksMeaning = false
+    var motion = ShareMotion.still
 
     private var size: CGSize { look.shape.size }
     private var words: some View { ShareCardWords(content: content, look: look, scale: fit.scale, marked: marked, marksMeaning: marksMeaning) }
 
     var body: some View {
         // In overlays, so that nothing on the card can make it larger.
-        Color.black
+        (motion == .clear ? Color.clear : Color.black)
             .frame(width: size.width, height: size.height)
             .overlay {
                 switch look.style {
@@ -395,6 +412,20 @@ struct ShareCard: View {
             .environment(\.colorScheme, .light)
             .environment(\.dynamicTypeSize, .large)
             .environment(\.layoutDirection, .leftToRight)
+    }
+
+    /// Where the photo is, in points from the upper left, and how far down its subject should be. nil on a plain card.
+    static func space(_ look: ShareLook, fit: ShareFit) -> (area: CGRect, subject: Double)? {
+        let size = look.shape.size
+        switch look.style {
+        // What the photo is of goes where the text is not.
+        case .photo, .page: return (CGRect(origin: .zero, size: size), look.textPlace == .bottom ? 1 - photoSubject : photoSubject)
+        case .panel where look.isSideBySide: return (CGRect(x: 0, y: 0, width: ShareLook.sidePhoto, height: size.height), 0.6)
+        case .panel:
+            let height = max(size.height - fit.height - around(look), leastPhoto(look.shape))
+            return (CGRect(x: 0, y: look.textPlace == .top ? size.height - height : 0, width: size.width, height: height), 0.6)
+        case .plain: return nil
+        }
     }
 
     private var plain: some View {
@@ -416,9 +447,7 @@ struct ShareCard: View {
 
     /// The text over a part of it, and the shade no darker or longer than it needs.
     @ViewBuilder private var photo: some View {
-        if let photo = look.photo {
-            // What the photo is of goes where the text is not.
-            let subject = look.textPlace == .bottom ? 1 - Self.photoSubject : Self.photoSubject
+        if let photo = look.photo, let subject = Self.space(look, fit: fit)?.subject {
             let light = photo.light(in: size, subject: subject)
             let least = Self.photoTop(look.shape), room = size.height - fit.height
             let top = switch look.textPlace {
@@ -432,7 +461,7 @@ struct ShareCard: View {
             // Over the words it is even, and up to the edge they are at; then it fades, as far as there is room.
             let begin = look.textPlace == .top ? 0 : max((top - 10) / size.height, 0), before = max(begin - 0.16, 0)
             let solid = look.textPlace == .bottom ? 1 : min((end + 10) / size.height, 1), faded = min(solid + 0.16, 1)
-            SharePhotoFill(photo: photo, size: size, subject: subject, blur: look.blur)
+            SharePhotoFill(photo: photo, size: size, subject: subject, blur: look.blur, motion: motion)
                 .overlay {
                     LinearGradient(stops: [.init(color: .black.opacity(begin > 0 ? rest : upper), location: 0), .init(color: .black.opacity(begin > 0 ? rest : upper), location: before),
                                            .init(color: .black.opacity(upper), location: begin), .init(color: .black.opacity(upper), location: solid),
@@ -447,21 +476,21 @@ struct ShareCard: View {
 
     @ViewBuilder private var panel: some View {
         let paper = ShareBackground.cream.color
-        if let photo = look.photo {
+        if let photo = look.photo, let (area, subject) = Self.space(look, fit: fit) {
+            let picture = SharePhotoFill(photo: photo, size: area.size, subject: subject, motion: motion)
             if look.isSideBySide {
                 HStack(spacing: 0) {
-                    SharePhotoFill(photo: photo, size: CGSize(width: ShareLook.sidePhoto, height: size.height), subject: 0.6)
+                    picture
                     look.accent.frame(width: 2)
                     paper.overlay { placed(words, margin: 26) }
                 }
             } else {
-                let height = max(size.height - fit.height - Self.around(look), Self.leastPhoto(look.shape))
                 VStack(spacing: 0) {
                     if look.textPlace == .top {
                         paper.overlay { words }
                         look.accent.frame(height: 2)
                     }
-                    SharePhotoFill(photo: photo, size: CGSize(width: size.width, height: height), subject: 0.6)
+                    picture
                     if look.textPlace != .top {
                         look.accent.frame(height: 2)
                         paper.overlay { words }
@@ -472,8 +501,8 @@ struct ShareCard: View {
     }
 
     @ViewBuilder private var page: some View {
-        if let photo = look.photo {
-            SharePhotoFill(photo: photo, size: size, subject: look.textPlace == .bottom ? 1 - Self.photoSubject : Self.photoSubject, blur: look.blur)
+        if let photo = look.photo, let subject = Self.space(look, fit: fit)?.subject {
+            SharePhotoFill(photo: photo, size: size, subject: subject, blur: look.blur, motion: motion)
                 .overlay {
                     placed(words.padding(.vertical, 28).background {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white)
@@ -680,6 +709,7 @@ struct SharePreview: View {
     @AppStorage("quran.translation") private var appTranslation = 20
     @AppStorage(SupportLanguage.key) private var support = SupportLanguage.english
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Which backgrounds are open to choose from.
     @State private var group: Group
     @State private var own = SharePhoto.own
@@ -690,7 +720,7 @@ struct SharePreview: View {
     /// An iPad's page has room for more of the options under the card.
     @State private var isTall = false
 
-    private enum Group: String, CaseIterable { case all = "All", sky = "Sky", nature = "Nature", plain = "Plain" }
+    private enum Group: String, CaseIterable { case all = "All", moving = "Moving", sky = "Sky", nature = "Nature", plain = "Plain" }
 
     init(piece: SharePiece) {
         self.piece = piece
@@ -713,6 +743,9 @@ struct SharePreview: View {
         let wanted = look.language(support)
         return piece.languages.contains(wanted) ? wanted : piece.languages.first ?? .english
     }
+
+    /// The look of what is made now. Only a video has a moving background.
+    private var shown: ShareLook { look.shown(isVideo: film.isOn) }
 
     private var reciter: MushafReciter { .find(look.reciter ?? MushafAudio.shared.reciterID) }
 
@@ -817,7 +850,10 @@ struct SharePreview: View {
         .onChange(of: look) { film.stop(); look.save(); fit() }
         .onChange(of: film.isOn ? film.count : 0) { fit() }
         // Whose voice it has is the first thing to choose for a video.
-        .onChange(of: film.isOn) { if film.isOn { tab = .audio } else if tab == .audio { tab = .text } }
+        .onChange(of: film.isOn) {
+            if film.isOn { tab = .audio } else if tab == .audio { tab = .text }
+            if !film.isOn, group == .moving { group = .all }
+        }
         .task(id: film.isOn ? "\(reciter.id)-\(attempt)" : "") {
             guard film.isOn else { return }
             await MushafModel.shared.loadText() // a dua is also opened where no mushaf was
@@ -873,10 +909,10 @@ struct SharePreview: View {
         return VStack(spacing: 10) {
             // While it is heard, the ayah and the word being said.
             let cards = cards, page = film.place?.page ?? 0, word = film.place?.word ?? 0
-            ShareCard(content: cards.indices.contains(page) ? cards[page] : content, look: look,
+            ShareCard(content: cards.indices.contains(page) ? cards[page] : content, look: shown,
                       fit: (page > 0 && fits.indices.contains(page) ? fits[page] : fitted) ?? ShareFit(scale: look.shape.smallest, height: size.height),
                       marked: word > 0 && look.marksWords && lettered.indices.contains(page) ? lettered[page].letters(word) : nil,
-                      marksMeaning: word == ShareVideoPlan.meaning && look.marksWords)
+                      marksMeaning: word == ShareVideoPlan.meaning && look.marksWords, motion: reduceMotion ? .still : .playing)
                 .scaleEffect(fit)
                 .frame(width: size.width * fit, height: size.height * fit)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1134,9 +1170,9 @@ struct SharePreview: View {
     private var background: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                ForEach(Group.allCases, id: \.self) { one in
+                ForEach(Group.allCases.filter { $0 != .moving || film.isOn }, id: \.self) { one in
                     Button(one.rawValue) { group = one }
-                        .font(.footnote.weight(group == one ? .semibold : .regular))
+                        .font(.footnote.weight(group == one ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(group == one ? Color.white : Palette.ink)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background(group == one ? Palette.greenDeep : Palette.card, in: Capsule())
@@ -1160,21 +1196,21 @@ struct SharePreview: View {
                     HStack(spacing: 10) {
                         yours.frame(width: 76)
                         ForEach(photos) { photo in
-                            tile(photo.name, isOn: look.style != .plain && look.photo == photo) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
+                            tile(photo.name, isOn: look.style != .plain && shown.photo == photo) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
                         }
                     }
                 }
                 if look.style == .photo { slider("Shade", $look.shade, in: 0...1, step: 0.1) }
-                if look.style == .photo || look.style == .page { slider("Blur", $look.blur, in: 0...12, step: 1) }
+                if look.style == .photo || look.style == .page, shown.moving == nil { slider("Blur", $look.blur, in: 0...12, step: 1) }
             }
         }
     }
 
-    private var photos: [SharePhoto] { SharePhoto.library.filter { group == .all || $0.group?.rawValue == group.rawValue.lowercased() } }
+    private var photos: [SharePhoto] { (film.isOn ? SharePhoto.library + SharePhoto.loops : SharePhoto.library).filter { group == .all || $0.group?.rawValue == group.rawValue.lowercased() } }
 
     /// The user's own photo. Tapping it again picks another.
     private var yours: some View {
-        let isOn = look.style != .plain && own != nil && look.photo == own
+        let isOn = look.style != .plain && own != nil && shown.photo == own
         return tile("Your Photo", isOn: isOn) {
             if let own, !isOn { use(own) } else { isPicking = true }
         } picture: {
@@ -1208,7 +1244,7 @@ struct SharePreview: View {
                     .overlay(alignment: .topTrailing) {
                         if isOn { Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Palette.green).padding(6) }
                     }
-                Text(name).font(.caption.weight(isOn ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(name).font(.caption.weight(isOn ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
             .contentShape(Rectangle())
         }
@@ -1350,7 +1386,7 @@ struct SharePreview: View {
     }
 
     private func use(_ photo: SharePhoto) {
-        look.photoID = photo.id
+        look.choose(photo)
         if look.style == .plain { look.style = .photo }
     }
 
@@ -1402,7 +1438,7 @@ struct SharePreview: View {
     }
 
     private func picture() -> UIImage? {
-        guard let fitted, let picture = ShareCard.picture(content, look, fit: fitted) else {
+        guard let fitted, let picture = ShareCard.picture(content, shown, fit: fitted) else {
             problem = .picture
             return nil
         }
@@ -1412,7 +1448,7 @@ struct SharePreview: View {
     /// Makes the video of exactly what is chosen now, unless it is there already.
     private func make(_ then: @escaping @MainActor (URL) async -> Void) {
         guard let text = MushafModel.shared.text else { return }
-        film.make(.init(cards: cards, look: look, reciter: reciter.id, voice: voice), of: piece, text: text, cards: lettered, then: then) { problem = .video }
+        film.make(.init(cards: cards, look: shown, reciter: reciter.id, voice: voice), of: piece, text: text, cards: lettered, then: then) { problem = .video }
     }
 
     /// Hears what the video will say, without making it.

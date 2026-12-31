@@ -116,9 +116,18 @@ actor QaidaVideoWriter {
         let still: Bool
     }
 
-    private static let rate = 15.0
+    /// A clip that goes round behind the slides, which are clear where it shows. It is counted from the start of the video.
+    struct Ground: @unchecked Sendable {
+        let loop: QaidaClipLoop
+        /// The part of the video it shows in, and where all of it would be, in points from the upper left.
+        let area: CGRect
+        let place: CGRect
+    }
+
     private static let bars = 40
 
+    /// Pictures a second.
+    private let rate: Double
     private let writer: AVAssetWriter
     private let input: AVAssetWriterInput
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -129,7 +138,8 @@ actor QaidaVideoWriter {
     private var frame = 0
 
     /// `size` in points, and `bits` a second. The wave and the corner have their place on a lesson's canvas only.
-    init(to url: URL, size: CGSize = QaidaVideoExporter.canvas, bits: Int = 900_000) throws {
+    init(to url: URL, size: CGSize = QaidaVideoExporter.canvas, bits: Int = 900_000, rate: Double = 15) throws {
+        self.rate = rate
         let scale = QaidaVideoExporter.scale
         width = Int(size.width * scale)
         height = Int(size.height * scale)
@@ -154,22 +164,23 @@ actor QaidaVideoWriter {
     }
 
     /// `later` are pictures that take the place of the slide, each from so many seconds in: words lighting up as they are said.
-    func add(_ slide: CGImage, seconds: Double, sound: [Float] = [], later: [(from: Double, slide: CGImage)] = [], film: Film? = nil) async throws {
+    func add(_ slide: CGImage, seconds: Double, sound: [Float] = [], later: [(from: Double, slide: CGImage)] = [], film: Film? = nil, ground: Ground? = nil) async throws {
         let start = time
         time += seconds
         let peaks = Self.peaks(sound)
         let length = Double(sound.count) / QaidaWave.rate
         // Counted from the start of the video, so that picture and sound stay together to the end.
-        while Double(frame) / Self.rate < time {
+        while Double(frame) / rate < time {
             while !input.isReadyForMoreMediaData {
                 guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
                 try await Task.sleep(for: .milliseconds(5))
             }
-            let played = length > 0 ? (Double(frame) / Self.rate - start) / length : 0
-            let at = Double(frame) / Self.rate - start
+            let played = length > 0 ? (Double(frame) / rate - start) / length : 0
+            let at = Double(frame) / rate - start
             let face = film.flatMap { $0.frames.image(at: $0.start + ($0.still ? 0 : at)) }
-            let buffer = try draw(later.last { $0.from <= at }?.slide ?? slide, peaks: peaks, played: played, face: face)
-            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(Self.rate))) else {
+            let behind = await ground?.loop.image(at: Double(frame) / rate)
+            let buffer = try draw(later.last { $0.from <= at }?.slide ?? slide, peaks: peaks, played: played, face: face, behind: ground.flatMap { ground in behind.map { (ground: ground, image: $0) } })
+            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(rate))) else {
                 throw writer.error ?? CocoaError(.fileWriteUnknown)
             }
             frame += 1
@@ -191,7 +202,7 @@ actor QaidaVideoWriter {
         return levels.map { CGFloat(max(0.08, $0 / top)) }
     }
 
-    private func draw(_ slide: CGImage, peaks: [CGFloat], played: Double, face: CGImage? = nil) throws -> CVPixelBuffer {
+    private func draw(_ slide: CGImage, peaks: [CGFloat], played: Double, face: CGImage? = nil, behind: (ground: Ground, image: CGImage)? = nil) throws -> CVPixelBuffer {
         var made: CVPixelBuffer?
         if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) }
         guard let buffer = made else { throw CocoaError(.fileWriteUnknown) }
@@ -201,6 +212,19 @@ actor QaidaVideoWriter {
                                       bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
             throw CocoaError(.fileWriteUnknown)
+        }
+        if let behind {
+            // Core Graphics counts from the bottom.
+            func pixels(_ area: CGRect) -> CGRect {
+                let scale = QaidaVideoExporter.scale
+                return CGRect(x: area.minX * scale, y: CGFloat(height) - area.maxY * scale, width: area.width * scale, height: area.height * scale)
+            }
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.saveGState()
+            context.clip(to: pixels(behind.ground.area))
+            context.draw(behind.image, in: pixels(behind.ground.place))
+            context.restoreGState()
         }
         context.draw(slide, in: CGRect(x: 0, y: 0, width: width, height: height))
         let step = wave.width / CGFloat(Self.bars)
