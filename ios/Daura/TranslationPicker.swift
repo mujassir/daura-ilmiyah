@@ -101,6 +101,12 @@ struct QuranTranslation: Identifiable, Hashable {
         return kept.isEmpty ? nil : .init(language, kept)
     }
 
+    /// Those that can be read aloud.
+    static let voiced: [Language] = languages.compactMap { language in
+        let kept = language.translations.filter { $0.voice != nil }
+        return kept.isEmpty ? nil : .init(language, kept)
+    }
+
     /// Moves someone who used a translation that is no longer offered to one that is, in their language if possible.
     /// Run once at launch, before anything reads the choice.
     static func keepToOffered() {
@@ -392,6 +398,10 @@ struct TranslatorAvatar: View {
 struct TranslationPickerSheet: View {
     /// The translation in use; 0 for Arabic only.
     let selection: Int
+    /// Says which can be read aloud.
+    var hasVoices = true
+    /// Has no others.
+    var onlyVoices = false
     /// For a choice of its own, as on a shared card: always a translation, and the reader's stays as it is.
     var onChoose: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -401,7 +411,7 @@ struct TranslationPickerSheet: View {
         NavigationStack {
             Group {
                 if Device.isPad {
-                    TranslationGrid(selection: selection, isForReader: onChoose == nil, choose: choose)
+                    TranslationGrid(selection: selection, isForReader: onChoose == nil, hasVoices: hasVoices, onlyVoices: onlyVoices, choose: choose)
                 } else {
                     list
                 }
@@ -430,7 +440,7 @@ struct TranslationPickerSheet: View {
                         }
                     }
                 }
-                ForEach(QuranTranslation.languages) { language in
+                ForEach(onlyVoices ? QuranTranslation.voiced : QuranTranslation.languages) { language in
                     Section {
                         ForEach(language.translations) { row($0) }
                     } header: {
@@ -438,7 +448,7 @@ struct TranslationPickerSheet: View {
                     }
                 }
                 Section {} footer: {
-                    Text("Translations from Quran.com and QuranEnc.com.\(onChoose == nil ? " Recordings from EveryAyah.com and QuranEnc.com." : "")")
+                    Text("Translations from Quran.com and QuranEnc.com.\(hasVoices ? " Recordings from EveryAyah.com and QuranEnc.com." : "")")
                 }
             }
             .listStyle(.insetGrouped)
@@ -472,7 +482,7 @@ struct TranslationPickerSheet: View {
     }
 
     private func row(_ translation: QuranTranslation, showLanguage: Bool = false) -> some View {
-        let selected = translation.id == selection, voice = onChoose == nil ? translation.voice : nil
+        let selected = translation.id == selection, voice = hasVoices ? translation.voice : nil
         return Button { choose(translation.id) } label: {
             HStack(spacing: 14) {
                 TranslatorAvatar(translation: translation, size: 50)

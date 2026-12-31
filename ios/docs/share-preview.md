@@ -8,8 +8,9 @@ plan, Share opens a preview of a picture card, and the mushafs get Share too. Co
 
 ## The preview
 
-The card stays in view above four tabs: Background, Translation, Text and Layout. Choices show on it at once and are
-remembered for the next share. Cancel is at the top; Share, Save to Photos and Share Text at the bottom.
+The card stays in view above its tabs: Background, Text and Layout, and for a video Audio too. The translation's options are at the top of Text; on Android they have a tab of their own.
+Choices show on it at once and are remembered for the next share. On iPhone and iPad, Cancel, Picture, Video and the number of ayat are to the left of the card, which
+leaves it the height of the screen; on Android they are at the top and under it. Share, Save to Photos and Share Text are at the bottom.
 
 | Part | Choices | Starts as |
 |---|---|---|
@@ -20,6 +21,7 @@ remembered for the next share. Cancel is at the top; Share, Save to Photos and S
 | Text size | One slider for the Arabic, one for the translation | Auto, to fit the card |
 | Arabic font | The app's own list (`ArabicFont`) | The font chosen in the app |
 | Text colour and side | White, cream or gold over a photo and on dark; dark, green or brown on light. Centred or to the side | The first, centred |
+| Text position (iPhone and iPad) | Top, middle or bottom; on a panel above or below the photo | Top over a photo, below the photo of a panel, else the middle |
 | Translation | On or off, language, and for ayat the translator | On, in the supporting language |
 | Pronunciation | On or off, for duas | Off |
 
@@ -72,21 +74,28 @@ do not copy them into the app: they are Apple's.
 ## The video
 
 An ayah, or a dua from the Qur'an, can also be shared as a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
-**Picture | Video** is at the top of the preview, for a whole ayah and for the 54 duas of Learn that are from the Qur'an. It always opens as a picture. Hadith, other duas and the verse of the day have no video.
+**Picture | Video** is beside the card (on Android at the top), for a whole ayah and for the 54 duas of Learn that are from the Qur'an. It always opens as a picture. Hadith, other duas and the verse of the day have no video.
 
 - **The card is the picture's:** the same layout, style, background, fonts, sizes and translation, and a still background. The one line more is the
   reciter's name, "Recited by …", which is not in Share Text.
-- **Under the card:** Play, the reciter and how many ayat. The reciter is the app's until another is chosen here, which does not change the app's.
-  It shows the reciter's photo and opens the readers' own list. The translator, in the Translation tab, is chosen the same way.
-- **Several ayat** follow each other, each on its own card: up to 10 of the surah, for as long as they take a minute or less together
-  (`ShareVideoPlan`). One ayah is always allowed, however long, as long as its words fit on the card. No ayah is ever cut.
+- **On the card's lower edge:** Play and the length, which are not in the video. They are at the top where the words are at the bottom, and under the card where there is room.
+- **The Audio tab** has the reciter, Translation Audio and the translator. The reciter is the app's until another is chosen here, which does not change the app's.
+  It shows the reciter's photo and opens the readers' own list. The translator is chosen the same way. On Android the reciter is under the card.
+- **Several ayat** follow each other, each on its own card: up to 10 of the surah, for as long as the whole video is a minute or less
+  (`ShareVideoPlan`), on iPhone and iPad with the translation where that is read aloud. Only those numbers can be chosen. One ayah is always allowed, however long, as long as its words fit on the card. No ayah is ever cut.
 - **A dua** is one card, with its title, and only its own words are heard, as when it plays in Learn. A reciter whose times do not have its first or last word
   cannot be chosen for it: the preview says so. On 31 December 2026 that was 6 of the 648 pairs of a dua and a Quran.com reciter.
 - **The word being recited** has the accent's colour, or the first text colour where the text has the accent already. Mark Each Word, in the Text
   tab, turns it off. A reciter without word times has none marked. Its letters are coloured, not the ground behind them, which would reach under the words beside it.
 - **The recitation is as it was recorded:** one piece from the first ayah to the last, at its own speed and with nothing over it, and 0.3 seconds
   of quiet before it and 0.7 after. The pause the Muallim recording leaves for the student is left out after the last ayah.
-- **Play, Share and Save to Photos** make the video, once: it is kept until a choice changes. It can be stopped at any time, which leaves no file.
+- **Play** makes no video on iPhone and iPad (Android still makes it first, and has neither the length nor Translation Audio). It plays the reciter's recording, and the translation's where that is chosen, while the card shows the ayah and the word being said.
+- **The length** of the video follows the reciter, the number of ayat and the translation's audio.
+- **Translation Audio** is No at first. It reads the translation aloud after each ayah, with half a second of quiet on both sides, for the
+  translations that have a recording (`TranslationVoice`): Saheeh International, Jalandhari and Omar Sharif. With Yes only these can be chosen in the Audio tab, and a translation without one is changed for one that has it, in its language if possible.
+  While it is Yes, the translation cannot be turned off or changed in the Text tab. Duas have no such option.
+  While it is read, all of it has the colour of the word being recited, as its recordings do not tell when each word is said. Mark Each Word turns off both.
+- **Share and Save to Photos** make the video, once: it is kept until a choice changes. It can be stopped at any time, which leaves no file.
 - **Made on the device** and sent nowhere: 15 pictures a second, H.264 and AAC, in an MP4 file.
 
 | Shape | Pixels |
