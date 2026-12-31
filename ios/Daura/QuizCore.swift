@@ -226,6 +226,8 @@ struct QuizResults: Codable, Equatable {
     var winners: [Winner]
     var me: Me?
     var review: [Review]
+    /// Missing from an older server, and null for someone without one.
+    var certificate: QuizCertificate?
 
     /// Questions this player gave no answer to in time.
     var missed: Int { review.count { $0.yourChoice == nil } }

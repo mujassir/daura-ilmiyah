@@ -624,10 +624,12 @@ test("an admin sees a quiz live: joining, each question, and the end", async () 
 
   await phones.ana.until("finished");
   const end = await live(), results = (await api("GET", `results?round=${round.id}`)).body.results;
-  assert.deepEqual([end.phase, end.joined, end.stayed, end.hardest.length], ["done", 3, 3, 3]);
+  assert.deepEqual([end.phase, end.joined, end.stayed], ["done", 3, 3]);
   assert.deepEqual(end.top.map((one) => [one.name, one.place, one.points]), results.filter((one) => one.place).map((one) => [one.name, one.place, one.points]), "the same places as in the results");
-  assert.equal(end.hardest.reduce((sum, one) => sum + one.right, 0), 4);
-  assert.ok(end.hardest[0].right <= end.hardest[2].right && end.hardest[0].text.en);
+  // Everyone has an order of their own, so all three may have had the same question right, and that one is not listed.
+  assert.ok(end.hardest.length === 3 || end.hardest.length === 2, `${end.hardest.length} listed`);
+  assert.equal(end.hardest.reduce((sum, one) => sum + one.right, 0) + 3 * (3 - end.hardest.length), 4);
+  assert.ok(end.hardest[0].right <= end.hardest.at(-1).right && end.hardest[0].text.en);
   assert.equal(await listed(), false);
 
   // A day later it is gone, also for a quiz that was never held.

@@ -25,10 +25,14 @@ struct QuizLesson {
 
 struct QuizResultsView: View {
     var round: String
+    /// Opened from the list of quizzes.
+    var isEarlier = false
     @Binding var path: [QuizStep]
     @State private var store = QuizStore.shared
     @State private var results: QuizResults?
     @State private var error: String?
+    /// The place of a winner, until they go on to the results.
+    @State private var winner: Int?
     @State private var attempt = 0
     @State private var asksReport = false
     @State private var news: String?
@@ -38,14 +42,16 @@ struct QuizResultsView: View {
 
     var body: some View {
         Group {
-            if let results { page(results) } else if let error {
+            if let results {
+                if let winner { QuizWinnerView(place: winner) { withAnimation { self.winner = nil } } } else { page(results) }
+            } else if let error {
                 ContentUnavailableView { Label("The results could not be loaded", systemImage: "wifi.slash") } description: { Text(error) } actions: {
                     Button("Try Again") { self.error = nil; attempt += 1 }.primaryActionStyle().tint(QuizLook.green)
                 }
                 .dauraScreen()
             } else { LoadingState(text: "Working out the results…").dauraScreen() }
         }
-        .navigationTitle("Results")
+        .navigationTitle(winner == nil ? "Results" : "")
         .task(id: attempt) { await load() }
     }
 
@@ -54,13 +60,17 @@ struct QuizResultsView: View {
         // Every phone asks when the last answer has been shown, and the server may still be counting.
         for _ in 0..<30 {
             do {
-                results = try await store.results(round)
-                store.saw(results: round)
+                let new = try await store.results(round)
+                // Looking at an old one does not make the last one news again.
+                let isLast = !isEarlier || store.next?.lastResults == round
+                winner = QuizWinnerView.place(new, isNews: isLast && !store.hasSeen(results: round))
+                results = new
+                if isLast { store.saw(results: round) }
                 await store.refresh() // the next round, to register for
                 return
             } catch let failure as QuizError where failure.code == "not_ready" {
                 try? await Task.sleep(for: .seconds(Double.random(in: 1...1.6)))
-            } catch let failure as QuizError where failure.code == "unauthorized" {
+            } catch let failure as QuizError where failure.code == "unauthorized" && !isEarlier {
                 return store.close() // to the plain card
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
@@ -89,6 +99,8 @@ struct QuizResultsView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+            // The kept one: its name may have been confirmed since these results came.
+            if let certificate = store.certificates.of(results.roundId) { QuizCertificateCard(certificate: certificate) }
             if let me = results.me { report(me, results) }
             if let note = note(results) { Text(note).font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
             if !results.winners.isEmpty {
@@ -99,18 +111,10 @@ struct QuizResultsView: View {
                     } message: { Text("The organiser will look at it and can remove it.") }
             }
             QuizErrorText(text: failed)
-            QuizRulesLink()
+            Text(QuizLook.organiser).font(.footnote).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         } foot: {
             if !results.review.isEmpty { QuizButton("See all answers") { path.append(.review(results)) } }
-            if let next = upcoming { QuizSoftButton("Enroll for \(QuizDate.comingDay(next.startsAt, inSentence: true))") { path.append(.choose(next)) } }
         }
-    }
-
-    /// The next round, if it can still be registered for and is not yet.
-    private var upcoming: QuizTarget? {
-        guard let next = store.next, next.on, let target = next.target else { return nil }
-        if target.id != round { return next.me?.registered == true || store.now >= target.registerClosesAt ? nil : target }
-        return next.me?.followingRegistered == true ? nil : next.followingTarget
     }
 
     private func list(_ winners: [QuizResults.Winner]) -> some View {
@@ -141,8 +145,11 @@ struct QuizResultsView: View {
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
             layout {
                 fact("\(me.right)", "right")
-                fact("\(results.wrong)", "wrong")
-                fact("\(results.missed)", "missed")
+                // Without the answers nobody knows which of them it was.
+                if !results.review.isEmpty {
+                    fact("\(results.wrong)", "wrong")
+                    fact("\(results.missed)", "missed")
+                }
                 if let time = me.averageMs { fact(String(format: "%.1f s", time / 1000), "average time", spoken: String(format: "%.1f seconds average time", time / 1000)) }
             }
             QuizShareButton(results: results).padding(.top, 4)
@@ -153,7 +160,7 @@ struct QuizResultsView: View {
     private func fact(_ value: String, _ name: String, spoken: String? = nil) -> some View {
         VStack(spacing: 2) {
             Text(value).font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink)
-            Text(name).font(.footnote).foregroundStyle(Palette.muted)
+            Text(name).font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -179,7 +186,7 @@ struct QuizResultsView: View {
     }
 }
 
-private struct QuizPodium: View {
+struct QuizPodium: View {
     var winners: [QuizResults.Winner]
 
     static func colour(_ place: Int) -> Color {
@@ -296,7 +303,7 @@ struct QuizReviewView: View {
     }
 }
 
-// MARK: - Share PDF
+// MARK: - Share report card
 
 /// Makes the report on this device, and opens the share sheet with it.
 private struct QuizShareButton: View {
@@ -308,7 +315,7 @@ private struct QuizShareButton: View {
     var body: some View {
         VStack(spacing: 8) {
             Button { Task { await share() } } label: {
-                Label(isBusy ? "Preparing…" : "Share PDF", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(Palette.green)
+                Label(isBusy ? "Preparing…" : "Share report card", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(Palette.green)
                     .frame(maxWidth: .infinity, minHeight: 50).background(Palette.green.opacity(0.12), in: Capsule()).contentShape(Capsule())
             }
             .buttonStyle(.plain).disabled(isBusy)
@@ -383,8 +390,10 @@ struct QuizReport {
                     if let place = results.place { fact(quizOrdinal(place), "place") }
                     fact("\(me.points)", "points")
                     fact("\(me.right) of \(me.total)", "right")
-                    fact("\(results.wrong)", "wrong")
-                    fact("\(results.missed)", "missed")
+                    if !results.review.isEmpty {
+                        fact("\(results.wrong)", "wrong")
+                        fact("\(results.missed)", "missed")
+                    }
                     if let time = me.averageMs { fact(String(format: "%.1f s", time / 1000), "average time") }
                 }
                 .padding(.vertical, 12).padding(.horizontal, 8)

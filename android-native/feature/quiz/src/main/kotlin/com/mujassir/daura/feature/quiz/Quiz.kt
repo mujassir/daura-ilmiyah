@@ -58,14 +58,19 @@ data class QuizState(
     val joined: String? = null, val key: String? = null,
     /** The server's last answer. null: it was never reached. */
     val next: QuizNext? = null,
+    /** Those this phone has seen. They open without a connection, also after the server has deleted those of people who just played. */
+    val certificates: List<KeptCertificate> = emptyList(),
+    /** The quizzes this player took part in, the latest first. */
+    val played: List<KeptQuiz> = emptyList(),
 ) {
+    fun certificate(round: String) = certificates.firstOrNull { it.certificate.roundId == round }?.certificate
     fun keyOf(round: String) = key.takeIf { joined == round }
 }
 
 /** The next round and the player, kept across restarts. */
 @Singleton
 class Quiz @Inject constructor(
-    private val api: QuizApi, private val vault: QuizVault, private val settings: AppSettings, private val people: People, private val reminders: QuizReminders, val clock: QuizClock, @AppScope private val scope: CoroutineScope,
+    private val api: QuizApi, private val vault: QuizVault, private val settings: AppSettings, private val people: People, private val reminders: QuizReminders, val clock: QuizClock, @AppScope private val scope: CoroutineScope, private val files: ResultFiles,
 ) : AppStart {
     private val _state = MutableStateFlow(QuizState())
     val state: StateFlow<QuizState> = _state
@@ -193,7 +198,8 @@ class Quiz @Inject constructor(
     suspend fun delete() {
         now.token?.let { token -> try { api.delete(token) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error } }
         forget()
-        lock.withLock { keep { it.copy(name = "", named = emptyMap(), unsent = it.unsent + it.named.mapValues { "" }) } }
+        now.played.filter { it.isOfEmail }.forEach { files.remove(it.quiz.roundId) }
+        lock.withLock { keep { it.copy(name = "", played = it.played.filter { one -> !one.isOfEmail }, named = emptyMap(), unsent = it.unsent + it.named.mapValues { "" }, certificates = it.certificates.filter { one -> one.key != null }) } }
         reminders.clear()
         sendUnsent()
     }
@@ -208,13 +214,84 @@ class Quiz @Inject constructor(
 
     suspend fun results(round: String): QuizResults {
         load()
+        val kept = files.read(round)
+        // Without a connection, or once the server has deleted this player's part, the kept ones are shown.
+        val asked = try { askResults(round) } catch (error: QuizError) { if (kept == null || error.code == "not_ready") throw error; return kept }
+        // The server deletes the answers after 30 days.
+        val results = if (asked.review.isEmpty() && kept != null) asked.copy(review = kept.review) else asked
+        results.played?.let { quiz ->
+            lock.withLock { keep { it.copy(played = it.played.with(quiz, it.token != null && results.me?.registered == true)) } }
+            files.write(results)
+        }
+        return results
+    }
+
+    private suspend fun askResults(round: String): QuizResults {
         now.keyOf(round)?.let { key ->
             // A key the server no longer knows opens nothing, but the player's token may.
-            try { return api.results(round, key) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error }
+            try { return api.results(round, key).also { keepCertificate(it, key) } } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error }
             lostKey()
         }
-        return api.results(round, now.token)
+        return api.results(round, now.token).also { keepCertificate(it, null) }
     }
+
+    /** The quizzes of the confirmed email, and the one played last on this phone, with their certificates. */
+    suspend fun refreshPlayed() {
+        load()
+        now.token?.let { token ->
+            val list = try { api.quizzes(token).quizzes } catch (_: QuizError) { return@let }
+            lock.withLock { keep { if (it.token == token) it.copy(played = it.played.withPlayed(list)) else it } }
+        }
+        // Played before this list was there, or never looked at.
+        now.joined?.takeIf { round -> now.played.none { it.quiz.roundId == round } }?.let { try { results(it) } catch (_: QuizError) {} }
+        // While the server still has the answers.
+        for ((quiz) in now.played) if (clock.now() - quiz.startsAt < 30 * 86_400_000L && !files.has(quiz.roundId)) try { results(quiz.roundId) } catch (_: QuizError) {}
+        refreshCertificates()
+    }
+
+    // Certificates
+
+    private suspend fun keepCertificate(results: QuizResults, key: String?) = lock.withLock {
+        // Of the email if this player has one here, whichever key was asked with.
+        keep { it.copy(certificates = it.certificates.with(results.roundId, results.certificate, key.takeIf { _ -> it.token == null || results.me?.registered != true })) }
+    }
+
+    suspend fun sendCertificateCode(email: String) { load(); api.sendCertificateCode(email.trim(), now.device) }
+
+    suspend fun signIn(email: String, code: String) {
+        val answer = api.signIn(SignInRequest(email.trim(), code))
+        lock.withLock { changes++; keep { it.copy(token = answer.token, name = answer.name.ifBlank { it.name }) } }
+        refreshPlayed()
+        try { refresh() } catch (_: QuizError) {}
+    }
+
+    /** Those of the confirmed email, and of the quizzes this phone played with a name only. Without a connection the kept ones stay. */
+    suspend fun refreshCertificates() {
+        load()
+        now.token?.let { token ->
+            val list = try { api.certificates(token).certificates } catch (_: QuizError) { return@let }
+            lock.withLock { keep { if (it.token == token) it.copy(certificates = it.certificates.withEmail(list)) else it } }
+        }
+        for ((certificate, key) in now.certificates) {
+            if (key == null) continue
+            val results = try { api.results(certificate.roundId, key) } catch (_: QuizError) { continue }
+            lock.withLock { keep { it.copy(certificates = it.certificates.with(certificate.roundId, results.certificate, key)) } }
+        }
+    }
+
+    /** Once: after that the name is fixed. */
+    suspend fun nameCertificate(round: String, name: String) {
+        val key = now.certificates.firstOrNull { it.certificate.roundId == round }?.key
+        try {
+            val answer = api.nameCertificate(round, name.trim(), key ?: now.token)
+            lock.withLock { keep { it.copy(certificates = it.certificates.with(round, answer.certificate, key)) } }
+        } catch (error: QuizError) {
+            // An admin was faster: show what it says now.
+            if (error.code == "fixed") refreshCertificates()
+            throw error
+        }
+    }
+
     fun sawResults(round: String) { settings[SEEN] = round }
 
     suspend fun report(round: String, name: String) = api.report(round, name, now.device)

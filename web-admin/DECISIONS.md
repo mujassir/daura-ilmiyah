@@ -264,6 +264,46 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     question comes after the same 2 seconds. This replaces "the first tap is final". (Asked by the user on 31 December.) The time that
     separates equal scores is that of the last change, so that a quick guess corrected later wins nothing over someone who thought first.
     Tapping the same answer again does not change its time.
+73. Certificates, for the course and for its quiz. (Settled with the user on drawings, 31 December; "assumed" marks what was not asked.)
+    - There are three: course completion, course and quiz, and quiz only. An admin marks who completed the course, in the quiz's
+      Certificates tab, and can add someone who did not play, by name and email. Whoever passed the quiz gets the quiz's part.
+    - Who passes: 60% right, which an admin can change for each quiz (assumed). Someone who joined late is measured by the questions they
+      got (assumed). No certificate shows marks.
+    - Result: 1st, 2nd and 3rd place, with a gold, silver or bronze seal, only for those approved for the prize round. Everyone else who
+      passed: "Top 5" for the best five of all players together, "Top 10" for all others, also the 11th and after, as the user wants it.
+    - 1st, 2nd and 3rd wait for an admin's approval. The others can be saved at once, in the apps, also by who played with a name only.
+    - The instructor, Shaikh Inam Ullah, is on the two for the course. The quiz's date is in the sentence of "course and quiz" and on a
+      line of its own on "quiz only". The course's own dates are on none. One logo, of the association.
+    - The player checks the name once before saving it; after that only an admin changes it. An admin can take a certificate back
+      (both assumed).
+    - Nothing is issued or stored as a file: a certificate is worked out from the results and from what admins decided
+      (`src/certificates.ts`). The apps and the web page draw it over the same pictures (`public/certificate`,
+      `ios/Daura/Resources/certificate`), so change those together. ﷺ is a picture too, as fonts draw it at very different sizes.
+    - An admin can email people a link to a page with their certificate, to print or save as PDF. The link holds a secret id, so whoever
+      has it can open the page. Nothing is emailed by itself.
+    - Quizzes that were over before this came have certificates turned off until an admin turns them on.
+    - Deleting an enrollment deletes its certificates on the server. Those of people who just played go after 30 days, like their answers;
+      the app keeps its own copy on the phone.
+74. The apps list the quizzes someone took part in, with the results and the certificate of each. (Asked by the user on 31 December.) The
+    server knows those played with a confirmed email, so they are there on a new phone too, but without the answers after 30 days. Each
+    phone keeps its own copy of the results it has shown, with the answers. Those played with a name only are just on that phone.
+75. The quiz card in the apps is one button, with a strip at its foot that says what a tap does: green, and gold only when it is time to
+    join or return. Its links moved to the pages it opens: "See the last results", "My quizzes and certificates", enrolling for the next
+    quiz, and the answers to an invitation. This replaces the links and buttons of the card in 14, 35 and 41. (Asked by the user on 31
+    December, who chose it from drawings.)
+76. With quizzes turned off in the admin page, the apps show nothing of the quiz on Learn: no card, and no button to earlier quizzes and
+    certificates either. These come back when quizzes are turned on. (Asked by the user on 31 December.)
+77. The results page no longer has a button to enroll for the next quiz, nor the links "My quizzes and certificates" and "Prize rules".
+    The quiz page has them. (Asked by the user on 31 December.)
+78. The results page has two share buttons, each on the card of what it shares: a gold "Share certificate", and under it "Share report card". Until the
+    name is confirmed the first one says "Check name and share" and opens the certificate; before an admin approved it there is none. The
+    same page is opened from "My quizzes". (Chosen by the user from drawings on 31 December.)
+79. On the quiz's page one card stands for "See the last results" and "My quizzes and certificates": the latest quiz with the score and
+    whether its certificate is ready, and under it "All my quizzes and certificates". Someone who did not play the last quiz sees "See who
+    won" there. (Chosen by the user from drawings on 31 December.)
+80. Whoever came first, second or third first sees a green page with a party popper: "Masha'Allah! You came 1st" and "See the results". The first
+    place gets the most confetti. It is there once, when the results are opened for the first time, never for an older quiz, and it does not wait for the
+    certificate's approval. With reduced motion the confetti is still. (Chosen by the user from drawings on 31 December.)
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in

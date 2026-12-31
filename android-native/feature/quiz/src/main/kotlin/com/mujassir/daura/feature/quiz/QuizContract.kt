@@ -88,7 +88,7 @@ internal fun QuizNext.approval(id: String): Long? {
  */
 internal fun QuizNext.isApproving(id: String, now: Long) = approval(id)?.let { now < it + QuizCard.PATIENCE || serverTime < it } == true
 
-@Serializable internal data class CodeRequest(val email: String, val device: String)
+@Serializable internal data class CodeRequest(val email: String, val device: String, /** `certificates`: to sign in, and not to enroll. */ @kotlinx.serialization.SerialName("for") val purpose: String? = null)
 /** Without email and code from somebody who has registered before; only [roundId] and [cancel] to take it back. */
 @Serializable internal data class RegisterRequest(
     val roundId: String, val name: String? = null, val email: String? = null, val code: String? = null, val device: String? = null, val platform: String? = null, val cancel: Boolean? = null,
@@ -104,6 +104,8 @@ data class QuizResults(
     val roundId: String, val title: String = "", val startsAt: Long = 0, val questions: Int = 0, val winners: List<Winner> = emptyList(), val me: Mine? = null, val review: List<Reviewed> = emptyList(),
     /** How many played for the prize, where the server says so. */
     val prizePlayers: Int? = null, val languages: List<String> = emptyList(),
+    /** Missing from an older server, and null for someone without one. */
+    val certificate: Certificate? = null,
 ) {
     /** The questions this phone gave no answer to in time. */
     val missed: Int get() = review.count { it.yourChoice == null }

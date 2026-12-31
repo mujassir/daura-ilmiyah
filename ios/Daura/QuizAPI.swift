@@ -96,6 +96,21 @@ struct QuizAPI: Sendable {
         _ = try await perform("POST", "v1/report", body: ["roundId": round, "name": name, "device": device])
     }
 
+    // Certificates
+
+    func sendCertificateCode(email: String, device: String) async throws { _ = try await perform("POST", "v1/code", body: ["email": email, "device": device, "for": "certificates"]) }
+
+    /// Confirms an email without enrolling for a quiz.
+    func signIn(email: String, code: String) async throws -> QuizSignedIn { try read(try await perform("POST", "v1/signin", body: ["email": email, "code": code])) }
+
+    func quizzes() async throws -> QuizzesPlayed { try read(try await perform("GET", "v1/quizzes")) }
+    func certificates() async throws -> QuizCertificates { try read(try await perform("GET", "v1/certificates")) }
+
+    /// `key`: as for `results`.
+    func nameCertificate(round: String, name: String, key: String?) async throws -> QuizCertificateNamed {
+        try read(try await perform("POST", "v1/certificates/\(round)/name", body: ["name": name], key: key))
+    }
+
     /// Where the live round is.
     static func play(round: String) -> URL? {
         guard let base, var parts = URLComponents(url: base.appending(path: "v1/rounds/\(round)/play"), resolvingAgainstBaseURL: false) else { return nil }

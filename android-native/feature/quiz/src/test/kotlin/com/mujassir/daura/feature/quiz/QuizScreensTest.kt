@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.quiz
 
+import kotlinx.serialization.json.Json
 import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
@@ -11,10 +12,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -23,6 +28,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
@@ -96,8 +102,9 @@ class QuizScreensTest {
 
     @Test fun `the invitation`() {
         card(QuizCard.of(next(), null, "", START - 2 * DAY)!!, START - 2 * DAY)
-        see("Daura Live Quiz", "5 questions on Learn Salah", "Not enrolling?")
-        compose.onNodeWithText("Enroll for Quiz").performClick()
+        see("Daura Live Quiz", times.coming(START), "Enroll for Quiz")
+        // All of the card is the button.
+        compose.onNode(hasClickAction()).assert(hasText("Daura Live Quiz")).performClick()
         assertEquals(listOf<Any>(Routes.Quiz), opened)
         save("card")
     }
@@ -105,7 +112,7 @@ class QuizScreensTest {
     @Test fun `joining is open for a registered player`() {
         card(QuizCard.of(next(round("joining"), me()), null, "", START - 30_000)!!, START - 30_000)
         see("0:30")
-        compose.onNodeWithText("Join").performClick()
+        compose.onNodeWithText("Join now").performClick()
         assertEquals(listOf<Any>(PlayQuiz("r1")), opened)
     }
 
@@ -173,6 +180,19 @@ class QuizScreensTest {
         wait("Starts in 0:30")
         phone.people.setFamily(FamilyRole.OwnDevice(UUID.randomUUID()), emptySet(), null)
         compose.waitUntil(20_000) { idle(); !has("Starts in") }
+    }
+
+    @Test fun `turned off by an admin, nothing is shown, not even the way to earlier quizzes`() {
+        phone.memory.write(DauraJson.encodeToString(QuizState("d", played = listOf(KeptQuiz(PlayedQuiz("r0", "An earlier quiz", START - 7 * DAY, 10, 1, 5), false)))))
+        phone.answer = { json("", 503) }
+        runBlocking { phone.quiz.load() }
+        val model = phone.model()
+        show { LearnCard(Modifier, { opened += it }, model) }
+        wait("My quizzes and certificates") // not reached yet
+        phone.answer = { json(DauraJson.encodeToString(next(on = false))) }
+        runBlocking { phone.quiz.refresh() }
+        compose.waitUntil(20_000) { idle(); !has("My quizzes and certificates") }
+        miss("Enroll for Quiz")
     }
 
     // Before the round
@@ -280,8 +300,8 @@ class QuizScreensTest {
 
     @Test fun `the card of someone enrolled with a name only`() {
         show { QuizCardView(QuizCard.of(next(), null, "", START - 2 * DAY)!!, START - 2 * DAY, times, named = mapOf("r1" to "Bilal")) { opened += it } }
-        see("Enrolled as Bilal, to just play.", "Details")
-        miss("Not enrolling?", "Enroll for Quiz")
+        see("Enrolled as Bilal, to just play", "Details")
+        miss("Enroll for Quiz")
     }
 
     @Test fun `registering, with a wrong code first`() {
@@ -341,33 +361,48 @@ class QuizScreensTest {
         phone.quiz.refresh()
     }
 
-    @Test fun `invited, one tap confirms the place`() {
+    @Test fun `the card of an invitation opens the quiz`() {
         known(me(registered = false, invited = true))
         val model = phone.model()
         show { LearnCard(Modifier, { opened += it }, model) }
         wait("You’re invited to the prize round")
-        see("Daura Live Quiz, ${times.coming(START, inSentence = true)}", "Bilal", "bilal@example.com", "Not this time")
+        see("Daura Live Quiz, ${times.coming(START, inSentence = true)}")
+        miss("Not this time", "Change")
         save("card-invited")
-        compose.onNodeWithText("Change").performClick()
+        compose.onNodeWithText("Confirm your place").performClick()
+        assertEquals(listOf<Any>(Routes.Quiz), opened)
+    }
+
+    @Test fun `invited, one tap confirms the place`() {
+        known(me(registered = false, invited = true))
+        val model = phone.model()
+        phone.answer = { json(DauraJson.encodeToString(next(me = me(registered = false, invited = true)))) }
+        show { QuizScreen({}, { opened += it }, model) }
+        wait("You’re invited to the prize round")
+        see("Daura Live Quiz, ${times.coming(START, inSentence = true)}", "Bilal", "bilal@example.com", "Not this time", "Just play", "You are approved about a minute after you confirm.")
+        miss("Play for the prize")
+        save("invited")
+        compose.onNodeWithText("Change").performScrollTo().performClick()
         assertEquals(listOf<Any>(RegisterForQuiz("r1")), opened)
         val due = phone.clock.now() + MINUTE
         phone.answer = { json("""{"token":"t1","me":${DauraJson.encodeToString(me(invited = true, approvesAt = due))}}""") }
-        compose.onNodeWithText("Confirm my place").performClick()
+        compose.onNodeWithText("Confirm my place").performScrollTo().performClick()
         wait("You’re enrolled")
         see("Your prize place is confirmed in about a minute")
-        assertEquals("""{"roundId":"r1","name":"Bilal","device":"${phone.quiz.now.device}","platform":"android"}""", phone.requests.last().body!!.utf8())
-        save("card-approving")
+        assertEquals("""{"roundId":"r1","name":"Bilal","device":"${phone.quiz.now.device}","platform":"android"}""", phone.requests.last { it.body != null && it.body!!.size > 0 }.body!!.utf8())
     }
 
     @Test fun `invited, not this time`() {
         known(me(registered = false, invited = true))
         val model = phone.model()
+        phone.answer = { json(DauraJson.encodeToString(next(me = me(registered = false, invited = true)))) }
+        show { QuizScreen({}, { opened += it }, model) }
+        wait("Not this time")
+        compose.waitForIdle()
         val before = phone.requests.size
-        show { LearnCard(Modifier, { opened += it }, model) }
-        wait("You’re invited to the prize round")
-        compose.onNodeWithText("Not this time").performClick()
-        wait("5 questions on Learn Salah")
-        miss("invited")
+        compose.onNodeWithText("Not this time").performScrollTo().performClick()
+        wait("Play for the prize")
+        miss("Not this time")
         assertEquals(before, phone.requests.size)
     }
 
@@ -386,8 +421,9 @@ class QuizScreensTest {
         save("registered-approved")
     }
 
-    @Test fun `invited, the page says when the place comes`() {
+    @Test fun `invited, the usual way also says when the place comes`() {
         known(me(registered = false, invited = true))
+        phone.quiz.decline("r1")
         val model = phone.model()
         show { QuizScreen({}, { opened += it }, model) }
         wait("How do you want to play?")
@@ -625,26 +661,49 @@ class QuizScreensTest {
         val model = phone.model()
         show { QuizScreen({}, { opened += it }, model) }
         wait("The next date will be announced here")
-        see("See the last results", "Delete my enrollment")
+        see("Last quiz", "See who won", "All my quizzes and certificates", "Delete my enrollment")
+        compose.onNodeWithText("See who won").performScrollTo().performClick()
+        compose.onNodeWithText("All my quizzes and certificates").performScrollTo().performClick()
+        assertEquals(listOf(QuizResult("r0", isEarlier = true), MyQuizzes), opened)
         miss("Enroll with", "Friday", "week")
         save("unplanned")
+    }
+
+    @Test fun `the latest quiz and all of them on one card`() {
+        val b = PlayedQuiz("b", startsAt = START, right = 4, total = 5)
+        val played = listOf(b, PlayedQuiz("a", startsAt = START - DAY))
+        assertEquals("not played", LatestQuiz("c", START + 1), LatestQuiz.of(LatestQuiz("c", START + 1), played))
+        for (last in listOf(null, LatestQuiz("b", 0), LatestQuiz("old", 1))) assertEquals(LatestQuiz("b", START, "4 of 5 right"), LatestQuiz.of(last, played))
+        assertNull(LatestQuiz.of(null, emptyList()))
+        var latest by mutableStateOf(LatestQuiz.of(null, played))
+        var one by mutableStateOf<Certificate?>(certificate(round = "b"))
+        show { Column(Modifier.padding(16.dp)) { MineCard(latest, one) { opened += it } } }
+        see("Your last quiz", "January 2027", "4 of 5 right", "Certificate ready", "All my quizzes and certificates")
+        save("mine-card")
+        one = certificate(round = "b", state = "waiting")
+        see("Certificate waiting for approval")
+        latest = null
+        one = null
+        see("My quizzes and certificates")
+        miss("All my", "last quiz", "Certificate waiting")
     }
 
     @Test fun `the card without a date`() {
         var card by mutableStateOf<QuizCard>(QuizCard.Unplanned("Daura Live Quiz", "r0"))
         show { QuizCardView(card, START, times) { opened += it } }
         see("Daura Live Quiz", "The next date will be announced here")
-        miss("Enroll")
-        compose.onNodeWithText("See the last results").performClick()
-        assertEquals(listOf<Any>(QuizResult("r0")), opened)
+        miss("Enroll", "See the last results")
+        compose.onNodeWithText("Open the quiz").performClick()
+        assertEquals(listOf<Any>(Routes.Quiz), opened)
         card = QuizCard.Results("Daura Live Quiz", "r0", null)
-        see("See who won")
-        miss("Enroll for the next one")
+        see("The quiz is over", "The results are out")
+        compose.onNodeWithText("See who won").performClick()
+        assertEquals(QuizResult("r0"), opened.last())
         card = QuizCard.Results("Daura Live Quiz", "r0", START + DAY)
-        see("Enroll for the next one")
+        see("Next one:")
         card = QuizCard.Between("Daura Live Quiz", QuizCard.Between.Why.Running, null, false)
-        see("Quiz is on", "Joining has closed")
-        miss("Enroll", "Details")
+        see("Quiz is on", "Joining has closed", "Details")
+        miss("Enroll")
         card = QuizCard.Between("Daura Live Quiz", QuizCard.Between.Why.Cancelled, null, false)
         see("This quiz is cancelled", "The next date will be announced here")
         card = QuizCard.Return("Daura Live Quiz", round("running"))
@@ -756,12 +815,46 @@ class QuizScreensTest {
         listOf(QuizResults.Reviewed(0, QuizText("A made-up question?"), options, "o2", "o0", 2, null), QuizResults.Reviewed(1, QuizText("Another?"), options, "o1", null, 3, null)),
     )
     @Composable private fun Results(me: QuizResults.Mine?) =
-        ResultsPage(PaddingValues(), results(me), hasToken = me?.registered == true, next = null, times, hasRules = true, { opened += "review" }, {}, {}, { opened += "report" })
+        ResultsPage(PaddingValues(), results(me), hasToken = me?.registered == true, times, { opened += "review" }, { opened += "report" })
+
+    private fun won(place: Int?, points: Int = 50) = results(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = points, right = 5, total = 5, place = place))
+
+    @Test fun `the first three get a page of their own`() {
+        assertEquals(listOf(1, 2, 3, null, null, null, null), listOf(won(1), won(2), won(3), won(4), won(null), won(1, points = 0), results(null)).map { it.winnerPlace })
+        var place by mutableStateOf(1)
+        show { WinnerScreen(place, { opened += "back" }) { opened += "results" } }
+        see("Masha’Allah!", "You came 1st")
+        save("winner-1")
+        compose.onNodeWithText("See the results").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf<Any>("results", "back"), opened)
+        place = 2
+        see("You came 2nd")
+        save("winner-2")
+    }
+
+    @Test fun `the page for a winner with large text`() {
+        show(fontScale = 2f) { WinnerScreen(3, {}) {} }
+        save("winner-large")
+        compose.onNodeWithText("See the results").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `a winner is celebrated once, and not for an older quiz`() {
+        phone.answer = { if ("results" in it.target) json(Json.encodeToString(QuizResults.serializer(), won(1))) else json("{}", 404) }
+        fun open(isEarlier: Boolean = false) = phone.model().also { model -> model.loadResults("r1", isEarlier); compose.waitUntil(10_000) { idle(); model.results.value != null && model.busy == null } }
+        assertEquals("an older one from the list", null, open(isEarlier = true).winner)
+        val model = open()
+        assertEquals(1, model.winner)
+        model.celebrated()
+        assertEquals(null, model.winner)
+        assertEquals("opened again", null, open().winner)
+    }
 
     @Test fun `results for everyone who played`() {
         var me by mutableStateOf<QuizResults.Mine?>(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 30, right = 3, total = 5, averageMs = 6_400, place = 5))
         show { Results(me) }
-        see("Maryam", "Yusuf", "Aisha", "5th place", "3 of 5", "wrong", "missed", "Report a winner’s name", "Prize rules")
+        see("Maryam", "Yusuf", "Aisha", "5th place", "3 of 5", "wrong", "missed", "Report a winner’s name")
+        miss("Prize rules", "My quizzes and certificates") // on the quiz screen
         save("results")
         me = QuizResults.Mine("Bilal", registered = true, points = 30, right = 3, total = 5)
         see("30 points", "enrolled but not approved")
@@ -777,38 +870,98 @@ class QuizScreensTest {
         compose.onNodeWithText("See all answers").performScrollTo().performClick()
         assertEquals(listOf<Any>("review"), opened)
         // Only somebody who played has a report to send.
-        miss("Share PDF")
+        miss("Share report card")
     }
 
-    @Test fun `the report card has Share PDF, which is busy while the file is made`() {
-        var isSharing by mutableStateOf(false)
-        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", points = 30, right = 3, total = 5)), false, null, times, true, {}, {}, {}, {}, isSharing) { opened += "pdf" } }
-        compose.onNodeWithText("Share PDF").performScrollTo().performClick()
+    @Test fun `the report card has Share report card, which is busy while the file is made`() {
+        var sharing by mutableStateOf<Sharing?>(null)
+        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", points = 30, right = 3, total = 5)), false, times, {}, {}, sharing) { opened += "pdf" } }
+        compose.onNodeWithText("Share report card").performScrollTo().performClick()
         assertEquals(listOf<Any>("pdf"), opened)
         save("results-share")
-        isSharing = true
+        sharing = Sharing.Report
         compose.onNodeWithText("Making the PDF…").assertIsNotEnabled()
     }
 
-    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
-    fun `Share PDF on a tablet`() {
-        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 30, right = 3, total = 5, averageMs = 6_400, place = 5)), true, null, times, true, {}, {}, {}, {}) { opened += "pdf" } }
+    @Test fun `my quizzes, each with its results and its certificate`() {
+        phone.answer = { json("""{"error":{"code":"unauthorized","message":"No."}}""", 401) }
+        val kept = QuizState("d", played = listOf(KeptQuiz(PlayedQuiz("r1", "Daura Live Quiz", START, 40, 4, 5, 2), false), KeptQuiz(PlayedQuiz("r0", "An earlier quiz", START - 7 * DAY, 10, 1, 5), false)),
+            certificates = listOf(KeptCertificate(certificate(round = "r1", state = "waiting"), "k1"), KeptCertificate(certificate("course", null, "r9"), "k9")))
+        phone.memory.write(DauraJson.encodeToString(kept))
+        runBlocking { phone.quiz.load() }
+        val model = phone.model()
+        show { MyQuizzesScreen({}, { opened += it }, model) }
+        wait("4 of 5 right · 2nd place")
+        see("January 2027", "An earlier quiz", "1 of 5 right", "Certificate: waiting for approval", "Course completion", "Quizzes for an email")
+        save("mine")
+        compose.onNodeWithText("Certificate").performScrollTo().performClick()
+        compose.onNodeWithText("An earlier quiz").performScrollTo().performClick()
+        assertEquals(listOf<Any>(ShowCertificate("r9"), QuizResult("r0", isEarlier = true)), opened)
+    }
+
+    @Test fun `the certificate on the results`() {
+        var one by mutableStateOf(certificate("both", "1", fixed = false))
+        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 50, right = 5, total = 5, place = 1)), true, times, {}, {}, certificate = one, onCertificate = { opened += "certificate" }, onShareCertificate = { opened += "share" }) }
+        see("Your certificate", "Check name and share", "Share report card")
+        miss("Share certificate")
+        assertTrue("the certificate comes first", compose.onNodeWithText("Your certificate").getUnclippedBoundsInRoot().top < compose.onNodeWithText("Your report card").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithText("Your certificate").performScrollTo().performClick()
+        compose.onNodeWithText("Check name and share").performScrollTo().performClick()
+        assertEquals(listOf<Any>("certificate", "certificate"), opened)
+        one = one.copy(nameFixed = true)
+        compose.onNodeWithText("Share certificate").performScrollTo().performClick()
+        assertEquals("share", opened.last())
+        save("results-certificate")
+        one = one.copy(state = "waiting")
+        see("Waiting for approval")
+        miss("Share certificate", "Check name and share")
+    }
+
+    @Test fun `the name is confirmed before the certificate can be shared`() {
+        var one by mutableStateOf(certificate("both", "1", fixed = false, state = "waiting"))
+        show { CertificatePage(PaddingValues(), one, false, null, { opened += it }) { opened += "pdf" } }
+        see("Waiting for approval", "Check your name", "you cannot change it")
+        miss("Share PDF")
+        compose.onNodeWithText("Confirm my name").performScrollTo().performClick()
+        one = one.copy(nameFixed = true)
+        see("Waiting for approval")
+        miss("Share PDF", "Confirm my name")
+        one = one.copy(state = "ready")
         compose.onNodeWithText("Share PDF").performScrollTo().performClick()
+        assertEquals(listOf<Any>("Yusuf Sample", "pdf"), opened)
+        save("certificate")
+    }
+
+    @Test fun `my quizzes ask for the email first`() {
+        val model = phone.model()
+        phone.answer = { json("{}") }
+        show { MyQuizzesScreen({}, {}, model) }
+        wait("Find your quizzes")
+        save("mine-email")
+        compose.onNodeWithContentDescription("Your email").performTextInput("a@example.com")
+        compose.onNodeWithText("Send me a code").performScrollTo().performClick()
+        wait("We sent a 6-digit code to a@example.com")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi")
+    fun `Share report card on a tablet`() {
+        show { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 30, right = 3, total = 5, averageMs = 6_400, place = 5)), true, times, {}, {}) { opened += "pdf" } }
+        compose.onNodeWithText("Share report card").performScrollTo().performClick()
         assertEquals(listOf<Any>("pdf"), opened)
         save("results-share-tablet")
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-320dpi")
-    fun `Share PDF on a small phone with large text`() {
-        show(fontScale = 2f) { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", points = 30, right = 3, total = 5)), false, null, times, true, {}, {}, {}, {}) { opened += "pdf" } }
-        compose.onNodeWithText("Share PDF").performScrollTo().performClick()
+    fun `Share report card on a small phone with large text`() {
+        show(fontScale = 2f) { ResultsPage(PaddingValues(), results(QuizResults.Mine("Bilal", points = 30, right = 3, total = 5)), false, times, {}, {}) { opened += "pdf" } }
+        compose.onNodeWithText("Share report card").performScrollTo().performClick()
         assertEquals(listOf<Any>("pdf"), opened)
         save("results-share-small")
     }
 
     @Test fun `no winners, and why`() {
         var players by mutableStateOf(0)
-        show { ResultsPage(PaddingValues(), results(null).copy(winners = emptyList(), prizePlayers = players), false, null, times, true, {}, {}, {}, {}) }
+        show { ResultsPage(PaddingValues(), results(null).copy(winners = emptyList(), prizePlayers = players), false, times, {}, {}) }
         see("There were no prize players in this quiz.")
         miss("Report a winner")
         players = 1
@@ -818,7 +971,7 @@ class QuizScreensTest {
 
     @Test fun `spots left by the prize players show others, marked as just playing`() {
         var winners by mutableStateOf(listOf(QuizResults.Winner(1, "Maryam", 20), QuizResults.Winner(2, "Omar", 40, prize = false), QuizResults.Winner(3, "Sara", 30, prize = false)))
-        show { ResultsPage(PaddingValues(), results(null).copy(winners = winners, prizePlayers = 1), false, null, times, true, {}, {}, {}, {}) }
+        show { ResultsPage(PaddingValues(), results(null).copy(winners = winners, prizePlayers = 1), false, times, {}, {}) }
         see("Winners", "Maryam", "Omar", "Sara", "Report a winner’s name")
         assertEquals(2, compose.onAllNodesWithText("Just playing").fetchSemanticsNodes().size)
         miss("Top players", "Nobody won")
@@ -833,7 +986,7 @@ class QuizScreensTest {
 
     @Test fun `nobody takes a place with 0 points`() {
         val me = QuizResults.Mine("Bilal", registered = true, enrolled = true, points = 0, right = 0, total = 5, place = 1)
-        show { ResultsPage(PaddingValues(), results(me).copy(winners = listOf(QuizResults.Winner(1, "Maryam", 0)), prizePlayers = 1), true, null, times, true, {}, {}, {}, {}) }
+        show { ResultsPage(PaddingValues(), results(me).copy(winners = listOf(QuizResults.Winner(1, "Maryam", 0)), prizePlayers = 1), true, times, {}, {}) }
         see("Nobody won this time", "0 points", "Thank you for playing, Bilal")
         miss("1st", "Maryam", "Well played", "in the prize round", "Report a winner")
     }
