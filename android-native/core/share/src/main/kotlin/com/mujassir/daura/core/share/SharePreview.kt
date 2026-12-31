@@ -154,7 +154,7 @@ private fun SharePreviewScreen(state: ShareState, model: SharePreviewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                { if (state.piece.verse != null) Kinds(state.film != null, model::show) else Text("Preview", fontWeight = FontWeight.SemiBold) }, navigationIcon = { IconButton(SharePreviews::close) { Icon(Icons.Rounded.Close, "Cancel") } },
+                { if (state.piece.isRecited) Kinds(state.film != null, model::show) else Text("Preview", fontWeight = FontWeight.SemiBold) }, navigationIcon = { IconButton(SharePreviews::close) { Icon(Icons.Rounded.Close, "Cancel") } },
                 actions = {
                     if (state.before != null) IconButton(model::undo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo Shuffle") }
                     IconButton(model::shuffle) { Icon(Icons.Rounded.Shuffle, "Shuffle") }
@@ -253,8 +253,8 @@ private fun Picker(chosen: String, title: String, modifier: Modifier, items: @Co
 private fun Notice(state: ShareState, picture: SharePicture?, model: SharePreviewModel) {
     val film = state.film
     if (state.isFailed && !state.isReady || film?.isFailed == true) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (film?.isFailed == true) "This recitation needs the internet. Try again, or choose another reciter." else "This translation needs the internet the first time.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
-        TextButton(model::tryAgain) { Text("Try Again") }
+        Text(if (film?.isMissing == true) "This reciter’s recording cannot be cut to these words. Choose another reciter." else if (film?.isFailed == true) "This recitation needs the internet. Try again, or choose another reciter." else "This translation needs the internet the first time.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+        if (film?.isMissing != true) TextButton(model::tryAgain) { Text("Try Again") }
     } else if (picture?.fits == false) {
         // What would still make room.
         val ways = listOfNotNull("fewer ayat".takeIf { film != null && film.ayat > 1 }, "Vertical".takeIf { state.look.shape != ShareShape.Vertical }, "the Plain style".takeIf { state.design.style != ShareStyle.Plain }, "smaller Arabic", "no translation".takeIf { state.look.showsMeaning })

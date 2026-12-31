@@ -39,6 +39,28 @@ struct RecitationPassage {
         if to <= from { return nil }
     }
 
+    /// A dua from the Qur'an: only its own words, as one piece, also where they are of several ayat. Its words are counted from 1
+    /// through all of it. `ayat`: the ayat it is of and how many words each has. nil: the reciter's times do not tell when they are said.
+    init?(_ all: [SurahRecitation.Verse], ayat: [(verse: Int, words: Int)], from fromWord: Int, to toWord: Int) {
+        guard let first = ayat.first?.verse, let last = ayat.last?.verse,
+              let start = all.first(where: { $0.verse == first })?.words.first(where: { $0.position == fromWord })?.from,
+              let ending = all.first(where: { $0.verse == last }),
+              // A reciter may say words twice: the first time after the start is the one.
+              let word = ending.words.first(where: { $0.position == toWord && $0.to > start }) else { return nil }
+        // The last word of an ayah rings on after its time is said to be over.
+        let rings = toWord == ending.words.map(\.position).max()
+        let end = rings ? max(word.to, min(ending.to, word.to + 700)) : word.to
+        var before = 1 - fromWord, words: [SurahRecitation.Word] = []
+        for ayah in ayat {
+            for word in all.first(where: { $0.verse == ayah.verse })?.words ?? [] where word.from >= start && word.from < end {
+                words.append(.init(position: before + word.position, from: word.from, to: word.to))
+            }
+            before += ayah.words
+        }
+        (from, to) = (start, end)
+        verses = [.init(verse: first, from: start, to: end, end: end, words: words)]
+    }
+
     /// How many ayat from `verse` on may be asked for: as many as take `seconds`, but always the first, however long it is.
     static func most(_ all: [SurahRecitation.Verse], verse: Int, limit: Int, seconds: Double) -> Int {
         (2...limit).prefix { RecitationPassage(all, verse: verse, count: $0).map { $0.seconds <= seconds } ?? false }.last ?? 1

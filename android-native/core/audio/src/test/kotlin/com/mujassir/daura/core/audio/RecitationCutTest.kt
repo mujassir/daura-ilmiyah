@@ -3,6 +3,7 @@ package com.mujassir.daura.core.audio
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.mujassir.daura.core.content.ContentFiles
+import com.mujassir.daura.core.content.arabic.ArabicQuote
 import com.mujassir.daura.core.content.quran.QuranContent
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -84,6 +85,23 @@ class RecitationCutTest {
         assertEquals(4, most(1, 60.0))
         assertEquals(2, most(1, 60.0, limit = 2))
         assertEquals("Longer by itself", 1, most(4, 30.0))
+    }
+
+    @Test fun `a dua is only its own words, counted through its ayat`() {
+        // Yunus 10:85-86, from the fifth word to the fifth.
+        val yunus = timings(
+            """{"verse_key":"10:85","timestamp_from":0,"timestamp_to":9000,"segments":[[1,0,500],[4,1500,2000],[5,2000,3000],[6,3000,4000],[5,4000,5000],[10,8000,8900]]},
+               {"verse_key":"10:86","timestamp_from":9000,"timestamp_to":14000,"segments":[[1,9100,10000],[4,11000,12000],[5,12000,13800]]}""",
+        )
+        val quote = ArabicQuote(10, listOf(85, 5), listOf(86, 5), "Yunus")
+        val dua = Passage.of(yunus, quote, text)!!
+        assertEquals("Its last word rings on, up to the end of the ayah", 2000.0 to 14000.0, dua.from to dua.to)
+        val before = text.words(text.verse(10, 85)!!).size - 1 - 4
+        assertEquals(listOf(1, 2, 1, 6, before + 1, before + 4, before + 5), dua.verses.single().segments.map { it.position })
+        val short = Passage.of(yunus, ArabicQuote(10, listOf(85, 5), listOf(85, 6), "Yunus"), text)!!
+        assertEquals("Nothing of the words after it", 2000.0 to 4000.0, short.from to short.to)
+        assertNull("Its times do not have the word", Passage.of(yunus, ArabicQuote(10, listOf(85, 3), listOf(86, 5), "Yunus"), text))
+        assertNull("Nor the ayah", Passage.of(ikhlas, quote, text))
     }
 
     @Test fun `the pause of the Muallim is not in it`() {

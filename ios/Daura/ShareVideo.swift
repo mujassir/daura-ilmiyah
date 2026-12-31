@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-// The card of an ayah as a video, with the reciter's voice (docs/share-preview.md). The preview it is made in is SharePreview.swift.
+// The card of an ayah, or of a dua from the Qur'an, as a video, with the reciter's voice (docs/share-preview.md). The preview it is made in is SharePreview.swift.
 // The same as the Android app's `ShareVideo.kt`: change both.
 
 // MARK: - The words and when they are said
@@ -111,7 +111,7 @@ extension SurahRecitation {
 /// Makes the videos, on this device.
 @MainActor
 enum ShareVideoMaker {
-    /// One ayah of the video: its card, and the letters of the word that the reciter's times call by a number.
+    /// One ayah of the video, or its dua: its card, and the letters of the word that the reciter's times call by a number.
     struct Card {
         let content: ShareCardContent
         let letters: (Int) -> Range<Int>?
@@ -120,7 +120,7 @@ enum ShareVideoMaker {
     /// How much of the work the sound is.
     private static let sound = 0.2
 
-    /// `cards`: for each ayah of the passage. The video is in a folder of its own. Cancelling stops it and leaves no file.
+    /// `cards`: for each ayah of the passage, or one for a dua. The video is in a folder of its own. Cancelling stops it and leaves no file.
     static func file(_ cards: [Card], look: ShareLook, recitation: URL, passage: RecitationPassage, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -234,6 +234,19 @@ enum ShareVideoMaker {
 
 // MARK: - In the preview
 
+extension SharePiece {
+    /// A reciter says it, so that it can be a video.
+    var isRecited: Bool { verse != nil || quran != nil }
+
+    /// When a reciter says it, with `count` ayat for an ayah. nil: the recording does not have it, or its times do not tell.
+    @MainActor func passage(_ recitation: SurahRecitation, count: Int, text: MushafText) -> RecitationPassage? {
+        if let verse { return RecitationPassage(recitation.verses, verse: verse, count: count) }
+        guard let quran, let first = text.verseIndex(surah: quran.s, ayah: quran.from[0]), let last = text.verseIndex(surah: quran.s, ayah: quran.to[0]) else { return nil }
+        // Without the sign that ends an ayah. None of the ayat whose words are counted in two ways (see `SpelledAyah.Spelling`) is in a dua.
+        return RecitationPassage(recitation.verses, ayat: (first...last).map { ($0, text.verseWords($0).count - 1) }, from: quran.from[1], to: quran.to[1])
+    }
+}
+
 /// The video of the preview: whose voice it has, how far it is made, and playing it.
 @Observable @MainActor
 final class ShareFilm {
@@ -244,13 +257,15 @@ final class ShareFilm {
         let reciter: Int
     }
 
-    /// A video is made of the ayah, and not a picture.
+    /// A video is made of it, and not a picture.
     var isOn = false { didSet { stop() } }
     /// How many ayat were asked for.
     var wanted = 1 { didSet { stop() } }
     /// nil until it is here.
     private(set) var recitation: SurahRecitation?
     private(set) var isFailed = false
+    /// It failed as the recording is here, but its times do not tell where the words are.
+    private(set) var isMissing = false
     /// How many ayat there is time for.
     private(set) var most = 1
     /// From 0 to 1, while it is made.
@@ -268,29 +283,31 @@ final class ShareFilm {
     /// Another app may still be reading the last one.
     @ObservationIgnored private var isSent = false
 
-    /// Finds when the reciter says the ayah, and how many after it there is time for.
-    func listen(_ verse: Int, reciter: Int, text: MushafText) async {
+    /// Finds when the reciter says it, and how many ayat after it there is time for.
+    func listen(_ piece: SharePiece, reciter: Int, text: MushafText) async {
         if recitation != nil, heard == reciter { return }
         recitation = nil
         isFailed = false
-        let found = try? await SurahRecitation.load(reciter, text.verseSurah[verse], text: text)
+        isMissing = false
+        guard let surah = piece.quran?.s ?? piece.verse.map({ text.verseSurah[$0] }) else { return }
+        let found = try? await SurahRecitation.load(reciter, surah, text: text)
         guard !Task.isCancelled else { return }
-        // A reciter's recording may not have the ayah.
-        guard let found, RecitationPassage(found.verses, verse: verse, count: 1) != nil else { isFailed = true; return }
-        most = RecitationPassage.most(found.verses, verse: verse, limit: ShareVideoPlan.mostAyat, seconds: ShareVideoPlan.mostSeconds)
+        // A reciter's recording may not have the ayah, or not say when its words are said.
+        guard let found, piece.passage(found, count: 1, text: text) != nil else { (isFailed, isMissing) = (true, found != nil); return }
+        most = piece.verse.map { RecitationPassage.most(found.verses, verse: $0, limit: ShareVideoPlan.mostAyat, seconds: ShareVideoPlan.mostSeconds) } ?? 1
         recitation = found
         heard = reciter
     }
 
     /// Makes the video, unless it is there already, and hands it on.
-    func make(_ order: Order, from verse: Int, cards: [ShareVideoMaker.Card], then: @escaping @MainActor (URL) async -> Void, failed: @escaping @MainActor () -> Void) {
+    func make(_ order: Order, of piece: SharePiece, text: MushafText, cards: [ShareVideoMaker.Card], then: @escaping @MainActor (URL) async -> Void, failed: @escaping @MainActor () -> Void) {
         stop()
         if let made, made.order == order, FileManager.default.fileExists(atPath: made.url.path) {
             work = Task { await then(made.url) }
             return
         }
         forget()
-        guard let recitation, let passage = RecitationPassage(recitation.verses, verse: verse, count: cards.count) else { return failed() }
+        guard let recitation, let passage = piece.passage(recitation, count: cards.count, text: text) else { return failed() }
         progress = 0
         work = Task { [weak self] in
             do {
@@ -313,6 +330,7 @@ final class ShareFilm {
 
     func play(_ url: URL) {
         MushafAudio.shared.pause()
+        ArabicPlayer.shared.stop()
         Praise.shared.stop()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)

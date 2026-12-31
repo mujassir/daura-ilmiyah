@@ -1,5 +1,6 @@
 package com.mujassir.daura.core.share
 
+import com.mujassir.daura.core.content.arabic.ArabicQuote
 import com.mujassir.daura.core.content.hadith.FullHadith
 import com.mujassir.daura.core.content.hadith.HadithEntry
 import com.mujassir.daura.core.content.prayer.Dua
@@ -19,7 +20,12 @@ data class SharePiece(
     val grade: String? = null, val gradeBy: SalahText? = null, val strength: FullHadith.Strength? = null,
     /** Its verse index, for a whole ayah: it has the translations of the reader. */
     val verse: Int? = null,
+    /** Where its words are in the Qur'an, for a dua from it. */
+    val quran: ArabicQuote? = null,
 ) {
+    /** A reciter says it, so that it can be a video. */
+    val isRecited get() = verse != null || quran != null
+
     /** A part said by itself; most have one. */
     data class Part(val who: SalahText? = null, val times: String? = null, val arabic: String, val pronunciation: String? = null, val meaning: SalahText = SalahText("", "", ""))
 
@@ -58,6 +64,7 @@ data class SharePiece(
                 dua.lines.map { Part(it.who, it.times?.let { times -> "$times times" }, it.ar, it.tr, it.meaning) },
                 SalahText(dua.source.joinToString(", "), dua.sourceUr.joinToString("، "), dua.source.joinToString(", ")),
                 gradeBy = if (dua.grades.isEmpty()) null else SalahText(by(SalahLanguage.English), by(SalahLanguage.Urdu), by(SalahLanguage.Roman)),
+                quran = dua.quran,
             )
         }
 

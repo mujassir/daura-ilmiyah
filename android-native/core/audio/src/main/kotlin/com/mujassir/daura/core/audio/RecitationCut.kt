@@ -1,6 +1,8 @@
 package com.mujassir.daura.core.audio
 
+import com.mujassir.daura.core.content.arabic.ArabicQuote
 import com.mujassir.daura.core.content.quran.QuranText
+import com.mujassir.daura.core.content.quran.Script
 import com.mujassir.daura.core.data.net.Downloader
 import java.io.File
 import java.io.IOException
@@ -38,6 +40,25 @@ class Passage(val from: Double, val to: Double, val verses: List<SurahTimings.Ve
             val said = timings.endOfLesson(last, reciter, text)
             val end = if (said < verses.last().to) said else maxOf(said, minOf(said + LATE, timings.verses.getOrNull(last + 1)?.from ?: Double.MAX_VALUE))
             return if (end > from) Passage(from, end, verses) else null
+        }
+
+        /**
+         * A dua from the Qur'an: only its own words, as one piece, also where they are of several ayat. Its words are counted from 1
+         * through all of it. null: the reciter's times do not tell when they are said.
+         */
+        fun of(timings: SurahTimings, quote: ArabicQuote, text: QuranText): Passage? {
+            val (first, firstWord) = quote.from
+            val (last, lastWord) = quote.to
+            val verses = (first..last).map { text.verse(quote.s, it) ?: return null }
+            val said = timings.span(verses.first(), firstWord, verses.last(), lastWord) ?: return null
+            var before = 1 - text.wordAt(verses.first(), firstWord, Script.IndoPak)
+            val words = verses.flatMap { verse ->
+                val start = before
+                before += text.words(verse).size - 1 // without the sign that ends it
+                timings.verses.firstOrNull { it.verse == verse }?.segments.orEmpty().filter { it.from >= said.start && it.from < said.endInclusive }
+                    .map { it.copy(position = start + text.wordAt(verse, it.position, Script.IndoPak)) }
+            }
+            return Passage(said.start, said.endInclusive, listOf(SurahTimings.Verse(verses.first(), said.start, said.endInclusive, words)))
         }
 
         /** How many ayat from [verse] on may be asked for: as many as take [seconds], but always the first, however long it is. */
