@@ -42,6 +42,10 @@ Notes on version 16:
   `POST /v1/signin`, and `for` in `POST /v1/code`. An app without them sees no change.
 - Previous quizzes (decision 74). New: `GET /v1/quizzes`. `review` is empty once a player's answers are deleted, 30 days after the
   quiz; before, it called every question missed.
+- The certificate of attendance (decision 81) is only in the admin page. Nothing changes for the apps. Under `/admin/api/certificates/{roundId}`,
+  with an admin's session: `POST /design` `{pdf}` adds the PDF in base64, up to 1 MB, or removes it with null; `POST /name` `{keys, name?, arabicName?}`
+  sets one or both names of a person, and an empty `arabicName` removes it; `POST /attendance` `{keys}` -> `{pdf, people: [{name, arabicName}]}`, or 409 with
+  `not_completed`, `no_design` or `off`. The list has `design`, and `arabicName` for each person.
 
 ## HTTP
 

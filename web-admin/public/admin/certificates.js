@@ -1,6 +1,7 @@
 // The Certificates tab of a quiz: who completed the course, whose place is approved, and what each person gets.
 
-import { busy, call, chip, confirm, dialog, empty, field, h, help, icon, iconButton, ordinal, table, toast } from "./ui.js";
+import { certificatesOf } from "./attendance.js";
+import { busy, call, chip, confirm, dialog, empty, field, h, help, icon, iconButton, ordinal, save, table, toast } from "./ui.js";
 
 const KINDS = { course: "Course completion", both: "Course and quiz", quiz: "Quiz" };
 const RESULTS = { 1: "1st place", 2: "2nd place", 3: "3rd place", top5: "top 5", top10: "top 10" };
@@ -18,13 +19,55 @@ export async function certificateList(box, id, current, browser) {
     draw();
   };
 
-  const rename = (one) => {
-    const name = h("input", { value: one.name, maxlength: 40, required: true });
-    dialog("Name on the certificate", field("Full name", name, "Up to 40 characters. The person can then no longer change it."), (close) => [
-      h("button.btn", { type: "button", onclick: close }, "Go back"),
-      h("button.btn.primary", { type: "button", onclick: busy(async () => { await change("name", { keys: [one.key], name: name.value }, "The name is changed."); close(); }) }, "Save the name"),
+  /** Everything about one person, in one window. */
+  const edit = (one) => {
+    const name = h("input", { value: one.name, maxlength: 40, required: true }), arabic = h("input", { value: one.arabicName ?? "", maxlength: 40, dir: "rtl", lang: "ar" }), problem = h("p.error", { role: "alert", hidden: true });
+    let box;
+    const failed = (error) => { problem.textContent = error.message; problem.hidden = false; };
+    const save = busy(async () => {
+      problem.hidden = true;
+      const now = { ...(name.value.trim() !== one.name && { name: name.value }), ...(arabic.value.trim() !== (one.arabicName ?? "") && { arabicName: arabic.value }) };
+      if (Object.keys(now).length) await change("name", { keys: [one.key], ...now }, "Saved.");
+      box.close();
+    }, failed);
+    const act = (label, what, body, words, kind) => h(`button.btn${kind}`, { type: "button", onclick: busy(async () => { await change(what, { keys: [one.key], ...body }, words); box.close(); }, failed) }, label);
+    box = dialog("Edit details", h("form", { id: "person", novalidate: true, onsubmit: save },
+      field("Email", h("input", { value: one.email ?? "No email", readonly: true })),
+      field("English name", name, "If you change it, the person can no longer do so."),
+      field("Arabic name", arabic, "For the certificate of attendance. If empty, it shows the English name."), problem), (close) => [
+      // Only where there is something to undo.
+      one.certificate?.state === "withdrawn" && act("Give the certificate back", "withdraw", { withdrawn: false }, "The certificate is given back.", ""),
+      one.added && act("Remove from the list", "remove", {}, "Removed.", ".danger"),
+      h("button.btn", { type: "button", onclick: close }, "Close"),
+      h("button.btn.primary", { type: "submit", form: "person" }, "Save"),
     ]);
   };
+
+  /** The certificate of attendance: one PDF, with a page for each of these people. */
+  const attend = async (people) => {
+    const file = await certificatesOf(await call("POST", `${path}/attendance`, { keys: people.map((one) => one.key) }));
+    save(new Blob([file], { type: "application/pdf" }), people.length === 1 ? `Attendance - ${people[0].name}.pdf` : `Attendance - ${people.length} people.pdf`);
+    toast(people.length === 1 ? "The certificate is downloaded." : `${people.length} certificates are downloaded, in one PDF.`);
+  };
+  const drawAttendance = () => {
+    const done = data.people.filter((one) => one.completed), input = h("input", { type: "file", accept: "application/pdf,.pdf", hidden: true });
+    input.addEventListener("change", busy(async () => {
+      const [file] = input.files;
+      input.value = "";
+      if (!file) return;
+      if (file.size > 1024 * 1024) return toast("The PDF can be up to 1 MB.", "bad");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let text = "";
+      for (let from = 0; from < bytes.length; from += 8192) text += String.fromCharCode(...bytes.subarray(from, from + 8192));
+      await change("design", { pdf: btoa(text) }, "The certificate of attendance is added.");
+    }));
+    attendance.replaceChildren(h("div.bar.spaced", {}, h("p", {}, h("strong", {}, "Certificate of attendance"), h("br"),
+      h("small", {}, data.design ? "For people marked as completed. Only the name is put in; everything else, also the marks, is as printed in the PDF." : "Add its PDF to download it with the names of people marked as completed.")), input,
+    h("button.btn", { type: "button", onclick: () => input.click() }, data.design ? "Change the PDF" : "Add the PDF"),
+    data.design && h("button.btn", { type: "button", onclick: () => confirm("Remove the PDF?", "The certificate of attendance can then no longer be downloaded for this quiz. You can add it again.", "Remove", () => change("design", { pdf: null }, "Removed.")) }, "Remove"),
+    data.design && done.length > 0 && h("button.btn.primary", { type: "button", onclick: busy(() => attend(done)) }, `Download all ${done.length}`)));
+  };
+
   const add = () => {
     const name = h("input", { maxlength: 40 }), email = h("input", { type: "email", autocomplete: "off" });
     dialog("Add a person", [h("p", {}, "For someone who completed the course and is not in the list."), field("Full name", name, "As it is written on the certificate"), field("Email", email, "Leave it empty if they have none. You can then open the certificate and print it.")], (close) => [
@@ -32,16 +75,6 @@ export async function certificateList(box, id, current, browser) {
       h("button.btn.primary", { type: "button", onclick: busy(async () => { await change("add", { name: name.value, email: email.value }, "Added, with the course completed."); close(); }) }, "Add"),
     ]);
   };
-  const more = (one) => {
-    const act = (label, work, kind = "") => (close) => h(`button.btn${kind}`, { type: "button", onclick: busy(async () => { await work(); close(); }) }, label);
-    const mine = one.certificate, back = mine?.state === "withdrawn";
-    dialog(one.name, [h("p", {}, one.email ?? "No email"), h("p", {}, mine ? nameOf(mine) : "No certificate")], (close) => [
-      h("button.btn", { type: "button", onclick: () => { close(); rename(one); } }, "Change the name"),
-      mine && act(back ? "Give it back" : "Take it back", () => change("withdraw", { keys: [one.key], withdrawn: !back }, back ? "The certificate is given back." : "The certificate is taken back."), back ? ".primary" : ".danger")(close),
-      one.added && act("Remove from the list", () => change("remove", { keys: [one.key] }, "Removed."), ".danger")(close),
-    ]);
-  };
-
   const status = (one) => {
     const mine = one.certificate;
     if (!mine) return null;
@@ -50,12 +83,14 @@ export async function certificateList(box, id, current, browser) {
   };
   const completed = (one) => one.completed ? h("span.ticked", { role: "img", "aria-label": "Completed", title: "Completed" }, icon("done", 22)) : null;
   const actions = (one) => h("div.wrap", {},
+    // First, as the icons stand at the right: who has none leaves no hole between the others.
+    data.design && one.completed && iconButton("paper", "Attendance", `certificate of ${one.name}, download`, { onclick: busy(() => attend([one])) }),
     iconButton(one.completed ? "undo" : "check", one.completed ? "Unmark" : "Mark", `${one.name} as having completed the course`, { onclick: busy(() => change("complete", { keys: [one.key], completed: !one.completed })) }),
     // Its place is kept, so that the icons stand in columns.
     one.certificate ? iconButton("eye", "Open", `certificate of ${one.name}`, { href: `/admin/api/${path}/page/${encodeURIComponent(one.key)}`, target: "_blank" }) : h("span.gap"),
-    iconButton("dots", "More", one.name, { onclick: () => more(one) }));
+    iconButton("dots", "Edit", `details of ${one.name}`, { onclick: () => edit(one) }));
 
-  const around = h("div"), bar = h("div"), rest = h("div");
+  const around = h("div"), bar = h("div"), attendance = h("div"), rest = h("div");
   // Made once, so that what is searched for stays while people are marked one after the other.
   const list = browser({
     of: "Certificates", label: "Find a person", placeholder: "Email or name", filters: [["all", "Everyone"], ["approve", "To approve"], ["open", "Course not marked"]],
@@ -102,7 +137,8 @@ export async function certificateList(box, id, current, browser) {
       toast(failed ? `${sent} sent. ${failed} could not be sent: check their addresses, then try again.` : `${sent} sent.`, failed ? "bad" : "good");
       draw();
     };
-    rest.hidden = bar.hidden = !rules.given;
+    rest.hidden = bar.hidden = attendance.hidden = !rules.given;
+    drawAttendance();
     bar.replaceChildren(h("div.bar.spaced", {}, h("p", {}, h("strong", {}, `${people.length - open.length} of ${people.length} marked as completed`)),
         h("button.btn", { type: "button", onclick: add }, icon("plus", 16), "Add a person"),
         open.length > 0 && h("button.btn", { type: "button", onclick: () => confirm("Mark everyone?", `${open.length} more people will be marked as having completed the course. Those who had no certificate get one at once.`, "Mark all", () => change("complete", { keys: open.map((one) => one.key), completed: true }, "Everyone is marked."), { danger: false }) }, "Mark all"),
@@ -116,8 +152,9 @@ export async function certificateList(box, id, current, browser) {
   rest.replaceChildren(list.element, help("Who gets which certificate",
     "1st, 2nd and 3rd place are only for players approved for the prize round, and wait for your approval. Everyone else who passed can download at once: Top 5 for the best five of all players together, Top 10 for the others.",
     "Marking the course gives a course certificate, or one for course and quiz to those who passed.",
-    "Before the first download a person can correct their name once. Taking a certificate back hides it, but a PDF that was saved stays with the person. Those who played with a name only find theirs on the phone they played on, for 30 days."));
-  box.replaceChildren(around, bar, rest);
+    "Before the first download a person can correct their name once. Those who played with a name only find theirs on the phone they played on, for 30 days.",
+    "The certificate of attendance is a separate PDF from the association. It is only for people marked as having completed the course, and only an admin can download it."));
+  box.replaceChildren(around, attendance, bar, rest);
   drawRules();
   draw();
 }
