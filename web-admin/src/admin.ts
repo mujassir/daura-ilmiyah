@@ -174,12 +174,15 @@ async function liveQuiz(env: Env, now: number, id: string): Promise<Response> {
   return json(live);
 }
 
-/** Every quiz, the latest first, and what they share. */
+/** Who enrolled with a name only. Whoever enrolled with an email too, on the same phone, is among the registrations, and is not counted twice. */
+const NAME_ONLY = "FROM named WHERE NOT EXISTS (SELECT 1 FROM registrations WHERE registrations.round_id = named.round_id AND registrations.device = named.device)";
+
+/** Every quiz, the latest first, and what they share. `registered` is by email, `named` with a name only: the page adds them up. */
 async function listQuizzes(env: Env, now: number): Promise<Response> {
   const settings = await readSettings(env), current = await planned(env, settings, now);
   const [rounds, winners, { zone }, approved, reports] = await Promise.all([
     env.DB.prepare(`SELECT id, starts_at AS startsAt, state, players, json_extract(COALESCE(config, plan), '$.title') AS title, config, plan, questions IS NOT NULL AS drawn,
-      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered, (SELECT COUNT(*) FROM named WHERE round_id = rounds.id) AS named,
+      (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id) AS registered, (SELECT COUNT(*) ${NAME_ONLY} AND round_id = rounds.id) AS named,
       (SELECT COUNT(*) FROM registrations WHERE round_id = rounds.id AND enrolled = 1) AS approved, (SELECT COUNT(*) FROM results WHERE round_id = rounds.id AND enrolled = 1) AS prizePlayers FROM rounds ORDER BY starts_at DESC LIMIT 500`).all<{ id: string; startsAt: number; state: RoundState; players: number; title: string | null; config: string | null; plan: string | null; drawn: number; registered: number; named: number; approved: number; prizePlayers: number }>(),
     env.DB.prepare("SELECT round_id AS round, place, name, points FROM results WHERE place <= 3 AND points > 0 ORDER BY place, name").all<{ round: string; place: number; name: string; points: number }>(),
     lastPlan(env, settings),
@@ -195,7 +198,7 @@ async function listQuizzes(env: Env, now: number): Promise<Response> {
     quizzes: rounds.results.map(({ config, plan, drawn, ...round }) => ({
       ...round, drawn: !!drawn && ENDED.includes(round.state), questions: chosenReady.get(round.id) ?? questionsOf(round.state, config, plan, approved), state: stateOf(round.state, round.startsAt, now),
       // Registrations, and the results of some players, are deleted after 30 days, so then nobody knows how many there were.
-      ...(round.startsAt < now - ANSWER_DAYS * DAY && { registered: null, approved: null, prizePlayers: null }),
+      ...(round.startsAt < now - ANSWER_DAYS * DAY && { registered: null, named: null, approved: null, prizePlayers: null }),
       // Joining has opened, and it has not ended.
       live: round.state === "locked" && !!config && round.startsAt - (JSON.parse(config) as Config).joinSeconds * 1000 <= now,
       winners: won.get(round.id) ?? [],
@@ -235,7 +238,7 @@ async function showQuiz(env: Env, now: number, id: string, from: string | null =
   const [approved, ready, people] = await Promise.all([
     approvedByLanguage(env),
     usableCount(env, config.languages, round?.plan?.picked),
-    env.DB.prepare("SELECT COUNT(*) AS registered, COALESCE(SUM(enrolled), 0) AS enrolled FROM registrations WHERE round_id = ?1").bind(round?.id ?? "").first<{ registered: number; enrolled: number }>(),
+    env.DB.prepare(`SELECT COUNT(*) AS registered, COALESCE(SUM(enrolled), 0) AS enrolled, (SELECT COUNT(*) ${NAME_ONLY} AND round_id = ?1) AS named FROM registrations WHERE round_id = ?1`).bind(round?.id ?? "").first<{ registered: number; enrolled: number; named: number }>(),
   ]);
   return json({
     serverTime: now, on: settings.on, plan, email: canSend(env), rules: LANGUAGES.filter((key) => settings.rules?.[key]),
@@ -338,8 +341,7 @@ async function listPlayers(request: Request, env: Env, now: number): Promise<Res
     env.DB.prepare("SELECT players.id, players.name, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id WHERE round_id = ?1 ORDER BY registered_at DESC").bind(round?.id ?? "").all(),
     env.DB.prepare("SELECT MIN(reports.id) AS id, reports.name, COUNT(*) AS count, MAX(reports.at) AS at, rounds.starts_at AS startsAt FROM reports JOIN rounds ON rounds.id = reports.round_id GROUP BY reports.round_id, reports.name ORDER BY at DESC").all(),
     round ? lastEnrolled(env, round) : { ids: [], keptOut: 0 },
-    // Whoever enrolled with an email too, on the same phone, is in the list above.
-    env.DB.prepare("SELECT name, platform, at FROM named WHERE round_id = ?1 AND NOT EXISTS (SELECT 1 FROM registrations WHERE registrations.round_id = named.round_id AND registrations.device = named.device) ORDER BY at DESC").bind(round?.id ?? "").all(),
+    env.DB.prepare(`SELECT name, platform, at ${NAME_ONLY} AND round_id = ?1 ORDER BY at DESC`).bind(round?.id ?? "").all(),
   ]);
   return json({
     round: round && { id: round.id, startsAt: round.starts_at, open: (round.state === "open" || round.state === "locked") && now < round.starts_at },
