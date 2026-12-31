@@ -77,14 +77,16 @@ do not copy them into the app: they are Apple's.
 
 ## The video
 
-An ayah can also be shared as a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
-**Picture | Video** is at the top of the preview, for a whole ayah only. It always opens as a picture. Hadith, duas and the verse of the day have no video.
+An ayah, or a dua from the Qur'an, can also be shared as a short video with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
+**Picture | Video** is at the top of the preview, for a whole ayah and for the 54 duas of Learn that are from the Qur'an. It always opens as a picture. Hadith, other duas and the verse of the day have no video.
 
 - **The card is the picture's:** the same layout, style, background, fonts, sizes and translation, and a still background. The one line more is the
   reciter's name, "Recited by …", which is not in Share Text.
 - **Under the card:** Play, the reciter and how many ayat. The reciter is the app's until another is chosen here, which does not change the app's.
 - **Several ayat** follow each other, each on its own card: up to 10 of the surah, for as long as they take a minute or less together
   (`ShareVideoPlan`). One ayah is always allowed, however long, as long as its words fit on the card. No ayah is ever cut.
+- **A dua** is one card, with its title, and only its own words are heard, as when it plays in Learn. A reciter whose times do not have its first or last word
+  cannot be chosen for it: the preview says so. On 31 December 2026 that was 6 of the 648 pairs of a dua and a Quran.com reciter.
 - **The word being recited** has the accent's colour, or the first text colour where the text has the accent already. Mark Each Word, in the Text
   tab, turns it off. A reciter without word times has none marked. Its letters are coloured, not the ground behind them, which would reach under the words beside it.
 - **The recitation is as it was recorded:** one piece from the first ayah to the last, at its own speed and with nothing over it, and 0.3 seconds
@@ -179,7 +181,7 @@ device and measures the contrast behind the text.
 2. Built: the nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
 3. Favourite styles, several ayat on one card, long text over several pictures, two translations together.
 4. Later: the seven worship photos.
-5. Built: a short video of ayat with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
+5. Built: a short video of ayat, and of duas from the Qur'an, with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).
 
 ## Before release
 

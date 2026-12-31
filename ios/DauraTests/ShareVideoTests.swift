@@ -94,6 +94,47 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual(RecitationPassage([Verse(verse: 0, from: 0, to: 9000, end: 4900, words: [])], verse: 0, count: 1)?.to, 4900)
     }
 
+    func testADuaIsOnlyItsOwnWordsCountedThroughItsAyat() throws {
+        // As Yunus 10:85-86, from the fifth word to the fifth.
+        func words(_ all: [(Int, Double, Double)]) -> [Word] { all.map { Word(position: $0.0, from: $0.1, to: $0.2) } }
+        let yunus = [
+            Verse(verse: 0, from: 0, to: 9000, end: 9000, words: words([(1, 0, 500), (4, 1500, 2000), (5, 2000, 3000), (6, 3000, 4000), (5, 4000, 5000), (10, 8000, 8900)])),
+            Verse(verse: 1, from: 9000, to: 14_000, end: 14_000, words: words([(1, 9100, 10_000), (4, 11_000, 12_000), (5, 12_000, 13_800)])),
+        ]
+        let dua = try XCTUnwrap(RecitationPassage(yunus, ayat: [(0, 10), (1, 5)], from: 5, to: 5))
+        XCTAssertEqual([dua.from, dua.to], [2000, 14_000], "Its last word rings on, up to the end of the ayah")
+        XCTAssertEqual(dua.verses.count, 1)
+        XCTAssertEqual(dua.verses[0].words.map(\.position), [1, 2, 1, 6, 7, 10, 11])
+        let short = try XCTUnwrap(RecitationPassage(yunus, ayat: [(0, 10)], from: 5, to: 6))
+        XCTAssertEqual([short.from, short.to], [2000, 4000], "Nothing of the words after it")
+        XCTAssertNil(RecitationPassage(yunus, ayat: [(0, 10), (1, 5)], from: 3, to: 5), "Its times do not have the word")
+        XCTAssertNil(RecitationPassage(ikhlas, ayat: [(8, 10)], from: 1, to: 2), "Nor the ayah")
+    }
+
+    @MainActor func testTheRecitersWordsAreThoseOfEachDuaFromTheQuran() async throws {
+        await MushafModel.shared.loadText()
+        let text = try XCTUnwrap(MushafModel.shared.text)
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "learn-duas", withExtension: "json"))
+        let duas = try JSONDecoder().decode(DuaLibrary.self, from: Data(contentsOf: url)).duas.filter { $0.quran != nil }
+        XCTAssertEqual(duas.count, 54)
+        for dua in duas {
+            let quote = try XCTUnwrap(dua.quran), line = try XCTUnwrap(dua.lines.first)
+            XCTAssertEqual(dua.lines.count, 1)
+            var at = 0.0
+            let verses = try (quote.from[0]...quote.to[0]).map { ayah in
+                let verse = try XCTUnwrap(text.verseIndex(surah: quote.s, ayah: ayah)), from = at
+                let words = (1..<text.verseWords(verse).count).map { Word(position: $0, from: from + Double($0) * 1000, to: from + Double($0) * 1000 + 1000) }
+                at += 200_000
+                return Verse(verse: verse, from: from, to: at, end: at, words: words)
+            }
+            let piece = SharePiece.learn(dua), drawn = SpelledAyah(line.ar.components(separatedBy: " "))
+            XCTAssertTrue(piece.isRecited)
+            XCTAssertEqual(drawn.text, line.ar, "The letters are counted in what is drawn")
+            let passage = try XCTUnwrap(piece.passage(SurahRecitation(url: url, verses: verses), count: 1, text: text))
+            XCTAssertEqual(passage.verses[0].words.map(\.position), Array(1...drawn.words.count), dua.id)
+        }
+    }
+
     func testTheCardsAndTheMarksKeepTheRecitationsOwnTime() throws {
         func words(_ all: (Int, Double)...) -> [Word] { all.map { Word(position: $0.0, from: $0.1, to: $0.1 + 400) } }
         let passage = try XCTUnwrap(RecitationPassage([

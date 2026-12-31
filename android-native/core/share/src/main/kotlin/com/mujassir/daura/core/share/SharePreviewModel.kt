@@ -75,10 +75,12 @@ internal enum class ShareProblem(val title: String, val text: String) {
     SaveVideo("Could Not Save the Video", "Check that there is room on this device, then try again."),
 }
 
-/** The card of an ayah as a video. */
+/** The card of an ayah, or of a dua from the Qur'an, as a video. */
 internal data class ShareFilm(
     /** The surah as the reciter says it, once it is here, and how many ayat it can go on for. */
     val audio: SurahAudio? = null, val most: Int = 1, val isFailed: Boolean = false,
+    /** It failed as the recording is here, but its times do not tell where the words are. */
+    val isMissing: Boolean = false,
     /** How many ayat were asked for. */
     val wanted: Int = 1,
     /** How much of it is made, 0 to 1; null when none is being made. */
@@ -114,12 +116,12 @@ internal data class ShareState(
     val canFilm get() = isReady && film?.audio != null
 
     val content get() = content(piece.verse)
-    /** What is drawn: a card for each ayah, with the reciter's name on those of a video. */
-    val cards: List<ShareContent> get() = if (film == null) listOf(content) else verses.map { verse ->
+    /** What is drawn: a card for each ayah, or one for a dua, with the reciter's name on those of a video. */
+    val cards: List<ShareContent> get() = if (film == null) listOf(content) else verses.ifEmpty { listOf(null) }.map { verse ->
         content(verse).let { it.copy(credits = it.credits + if (it.isUrdu) "تلاوت: ${reciter.arabic}" else "Recited by ${reciter.name}") }
     }
     /** To share without a picture. */
-    val plain get() = if (film == null) content.plain else verses.joinToString("\n\n") { content(it).plain }
+    val plain get() = if (film == null || verses.isEmpty()) content.plain else verses.joinToString("\n\n") { content(it).plain }
 
     private fun content(verse: Int?): ShareContent {
         val isAyah = verse != null
@@ -186,6 +188,7 @@ class SharePreviewModel @Inject constructor(
         _state.value = ShareState(
             piece, look, font(look), support.now, translation(look), reciter(look), photos.library(), photos.own(), if (look.style == ShareStyle.Plain) ShareGroup.Plain else ShareGroup.All,
         )
+        if (piece.quran != null) return listen(piece)
         val verse = piece.verse ?: return
         val text = quran.text()
         val madinah = quran.madinah()
@@ -202,9 +205,16 @@ class SharePreviewModel @Inject constructor(
         _state.update { it?.copy(arabic = words, ayat = verses.associateWith { one -> SharePiece.ayah(one, text).source }) }
         coroutineScope {
             launch { _state.filterNotNull().map { it.look.showsMeaning to it.translation }.distinctUntilChanged().collectLatest { (shows, translation) -> if (shows) translate(verses, translation) } }
-            launch { _state.filterNotNull().map { it.reciter.takeIf { _ -> it.film != null } }.distinctUntilChanged().collectLatest { reciter -> if (reciter != null) listen(verse, reciter) } }
+            launch { listen(piece) }
         }
     }
+
+    /** While a video is made of it, with whichever reciter is chosen. */
+    private suspend fun listen(piece: SharePiece): Unit =
+        _state.filterNotNull().map { it.reciter.takeIf { _ -> it.film != null } }.distinctUntilChanged().collectLatest { reciter -> if (reciter != null) listen(piece, reciter) }
+
+    private fun passage(piece: SharePiece, ayat: Int, audio: SurahAudio, text: QuranText): Passage? =
+        piece.quran?.let { Passage.of(audio.timings, it, text) } ?: piece.verse?.let { Passage.of(audio.timings, it, ayat, audio.reciter, text) }
 
     private suspend fun translate(verses: IntRange, translation: Translation) {
         if (_state.value?.translated?.containsKey(translation.id) != false) return
@@ -217,14 +227,16 @@ class SharePreviewModel @Inject constructor(
         }
     }
 
-    /** Finds when the reciter says the ayah, and how many after it there is time for. */
-    private suspend fun listen(verse: Int, reciter: Reciter) {
-        film { it.copy(audio = null, isFailed = false) }
+    /** Finds when the reciter says it, and how many ayat after it there is time for. */
+    private suspend fun listen(piece: SharePiece, reciter: Reciter) {
+        film { it.copy(audio = null, isFailed = false, isMissing = false) }
         val text = quran.text()
-        val audio = try { recitations.surah(reciter.id, text.surahOf(verse)) } catch (_: IOException) { null }
-        // A reciter's recording may not have the ayah.
-        val has = audio != null && Passage.of(audio.timings, verse, 1, reciter.id, text) != null
-        film { if (has) it.copy(audio = audio, most = Passage.most(audio.timings, verse, ShareVideoPlan.MOST_AYAT, ShareVideoPlan.MOST_SECONDS, reciter.id, text)) else it.copy(isFailed = true) }
+        val surah = piece.quran?.s ?: text.surahOf(piece.verse ?: return)
+        val audio = try { recitations.surah(reciter.id, surah) } catch (_: IOException) { null }
+        // A reciter's recording may not have the ayah, or not say when its words are said.
+        val has = audio != null && passage(piece, 1, audio, text) != null
+        val most = if (has && piece.verse != null) Passage.most(audio.timings, piece.verse, ShareVideoPlan.MOST_AYAT, ShareVideoPlan.MOST_SECONDS, reciter.id, text) else 1
+        film { if (has) it.copy(audio = audio, most = most) else it.copy(isFailed = true, isMissing = audio != null) }
     }
 
     private var trying: Job? = null
@@ -232,8 +244,8 @@ class SharePreviewModel @Inject constructor(
         val state = _state.value ?: return
         trying?.cancel()
         trying = viewModelScope.launch {
-            val verse = state.piece.verse ?: return@launch
-            if (state.film?.isFailed == true) listen(verse, state.reciter)
+            if (state.film?.isFailed == true) listen(state.piece, state.reciter)
+            if (state.piece.verse == null) return@launch
             if (state.look.showsMeaning) state.arabic.keys.let { if (it.isNotEmpty()) translate(it.min()..it.max(), state.translation) }
         }
     }
@@ -350,9 +362,13 @@ class SharePreviewModel @Inject constructor(
         made?.let(::forget)
         made = null
         val text = quran.text()
-        val passage = Passage.of(audio.timings, state.verses.first(), state.verses.size, state.reciter.id, text) ?: throw IOException("The recording does not have these ayat")
+        val passage = passage(state.piece, state.verses.size, audio, text) ?: throw IOException("The recording does not have these words")
         val script = when (state.font) { ArabicFont.IndoPak -> Script.IndoPak; ArabicFont.Madinah -> Script.Madinah; ArabicFont.System -> Script.Uthmani }
-        val all = state.verses.zip(state.cards) { verse, content ->
+        val all = if (state.piece.quran != null) state.cards.map { content ->
+            // Written as in the Indo-Pak mushaf, whichever font it has.
+            val words = SpelledAyah(content.parts.single().arabic.split(' ')).words
+            ShareVideoCard(content) { said -> words.getOrNull(said - 1) }
+        } else state.verses.zip(state.cards) { verse, content ->
             val words = state.arabic.getValue(verse).getValue(state.font).words
             ShareVideoCard(content) { said -> words.getOrNull(text.wordAt(verse, said, script) - 1) }
         }

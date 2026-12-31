@@ -29,6 +29,8 @@ struct SharePiece: Identifiable {
     var strength: FullHadith.Strength?
     /// Its place in the Qur'an, for a whole ayah: it has the translations of the reader.
     var verse: Int?
+    /// Where its words are in the Qur'an, for a dua from it.
+    var quran: ArabicQuote?
 
     /// The languages there is a meaning in.
     var languages: [DuaMeaning] {
@@ -72,7 +74,8 @@ extension SharePiece {
         return SharePiece(title: dua.title,
                           parts: dua.lines.map { Part(who: $0.who, times: $0.times.map { "\($0) times" }, arabic: $0.ar, pronunciation: $0.tr, meaning: $0.meaning) },
                           source: DuaText(en: dua.source.joined(separator: ", "), ro: dua.source.joined(separator: ", "), ur: dua.sourceUr.joined(separator: "، ")),
-                          gradeBy: dua.grades.isEmpty ? nil : DuaText(en: by(dua.grades), ro: by(dua.gradesRo), ur: by(dua.gradesUr)))
+                          gradeBy: dua.grades.isEmpty ? nil : DuaText(en: by(dua.grades), ro: by(dua.gradesRo), ur: by(dua.gradesUr)),
+                          quran: dua.quran)
     }
 
     static func dua(_ dua: Dua) -> SharePiece {
@@ -663,10 +666,10 @@ struct SharePreview: View {
 
     private var content: ShareCardContent { content(piece.verse) }
 
-    /// What is drawn: a card for each ayah, with the reciter's name on those of a video.
+    /// What is drawn: a card for each ayah, or one for a dua, with the reciter's name on those of a video.
     private var cards: [ShareCardContent] {
         guard film.isOn else { return [content] }
-        return verses.map { verse in
+        return (verses.isEmpty ? [piece.verse] : verses.map(Optional.some)).map { verse in
             var card = content(verse)
             card.credits.append(card.isUrdu ? "تلاوت: \(reciter.arabic)" : "Recited by \(reciter.name)")
             return card
@@ -674,7 +677,7 @@ struct SharePreview: View {
     }
 
     /// To share without a picture.
-    private var plain: String { film.isOn ? verses.map { content($0).plain }.joined(separator: "\n\n") : content.plain }
+    private var plain: String { film.isOn && !verses.isEmpty ? verses.map { content($0).plain }.joined(separator: "\n\n") : content.plain }
 
     private func content(_ verse: Int?) -> ShareCardContent {
         let isAyah = verse != nil
@@ -742,7 +745,7 @@ struct SharePreview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                if piece.verse != nil {
+                if piece.isRecited {
                     ToolbarItem(placement: .principal) {
                         Picker("Make a", selection: $film.isOn) { Text("Picture").tag(false); Text("Video").tag(true) }
                             .pickerStyle(.segmented).frame(width: 170)
@@ -847,7 +850,8 @@ struct SharePreview: View {
             }
         }
         .task(id: "\(reciter.id)-\(attempt)") {
-            if let verse = piece.verse, let text = MushafModel.shared.text { await film.listen(verse, reciter: reciter.id, text: text) }
+            await MushafModel.shared.loadText() // a dua is also opened where no mushaf was
+            if let text = MushafModel.shared.text { await film.listen(piece, reciter: reciter.id, text: text) }
         }
         .sheet(isPresented: $isChoosingReciter) { ReciterPickerSheet(selection: Binding(get: { reciter.id }, set: { look.reciter = $0 })) }
     }
@@ -869,9 +873,9 @@ struct SharePreview: View {
     @ViewBuilder private var notice: some View {
         if film.isOn, film.isFailed {
             HStack {
-                Text("This recitation needs the internet. Try again, or choose another reciter.")
+                Text(film.isMissing ? "This reciter’s recording cannot be cut to these words. Choose another reciter." : "This recitation needs the internet. Try again, or choose another reciter.")
                 Spacer()
-                Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
+                if !film.isMissing { Button("Try Again") { attempt += 1 }.fontWeight(.semibold) }
             }
             .font(.footnote).foregroundStyle(Palette.muted)
         } else if isFailed, !isReady {
@@ -1224,14 +1228,18 @@ struct SharePreview: View {
 
     /// Makes the video of exactly what is chosen now, unless it is there already.
     private func make(_ then: @escaping @MainActor (URL) async -> Void) {
-        guard let first = verses.first, let text = MushafModel.shared.text else { return }
+        guard let text = MushafModel.shared.text else { return }
         let cards = cards
-        let letters = zip(verses, cards).map { verse, content in
+        let letters = piece.quran != nil ? cards.map { content in
+            // Written as in the Indo-Pak mushaf, whichever font it has.
+            let words = SpelledAyah((content.parts.first?.arabic ?? "").components(separatedBy: " ")).words
+            return ShareVideoMaker.Card(content: content) { words.indices.contains($0 - 1) ? words[$0 - 1] : nil }
+        } : zip(verses, cards).map { verse, content in
             let words = needsHafs ? hafs[verse] : arabic(verse)
             let spelling: SpelledAyah.Spelling = needsHafs ? .madinah : look.face == .indopak ? .indopak : .uthmani
             return ShareVideoMaker.Card(content: content) { words?.letters($0, spelling, surah: text.verseSurah[verse], ayah: text.verseAyah[verse]) }
         }
-        film.make(.init(cards: cards, look: look, reciter: reciter.id), from: first, cards: letters, then: then) { problem = .video }
+        film.make(.init(cards: cards, look: look, reciter: reciter.id), of: piece, text: text, cards: letters, then: then) { problem = .video }
     }
 
     private func share() {

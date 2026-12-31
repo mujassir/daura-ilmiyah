@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// The card of an ayah as a video, with the reciter's voice. The same as the iPhone app's `ShareVideo.swift`: change both.
+// The card of an ayah, or of a dua from the Qur'an, as a video, with the reciter's voice. The same as the iPhone app's `ShareVideo.swift`: change both.
 
 /** An ayah in one spelling. [words]: the letters of each word in [text]; empty for one that is not drawn. */
 internal class SpelledAyah(words: List<String>) {
@@ -70,7 +70,7 @@ internal class ShareVideoPlan(passage: Passage) {
     }
 }
 
-/** One ayah of the video: its card, and the letters of the word that the reciter's times call by a number. */
+/** One ayah of the video, or its dua: its card, and the letters of the word that the reciter's times call by a number. */
 internal class ShareVideoCard(val content: ShareContent, val letters: (Int) -> IntRange?)
 
 /** Makes the videos, on this device. */
@@ -103,7 +103,7 @@ class ShareVideos @Inject constructor(@ApplicationContext private val context: C
     }
 
     private suspend fun voice(audio: SurahAudio, passage: Passage, folder: File, progress: (Float) -> Unit): FloatArray {
-        val key = "${audio.reciter}-${passage.verses.first().verse}-${passage.verses.size}"
+        val key = "${audio.reciter}-${passage.verses.first().verse}-${passage.from}-${passage.to}"
         heard?.let { (last, sound) -> if (last == key) return sound }
         val part = cut.part(audio, passage.from, passage.to, folder, progress)
         val sound = SoundFiles.read(part.file, passage.from / 1000 - part.start, passage.to / 1000 - part.start, RATE, exact = true)
