@@ -144,6 +144,37 @@ class ShareVideoTest {
         }
     }
 
+    @Test fun `a moving background shows through every card that has a photo`() = runBlocking {
+        val loops = photos.loops()
+        assertEquals(11, loops.size)
+        assertTrue(loops.all { it.isMoving })
+        assertTrue("An id is one of a photo or of a clip", (loops + photos.library()).groupBy { it.id }.all { it.value.size == 1 })
+        val content = ShareContent(null, listOf(ShareContent.Part(null, "بِسْمِ اللّٰهِ", null, null, "In the name of Allah")), "Al-Fatihah 1:1", null, null, listOf("Recited by Mishary Rashid Alafasy"), "en", false)
+        for (loop in loops) for (shape in ShareShape.entries) {
+            context.assets.open(loop.clip(shape.width.toFloat(), shape.height.toFloat())).close()
+            val design = ShareDesign(ShareLook(style = ShareStyle.Photo, shape = shape), ArabicFont.IndoPak)
+            val card = cards.draw(content, design, loop)
+            save("moving-${loop.id}-$shape", card.bitmap)
+            assertEquals("As a picture it has its first picture", null, card.space)
+        }
+        for (style in ShareStyle.entries) for (shape in ShareShape.entries) for (place in SharePlace.entries) {
+            val design = ShareDesign(ShareLook(style = style, shape = shape, place = place), ArabicFont.IndoPak)
+            val card = cards.draw(content, design, loops.first(), clear = true)
+            save("clear-$style-$shape-$place", card.bitmap)
+            fun alpha(x: Float, y: Float) = card.bitmap.getPixel((x * 3).toInt(), (y * 3).toInt()) ushr 24
+            val space = card.space
+            if (style == ShareStyle.Plain) { assertEquals(null, space); assertEquals(255, alpha(5f, 5f)); continue }
+            space!!
+            val (wide, high) = SharePhoto.clipSize(space.width, space.height)
+            val clip = space.place(wide, high)
+            assertTrue("$style $shape $place: the clip fills its space", clip.left <= space.left + 0.01f && clip.top <= space.top + 0.01f && clip.right >= space.left + space.width - 0.01f && clip.bottom >= space.top + space.height - 0.01f)
+            assertEquals("Not stretched", wide / high.toFloat(), clip.width / clip.height, 0.01f)
+            // Clear to its edge, with the shade over it in a full photo.
+            for (y in listOf(space.top + 2, space.top + space.height - 2)) assertTrue("$style $shape $place", alpha(space.left + 2, y).let { if (style == ShareStyle.Photo) it < 255 else it == 0 })
+            if (style == ShareStyle.Panel) assertEquals("Beside it there is paper", 255, if (design.isSideBySide) alpha(space.width + 6, 4f) else alpha(4f, if (space.top > 0) space.top - 6 else space.height + 6))
+        }
+    }
+
     private fun has(words: String) = compose.onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun wait(words: String) = compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); has(words) }
 
@@ -231,6 +262,37 @@ class ShareVideoTest {
         assertFalse(model.state.value!!.canFilm)
         assertFalse(has("Try Again"))
         page("dua-other")
+    }
+
+    @Test fun `only a video has a moving background`() {
+        download(7, 112, (1..4).joinToString(",") { """{"verse_key":"112:$it","timestamp_from":${it * 18_000},"timestamp_to":${it * 18_000 + 17_000}}""" })
+        val model = preview(SharePiece.ayah(text.verse(112, 1)!!, text))
+        until { hasDescription("Video") }
+        compose.onNodeWithText("Sky").performClick()
+        assertFalse("A picture does not move", has("Moving"))
+        compose.onNodeWithContentDescription("Video").performClick()
+        until { model.state.value!!.film?.audio != null }
+        compose.onNodeWithText("Background").performClick()
+        compose.onNodeWithText("Moving").performClick()
+        until { has("Moonlit Clouds") }
+        val photo = model.state.value!!.look.photo
+        compose.onNodeWithText("Moonlit Clouds").performClick()
+        until { model.picture.value?.space?.photo?.id == "moonlit-clouds" }
+        val state = model.state.value!!
+        assertEquals("moonlit-clouds" to ShareStyle.Photo, state.photo?.id to state.look.style)
+        assertEquals("The photo stays chosen", photo, state.look.photo)
+        assertFalse("A clip is not blurred", has("Blur"))
+        assertTrue(has("Shade"))
+        page("moving")
+        compose.onNodeWithContentDescription("Picture").performClick()
+        until { model.state.value!!.group == ShareGroup.All }
+        assertEquals(photo, model.state.value!!.photo?.id)
+        compose.onNodeWithContentDescription("Video").performClick()
+        until { model.state.value!!.photo?.id == "moonlit-clouds" }
+        // A photo takes its place.
+        model.use(model.state.value!!.library.last())
+        assertEquals(null, model.state.value!!.moving)
+        assertEquals(model.state.value!!.library.last(), model.state.value!!.photo)
     }
 
     @Test fun `a dua from a hadith is only a picture`() {

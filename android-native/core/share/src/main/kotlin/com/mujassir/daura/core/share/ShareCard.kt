@@ -6,6 +6,7 @@ import android.graphics.Paint
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -52,32 +53,40 @@ import kotlin.math.sqrt
 private const val D = 3f
 private val density = Density(D, 1f)
 
-/** A card as it was drawn. [fits]: false where its words are too many for it, or for the card of another ayah of its video, and it must not be sent. */
-class SharePicture(val bitmap: Bitmap, val fits: Boolean)
+/** A card as it was drawn. [fits]: false where its words are too many for it, or for the card of another ayah of its video, and it must not be sent.
+ *  [space]: where it is clear, for a clip to show through. */
+class SharePicture internal constructor(val bitmap: Bitmap, val fits: Boolean, internal val space: ShareSpace? = null)
+
+/** Where a photo or a clip is on a card, and how far down its subject should be. In points. */
+internal data class ShareSpace(val photo: SharePhoto, val left: Float, val top: Float, val width: Float, val height: Float, val subject: Float) {
+    /** Where all of a clip of these measures would be, so that it fills the space. */
+    fun place(clipWidth: Int, clipHeight: Int) = photo.place(clipWidth, clipHeight, width, height, subject).translate(left, top)
+}
 
 /** Draws the cards. One at a time, and off the main thread. */
 @Singleton
 class ShareCards @Inject constructor(@ApplicationContext private val context: Context, private val photos: SharePhotos) {
     private val measurer by lazy { TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 0) }
 
-    /** [scale]: of the words, where it was found before ([fit]). [marked]: letters of the Arabic in another colour; [marksMeaning]: all of the translation. */
+    /** [scale]: of the words, where it was found before ([fit]). [marked]: letters of the Arabic in another colour; [marksMeaning]: all of the translation. [clear]: with nothing where the photo would be. */
     @Synchronized
     internal fun draw(
-        content: ShareContent, design: ShareDesign, photo: SharePhoto, /** The shade is for words of this height; for a test. */ shaded: Float? = null, scale: Float? = null, marked: IntRange? = null, marksMeaning: Boolean = false,
+        content: ShareContent, design: ShareDesign, photo: SharePhoto, /** The shade is for words of this height; for a test. */ shaded: Float? = null, scale: Float? = null, marked: IntRange? = null, marksMeaning: Boolean = false, clear: Boolean = false,
     ): SharePicture {
         val fitted = if (scale != null) words(content, design, scale, marked, marksMeaning) else fit(content, design)
         val words = fitted ?: words(content, design, design.shape.smallest)
         val shape = design.shape
+        val space = space(design, words, photo)
         val bitmap = Bitmap.createBitmap((shape.width * D).toInt(), (shape.height * D).toInt(), Bitmap.Config.ARGB_8888)
         CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()), Size(bitmap.width.toFloat(), bitmap.height.toFloat())) {
             when (design.style) {
-                ShareStyle.Photo -> photo(design, words, photo, shaded ?: words.height)
-                ShareStyle.Panel -> panel(design, words, photo)
-                ShareStyle.Page -> page(design, words, photo)
+                ShareStyle.Photo -> photo(design, words, space!!, clear, shaded ?: words.height)
+                ShareStyle.Panel -> panel(design, words, space!!, clear)
+                ShareStyle.Page -> page(design, words, space!!, clear)
                 ShareStyle.Plain -> plain(design, words)
             }
         }
-        return SharePicture(bitmap, fitted != null)
+        return SharePicture(bitmap, fitted != null, space.takeIf { clear })
     }
 
     /** The words at the largest scale at which all of them are on the card; null where they would be too small to read. */
@@ -99,15 +108,30 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
     internal fun words(content: ShareContent, design: ShareDesign, scale: Float, marked: IntRange? = null, marksMeaning: Boolean = false) =
         ShareWords(content, design, scale, measurer, context, marked, marksMeaning)
 
+    /** Where the photo is; null on a plain card. */
+    internal fun space(design: ShareDesign, words: ShareWords, photo: SharePhoto): ShareSpace? {
+        val width = design.shape.width.toFloat()
+        val height = design.shape.height.toFloat()
+        return when (design.style) {
+            ShareStyle.Photo, ShareStyle.Page -> ShareSpace(photo, 0f, 0f, width, height, design.subject)
+            ShareStyle.Panel -> if (design.isSideBySide) ShareSpace(photo, 0f, 0f, ShareDesign.SIDE_PHOTO.toFloat(), height, 0.6f) else {
+                val high = max(height - words.height / D - design.around, design.leastPhoto)
+                // The words, a line and the photo, or the other way round.
+                ShareSpace(photo, 0f, if (design.place == SharePlace.Top) height - high else 0f, width, high, 0.6f)
+            }
+            ShareStyle.Plain -> null
+        }
+    }
+
     // The four styles
 
-    private fun DrawScope.photo(design: ShareDesign, words: ShareWords, photo: SharePhoto, high: Float) {
+    private fun DrawScope.photo(design: ShareDesign, words: ShareWords, space: ShareSpace, clear: Boolean, high: Float) {
         val shape = design.shape
         val look = design.look
-        behind(photo, shape.width.toFloat(), shape.height.toFloat(), look.blur, design.subject)
+        behind(space, clear, look.blur)
         val top = design.wordsTop(high / D)
         val end = top + high / D + 10
-        val least = photos.light(photo, shape.width.toFloat(), shape.height.toFloat(), design.subject).shade(top - 10, end)
+        val least = photos.light(space.photo, space.width, space.height, space.subject).shade(top - 10, end)
         // No darker or longer than the words need. Over them it is even, and up to the edge they are at; then it fades, as far as there is room.
         val upper = least + max(0.9f - least, 0f) * look.shade
         val rest = min(upper, 0.12f + look.shade * 0.3f)
@@ -119,27 +143,25 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
         words.draw(this, 0f, top * D)
     }
 
-    private fun DrawScope.panel(design: ShareDesign, words: ShareWords, photo: SharePhoto) {
+    private fun DrawScope.panel(design: ShareDesign, words: ShareWords, space: ShareSpace, clear: Boolean) {
         val shape = design.shape
         drawRect(ShareGround.Cream.color)
+        behind(space, clear)
         if (design.isSideBySide) {
-            val side = ShareDesign.SIDE_PHOTO.toFloat()
-            behind(photo, side, shape.height.toFloat(), subject = 0.6f)
+            val side = space.width
             drawRect(design.accent, Offset(side * D, 0f), Size(2 * D, size.height))
             words.draw(this, side * D, placed(design, words.height, ShareDesign.PANEL_PADDING))
         } else {
-            val high = max(shape.height - words.height / D - design.around, design.leastPhoto)
-            // The words, a line and the photo, or the other way round.
+            val high = space.height
             val paper = (shape.height - high - 2) * D
             val isAbove = design.place == SharePlace.Top
-            translate(top = if (isAbove) paper + 2 * D else 0f) { behind(photo, shape.width.toFloat(), high, subject = 0.6f) }
             drawRect(design.accent, Offset(0f, if (isAbove) paper else high * D), Size(size.width, 2 * D))
             words.draw(this, 0f, (if (isAbove) 0f else (high + 2) * D) + (paper - words.height) / 2)
         }
     }
 
-    private fun DrawScope.page(design: ShareDesign, words: ShareWords, photo: SharePhoto) {
-        behind(photo, design.shape.width.toFloat(), design.shape.height.toFloat(), design.look.blur, design.subject)
+    private fun DrawScope.page(design: ShareDesign, words: ShareWords, space: ShareSpace, clear: Boolean) {
+        behind(space, clear, design.look.blur)
         val high = words.height + ShareDesign.PAGE_PADDING * 2 * D
         val at = Offset(ShareDesign.PAGE_MARGIN * D, placed(design, high, ShareDesign.PAGE_MARGIN))
         drawIntoCanvas { canvas ->
@@ -164,8 +186,11 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
         SharePlace.Bottom -> size.height - margin * D - high
     }
 
-    private fun DrawScope.behind(photo: SharePhoto, width: Float, height: Float, blur: Float = 0f, subject: Float = ShareDesign.SUBJECT) =
-        drawIntoCanvas { photos.draw(it.nativeCanvas, D, photo, width, height, subject, blur) }
+    /** A clip is never blurred. */
+    private fun DrawScope.behind(space: ShareSpace, clear: Boolean, blur: Float = 0f) = with(space) {
+        if (clear) drawRect(Color.Transparent, Offset(left * D, top * D), Size(width * D, height * D), blendMode = BlendMode.Clear)
+        else translate(left * D, top * D) { drawIntoCanvas { photos.draw(it.nativeCanvas, D, photo, width, height, subject, if (photo.isMoving) 0f else blur) } }
+    }
 
     /** A thin line [inside] a space, in points. */
     private fun DrawScope.border(color: Color, at: Offset, space: Size, inside: Float, corner: Float) {

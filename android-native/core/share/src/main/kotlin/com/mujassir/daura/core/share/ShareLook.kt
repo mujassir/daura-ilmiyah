@@ -48,6 +48,8 @@ data class ShareLook(
     val shape: ShareShape = ShareShape.Vertical,
     /** The photo chosen last, also while a plain card is shown. */
     val photo: String = "sunrise",
+    /** The clip behind a video, in place of the photo; null for none. A picture has the photo. */
+    val moving: String? = null,
     /** When that was; null before the first share. */
     private val partOfDay: PartOfDay? = null,
     /** From 0, just dark enough to read the text, to 1. */

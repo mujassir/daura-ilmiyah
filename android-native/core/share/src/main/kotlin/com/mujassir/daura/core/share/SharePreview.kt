@@ -201,10 +201,13 @@ private fun Stage(state: ShareState, picture: SharePicture?, model: SharePreview
         Column((if (isWide) Modifier.width(width) else Modifier.weight(1f)).fillMaxHeight(), Arrangement.spacedBy(8.dp, place), Alignment.CenterHorizontally) {
             Box(Modifier.size(width, height), Alignment.Center) {
                 val shape = RoundedCornerShape(14.dp)
-                if (picture != null) Image(
-                    remember(picture) { picture.bitmap.asImageBitmap() }, "${if (state.film != null) "Video" else "Picture"} card: ${state.plain}",
-                    Modifier.fillMaxSize().shadow(8.dp, shape).clip(shape).alpha(if (picture.fits) 1f else 0.35f), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High,
-                )
+                if (picture != null) Box(Modifier.fillMaxSize().shadow(8.dp, shape).clip(shape).alpha(if (picture.fits) 1f else 0.35f)) {
+                    picture.space?.let { ShareLoop(it, wide / state.look.shape.width.toFloat() * fit.value, model) }
+                    Image(
+                        remember(picture) { picture.bitmap.asImageBitmap() }, "${if (state.film != null) "Video" else "Picture"} card: ${state.plain}",
+                        Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High,
+                    )
+                }
                 if (picture == null || !state.isReady && !state.isFailed || state.film?.let { it.audio == null && !it.isFailed } == true) CircularProgressIndicator()
                 if (!isUnder) state.film?.let {
                     CompositionLocalProvider(LocalDensity provides little) { Sound(it, model, true, Modifier.align(if (state.design.place == SharePlace.Bottom) Alignment.TopCenter else Alignment.BottomCenter).padding(10.dp), hasText = width >= 140.dp) }
@@ -373,7 +376,7 @@ private fun LayoutOptions(state: ShareState, model: SharePreviewModel) {
 @Composable
 private fun BackgroundOptions(state: ShareState, model: SharePreviewModel, onPick: () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(8.dp)) {
-        for (group in ShareGroup.entries) FilterChip(state.group == group, { model.open(group) }, { Text(group.name) })
+        for (group in state.groups) FilterChip(state.group == group, { model.open(group) }, { Text(group.name) })
     }
     val style = state.design.style
     if (state.group == ShareGroup.Plain) {
@@ -385,7 +388,7 @@ private fun BackgroundOptions(state: ShareState, model: SharePreviewModel, onPic
     }
     val hasPhoto = style != ShareStyle.Plain
     val own = state.own
-    val ownIsOn = hasPhoto && own != null && state.look.photo == own.id
+    val ownIsOn = hasPhoto && own != null && state.photo == own
     Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(10.dp)) {
         Tile("Your Photo", ownIsOn, Modifier.width(80.dp), { if (own != null && !ownIsOn) model.use(own) else onPick() }) {
             if (own != null) Thumbnail(own, model)
@@ -398,7 +401,7 @@ private fun BackgroundOptions(state: ShareState, model: SharePreviewModel, onPic
         TextButton({ model.removeOwn() }) { Text("Remove Your Photo", color = Daura.colors.red) }
     }
     if (style == ShareStyle.Photo) Measure("Shade", state.look.shade, 0f..1f) { new -> model.change { it.copy(shade = new) } }
-    if (style == ShareStyle.Photo || style == ShareStyle.Page) Measure("Blur", state.look.blur, 0f..ShareLook.MAX_BLUR) { new -> model.change { it.copy(blur = new) } }
+    if ((style == ShareStyle.Photo || style == ShareStyle.Page) && state.moving == null) Measure("Blur", state.look.blur, 0f..ShareLook.MAX_BLUR) { new -> model.change { it.copy(blur = new) } }
 }
 
 @Composable
@@ -508,7 +511,7 @@ private fun Tile(name: String, isOn: Boolean, modifier: Modifier, onClick: () ->
         Box(Modifier.fillMaxSize().padding(if (isOn) 3.dp else 1.dp).clip(RoundedCornerShape(10.dp))) { picture() }
         if (isOn) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).background(Color.White, CircleShape), tint = Color(0xFF1F6438))
     }
-    Text(name, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal, color = Daura.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(name, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal, color = Daura.colors.ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = shrinks(MaterialTheme.typography.labelMedium))
 }
 
 @Composable

@@ -7,9 +7,11 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.media.MediaCodec
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.File
+import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -33,6 +35,8 @@ class Slide(
     val film: Film? = null,
     /** In order of time. */
     val later: List<Later> = emptyList(),
+    /** A clip that goes round behind the slide, which is clear where it shows. */
+    val ground: Ground? = null,
     val draw: (Canvas) -> Unit,
 ) {
     class Later(val from: Double, val draw: (Canvas) -> Unit)
@@ -42,10 +46,13 @@ class Slide(
      * other is read on, never back.
      */
     class Film(val clip: File, val start: Double, val still: Boolean = false)
+
+    /** [place]: where all of the clip would be, and [space]: the part of the video it shows in; both in points. It is counted from the start of the video, so it runs on from slide to slide. */
+    class Ground(val clip: File, val space: RectF, val place: RectF)
 }
 
 /**
- * Makes the video of a lesson, or of a card, to share: 720 × 1280 or another size, 15 pictures a second, H.264 and AAC. Whatever a slide shows, picture and
+ * Makes the video of a lesson, or of a card, to share: 720 × 1280 or another size, 15 pictures a second or as many as are asked for, H.264 and AAC. Whatever a slide shows, picture and
  * sound are both counted from the start of the video, so they stay together to the end.
  */
 object VideoMaker {
@@ -57,11 +64,10 @@ object VideoMaker {
     val CORNER = RectF(20f, 462f, 138f, 580f)
 
     private const val SCALE = 2
-    private const val FPS = 15
     private const val BARS = 40
 
-    /** What a video is made with. [width] and [height] in points, both even; [rate]: of the slides' sound; the others are bits a second. */
-    class Form(val width: Int = WIDTH, val height: Int = HEIGHT, val bits: Int = 900_000, val rate: Int = SoundFiles.RATE, val soundBits: Int = 64_000)
+    /** What a video is made with. [width] and [height] in points, both even; [rate]: of the slides' sound; [fps]: pictures a second; the others are bits a second. */
+    class Form(val width: Int = WIDTH, val height: Int = HEIGHT, val bits: Int = 900_000, val rate: Int = SoundFiles.RATE, val soundBits: Int = 64_000, val fps: Int = 15)
 
     /** [progress]: 0 to 1. [sound]: of the whole video, in place of the slides' own. Cancelling stops it and leaves no file. */
     suspend fun make(slides: List<Slide>, into: File, progress: (Float) -> Unit = {}, form: Form = Form(), sound: FloatArray? = null): File = withContext(Dispatchers.Default) {
@@ -119,11 +125,13 @@ object VideoMaker {
 
         private var film: ClipFrames? = null
         private var filmFile: File? = null
+        private var ground: ClipLoop? = null
 
         private fun RectF.pixels() = Rect((left * SCALE).toInt(), (top * SCALE).toInt(), (right * SCALE).toInt(), (bottom * SCALE).toInt())
 
         suspend fun make(slides: List<Slide>, progress: (Float) -> Unit) {
-            codec.configure(videoFormat(width, height, FPS, form.bits, 2, YuvColors.Hd), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val fps = form.fps
+            codec.configure(videoFormat(width, height, fps, form.bits, 2, YuvColors.Hd), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
             val total = slides.sumOf { it.seconds }
             var start = 0.0
@@ -135,30 +143,34 @@ object VideoMaker {
                 var part = -1
                 var filled = -1
                 open(one.film)
-                paint(one.draw)
+                one.ground?.let { if (ground?.file != it.clip) { ground?.close(); ground = ClipLoop(it.clip) } }
+                val isClear = one.ground != null
+                paint(isClear, one.draw)
                 var fresh = true
-                while (frame.toDouble() / FPS < end) {
+                while (frame.toDouble() / fps < end) {
                     currentCoroutineContext().ensureActive()
-                    val at = frame.toDouble() / FPS - start
+                    val at = frame.toDouble() / fps - start
                     val now = one.later.indexOfLast { it.from <= at }
-                    if (now != part) { part = now; paint(one.later[now].draw); fresh = true }
+                    if (now != part) { part = now; paint(isClear, one.later[now].draw); fresh = true }
                     val done = if (length > 0) (0 until peaks.size).count { (it + 0.5) / BARS <= at / length } else 0
                     val face = one.film?.let { film?.at(it.start + if (it.still) 0.0 else at) }
-                    if (fresh) show(whole, peaks, done, face)
+                    val behind = one.ground?.let { it to ground!!.at(frame.toDouble() / fps) }
+                    if (behind != null && ground?.changed == true) fresh = true
+                    if (fresh) show(whole, peaks, done, face, behind)
                     else {
                         if (done != filled && peaks.isNotEmpty()) show(waveArea, peaks, done, face)
                         if (film?.changed == true) show(cornerArea, peaks, done, face)
                     }
                     fresh = false
                     filled = done
-                    codec.feed(yuv, frame * 1_000_000L / FPS) { drain(false) }
+                    codec.feed(yuv, frame * 1_000_000L / fps) { drain(false) }
                     drain(false)
                     frame++
-                    if (frame % 5 == 0) progress((frame.toDouble() / FPS / total).coerceIn(0.0, 0.99).toFloat())
+                    if (frame % 5 == 0) progress((frame.toDouble() / fps / total).coerceIn(0.0, 0.99).toFloat())
                 }
                 start = end
             }
-            codec.feedEnd(frame * 1_000_000L / FPS) { drain(false) }
+            codec.feedEnd(frame * 1_000_000L / fps) { drain(false) }
             drain(true)
             writeSound(Long.MAX_VALUE)
             muxer.stop()
@@ -171,16 +183,23 @@ object VideoMaker {
             film = wanted?.let { ClipFrames.open(it.clip) }
         }
 
-        private fun paint(draw: (Canvas) -> Unit) = Canvas(slide).run {
-            drawColor(BACKGROUND)
+        private fun paint(isClear: Boolean, draw: (Canvas) -> Unit) = Canvas(slide).run {
+            if (isClear) slide.eraseColor(0) else drawColor(BACKGROUND)
             scale(SCALE.toFloat(), SCALE.toFloat())
             draw(this)
         }
 
         /** Paints a part of the picture afresh, and only that. */
-        private fun show(area: Rect, peaks: FloatArray, done: Int, face: Bitmap?) {
+        private fun show(area: Rect, peaks: FloatArray, done: Int, face: Bitmap?, behind: Pair<Slide.Ground, Bitmap>? = null) {
             canvas.save()
             canvas.clipRect(area)
+            behind?.let { (ground, picture) ->
+                canvas.drawColor(BACKGROUND)
+                canvas.save()
+                canvas.clipRect(ground.space.pixels())
+                canvas.drawBitmap(picture, null, ground.place.run { RectF(left * SCALE, top * SCALE, right * SCALE, bottom * SCALE) }, paint)
+                canvas.restore()
+            }
             canvas.drawBitmap(slide, 0f, 0f, null)
             if (peaks.isNotEmpty() && Rect.intersects(area, waveArea)) {
                 val step = waveArea.width() / BARS.toFloat()
@@ -225,8 +244,37 @@ object VideoMaker {
 
         override fun close() {
             film?.close()
+            ground?.close()
             codec.release()
             muxer.release()
+        }
+    }
+
+    /** Reads a clip round and round. */
+    private class ClipLoop(val file: File) : AutoCloseable {
+        private val seconds = seconds(file)
+        private var turn = 0
+        private var frames = open()
+        val changed get() = frames.changed
+
+        private fun open() = ClipFrames.open(file) ?: throw IOException("The clip could not be read")
+
+        fun at(time: Double): Bitmap {
+            // A little on, so that no rounding gives the picture before.
+            val now = time + 0.005
+            val round = (now / seconds).toInt()
+            if (round != turn) { frames.close(); frames = open(); turn = round }
+            return frames.at(now - round * seconds) ?: throw IOException("The clip has no pictures")
+        }
+
+        override fun close() = frames.close()
+
+        private fun seconds(file: File): Double {
+            val source = MediaExtractor()
+            try {
+                source.setDataSource(file.path)
+                return (0 until source.trackCount).map(source::getTrackFormat).first { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }.getLong(MediaFormat.KEY_DURATION) / 1e6
+            } finally { source.release() }
         }
     }
 
