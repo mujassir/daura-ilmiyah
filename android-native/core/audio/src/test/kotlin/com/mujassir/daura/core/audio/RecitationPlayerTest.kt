@@ -1,6 +1,7 @@
 package com.mujassir.daura.core.audio
 
 import android.app.Application
+import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -33,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -119,6 +121,40 @@ class RecitationPlayerTest {
         until("the end", 40_000) { !state.isOn }
         assertNull(messages.message.value)
         assertEquals(QuranPlayback.Status.Idle, player.now.value.status)
+    }
+
+    /** A passage of 112 in the preview of a video: what was heard, one after another. */
+    private fun hear(passage: Passage, meanings: List<Uri>, stopAt: (Passage.Place) -> Boolean = { false }): Pair<List<Passage.Place>, Throwable?> {
+        val heard = mutableListOf<Passage.Place>()
+        var end: Result<Unit>? = null
+        val audio = runBlocking { RecitationSource(context, http, quran, offline).surah(7, 112) }
+        val job = CoroutineScope(Dispatchers.Main).launch {
+            end = runCatching { PassagePlayer(context, player).play(audio, passage, meanings, 0.5, {}) { if (it != heard.lastOrNull()) heard += it } }
+        }
+        until("the end of the passage", 60_000) { if (heard.lastOrNull()?.let(stopAt) == true) job.cancel(); end != null }
+        return heard to end!!.exceptionOrNull()
+    }
+    private fun passage(count: Int) = runBlocking { Passage.of(RecitationSource(context, http, quran, offline).surah(7, 112).timings, verse("112:1"), count, 7, text)!! }
+
+    @Test fun `a passage is heard with its translations, and nothing after it`() {
+        val clip = File(context.cacheDir, "clip.mp3").apply { writeBytes(mp3(false, 60)) }
+        val (heard, problem) = hear(passage(2), List(2) { Uri.fromFile(clip) })
+        assertNull(problem)
+        assertEquals("Each ayah and then its translation", listOf(0 to false, 0 to true, 1 to false, 1 to true), heard.filter { it.word != 0 }.map { it.page to (it.word == Passage.MEANING) }.distinct())
+        assertTrue("Word by word: $heard", heard.filter { it.page == 0 && it.word > 0 }.map { it.word }.let { it.size > 2 && it == it.sorted() })
+        // Without them it is one piece.
+        val (alone, _) = hear(passage(2), emptyList())
+        assertEquals(listOf(0, 1), alone.map { it.page }.distinct())
+        assertTrue(alone.none { it.word == Passage.MEANING })
+    }
+
+    @Test fun `a passage that is stopped or cannot be had`() {
+        val clip = Uri.fromFile(File(context.cacheDir, "clip.mp3").apply { writeBytes(mp3(false, 60)) })
+        val (heard, stopped) = hear(passage(2), listOf(clip, clip)) { it.word == Passage.MEANING }
+        assertTrue("$stopped", stopped is kotlinx.coroutines.CancellationException)
+        assertTrue(heard.none { it.page == 1 })
+        val (_, problem) = hear(passage(1), listOf(Uri.parse("https://none/1.mp3")))
+        assertTrue("$problem", problem is IOException)
     }
 
     @Test fun `listening has a place of its own, which practice leaves`() {

@@ -17,6 +17,9 @@ enum class ShareStyle(val title: String) {
     Photo("Full Photo"), Panel("Panel"), Page("Page"), Plain("Plain")
 }
 
+/** Where the words are on the card, from top to bottom. */
+enum class SharePlace { Top, Middle, Bottom }
+
 /** Fixed colours, as a picture has no dark mode. */
 enum class ShareGround(val color: Color, val isLight: Boolean) {
     Green(Color(0xFF133C29), false), Cream(Color(0xFFF6F0E0), true), Dark(Color(0xFF131519), false)
@@ -56,6 +59,8 @@ data class ShareLook(
     /** Its place among [inks]. */
     val ink: Int = 0,
     val centred: Boolean = true,
+    /** null until one is chosen ([ShareDesign.place]). */
+    val place: SharePlace? = null,
     val arabicSize: Float = 1f, val meaningSize: Float = 1f,
     /** null: the app's own Arabic font. */
     val arabicFont: String? = null,
@@ -64,6 +69,8 @@ data class ShareLook(
     val reciter: Int? = null,
     /** The word being recited has a colour of its own. */
     val marksWords: Boolean = true,
+    /** The translation is read aloud after each ayah, where there is a recording of it. */
+    val readsMeaning: Boolean = false,
     /** null until one is chosen here: a translation, or a language, other than the supporting one's. */
     private val translation: Int? = null, private val language: String? = null,
     /** The supporting language they were chosen with. With another one they no longer count. */
@@ -107,6 +114,12 @@ internal class ShareDesign(val look: ShareLook, val font: ArabicFont) {
 
     /** The photo of a panel is beside the words in a horizontal card, else above them, where it takes the room they leave. */
     val isSideBySide = style == ShareStyle.Panel && shape == ShareShape.Horizontal
+    /** A panel is above or below its photo. */
+    val places = if (style == ShareStyle.Panel && !isSideBySide) listOf(SharePlace.Top, SharePlace.Bottom) else SharePlace.entries
+    /** Until one is chosen it is the upper part of a photo, below the photo of a panel, and the middle of the others. */
+    val place = look.place?.takeIf { it in places } ?: if (style == ShareStyle.Photo) SharePlace.Top else if (SharePlace.Middle in places) SharePlace.Middle else SharePlace.Bottom
+    /** What the photo is of goes where the words are not. */
+    val subject = if (place == SharePlace.Bottom) 1 - SUBJECT else SUBJECT
     val wordsWidth = when {
         isSideBySide -> shape.width - SIDE_PHOTO
         style == ShareStyle.Page -> shape.width - PAGE_MARGIN * 2
@@ -119,7 +132,7 @@ internal class ShareDesign(val look: ShareLook, val font: ArabicFont) {
     val around = when (style) {
         ShareStyle.Plain -> MARGIN * 2
         ShareStyle.Photo -> photoTop + MARGIN
-        ShareStyle.Panel -> 26 * 2 + 2
+        ShareStyle.Panel -> PANEL_PADDING * 2 + 2
         ShareStyle.Page -> PAGE_MARGIN * 2 + PAGE_PADDING * 2
     }
     /** How high the words may be. */
@@ -127,10 +140,18 @@ internal class ShareDesign(val look: ShareLook, val font: ArabicFont) {
     /** Over a photo, or with one above, short words leave some of it to see. */
     val largest = if (style == ShareStyle.Plain || isSideBySide) 1.5f else 1.2f
 
+    /** Where words of this height begin over a photo, in points. */
+    fun wordsTop(high: Float): Float {
+        val least = photoTop.toFloat()
+        val left = shape.height - high
+        return when (place) { SharePlace.Top -> least; SharePlace.Middle -> maxOf(left / 2, least); SharePlace.Bottom -> maxOf(left - least, least) }
+    }
+
     companion object {
         /** Between the text and the edge. */
         const val MARGIN = 30
         const val SIDE_PHOTO = 230
+        const val PANEL_PADDING = 26
         /** Around the page, over the photo. */
         const val PAGE_MARGIN = 24
         const val PAGE_PADDING = 28

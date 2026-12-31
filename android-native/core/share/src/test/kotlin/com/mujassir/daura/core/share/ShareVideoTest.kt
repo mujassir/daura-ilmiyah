@@ -11,19 +11,30 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.mujassir.daura.core.audio.Reciter
 import com.mujassir.daura.core.audio.ListenSettings
 import com.mujassir.daura.core.audio.Passage
+import com.mujassir.daura.core.audio.PassagePlayer
 import com.mujassir.daura.core.audio.RecitationCut
+import com.mujassir.daura.core.audio.RecitationPlayer
 import com.mujassir.daura.core.audio.RecitationSource
 import com.mujassir.daura.core.audio.ReciterPhotos
 import com.mujassir.daura.core.audio.SurahAudio
 import com.mujassir.daura.core.audio.SurahTimings
+import com.mujassir.daura.core.audio.TranslationClips
+import com.mujassir.daura.core.audio.Voice
 import com.mujassir.daura.core.audio.offline.OfflineRecitations
 import com.mujassir.daura.core.content.ContentFiles
 import com.mujassir.daura.core.content.prayer.LearnBook
@@ -31,8 +42,13 @@ import com.mujassir.daura.core.content.prayer.LearnDuas
 import com.mujassir.daura.core.content.prayer.PrayerBooks
 import com.mujassir.daura.core.content.prayer.SalahText
 import com.mujassir.daura.core.content.quran.QuranContent
+import com.mujassir.daura.core.content.quran.ReadingPlaces
 import com.mujassir.daura.core.content.quran.Translation
 import com.mujassir.daura.core.content.quran.TranslationTexts
+import androidx.room.Room
+import com.mujassir.daura.core.data.db.DauraDatabase
+import com.mujassir.daura.core.data.db.DocWriter
+import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.AppMessages
 import com.mujassir.daura.core.data.net.Downloader
 import com.mujassir.daura.core.data.settings.AppSettings
@@ -140,6 +156,19 @@ class ShareVideoTest {
 
     private fun page(name: String) { compose.waitForIdle(); Thread.sleep(1500); shadowOf(Looper.getMainLooper()).idle(); compose.waitForIdle(); save(name, compose.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap()) }
 
+    private fun player(downloader: Downloader, offline: OfflineRecitations): PassagePlayer {
+        val db = Room.inMemoryDatabaseBuilder(context, DauraDatabase::class.java).build()
+        val places = ReadingPlaces(settings, People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope), quran)
+        return PassagePlayer(context, RecitationPlayer(context, http, RecitationSource(context, http, quran, offline), offline, quran, places, settings, AppMessages(), ReciterPhotos(context, downloader)))
+    }
+
+    /** The translation of an ayah read aloud, without a sound, as if it had been fetched. */
+    private fun clip(voice: Int, surah: Int, ayah: Int, seconds: Double) = File(context.cacheDir, "translation-clips/$voice/${Voice.file(surah, ayah)}").apply { parentFile!!.mkdirs() }.writeBytes(
+        ByteArray((seconds * 44_100 / 1152).toInt() * 417).also { all -> for (at in all.indices step 417) byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0).copyInto(all, at) },
+    )
+    private fun hasDescription(words: String) = compose.onAllNodesWithContentDescription(words, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun until(done: () -> Boolean) = compose.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); done() }
+
     /** The preview with nothing from the internet. */
     private fun preview(piece: SharePiece): SharePreviewModel {
         Global.putFloat(context.contentResolver, Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -148,7 +177,7 @@ class ShareVideoTest {
         val offline = OfflineRecitations(context, http, downloader, quran, texts, settings, AppMessages(), scope)
         val model = SharePreviewModel(
             context, settings, SupportLanguages(settings), quran, texts, photos, cards, RecitationSource(context, http, quran, offline), ShareVideos(context, cards, RecitationCut(http, downloader)),
-            ReciterPhotos(context, downloader),
+            TranslationClips(context, downloader, offline), player(downloader, offline), ReciterPhotos(context, downloader),
         )
         compose.setContent { DauraTheme(false) { Surface { SharePreviewHost(model) } } }
         settings[ShareLook.setting] = """{"style":"Plain"}"""
@@ -183,13 +212,14 @@ class ShareVideoTest {
         val model = preview(SharePiece.learn(dua))
         page("dua-picture")
         val credits = model.state.value!!.cards.single().credits
-        compose.onNodeWithText("Video").performClick()
+        compose.onNodeWithContentDescription("Video").performClick()
         wait("Mishary")
         compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); model.state.value!!.canFilm }
         val state = model.state.value!!
         assertEquals("Its own title, words and source, and one line more", state.content.copy(credits = credits + "Recited by Mishary Rashid Alafasy"), state.cards.single())
         assertEquals("As text it is what it was", state.content.plain, state.plain)
-        assertFalse("It is one card", has("ayah"))
+        assertFalse("It is one card", hasDescription("1 ayah"))
+        assertFalse("It has no translator to read aloud", has("Translation Audio"))
         page("dua-video")
         // As in the video, at its sixth word.
         val content = state.cards.single()
@@ -205,51 +235,139 @@ class ShareVideoTest {
 
     @Test fun `a dua from a hadith is only a picture`() {
         val model = preview(SharePiece.learn(duas.duas.first { it.quran == null }))
-        wait("Preview")
-        assertFalse(has("Video"))
+        until { model.state.value!!.isReady }
+        assertFalse(hasDescription("Video"))
         assertTrue(model.state.value!!.isReady)
     }
 
     @Test fun `the preview of a video`() {
         download(7, 112, (1..4).joinToString(",") { """{"verse_key":"112:$it","timestamp_from":${it * 18_000},"timestamp_to":${it * 18_000 + 17_000}}""" })
         val model = preview(SharePiece.ayah(text.verse(112, 1)!!, text))
-        wait("Video")
+        until { hasDescription("Video") }
         page("picture")
-        assertFalse(has("1 ayah"))
-        compose.onNodeWithText("Video").performClick()
-        wait("1 ayah")
+        assertFalse(has("ayah"))
+        assertFalse("There is nothing to hear in a picture", has("Audio"))
+        compose.onNodeWithContentDescription("Video").performClick()
+        until { hasDescription("1 ayah") }
         assertEquals("Four would be longer than a minute", 3, model.state.value!!.film!!.most)
+        // Quiet, 17 and what the last word rings on, quiet.
+        until { hasDescription("Video length 0:18") }
         page("video")
-        compose.onNodeWithText("1 ayah").performClick()
+        compose.onNodeWithContentDescription("1 ayah").performClick()
         compose.onNodeWithText("3 ayat").performClick()
-        wait("3 ayat")
-        compose.onNodeWithText("Text").performClick()
-        wait("Mark Each Word")
-        page("video-text")
-        // The translator, from the readers' list. Theirs stays as it is.
+        until { hasDescription("3 ayat") && hasDescription("Video length 0:54") }
+        // With the translation there is less time.
+        for (ayah in 1..4) clip(1001, 112, ayah, 5.0)
+        compose.onNodeWithText("Translation Audio").performClick()
+        until { hasDescription("2 ayat") && hasDescription("Video length 0:4") }
+        assertEquals("Ibrahim Walk", model.state.value!!.voice?.name)
+        page("video-audio")
         val readers = settings[ListenSettings.translation]
-        compose.onAllNodesWithText("Translation").onFirst().performClick()
-        wait("Saheeh International")
-        page("video-translator")
-        compose.onNodeWithText("Saheeh International").performClick()
+        compose.onNodeWithText("Read aloud by Ibrahim Walk", substring = true).performClick()
+        wait("Fateh Muhammad Jalandhari")
+        assertFalse("It has no recording", has("Al-Hilali & Khan"))
+        page("voices")
+        for (ayah in 1..4) clip(1002, 112, ayah, 30.0)
+        compose.onNodeWithText("Fateh Muhammad Jalandhari").performClick()
+        until { model.state.value!!.translation.id == 234 }
+        assertEquals("The readers' own stays as it is", readers, settings[ListenSettings.translation])
+        // What is heard is changed in Audio only.
+        until { model.state.value!!.film!!.length != null }
+        assertEquals("Two would be longer than a minute", 1, model.state.value!!.film!!.most)
+        compose.onNodeWithText("Text").performClick()
+        wait("Read aloud, so change it in Audio")
+        page("video-text")
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithText("Translation Audio").performClick()
+        until { model.state.value!!.voice == null }
+        compose.onNodeWithText("Text").performClick()
+        until { !has("Read aloud, so") }
+        // One without a recording can be on the card, and Yes changes it for one that has it.
+        compose.onNodeWithText("Fateh Muhammad Jalandhari").performClick()
         wait("Al-Hilali & Khan")
         assertFalse("There is a switch for that", has("Arabic Only"))
-        assertFalse("The video does not read it aloud", has("Audio"))
         page("translators")
         compose.onNodeWithText("Al-Hilali & Khan").performClick()
-        compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); model.state.value!!.translation.id == 203 }
-        assertEquals(readers, settings[ListenSettings.translation])
+        until { model.state.value!!.translation.id == 203 }
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithText("Translation Audio").performClick()
+        until { model.state.value!!.translation.id == 20 && model.state.value!!.voice != null }
         // Another reciter, whose recitation is not here.
         compose.onNodeWithText("Mishary Rashid Alafasy").performClick()
         val other = Reciter.all[1]
         wait(other.name)
         page("reciters")
         compose.onAllNodesWithText(other.name).onFirst().performClick()
-        compose.waitUntil(5_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); model.state.value!!.reciter == other }
+        until { model.state.value!!.reciter == other }
         wait("This recitation needs the internet")
         page("video-offline")
         assertFalse(model.state.value!!.canFilm)
-        compose.onNodeWithText("Picture").performClick()
+        compose.onNodeWithContentDescription("Picture").performClick()
         compose.waitUntil(5_000) { !has("This recitation needs") }
+        assertFalse(has("Translation Audio"))
+        compose.onNodeWithText("Layout").performClick()
+        wait("Text Position")
+        compose.onNodeWithText("Bottom").performSemanticsAction(SemanticsActions.OnClick)
+        until { model.state.value!!.design.place == SharePlace.Bottom }
+        page("layout")
+    }
+
+    /** What is beside, under and over the card, in each shape of it. */
+    private fun shapes(name: String, isPlayUnder: Map<ShareShape, Boolean>) {
+        download(7, 112, (1..4).joinToString(",") { """{"verse_key":"112:$it","timestamp_from":${it * 9_000},"timestamp_to":${it * 9_000 + 8_000}}""" })
+        for (ayah in 1..4) clip(1001, 112, ayah, 5.0)
+        val model = preview(SharePiece.ayah(text.verse(112, 1)!!, text))
+        until { hasDescription("Video") }
+        compose.onNodeWithContentDescription("Video").performScrollTo().performClick()
+        until { hasDescription("1 ayah") }
+        model.read(true)
+        for ((shape, isUnder) in isPlayUnder) {
+            model.change { it.copy(shape = shape) }
+            until { model.picture.value!!.bitmap.let { it.width == shape.width * 3 && it.height == shape.height * 3 } && model.state.value!!.film!!.length != null }
+            compose.waitForIdle()
+            page("$name-$shape")
+            val card = compose.onNodeWithContentDescription("Video card", substring = true).getUnclippedBoundsInRoot()
+            val play = compose.onNodeWithContentDescription("Play the Recitation").getUnclippedBoundsInRoot()
+            val rail = compose.onNodeWithContentDescription("1 ayah").getUnclippedBoundsInRoot()
+            assertTrue("$shape: beside the card, not over it: $rail $card", rail.right <= card.left)
+            assertEquals("$shape: its own shape", shape.width / shape.height.toFloat(), (card.right - card.left) / (card.bottom - card.top), 0.02f)
+            assertEquals("$shape: $play $card", isUnder, play.top >= card.bottom)
+            val share = compose.onNodeWithText("Share").getUnclippedBoundsInRoot()
+            assertTrue("$shape: nothing over the buttons", play.bottom <= share.top || play.right <= share.left)
+        }
+    }
+
+    @Test fun `on a phone`() = shapes("phone", mapOf(ShareShape.Vertical to false, ShareShape.Portrait to false, ShareShape.Horizontal to true))
+    @Test @Config(qualifiers = "w891dp-h411dp-land-420dpi") fun `on a phone on its side`() = shapes("phone-side", mapOf(ShareShape.Vertical to false, ShareShape.Horizontal to true))
+    @Test @Config(qualifiers = "w800dp-h1280dp-240dpi") fun `on a tablet`() = shapes("tablet", mapOf(ShareShape.Vertical to false, ShareShape.Horizontal to true))
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi") fun `on a tablet on its side`() = shapes("tablet-side", mapOf(ShareShape.Vertical to false, ShareShape.Horizontal to true))
+    @Test @Config(qualifiers = "w360dp-h640dp-320dpi", fontScale = 2f) fun `on a small phone with the largest text`() = shapes("small", mapOf(ShareShape.Vertical to false, ShareShape.Horizontal to false))
+
+    @Test fun `the words of a card are where they are asked for`() = runBlocking {
+        val content = ShareContent(null, listOf(ShareContent.Part(null, "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ", null, null, "In the name of Allah, the Entirely Merciful, the Especially Merciful.")), "Al-Fatihah 1:1", null, null, emptyList(), "en", false)
+        val sea = photos.find("sea")
+        fun rows(design: ShareDesign, marksMeaning: Boolean = false): IntArray {
+            val bitmap = cards.draw(content, design, sea, scale = 1f, marksMeaning = marksMeaning).bitmap
+            save("place-${design.look.shape}-${design.place}-$marksMeaning", bitmap)
+            return IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
+        }
+        for (shape in listOf(ShareShape.Vertical, ShareShape.Portrait)) {
+            val wide = shape.width * 3
+            val centres = SharePlace.entries.map { place ->
+                val design = ShareDesign(ShareLook(style = ShareStyle.Plain, shape = shape, place = place), ArabicFont.IndoPak)
+                val pixels = rows(design)
+                // The first and the last row with a letter, inside the gold line.
+                val lit = (45 until shape.height * 3 - 45).filter { y -> (60 until wide - 60).any { x -> pixels[y * wide + x] != pixels[45 * wide + 60] } }
+                (lit.first() + lit.last()) / 2
+            }
+            assertTrue("$centres", centres[0] < centres[1] - 60 && centres[1] < centres[2] - 60)
+            assertEquals("$centres", shape.height * 1.5f, centres[1].toFloat(), 40f)
+        }
+        // All of the translation changes while it is read aloud, and nothing else.
+        val design = ShareDesign(ShareLook(style = ShareStyle.Plain), ArabicFont.IndoPak)
+        val plain = rows(design)
+        val read = rows(design, marksMeaning = true)
+        val changed = plain.indices.filter { plain[it] != read[it] }.map { it / (360 * 3) }
+        assertTrue(changed.size > 2000 && changed.first() > 640 * 1.5f - 60)
     }
 }
