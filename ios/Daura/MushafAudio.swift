@@ -744,7 +744,7 @@ final class MushafAudio {
         try? session.setActive(true)
     }
 
-    private struct Response: Decodable {
+    struct Response: Decodable {
         let audio_files: [File]
         struct File: Decodable {
             let audio_url: String

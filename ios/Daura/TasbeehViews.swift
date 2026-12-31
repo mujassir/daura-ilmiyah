@@ -153,13 +153,14 @@ struct TasbeehView: View {
             .accessibilityHint("Opens the day")
         }
         ForEach(Azkar.allCases) { azkar in
+            let all = log.duas(azkar, of: person).count
             WeekCard(title: azkar.title, detail: "Tap a day to open them", days: days) { day in
                 let count = log.azkarCount(azkar, by: person, on: day.date)
                 NavigationLink { AzkarView(azkar: azkar, day: day.date) } label: {
-                    WeekDayLabel(day: day) { CountRing(count: count, all: azkar.duas.count) }
+                    WeekDayLabel(day: day) { CountRing(count: count, all: all) }
                 }
                 .accessibilityLabel("\(azkar.title), \(day.spoken)")
-                .accessibilityValue("\(count) of \(azkar.duas.count)")
+                .accessibilityValue("\(count) of \(all)")
             }
         }
         ForEach(Dhikr.daily) { dhikr in
@@ -442,7 +443,8 @@ private struct CountRing: View {
 
     var body: some View {
         if count == 0 || count == all {
-            TickCircle(isOn: count == all, size: 28)
+            // Without a dua in the list there is nothing to say, and no full tick.
+            TickCircle(isOn: count > 0, size: 28)
         } else {
             ZStack {
                 Circle().inset(by: 2).stroke(Palette.green.opacity(0.18), lineWidth: 4)

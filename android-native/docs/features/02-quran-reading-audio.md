@@ -244,7 +244,7 @@ Copied text:
 — Al-Baqarah 2:255
 ```
 
-The translation is included even when it is hidden. "Share", here and in the mushafs, opens the [share preview](../../../ios/docs/share-preview.md).
+The translation is included even when it is hidden. "Share", here and in the mushafs, opens the [share preview](../../../ios/docs/share-preview.md), which makes a picture, or a video with the reciter's voice.
 
 ### Loading a surah
 

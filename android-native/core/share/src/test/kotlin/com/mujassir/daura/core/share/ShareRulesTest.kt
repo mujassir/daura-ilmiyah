@@ -1,5 +1,7 @@
 package com.mujassir.daura.core.share
 
+import com.mujassir.daura.core.audio.Passage
+import com.mujassir.daura.core.audio.SurahTimings
 import com.mujassir.daura.core.content.hadith.FullHadith
 import com.mujassir.daura.core.content.hadith.HadithBook
 import com.mujassir.daura.core.content.hadith.HadithEntry
@@ -24,7 +26,7 @@ class ShareRulesTest {
     private val photo = SharePhoto("sea", "Sea", "nature", focus = mapOf("vertical" to 0.75f, "horizontal" to 0.75f))
     private val english = Translation.offered.first()
     private fun state(piece: SharePiece, look: ShareLook = ShareLook(), support: SupportLanguage = SupportLanguage.English) =
-        ShareState(piece, look, ArabicFont.IndoPak, support, look.translation(support, english.id), listOf(photo))
+        ShareState(piece, look, ArabicFont.IndoPak, support, look.translation(support, english.id), library = listOf(photo))
 
     @Test fun `it starts with a full photo, and keeps what is chosen`() {
         assertEquals(ShareStyle.Photo, ShareLook().style)
@@ -80,17 +82,57 @@ class ShareRulesTest {
 
     @Test fun `an ayah waits for its words and its translation`() {
         val piece = SharePiece(parts = listOf(SharePiece.Part(arabic = "")), source = com.mujassir.daura.core.content.prayer.SalahText("a", "b", "a"), verse = 5)
-        val words = mapOf(ArabicFont.IndoPak to "ع", ArabicFont.Madinah to "ح", ArabicFont.System to "س")
+        val words = mapOf(5 to spelled("ع", "ح", "س"))
         assertFalse(state(piece).isReady)
         assertFalse(state(piece).copy(arabic = words).isReady)
         assertTrue(state(piece, ShareLook(showsMeaning = false)).copy(arabic = words).isReady)
-        val ready = state(piece).copy(arabic = words, translated = mapOf(english.id to "Meaning"))
+        val ready = state(piece).copy(arabic = words, translated = mapOf(english.id to mapOf(5 to "Meaning")))
         assertTrue(ready.isReady)
         assertEquals("ع\n\nMeaning\n\n— a", ready.content.plain)
         // The Mushaf's own spelling is drawn, and not sent as text.
         val part = ready.copy(font = ArabicFont.Madinah).content.parts.single()
         assertEquals("س" to "ح", part.arabic to part.hafs)
         assertNull(ready.content.parts.single().hafs)
+    }
+
+    private fun spelled(indoPak: String, madinah: String, system: String) =
+        mapOf(ArabicFont.IndoPak to indoPak, ArabicFont.Madinah to madinah, ArabicFont.System to system).mapValues { SpelledAyah(it.value.split(' ')) }
+
+    @Test fun `the words of an ayah are found in what is drawn`() {
+        val ayah = SpelledAyah(listOf("اب", "", "ج د", "ه"))
+        assertEquals("اب ج د ه", ayah.text)
+        assertEquals(listOf("اب", "", "ج د", "ه"), ayah.words.map { ayah.text.substring(it) })
+    }
+
+    @Test fun `the cards and the marks keep the recitation's own time`() {
+        fun word(position: Int, from: Double) = SurahTimings.Segment(position, from, from + 400)
+        fun verse(index: Int, from: Double, to: Double, vararg words: SurahTimings.Segment) = SurahTimings.Verse(index, from, to, words.toList())
+        val passage = Passage(9_500.0, 20_000.0, listOf(
+            verse(5, 9_540.0, 12_000.0, word(1, 9_500.0), word(2, 10_000.0), word(2, 10_500.0), word(1, 11_000.0)), // some said again
+            verse(6, 12_500.0, 15_000.0), // no times
+            verse(7, 15_000.0, 19_600.0, word(1, 14_990.0), word(2, 17_000.0)),
+        ))
+        val plan = ShareVideoPlan(passage)
+        assertEquals(0.3 + 10.5 + 0.7, plan.seconds, 1e-9)
+        assertEquals(plan.seconds, plan.pages.sumOf { it.seconds }, 1e-9)
+        assertEquals("The first card stays until the second ayah begins", 0.3 + 3.0, plan.pages[0].seconds, 1e-9)
+        fun marks(page: Int) = plan.pages[page].words.map { (from, word) -> Math.round(from * 1000) to word }
+        assertEquals(listOf(300L to 1, 800L to 2, 1800L to 1), marks(0))
+        assertEquals(emptyList<Pair<Long, Int>>(), marks(1))
+        assertEquals("None is marked once it is over", listOf(0L to 1, 2000L to 2, 5000L to 0), marks(2))
+    }
+
+    @Test fun `a look kept before there were videos`() {
+        val look = Json.decodeFromString<ShareLook>("{\"shape\":\"Square\",\"ink\":2}")
+        assertEquals(Triple(ShareShape.Square, null, true), Triple(look.shape, look.reciter, look.marksWords))
+        // The word being said is never in the colour of the others.
+        for (ground in ShareGround.entries) for (ink in 0..2) ShareDesign(look.copy(style = ShareStyle.Plain, ground = ground, ink = ink), ArabicFont.IndoPak).let { assertTrue(it.mark != it.ink) }
+    }
+
+    @Test fun `a cut sound does not click`() {
+        val sound = ShareVideos.quietEnds(FloatArray(ShareVideos.RATE) { 1f })
+        assertEquals(listOf(0f, 1f, 0f), listOf(sound.first(), sound[ShareVideos.RATE / 2], sound.last()))
+        assertTrue(sound.count { it < 1 } < ShareVideos.RATE / 40)
     }
 
     @Test fun `a dua without what is not asked for`() {

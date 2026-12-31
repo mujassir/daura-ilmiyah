@@ -33,6 +33,9 @@ data class LearnDua(
         val meaning get() = SalahText(en, ur, ro)
     }
 
+    /** How long it is: its Arabic letters, without the vowel signs. */
+    val length by lazy { lines.sumOf { line -> line.ar.count { it.category == CharCategory.OTHER_LETTER } } }
+
     fun itemId(line: Int) = "dua-$id-$line"
     /** What to play: a reciter for the Qur'an, and for the rest the clips that come with the app, in one of two voices. */
     fun sound(line: Int, voice: DuaVoice, book: LearnBook = LearnBook.Duas) = lines[line].let { ArabicLine(it.ar, it.en, it.ro, it.ur, tr = it.tr, audio = if (quran == null) "@${book.clips}/$id-$line-${voice.key}" else null, quran = quran?.let(::listOf)) }
@@ -77,6 +80,8 @@ class LearnDuas(
     }
 
     fun dua(id: String) = byId[id]
+    /** These duas, the shortest first. */
+    fun shortestFirst(ids: Collection<String>): List<LearnDua> = ids.toSet().let { wanted -> duas.filter { it.id in wanted }.sortedBy { it.length } }
     /** The hadith of a day on this phone, the same as on the iPhone. It changes at midnight. */
     fun on(day: LocalDate): LearnDua = byId.getValue(daily[Math.floorMod(day.toEpochDay(), daily.size.toLong()).toInt()])
     /** The duas of a set, or with [QURAN] all that are from the Qur'an. */

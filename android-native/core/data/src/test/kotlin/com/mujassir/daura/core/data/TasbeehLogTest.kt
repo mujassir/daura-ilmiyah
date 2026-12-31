@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
 class TasbeehLogTest {
     private val service = FakeService()
     private val phone = Phone(service).start()
-    private val log = TasbeehLog(phone.db.prayers())
+    private val log = TasbeehLog(phone.db.prayers(), phone.settings)
     private val day = LocalDate.parse("2026-12-29")
     private val me = Who.MYSELF
     private val fajr = TasbeehItem.AfterSalah(PrayerKind.Fajr)
@@ -111,8 +111,8 @@ class TasbeehLogTest {
     @Test fun `a database of version 1 is taken over`() = runBlocking {
         val db = takenOver(1) { it.execSQL("INSERT INTO prayer_log VALUES ('myself', '2026-12-28', 'fajr,isha')") }
         assertEquals(PrayerDayEntity(me, "2026-12-28", "fajr,isha"), db.prayers().day(me, "2026-12-28"))
-        TasbeehLog(db.prayers()).toggle(me, fajr, day)
-        assertEquals(1, TasbeehLog(db.prayers()).history(me).first().salah(day))
+        TasbeehLog(db.prayers(), phone.settings).toggle(me, fajr, day)
+        assertEquals(1, TasbeehLog(db.prayers(), phone.settings).history(me).first().salah(day))
         db.close()
     }
 
@@ -123,10 +123,10 @@ class TasbeehLogTest {
             )) old.execSQL("INSERT INTO tasbeeh_log VALUES ('$person', '2026-12-29', '$dhikr', $count)")
             old.execSQL("INSERT INTO prayer_log VALUES ('myself', '2026-12-28', 'fajr')")
         }
-        val mine = TasbeehLog(db.prayers()).history(me).first()
+        val mine = TasbeehLog(db.prayers(), phone.settings).history(me).first()
         assertTrue(mine.isTicked(Dhikr.Istighfar, day))
         assertEquals(0 to 1, mine.salah(day) to mine.daily(day))
-        assertTrue(TasbeehLog(db.prayers()).history("child").first().isTicked(Dhikr.BiHamdihi, day))
+        assertTrue(TasbeehLog(db.prayers(), phone.settings).history("child").first().isTicked(Dhikr.BiHamdihi, day))
         assertEquals(PrayerDayEntity(me, "2026-12-28", "fajr"), db.prayers().day(me, "2026-12-28"))
         db.prayers().deleteAll("child")
         db.openHelper.readableDatabase.query("SELECT (SELECT count(*) FROM tasbeeh_log WHERE person = 'child') + (SELECT count(*) FROM tasbeeh_ticks WHERE person = 'child')").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
@@ -143,6 +143,30 @@ class TasbeehLogTest {
         assertEquals(0, history().azkar(Azkar.Evening, day.plusDays(1)))
         // They are not counted with the others.
         assertEquals(0, history().salah(day) + history().daily(day))
+    }
+
+    @Test fun `duas are added to the morning and removed, for each person apart`() = runBlocking {
+        val child = phone.child("Aisha")
+        val morning = TasbeehItem.Dua(Azkar.Morning, "protection")
+        log.toggle(me, morning, day)
+        log.choose(me, Azkar.Morning, "protection", isIn = false)
+        log.choose(me, Azkar.Morning, "waking", isIn = true)
+        assertEquals(Azkar.Morning.duas.toSet() - "protection" + "waking", history().duas(Azkar.Morning).toSet())
+        assertEquals(Azkar.Evening.duas, history().duas(Azkar.Evening))
+        assertEquals(Azkar.Morning.duas, history(child.id.key).duas(Azkar.Morning))
+        // A tick counts only while its dua is in the list.
+        assertEquals(0, history().azkar(Azkar.Morning, day))
+        log.choose(me, Azkar.Morning, "protection", isIn = true)
+        assertEquals(1, history().azkar(Azkar.Morning, day))
+        // Every one can be removed, and the app's own list comes back.
+        for (dua in history().duas(Azkar.Morning)) log.choose(me, Azkar.Morning, dua, isIn = false)
+        assertEquals(emptyList<String>(), history().duas(Azkar.Morning))
+        log.resetDuas(me, Azkar.Morning)
+        assertEquals(Azkar.Morning.duas, history().duas(Azkar.Morning))
+        // A removed child's list goes with them.
+        log.choose(child.id.key, Azkar.Evening, "waking", isIn = true)
+        phone.people.remove(child)
+        assertEquals(Azkar.Evening.duas, history(child.id.key).duas(Azkar.Evening))
     }
 
     @Test fun `the azkar are all in Duas, and the same as in the iPhone app`() {

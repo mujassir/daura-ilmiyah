@@ -54,6 +54,32 @@ final class TasbeehTests: XCTestCase {
         XCTAssertEqual(Set(Azkar.allCases.flatMap(\.duas)), Set(DuaLibrary.duas.duas(in: Azkar.set).map(\.id)))
     }
 
+    func testAddingAndRemovingDuas() {
+        log.toggle(.azkar(.morning, "protection"), by: me, on: day)
+        log.choose("protection", in: .morning, isIn: false, by: me)
+        log.choose("waking", in: .morning, isIn: true, by: me)
+        XCTAssertEqual(Set(make().duas(.morning, of: me)), Set(Azkar.morning.duas).subtracting(["protection"]).union(["waking"]))
+        XCTAssertEqual(log.duas(.evening, of: me), Azkar.evening.duas)
+        XCTAssertEqual(log.duas(.morning, of: "child"), Azkar.morning.duas)
+        // A tick counts only while its dua is in the list.
+        XCTAssertEqual(log.azkarCount(.morning, by: me, on: day), 0)
+        log.choose("protection", in: .morning, isIn: true, by: me)
+        XCTAssertEqual(log.azkarCount(.morning, by: me, on: day), 1)
+        // Every one can be removed, and the app's own list comes back.
+        for dua in log.duas(.morning, of: me) { log.choose(dua, in: .morning, isIn: false, by: me) }
+        XCTAssertEqual(make().duas(.morning, of: me), [])
+        log.resetDuas(.morning, of: me)
+        XCTAssertEqual(make().duas(.morning, of: me), Azkar.morning.duas)
+        log.choose("waking", in: .evening, isIn: true, by: "child")
+        log.remove("child")
+        XCTAssertEqual(make().duas(.evening, of: "child"), Azkar.evening.duas)
+    }
+
+    func testShortestDuaFirst() {
+        XCTAssertEqual(DuaLibrary.duas.shortestFirst(Azkar.morning.duas).map(\.id),
+                       ["hundred-tasbih", "morning", "as-many-as-creation", "protection", "health", "best-forgiveness", "day-begins"])
+    }
+
     func testEachPersonAndDayApart() {
         let next = day.addingTimeInterval(86_400)
         log.toggle(.salah(.fajr), by: me, on: day)

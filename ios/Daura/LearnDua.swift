@@ -77,6 +77,11 @@ struct LearnDua: Codable, Identifiable, Hashable {
     }
     func itemID(_ line: Int) -> String { "dua-\(id)-\(line)" }
 
+    /// How long it is: its Arabic letters, without the vowel signs.
+    var length: Int {
+        lines.reduce(0) { $0 + $1.ar.unicodeScalars.count { $0.properties.generalCategory == .otherLetter } }
+    }
+
     /// Its grade in a word, for the lists: "Sahih".
     var strength: String { isInSahihCollection ? "Sahih" : grades.first.map { $0[1].capitalized } ?? "" }
     /// Hadith of Bukhari and Muslim are not graded one by one.
@@ -122,6 +127,10 @@ struct DuaLibrary: Codable {
     }
 
     func duas(in set: Group.ID) -> [LearnDua] { duas.filter { $0.set == set } }
+    /// These duas, the shortest first.
+    func shortestFirst(_ ids: [LearnDua.ID]) -> [LearnDua] {
+        duas.filter { ids.contains($0.id) }.map { (dua: $0, length: $0.length) }.sorted { $0.length < $1.length }.map { $0.dua }
+    }
     /// "4.2" is the second dua of the fourth set.
     func number(_ dua: LearnDua) -> String {
         let set = (sets.firstIndex { $0.id == dua.set } ?? 0) + 1, place = (duas(in: dua.set).firstIndex(of: dua) ?? 0) + 1
@@ -907,15 +916,15 @@ struct AzkarCard: View {
     }
 
     private func row(_ azkar: Azkar) -> some View {
-        let count = TasbeehLog.shared.azkarCount(azkar, by: person, on: day), all = azkar.duas.count
+        let count = TasbeehLog.shared.azkarCount(azkar, by: person, on: day), all = TasbeehLog.shared.duas(azkar, of: person).count
         return HStack(spacing: 14) {
             IconTile(symbol: azkar == .morning ? "sun.max.fill" : "moon.stars.fill", tint: azkar == .morning ? Palette.goldDeep : Palette.green, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(azkar.title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                Text("\(count) of \(all)").font(.footnote).foregroundStyle(Palette.muted)
+                Text(all == 0 ? "No duas" : "\(count) of \(all)").font(.footnote).foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if count == all { TickCircle(isOn: true, size: 28) }
+            if count > 0, count == all { TickCircle(isOn: true, size: 28) }
             Chevron()
         }
         .padding(.vertical, 10)
@@ -942,17 +951,18 @@ struct AzkarView: View {
     let day: Date
     @State private var place: DuaPlace?
     @State private var pickReciter = false
+    @State private var isEditing = false
     private var log: TasbeehLog { .shared }
 
     var body: some View {
         let person = TasbeehLog.person
-        let duas = azkar.duas.compactMap { id in DuaLibrary.duas.duas.first { $0.id == id } }
+        let duas = DuaLibrary.duas.shortestFirst(log.duas(azkar, of: person))
         let count = log.azkarCount(azkar, by: person, on: day)
         ScrollView {
             LazyVStack(spacing: 12) {
                 HeroCard(patternOffset: CGSize(width: 180, height: -90)) {
                     Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).opacity(0.88)
-                    Text(count == duas.count ? "All \(duas.count) said" : "\(count) of \(duas.count) said")
+                    Text(duas.isEmpty ? "No duas in this list" : count == duas.count ? "All \(duas.count) said" : "\(count) of \(duas.count) said")
                         .font(.title2.weight(.bold))
                         .contentTransition(.numericText())
                         .accessibilityAddTraits(.isHeader)
@@ -963,21 +973,93 @@ struct AzkarView: View {
                     AzkarRow(dua: dua, isOn: log.isTicked(item, by: person, on: day), toggle: { log.toggle(item, by: person, on: day) },
                              open: ChildStore.shared.only == nil ? { place = DuaPlace(dua: dua.id) } : nil)
                 }
+                Button { isEditing = true } label: { Text("Add or Remove Duas").frame(maxWidth: .infinity) }
+                    .secondaryActionStyle().controlSize(.large)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .animation(.snappy, value: count)
+            .animation(.snappy, value: duas)
         }
         .dauraScreen()
         .navigationTitle(azkar.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Button { isEditing = true } label: { Label("Add or Remove Duas", systemImage: "text.badge.plus") }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Menu { DuaOptions(book: .duas, pickReciter: $pickReciter) } label: { Label("More", systemImage: "ellipsis") }
             }
         }
         .modifier(DuaReciterSheet(isPresented: $pickReciter))
+        .sheet(isPresented: $isEditing) { AzkarSheet(azkar: azkar, person: person) }
         .navigationDestination(item: $place) { DuaPagesView(book: .duas, place: $0) }
+    }
+}
+
+/// The duas of a morning or evening, to remove, and under them all the others of Duas, to add. Changes count at once.
+private struct AzkarSheet: View {
+    let azkar: Azkar
+    let person: String
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+    private var log: TasbeehLog { .shared }
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        let library = DuaLibrary.duas, ids = log.duas(azkar, of: person)
+        let found = library.find(query), others = found.filter { !ids.contains($0.id) }
+        let chosen = library.shortestFirst(ids).filter { !isSearching || found.contains($0) }
+        NavigationStack {
+            List {
+                if !isSearching || !chosen.isEmpty {
+                    Section("In this list") {
+                        if chosen.isEmpty { Text("No duas. Add some from below.").foregroundStyle(Palette.muted) }
+                        ForEach(chosen) { row($0, isIn: true) }
+                    }
+                }
+                if !isSearching {
+                    Section {
+                        Button("Reset to Default") { withAnimation(.snappy) { log.resetDuas(azkar, of: person) } }
+                            .disabled(Set(ids) == Set(azkar.duas))
+                    }
+                }
+                ForEach(library.sets) { set in
+                    let duas = others.filter { $0.set == set.id }
+                    if !duas.isEmpty {
+                        Section(set.en) { ForEach(duas) { row($0, isIn: false) } }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .overlay { if found.isEmpty { ContentUnavailableView.search(text: query) } }
+            .dauraScreen()
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search duas")
+            .navigationTitle(azkar.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+        }
+        .pickerPresentation()
+        .sensoryFeedback(.selection, trigger: ids)
+    }
+
+    private func row(_ dua: LearnDua, isIn: Bool) -> some View {
+        Button { withAnimation(.snappy) { log.choose(dua.id, in: azkar, isIn: !isIn, by: person) } } label: {
+            HStack(spacing: 14) {
+                Image(systemName: isIn ? "minus.circle.fill" : "plus.circle.fill").font(.title3).foregroundStyle(isIn ? .red : Palette.green)
+                VStack(alignment: .leading, spacing: 2) {
+                    DuaName(dua.title, in: .duas).foregroundStyle(Palette.ink)
+                    Text(dua.source[0]).font(.footnote).foregroundStyle(Palette.muted)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(isIn ? "Remove" : "Add") \(dua.title.en)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { log.choose(dua.id, in: azkar, isIn: !isIn, by: person) }
     }
 }
 

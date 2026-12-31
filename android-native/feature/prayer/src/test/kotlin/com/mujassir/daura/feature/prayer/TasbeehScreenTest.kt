@@ -70,7 +70,7 @@ class TasbeehScreenTest {
     private val db = Room.inMemoryDatabaseBuilder(context, DauraDatabase::class.java).build()
     private val people = People(db.docs(), DocWriter(db.docs(), scope), settings, db.prayers(), scope)
     private val places = PlaceStore(context, settings, scope)
-    private val log = TasbeehLog(db.prayers())
+    private val log = TasbeehLog(db.prayers(), settings)
     private val model = TasbeehViewModel(people, log, places, scope)
     private val today by lazy { runBlocking { PrayerDay.at(Instant.now(), places.current()).day } }
 
