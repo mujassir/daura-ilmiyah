@@ -28,8 +28,8 @@ final class QuizDemoTests: XCTestCase {
         XCTAssertEqual(demo.play.question?.index, 0)
         XCTAssertEqual(demo.play.question?.total, 3)
         XCTAssertEqual(demo.play.question?.closesAt, 21_000)
-        demo.tap("c", now: 7000)
-        demo.tap("a", now: 7001) // the first tap is final
+        demo.tap("a", now: 7000)
+        demo.tap("c", now: 7001) // changed: the last tap counts
         XCTAssertEqual(demo.play.choice, "c")
         XCTAssertEqual(demo.play.answer, .sent)
         // Answered early, the question still stays for its whole time.

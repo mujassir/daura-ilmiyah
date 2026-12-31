@@ -145,7 +145,7 @@ private struct QuizWaitingView: View {
                     let total = (play.welcome?.total ?? round?.questions ?? 0) - (play.welcome?.first ?? 0)
                     if let late { rule("arrow.right.circle", late) }
                     if let round { rule("clock", total == 1 ? "\(Int(round.answerSeconds)) seconds for the question" : "\(Int(round.answerSeconds)) seconds for each of the \(total) questions") }
-                    rule("checkmark", "Your first tap is final")
+                    rule("checkmark", "You can change your answer until time is up")
                     if let round { rule("trophy", "\(round.points) points for each right answer. Speed only separates equal scores.") }
                     rule("list.clipboard", "The right answers and your points come at the end")
                 }
@@ -318,7 +318,7 @@ struct QuizQuestionView: View {
 
     private func state(_ option: QuizOption) -> QuizOptionRow.State {
         let isMine = play.choice == option.id
-        guard isMine else { return play.choice == nil && play.closed == nil ? .open : .idle }
+        guard isMine else { return play.answer != .late && play.closed == nil ? .open : .idle }
         return play.answer == .sent ? .sent : play.answer == .late ? .late : .sending
     }
 

@@ -1,6 +1,6 @@
 # Daura Live Quiz: API between the server and the apps
 
-Contract version 14. The server, the iOS app and the Android app are all built against this file.
+Contract version 15. The server, the iOS app and the Android app are all built against this file.
 A change is agreed with the coordinating session first, and then made here, before any code uses it.
 
 - Times are integer milliseconds since 1970 UTC. The apps count down with `serverTime`, never the phone's clock.
@@ -32,6 +32,10 @@ Notes on version 13:
 Notes on version 14:
 - `POST /v1/named` is new: an enrollment with a name only is told to the server (decision 69). No other message changed. An older
   server answers 404 `not_found`: the app keeps the enrollment on the phone and sends it again later.
+
+Notes on version 15:
+- An answer can be changed until the question closes (decision 72). No message or field changed. An app from before sends one answer
+  only, and needs no change. An older server keeps the first answer, so the server is deployed before the apps that offer a change.
 
 ## HTTP
 
@@ -155,9 +159,12 @@ From the server:
 - After a reconnect in the pause after a question, the server sends that `question`, its `closed`, and then `next`.
 - Error codes: `not_open`, `closed`, `full`, `bad_name`, `unknown_player`.
 
-From the app: `{ type:"answer", index, choice:<option id> }`. The first one is final. Every answer is
+From the app: `{ type:"answer", index, choice:<option id> }`. It can be sent again with another `choice` until `closesAt`:
+the last one counts, with the time it was made. The same choice again changes nothing, not even its time. Every answer is
 answered with `accepted` or `late`. If neither comes within 1.5 seconds, or the connection was lost, the app sends the same
-answer again until `closed`; the server confirms the first one it kept. Until `accepted`, the app says "Sending…", never "Answer sent". Answers sent
+answer again until `closed`. `accepted` holds the choice the server has now: while the question is open, one with another choice than
+the player's last is about an earlier tap, and the app goes on sending. A change that comes too late gets `accepted` with the choice kept
+before, and `closed.yourChoice` is always the one that counts. Until `accepted`, the app says "Sending…", never "Answer sent". Answers sent
 before `welcome` get no reply, so after a reconnect the app waits for `welcome`, then sends the answer again. The plain text `ping` is answered `pong`.
 Each phone shuffles the options itself and keeps that order for the question.
 

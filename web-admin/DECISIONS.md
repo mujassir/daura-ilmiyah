@@ -7,7 +7,8 @@ and before saying that work is done.
 ## During the quiz
 1. Every question shows a timer: a bar and the seconds left, from `opensAt` and `closesAt`.
 2. The question stays for the full answer time set by the admin, whenever the player answers. The screen stays the same after
-   an answer: the choice is marked "Your answer" in a neutral colour, with "Answer sent", and the timer runs on to 0.
+   an answer: the choice is marked "Your answer" in a neutral colour, with "Answer sent", and the timer runs on to 0. Until then
+   the answer can be changed (point 72).
 3. No answer in time is a missed question, 0 points.
 4. The next question always comes 2 seconds after the timer reaches 0 (10 seconds: at 12), for everyone together. This is not
    a setting. The line in the pause is "Next question", with no number. "Time is up" shows if nothing was chosen. After the
@@ -259,6 +260,10 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     They hold no place in the quiz, and who can win is as before. (Asked by the user on 31 December.)
 71. A quiz's title may have 35 characters, before 30. The bar at the top of the apps' quiz pages cuts a long one short with "…"; the quiz
     card and the results wrap it. (Asked by the user on 31 December.)
+72. A player can change their answer as often as they like until the timer reaches 0. Then the last choice is locked, and the next
+    question comes after the same 2 seconds. This replaces "the first tap is final". (Asked by the user on 31 December.) The time that
+    separates equal scores is that of the last change, so that a quick guess corrected later wins nothing over someone who thought first.
+    Tapping the same answer again does not change its time.
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in

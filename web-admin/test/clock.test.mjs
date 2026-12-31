@@ -145,7 +145,7 @@ test("the first question does not wait for the database, and the prize list is r
   assert.equal(it.phones[0].got.filter((one) => one.type === "finished").length, 1);
 });
 
-test("an answer sent again counts once, with the first choice and time, and every answer gets a reply", async (t) => {
+test("an answer sent again counts once, with its first time; the last change counts, with its own; and every answer gets a reply", async (t) => {
   const it = await world(t, "on time"), [phone] = it.phones;
   const send = async (index, choice) => { const before = phone.got.length; await it.room.webSocketMessage(phone, JSON.stringify({ type: "answer", index, choice })); return phone.got.slice(before).map((one) => [one.type, one.index, one.choice]); };
   assert.deepEqual(await send(0, "1"), [["late", 0, undefined]], "before the first question");
@@ -159,12 +159,34 @@ test("an answer sent again counts once, with the first choice and time, and ever
   assert.deepEqual(await send(0, "1"), [["accepted", 0, "1"]]);
   it.restart();
   await it.go(1_500);
-  assert.deepEqual(await send(0, "2"), [["accepted", 0, "1"]]);
-  await it.go(7_000); // the question has closed
+  assert.deepEqual(await send(0, "2"), [["accepted", 0, "2"]], "changed");
+  assert.deepEqual(await send(0, "9"), [["accepted", 0, "2"]], "a choice that is not there takes nothing away");
+  await it.go(1_000);
+  assert.deepEqual(await send(0, "1"), [["accepted", 0, "1"]], "and back");
+  await it.go(500);
+  assert.deepEqual(await send(0, "1"), [["accepted", 0, "1"]]);
+  await it.go(5_500); // the question has closed
   assert.deepEqual(await send(0, "1"), [["accepted", 0, "1"]], "still confirmed after closing");
+  assert.deepEqual(await send(0, "2"), [["accepted", 0, "1"]], "and locked");
   await it.go(15_000);
-  assert.deepEqual(it.saved[0][0].answers, [["1", 2000], null]);
-  assert.deepEqual([it.saved[0][0].right, it.saved[0][0].ms], [1, 2000]);
+  assert.deepEqual(it.saved[0][0].answers, [["1", 6000], null]);
+  assert.deepEqual([it.saved[0][0].right, it.saved[0][0].ms], [1, 6000]);
+});
+
+test("what a replaced connection still says does not change an answer back", async (t) => {
+  const it = await world(t, "on time"), [old] = it.phones, say = (phone, choice) => it.room.webSocketMessage(phone, JSON.stringify({ type: "answer", index: 0, choice }));
+  await it.go(32_000);
+  await say(old, "1");
+  const back = { got: [], send: (text) => back.got.push(JSON.parse(text)), close() {}, attached: null, deserializeAttachment: () => back.attached, serializeAttachment(id) { back.attached = id; } };
+  it.room.welcome(back, it.room.entries.get(NAMES[0]), "key");
+  assert.equal(back.got.find((one) => one.type === "question").yourChoice, "1");
+  it.phones.unshift(back); // the old one is still in the list, after it
+  it.restart();
+  await say(back, "2");
+  await say(old, "1");
+  assert.deepEqual([back.got.at(-1).type, back.got.at(-1).choice], ["accepted", "2"]);
+  await it.go(10_000);
+  assert.deepEqual([back.got.find((one) => one.type === "closed").yourChoice], ["2"]);
 });
 
 /** Only the alarm or an answer can move the round on now: its timer never comes. */

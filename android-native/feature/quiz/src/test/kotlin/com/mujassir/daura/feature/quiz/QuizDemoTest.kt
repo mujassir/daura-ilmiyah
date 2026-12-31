@@ -34,8 +34,8 @@ class QuizDemoTest {
         assertEquals(3, demo.state.question?.total)
         assertEquals(21_000L, demo.state.question?.closesAt)
         assertEquals(setOf("a", "b", "c", "d"), demo.state.question?.options?.map { it.id }?.toSet())
-        // The first tap is final.
-        demo = demo.choose(0, "c", 7_000).choose(0, "a", 7_001)
+        // Changed: the last tap counts.
+        demo = demo.choose(0, "a", 7_000).choose(0, "c", 7_001)
         assertEquals("c", demo.state.question?.choice)
         assertTrue(demo.state.question!!.isSent)
         // Answered early, the question still stays for its whole time.

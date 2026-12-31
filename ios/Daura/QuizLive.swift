@@ -27,7 +27,7 @@ struct QuizPlay: Equatable {
     /// The question opened by itself, and the server has not sent it yet.
     private var isAhead = false
     var closed: QuizClosed?
-    /// The first tap. It is never changed by a second one.
+    /// The last tap. Another one changes it until the time is up.
     var choice: String?
     var answer = Answer.none
 
@@ -62,9 +62,9 @@ struct QuizPlay: Equatable {
     func lines(now: Int64) -> [String] {
         guard let question else { return [] }
         let state = switch answer {
-        case .none: closed != nil || now >= question.closesAt ? "Time is up" : "Tap once. You cannot change it after."
+        case .none: closed != nil || now >= question.closesAt ? "Time is up" : "You can change your answer until time is up."
         case .sending: "Sending…"
-        case .sent: "Answer sent"
+        case .sent: closed != nil || now >= question.closesAt ? "Answer sent" : "Answer sent. You can still change it."
         case .late: "Too late"
         }
         return closed == nil ? [state] : [state, question.index + 1 == question.total ? "Working out the results…" : "Next question"]
@@ -85,14 +85,16 @@ struct QuizPlay: Equatable {
                 if answer == .late { (choice, answer) = (nil, .none) }
                 (closed, phase) = (nil, .question)
             }
-            if let given = new.yourChoice { (choice, answer) = (given, .sent) } else if choice != nil, answer == .sent { answer = .sending }
+            // A change that is still on its way stands too: the server only has the one before.
+            if let given = new.yourChoice, closed != nil || answer != .sending { (choice, answer) = (given, .sent) } else if choice != nil, answer == .sent { answer = .sending }
             (question, isAhead) = (new, false)
             if let held, held.index <= new.index { self.held = nil }
         case .next(let new):
             if new.index > question?.index ?? -1 { held = new }
         case .accepted(let index, let given):
             guard index == question?.index else { return }
-            (choice, answer) = (given, .sent)
+            // While the question is open, another choice than the last tap is what the server had before the change: that goes on being sent.
+            if closed == nil, let choice, choice != given { answer = .sending } else { (choice, answer) = (given, .sent) }
         case .late(let index):
             // Before the server's own `question` it can only have come too early: it is sent again.
             guard index == question?.index, answer != .sent, !isAhead else { return }
@@ -117,9 +119,9 @@ struct QuizPlay: Equatable {
         (choice, answer, closed, phase) = (nil, .none, nil, .question)
     }
 
-    /// Whether the tap counts and is to be sent.
+    /// Whether the tap counts and is to be sent. Until the time is up it can be another one than before.
     mutating func tap(_ option: String, now: Int64) -> Bool {
-        guard phase == .question, let question, choice == nil, now < question.closesAt,
+        guard phase == .question, let question, choice != option, answer != .late, now < question.closesAt,
               question.options.contains(where: { $0.id == option }) else { return false }
         (choice, answer) = (option, .sending)
         return true
@@ -284,7 +286,7 @@ final class QuizLive {
             ping()
         case .question: if play.answer == .sending, play.closed == nil, QuizClock.ticks() - sent > 1000 { sendAnswer() }
         case .closed: ping()
-        case .late: if play.answer == .sending { tapped = QuizClock.ticks() } // refused as too early, but the connection is alive
+        case .accepted, .late: if play.answer == .sending { tapped = QuizClock.ticks() } // refused as too early, or about an earlier tap, but the connection is alive
         case .next: openInTime()
         default: break
         }
@@ -351,7 +353,7 @@ final class QuizLive {
             pinged = nil
             ping()
         }
-        // No word about the answer: the same one again, until the question closes. The server keeps the first it got.
+        // No word about the answer: the same one again, until the question closes. The server counts it once.
         if play.answer == .sending, play.closed == nil {
             if ticks - tapped > 5000, age > 5000 { return reconnect() }
             if ticks - sent > 1500 { sendAnswer() }
