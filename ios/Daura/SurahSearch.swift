@@ -133,6 +133,9 @@ struct SurahSearch {
         return (previous[b.count], previous.min() ?? a.count)
     }
 
+    /// Those of them in Latin letters, for Siri.
+    static func latinNames(_ id: Int) -> [String] { (otherNames[id] ?? []).filter { !isArabic($0) } }
+
     /// Names in use besides the one the app shows, which no spelling rule would find.
     private static let otherNames: [Int: [String]] = [
         1: ["Alhamd", "Hamd", "الحمد"],
