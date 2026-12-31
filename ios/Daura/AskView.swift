@@ -196,6 +196,7 @@ final class AskModel {
     }
 }
 
+/// Search on iPad. The iPhone has its own, `AskPhoneView`.
 struct AskView: View {
     /// Opens with the keyboard up, once.
     @State var startsTyping = false
@@ -524,7 +525,7 @@ struct AskView: View {
 
 /// Asks, before the first question is sent, whether it may be.
 /// While a question is looked up. The words change when it takes longer, so the app does not look stuck.
-private struct AskSearching: View {
+struct AskSearching: View {
     let isChild: Bool
     @State private var isSlow = false
 
@@ -574,7 +575,7 @@ private struct AskPermissionSheet: View {
 // MARK: - A result
 
 /// A hadith among the results, with its number and grade.
-private struct AskHadithRow: View {
+struct AskHadithRow: View {
     let entry: HadithEntry
     @AppStorage(LearnBook.hadith.meaning) private var meaning: DuaMeaning = .standard
 
@@ -603,9 +604,11 @@ private struct AskHadithRow: View {
     }
 }
 
-private struct AskResultRow: View {
+struct AskResultRow: View {
     let place: AskPlace
     let library: AskLibrary
+    /// On iPhone: "Qur'an · Al-Isra" in one line, rather than the surah under it.
+    var namesSurahOnTop = false
     @AppStorage(SalahLanguage.storageKey) private var salahLanguage = SalahLanguage.english
     @AppStorage("quran.translation") private var translation = 20
     @State private var meaning: String?
@@ -613,7 +616,7 @@ private struct AskResultRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Label(kind.title, systemImage: kind.symbol).font(.caption.weight(.semibold)).foregroundStyle(kind.tint)
+                Label(kind.title + (surahOnTop.map { " · \($0)" } ?? ""), systemImage: kind.symbol).font(.caption.weight(.semibold)).foregroundStyle(kind.tint)
                 Spacer()
                 if let badge { Badge(text: badge, tint: Palette.goldDeep) }
                 Chevron()
@@ -637,6 +640,11 @@ private struct AskResultRow: View {
         }
     }
 
+    private var surahOnTop: String? {
+        guard namesSurahOnTop, case .ayah(let surah, _) = place else { return nil }
+        return library.text.chapter(surah)?.name
+    }
+
     private var badge: String? {
         if case .ayah(let surah, let ayah) = place { "\(surah):\(ayah)" } else { nil }
     }
@@ -645,7 +653,7 @@ private struct AskResultRow: View {
         switch place {
         case .ayah(let surah, let ayah):
             if let verse = library.text.verseIndex(surah: surah, ayah: ayah) {
-                Text(library.text.chapter(surah)?.name ?? "").font(.headline).foregroundStyle(Palette.ink)
+                if !namesSurahOnTop { Text(library.text.chapter(surah)?.name ?? "").font(.headline).foregroundStyle(Palette.ink) }
                 Text(library.text.verseText(verse))
                     .font(.custom(MushafFont.name, size: 22))
                     .foregroundStyle(Palette.ink)
@@ -716,7 +724,7 @@ private struct AskResultRow: View {
 }
 
 /// Where a result leads: the app's own screens, opened at the exact place.
-private struct AskPlaceView: View {
+struct AskPlaceView: View {
     let place: AskPlace
     let library: AskLibrary
 

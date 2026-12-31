@@ -7,6 +7,7 @@ Native SwiftUI app for Daura-e-Ilmiyah Shariyah. The Android app is in [`android
 - Qur'an text: `https://api.quran.com/api/v4`
 - Prayer times: Umm al-Qura, calculated on the phone
 - Ask AI: ask by text or voice, and the app opens the ayah, hadith, dua or lesson. The AI only names the place; every word shown is the app's own. For hadith it gives words, the device searches its six books with them, and the AI chooses among what was found; only sahih and hasan are suggested. The service is in [`../search`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/search/README.md). A child's profile searches by words on the device instead
+- Search on iPhone (`AskPhoneView.swift`): it opens ready to type, and holding the mic asks by voice (`AskListener.swift`). In Auto, English, Urdu and Arabic recognisers hear the same sound and the surest is used. Apple writes spoken Urdu in Latin letters; `AskRomanUrdu.swift` writes it in Urdu, with words from the app's lessons (`python3 tools/roman_urdu.py` makes the list again). The iPad keeps `AskView.swift`
 - Noorani Qaida voices: bundled with the app, so letters play without a network connection
 
 Open `ios/Daura.xcodeproj` in Xcode, or regenerate it:

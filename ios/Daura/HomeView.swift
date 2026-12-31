@@ -136,7 +136,7 @@ struct HomeView: View {
         .navigationDestination(isPresented: $showQaida) { QaidaHomeView() }
         .navigationDestination(isPresented: $showNazra) { NazraView() }
         .navigationDestination(isPresented: $showHifz) { HifzView() }
-        .navigationDestination(isPresented: $showSearch) { AskView(startsTyping: true) }
+        .navigationDestination(isPresented: $showSearch) { if Device.isPad { AskView(startsTyping: true) } else { AskPhoneView() } }
         .navigationDestination(isPresented: $showPrayer) { PrayerTimesView() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
