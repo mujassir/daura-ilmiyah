@@ -511,7 +511,6 @@ struct PracticeSummaryCard: View {
     /// Opens a word, by its row and place, to hear it and compare it with the student's own voice.
     var hear: ((_ row: Int, _ word: Int) -> Void)?
     @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
-    @AppStorage(Praise.onKey) private var speaks = true
     @State private var allWords = false
 
     static func color(_ ratio: Double) -> Color {
@@ -524,17 +523,7 @@ struct PracticeSummaryCard: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 8) {
                 header
-                if let praise, speaks {
-                    Button { Praise.shared.replay(praise) } label: {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.green)
-                            .frame(width: 44, height: 44)
-                            .background(Palette.green.opacity(0.12), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hear the feedback again")
-                }
+                PraiseButton(line: praise)
             }
             if total > 0 { bar }
             let outcomes = report.outcomes

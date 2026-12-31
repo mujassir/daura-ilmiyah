@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.WordAudio
 import com.mujassir.daura.core.content.qaida.QaidaBook
 import com.mujassir.daura.core.data.lessons.QaidaItemOutcome
@@ -66,6 +67,7 @@ import com.mujassir.daura.core.data.lessons.percent
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.DauraCard
+import com.mujassir.daura.core.design.HearAgainButton
 import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.ProgressRing
 import com.mujassir.daura.core.media.Reports
@@ -84,7 +86,7 @@ import kotlinx.coroutines.withContext
 
 /** Plays the kept tries of one attempt, and makes its files. A file goes on being made while the phone is turned. */
 @HiltViewModel
-internal class ResultModel @Inject constructor(private val desk: QaidaDesk, private val exporter: QaidaExporter, private val words: WordAudio) : ViewModel() {
+internal class ResultModel @Inject constructor(private val desk: QaidaDesk, private val exporter: QaidaExporter, private val words: WordAudio, private val praise: Praise) : ViewModel() {
     enum class Share(val type: String) { Picture("image/png"), Pdf("application/pdf"), Voice("audio/mp4"), Both("audio/mp4"), Video("video/mp4"), VideoBoth("video/mp4") }
     data class State(
         /** The items whose recording is on this phone. null until that is looked up. */
@@ -111,6 +113,7 @@ internal class ResultModel @Inject constructor(private val desk: QaidaDesk, priv
         if (again) return
         val file = desk.store.recordings.voice(item, report.attempt.id) ?: return
         _state.update { it.copy(playing = item.mark) }
+        praise.stop()
         playing = viewModelScope.launch {
             words.play(file)
             _state.update { if (it.playing == item.mark) it.copy(playing = null) else it }
@@ -157,7 +160,7 @@ internal fun resultKey(report: LessonReport) = "result ${report.made.id}"
 /** How an attempt went: the score against the minimum, every item in its colour, and sharing. [onReview]: null leaves its button out. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ResultCard(report: LessonReport, model: ResultModel, modifier: Modifier = Modifier, onReview: (() -> Unit)? = null) {
+internal fun ResultCard(report: LessonReport, model: ResultModel, modifier: Modifier = Modifier, onReview: (() -> Unit)? = null, /** Says again what was said at the end. */ onHear: (() -> Unit)? = null) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(report) { model.look(report) }
@@ -168,7 +171,10 @@ internal fun ResultCard(report: LessonReport, model: ResultModel, modifier: Modi
 
     DauraCard(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Score(report)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Score(report, Modifier.weight(1f))
+                if (onHear != null) HearAgainButton { model.quiet(); onHear() }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Every item", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
                 RightToLeft {
@@ -201,7 +207,7 @@ internal fun ReviewButton(onClick: () -> Unit) = Button(onClick, Modifier.fillMa
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Score(report: LessonReport) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+private fun Score(report: LessonReport, modifier: Modifier = Modifier) = Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
     val attempt = report.attempt
     ProgressRing(attempt.score.toFloat(), scoreColor(attempt.score), Modifier.size(88.dp), 9.dp) {
         Text(percent(attempt.score), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink)

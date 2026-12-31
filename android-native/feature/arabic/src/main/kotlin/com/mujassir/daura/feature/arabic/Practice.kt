@@ -389,13 +389,19 @@ internal class Practice(val way: PracticeWay, val items: List<ArabicPlayer.Item>
         val follows = _state.value.follows
         _state.update { it.copy(voices = it.voices + (index to voice), said = it.said - index) }
         if (!stage.colours || !follows || voice.sound.size <= Microphone.RATE / 5) return null
-        return scope.launch {
+        val checking = scope.launch {
             val heard = stage.hear(voice.sound)?.takeIf { !it.isEmpty } ?: return@launch
             val marks = withContext(work) { heard.judge(items[index].line.spokenWords) }
             // Not when they are saying it again by now.
             if (isOpen && _state.value.voices[index] === voice) _state.update { it.copy(said = it.said + (index to marks)) }
         }
+        lastCheck = checking
+        return checking
     }
+
+    private var lastCheck: Job? = null
+    /** When the last line said has its colours too. */
+    suspend fun settled() { lastCheck?.join() }
 
     private fun done() {
         val index = _state.value.index

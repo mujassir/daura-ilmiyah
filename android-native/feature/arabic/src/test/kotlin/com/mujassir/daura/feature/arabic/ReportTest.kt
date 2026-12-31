@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.arabic
 
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.content.arabic.ArabicLine
 import com.mujassir.daura.core.content.arabic.ArabicPart
 import com.mujassir.daura.core.content.arabic.ArabicSide
@@ -55,6 +56,18 @@ class ReportTest {
         // Not when one was skipped.
         assertEquals("Very good", report(line(0, "لا", ArabicPart.Everyone, listOf(Right)), line(1, "لا", ArabicPart.Everyone, voice = null)).headline)
         assertEquals(listOf("59 s", "1 min", "1 min 1 s"), listOf(59.4, 60.0, 61.0).map(DialogueReport::duration))
+    }
+
+    @Test fun `its kind words`() {
+        fun lines(said: Int, of: Int, vararg marks: SaidWord?) = report(*Array(of) { line(it, "لا", ArabicPart.Everyone, marks.toList().ifEmpty { null }.takeIf { _ -> it < said }, voice.takeIf { _ -> it < said }) })
+        assertNull(lines(0, 2).praise(null))
+        assertEquals(Praise.Kind.Early, lines(8, 10, Right).praise(null))
+        assertEquals(Praise.Kind.Passed, lines(2, 2).praise(null))
+        assertEquals(Praise.Kind.Perfect, lines(2, 2, Right).praise(1.0))
+        // One line was skipped.
+        assertEquals(Praise.Kind.Great, lines(9, 10, Right).praise(null))
+        assertEquals(Praise.Kind.Better, lines(1, 1, Right, Right, Right, Wrong).praise(0.5))
+        assertEquals(Praise.Kind.Again, lines(1, 1, Right, Wrong).praise(0.5))
     }
 
     @Test fun `the voice without the quiet around it`() {

@@ -35,6 +35,9 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.mujassir.daura.core.data.settings.SupportLanguages
+import com.mujassir.daura.core.audio.WordAudio
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.RecitationPlayer
 import com.mujassir.daura.core.audio.RecitationSource
 import com.mujassir.daura.core.audio.ReciterPhotos
@@ -110,6 +113,7 @@ class ScreensTest {
     private val clips = ArabicClips(context, downloader, content, scope)
     private val player = ArabicPlayer(context, clips, voice, recitation, settings)
     private val speech = ReciteModel(context, downloader, scope)
+    private val praise = Praise(context, WordAudio(context, downloader), settings, SupportLanguages(settings), recitation)
     private val model = ArabicModel(content, store, clips, player, speech, settings)
     private val opened = mutableListOf<Any>()
     private val open: (Any) -> Unit = { opened += it }
@@ -236,7 +240,7 @@ class ScreensTest {
         compose.waitUntil { !settings[PRONUNCIATION] && compose.onAllNodesWithText(said, substring = true).fetchSemanticsNodes().isEmpty() }
     }
 
-    private fun quiz(lesson: Int) = QuizModel(SavedStateHandle(mapOf("unit" to "b1u01", "lesson" to lesson)), content, store)
+    private fun quiz(lesson: Int) = QuizModel(SavedStateHandle(mapOf("unit" to "b1u01", "lesson" to lesson)), content, store, praise)
 
     @Test fun `a quiz with one wrong answer`() {
         val quiz = quiz(1)
@@ -466,7 +470,7 @@ class ScreensTest {
 
     @Test fun `the report, and a word to work on`() {
         val report = finished(PracticeWay.SideBySide)
-        show { ReportPage(practice(PracticeWay.SideBySide), report, voices, { ReportFiles(context, report, Meaning.Both, ArabicFont.IndoPak) { null } }, {}) }
+        show { ReportPage(practice(PracticeWay.SideBySide), report, voices, { ReportFiles(context, report, Meaning.Both, ArabicFont.IndoPak) { null } }, {}, onHear = {}) }
         compose.onNodeWithText("Words to work on").assertIsDisplayed()
         compose.onNodeWithText("Male: ", substring = true).assertExists()
         save("report")
@@ -481,7 +485,7 @@ class ScreensTest {
 
     @Test fun `the report in the dark with very large text, and nothing said`() {
         var report by mutableStateOf(finished(asFemale))
-        show(dark = true, fontScale = 2f) { ReportPage(practice(asFemale), report, voices, { ReportFiles(context, report, Meaning.Both, ArabicFont.IndoPak) { null } }, {}) }
+        show(dark = true, fontScale = 2f) { ReportPage(practice(asFemale), report, voices, { ReportFiles(context, report, Meaning.Both, ArabicFont.IndoPak) { null } }, {}, onHear = {}) }
         save("report-large")
         report = report(practice(asFemale))
         compose.onNodeWithText("Nothing said this time").assertIsDisplayed()

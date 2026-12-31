@@ -71,12 +71,16 @@ import com.mujassir.daura.core.design.MessageState
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.media.Reports
 import com.mujassir.daura.core.media.SharedFiles
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** Which of the two PDFs of the page is being made. */
+internal enum class Sharing { Report, Certificate }
+
 @Composable
-internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
+internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel(), isEarlier: Boolean = false) {
     val results by model.results.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
     val bar = remember { SnackbarHostState() }
@@ -85,25 +89,27 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
     val wish by model.wish.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val font = LocalArabicFont.current
-    var isSharing by remember { mutableStateOf(false) }
-    LaunchedEffect(round) { model.loadResults(round) }
+    var sharing by remember { mutableStateOf<Sharing?>(null) }
+    LaunchedEffect(round) { model.loadResults(round, isEarlier) }
     LaunchedEffect(model.isRefused) { if (model.isRefused) onBack() }
+    model.winner?.takeIf { results != null }?.let { place -> return WinnerScreen(place, onBack, model::celebrated) }
     DauraScreen("Results", onBack, snackbar = bar) { padding ->
         val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("Working out the results…", Modifier.padding(padding))
-            else MessageState("The results could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
+            else MessageState("The results could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round, isEarlier) }
         val times = rememberTimes(model.quiz.clock)
-        // The round after this one, whichever of the two the server has it as.
-        val next = state.next?.takeIf { it.on }?.let { next -> next.round?.takeIf { it.id != round && it.state != "cancelled" }?.let { next.target(it.id) } ?: next.following?.let { next.target(it.id) } }
-        ResultsPage(padding, shown, state.token != null, next, times, state.next?.rules != null, { onOpen(QuizReview(round)) }, { onOpen(Routes.Quiz) }, { onOpen(QuizRules) }, { reports = true }, isSharing) {
-            // Made on the phone and handed to the phone's own list of apps. Nothing is sent to the server.
-            if (!isSharing) scope.launch {
-                isSharing = true
-                try {
-                    val report = QuizReport(context, shown, state.device, model.salah(), wish.of(allowed(shown.languages)), times, font)
-                    SharedFiles.share(context, report.pdf(), Reports.Format.Pdf.type)
-                } catch (stopped: CancellationException) { throw stopped } catch (_: Exception) { bar.showSnackbar("The PDF could not be made. Try again.") } finally { isSharing = false }
+        // Made on the phone and handed to the phone's own list of apps. Nothing is sent to the server.
+        fun share(what: Sharing, make: suspend () -> File) {
+            if (sharing == null) scope.launch {
+                sharing = what
+                try { SharedFiles.share(context, make(), Reports.Format.Pdf.type) }
+                catch (stopped: CancellationException) { throw stopped } catch (_: Exception) { bar.showSnackbar("The PDF could not be made. Try again.") } finally { sharing = null }
             }
         }
+        val certificate = state.certificate(round)
+        ResultsPage(
+            padding, shown, state.token != null, times, { onOpen(QuizReview(round)) }, { reports = true }, sharing, certificate, { onOpen(ShowCertificate(round)) },
+            { if (certificate != null) share(Sharing.Certificate) { CertificateDrawing(context, certificate).pdf() } },
+        ) { share(Sharing.Report) { QuizReport(context, shown, state.device, model.salah(), wish.of(allowed(shown.languages)), times, font).pdf() } }
         if (reports) ReportDialog(shown, model.busy == "report", { reports = false }) { name ->
             model.run("report", { reports = false; scope.launch { bar.showSnackbar("Thank you. We will look at this name.") } }) { model.quiz.report(round, name) }
         }
@@ -113,18 +119,18 @@ internal fun ResultsScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> U
 }
 
 @Composable
-internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, next: Target?, times: QuizTimes, hasRules: Boolean, onReview: () -> Unit, onNext: () -> Unit, onRules: () -> Unit, onReport: () -> Unit, isSharing: Boolean = false, onShare: () -> Unit = {}) = Page(padding, end = {
+internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken: Boolean, times: QuizTimes, onReview: () -> Unit, onReport: () -> Unit, sharing: Sharing? = null, certificate: Certificate? = null, onCertificate: () -> Unit = {}, onShareCertificate: () -> Unit = {}, onShare: () -> Unit = {}) = Page(padding, end = {
     if (results.review.isNotEmpty()) MainButton("See all answers", onClick = onReview)
-    if (next != null) SecondButton(if (next.registered) "You’re enrolled for ${times.comingDay(next.startsAt, inSentence = true)}" else "Enroll for ${times.comingDay(next.startsAt, inSentence = true)}", onClick = onNext)
     if (results.won.isNotEmpty()) TextButton(onReport) { Text("Report a winner’s name") }
-    OrganiserNote(hasRules, onRules)
+    OrganiserNote()
 }) {
     val hadPlayers = (results.prizePlayers ?: 0) > 0 || results.me?.enrolled == true
     val nobody = if (hadPlayers) "Nobody won this time: no prize player had a right answer." else "There were no prize players in this quiz."
     if (results.won.isEmpty()) HeroCard {
         Text(nobody, Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     } else Winners(results.won.sortedBy { it.place }, nobody)
-    results.me?.let { ReportCard(it, results, isSharing, onShare) }
+    certificate?.let { CertificateCard(it, sharing == Sharing.Certificate, onCertificate, onShareCertificate) }
+    results.me?.let { ReportCard(it, results, sharing == Sharing.Report, onShare) }
     results.me?.takeIf { !it.enrolled }?.let { me ->
         Note(
             if (me.registered) "You were enrolled but not approved for the prize round this time, so this score has no place."
@@ -136,11 +142,13 @@ internal fun ResultsPage(padding: PaddingValues, results: QuizResults, hasToken:
 
 /** Nobody takes a place with 0 points, whatever the server says. */
 private val QuizResults.won get() = winners.filter { it.points > 0 }
+/** One of the first three, who gets a page with a party popper. */
+internal val QuizResults.winnerPlace get() = me?.won?.takeIf { it in 1..3 }
 private val QuizResults.Mine.won get() = place?.takeIf { points > 0 }
 
 private val Silver = Color(0xFFC9CDD2)
 private val Bronze = Color(0xFFD9A074)
-private fun medal(place: Int) = when (place) { 1 -> Gold; 2 -> Silver; else -> Bronze }
+internal fun medal(place: Int) = when (place) { 1 -> Gold; 2 -> Silver; else -> Bronze }
 
 /** Three beside each other, the first in the middle and highest. In a list with large text, or when a shared place makes more of them. */
 @Composable
@@ -194,7 +202,7 @@ private fun ReportCard(me: QuizResults.Mine, results: QuizResults, isSharing: Bo
     // The player's own results with every question, to keep or to send to somebody.
     OutlinedButton(onShare, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp), enabled = !isSharing) {
         Icon(Icons.Rounded.Share, null, Modifier.padding(end = 10.dp).size(20.dp))
-        Text(if (isSharing) "Making the PDF…" else "Share PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(if (isSharing) "Making the PDF…" else "Share report card", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -231,11 +239,11 @@ internal fun ReviewScreen(round: String, onBack: () -> Unit, onOpen: (Any) -> Un
     val state by model.state.collectAsStateWithLifecycle()
     val book by model.book.collectAsStateWithLifecycle()
     val wish by model.wish.collectAsStateWithLifecycle()
-    LaunchedEffect(round) { model.openBook(); model.loadResults(round) }
+    LaunchedEffect(round) { model.openBook(); model.loadResults(round, isEarlier = true) }
     LaunchedEffect(model.isRefused) { if (model.isRefused) onBack() }
     DauraScreen("All answers", onBack) { padding ->
         val shown = results ?: return@DauraScreen if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding))
-            else MessageState("The questions could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round) }
+            else MessageState("The questions could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.loadResults(round, isEarlier = true) }
         ReviewPage(padding, shown, state.device, book, wish.of(allowed(shown.languages)), onOpen = onOpen)
     }
 }

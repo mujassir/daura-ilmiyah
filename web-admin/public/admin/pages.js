@@ -1,6 +1,7 @@
 import { readBank, writeBank } from "./bank.js";
 import { CHAPTERS } from "./book.js";
 import { watch } from "./live.js";
+import { certificateList } from "./certificates.js";
 import { busy, call, chip, city, confirm, dialog, empty, field, firstPage, fresh, get, guard, h, help, icon, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, segments, table, toast, until, when } from "./ui.js";
 import { FileProblem, readXlsx } from "./xlsx.js";
 
@@ -167,7 +168,7 @@ export async function round(box, id, current, open) {
     const joined = here?.joinsAt != null && serverTime >= here.joinsAt && here.state !== "planned", live = joined || (tab === "live" && ["finished", "cancelled"].includes(here?.state));
     tab ??= live ? "live" : "details";
     // Details and Questions are one form, so what is typed stays while looking at another tab.
-    const tabs = [...(live ? [["live", "Live"]] : []), ["details", "Details"], ["questions", "Questions"], ...(here ? [["players", "Players"]] : []), ...(here?.state === "finished" ? [["results", "Results"]] : [])];
+    const tabs = [...(live ? [["live", "Live"]] : []), ["details", "Details"], ["questions", "Questions"], ...(here ? [["players", "Players"]] : []), ...(here?.state === "finished" ? [["results", "Results"]] : []), ...(here && here.state !== "cancelled" ? [["certificates", "Certificates"]] : [])];
     const bar = h("div.quiz-tabs", { role: "tablist", "aria-label": "Quiz" }), registered = tile(here && enrolledIn(here).toLocaleString("en"), "enrolled"), enrolled = tile(here?.enrolled.toLocaleString("en"), "players approved for the prize");
     const go = (to) => {
       tab = tabs.some(([key]) => key === to) ? to : "details";
@@ -186,11 +187,11 @@ export async function round(box, id, current, open) {
       turn++;
       if (form.hidden && others.dataset.tab !== tab) {
         others.dataset.tab = tab;
-        others.setAttribute("aria-label", tab === "players" ? "Players" : "Results");
+        others.setAttribute("aria-label", tab === "players" ? "Players" : tab === "results" ? "Results" : "Certificates");
         const inside = h("div", {}, h("p.muted", {}, "Loading…"));
         others.replaceChildren(inside);
         const seen = (all, approved) => { registered.firstChild.textContent = all.toLocaleString("en"); enrolled.firstChild.textContent = approved.toLocaleString("en"); };
-        (tab === "players" ? playerList(inside, here.id, current, seen) : resultList(inside, here.id, current, true)).catch((error) => inside.replaceChildren(h("div.notice.bad", { role: "alert" }, error.message)));
+        (tab === "players" ? playerList(inside, here.id, current, seen) : tab === "results" ? resultList(inside, here.id, current, true) : certificateList(inside, here.id, current, browser)).catch((error) => inside.replaceChildren(h("div.notice.bad", { role: "alert" }, error.message)));
       }
     };
     const cancelButton = () => h("button.btn.danger", {
@@ -749,11 +750,11 @@ export async function quizzes(box, _argument, current) {
       toast(words);
     };
     const power = h("input", { type: "checkbox", role: "switch", name: "on", checked: on, disabled: locked, onchange: async () => {
-      const turn = (to) => share({ on: to }, to ? "Quizzes are on." : "Quizzes are off. Players do not see them.");
+      const turn = (to) => share({ on: to }, to ? "Quizzes are on." : "Quizzes are off. The mobile apps show no quiz card.");
       if (power.checked) return turn(true).catch((error) => { power.checked = false; toast(error.message, "bad"); });
       if (!ahead) return turn(false).catch((error) => { power.checked = true; toast(error.message, "bad"); });
       power.checked = true;
-      confirm("Turn quizzes off?", "Players no longer see them in the app, and a quiz whose time comes while they are off is not held.", "Turn off", () => turn(false));
+      confirm("Turn quizzes off?", "The mobile apps then show no quiz card, and a quiz whose time comes while they are off is not held.", "Turn off", () => turn(false));
     } });
     const planned = all.filter(isAhead).sort((a, b) => a.startsAt - b.startsAt), [next, ...later] = planned, past = all.filter((one) => !isAhead(one));
     const button = (one, symbol, name, does) => iconButton(symbol, name, `${one.title ?? "the quiz"}, ${roundTime(one.startsAt, zone)}`, does);
@@ -768,7 +769,7 @@ export async function quizzes(box, _argument, current) {
       ...(reports ? [notice(["warn", [`${many(reports, "name")} reported by players. `, h("a", { href: "#players" }, "Look at the reported names")]])] : []),
       h("section.card.power", {},
         h("label.switch", {}, power, on ? "Quizzes are on" : "Quizzes are off"),
-        h("p", {}, locked ? "A quiz is about to start or is running. This can be changed when it has ended." : on ? "Players see the next quiz in the app and can enroll." : ahead ? "Players do not see the planned quizzes, and one whose time comes is not held." : "Players do not see quizzes in the app."),
+        h("p", {}, locked ? "A quiz is about to start or is running. This can be changed when it has ended." : on ? "The mobile apps show the quiz card, and players can enroll." : ahead ? "The mobile apps show no quiz card, and a planned quiz whose time comes is not held." : "The mobile apps show no quiz card."),
         h("button.btn", { type: "button", disabled: locked, onclick: () => prizeRules(rules, (value) => share({ rules: value }, "The prize rules are saved.")) }, "Prize rules")),
       next ? h("section.card.next", {},
         h("div.next-main", {},

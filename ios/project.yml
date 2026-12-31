@@ -38,6 +38,7 @@ targets:
           - Resources/arabic
           - Resources/share-photos
           - Resources/praise
+          - Resources/certificate
       # Every surah's words and sounds (made by recite/export_ios.py), copied as one folder.
       - path: Daura/Resources/recite-sounds
         type: folder
@@ -55,6 +56,9 @@ targets:
         type: folder
       # What is said at the end of a practice (made by tools/praise_voices.py).
       - path: Daura/Resources/praise
+        type: folder
+      # The pictures under the words of a quiz certificate, the same as in web-admin/public/certificate.
+      - path: Daura/Resources/certificate
         type: folder
       # Code the app shares with its widgets.
       - path: Shared

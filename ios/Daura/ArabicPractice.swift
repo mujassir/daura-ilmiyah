@@ -340,6 +340,7 @@ final class ArabicPractice {
 
     @ObservationIgnored private let microphone = Microphone()
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var lastCheck: Task<Void, Never>?
     @ObservationIgnored private var turn = LineTurn(words: [])
     /// How loud the room was in the last turn.
     @ObservationIgnored private var room: Float?
@@ -613,11 +614,16 @@ final class ArabicPractice {
         said[index] = nil
         guard ArabicLineChecker.isOn else { return nil }
         let sound = turn.sound, index = index, words = line.spokenWords
-        return Task {
+        let checking = Task {
             guard let marks = await ArabicLineChecker.shared.judge(sound, words: words), isOpen else { return }
             withAnimation { said[index] = marks }
         }
+        lastCheck = checking
+        return checking
     }
+
+    /// When the last line said has its colours too.
+    func settled() async { await lastCheck?.value }
 
     private func done() {
         stopListening()
@@ -701,6 +707,9 @@ struct ArabicPracticeView: View {
     @State private var chosen: Int?
     @State private var wordPlayer = WordPlayer()
     @State private var ownWords: [Int: [Data?]] = [:]
+    /// What was said at the end, and the share of words right the time before.
+    @State private var praise: Praise.Line?
+    @State private var ratioBefore: Double?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -722,6 +731,7 @@ struct ArabicPracticeView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             player.stop()
             wordPlayer.stop()
+            Praise.shared.stop()
             practice.close()
         }
         .onChange(of: scenePhase) { if scenePhase == .background { practice.pause() } }
@@ -936,7 +946,7 @@ struct ArabicPracticeView: View {
         let report = report, focus = Array(report.focus.prefix(16))
         return ScrollView {
             VStack(spacing: 16) {
-                ArabicReportCard(report: report, focus: focus, chosen: $chosen)
+                ArabicReportCard(report: report, focus: focus, chosen: $chosen, praise: praise, quiet: stopVoice)
                 if report.said > 0 {
                     SharePanel(audioDetail: "The whole dialogue, with your voice", hasRecording: true,
                                pdf: { try ArabicReportExporter.pdf(report) },
@@ -949,6 +959,7 @@ struct ArabicPracticeView: View {
                     if way.roles == .partners {
                         Button {
                             stopVoice()
+                            ratioBefore = nil // another part, other lines
                             chosen = nil
                             practice.swapPlaces()
                             practice.again()
@@ -977,6 +988,7 @@ struct ArabicPracticeView: View {
                 .background(Palette.canvas)
         }
         .task { await cutWords() }
+        .task { await sayHowItWent() }
         .sheet(isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil; wordPlayer.stop() } })) { wordPanel(focus) }
     }
 
@@ -1015,7 +1027,19 @@ struct ArabicPracticeView: View {
         }
     }
 
+    private func sayHowItWent() async {
+        praise = nil
+        await practice.settled()
+        guard !Task.isCancelled, practice.state == .finished else { return }
+        let report = report
+        guard let went = report.praise(before: ratioBefore) else { return }
+        ratioBefore = report.ratio
+        // Not over a word or a line they are hearing already.
+        if chosen == nil, playing == nil { praise = Praise.shared.say(went, in: .dialogue) }
+    }
+
     private func stopVoice() {
+        Praise.shared.stop()
         wordPlayer.stop()
         player.stop()
         playing = nil

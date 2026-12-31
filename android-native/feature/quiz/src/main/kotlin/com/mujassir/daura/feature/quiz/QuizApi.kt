@@ -49,6 +49,12 @@ class QuizApi @Inject constructor(private val http: OkHttpClient, address: QuizA
     internal suspend fun named(what: NamedRequest) { text(request("POST", "v1/named", null, body(what))) }
     suspend fun delete(token: String) { text(request("DELETE", "v1/player", token)) }
     suspend fun results(round: String, key: String?): QuizResults = decode(text(request("GET", "v1/rounds/$round/results", key)))
+    suspend fun sendCertificateCode(email: String, device: String) { text(request("POST", "v1/code", null, body(CodeRequest(email, device, "certificates")))) }
+    /** Confirms an email without enrolling for a quiz. */
+    internal suspend fun signIn(what: SignInRequest): SignedIn = decode(text(request("POST", "v1/signin", null, body(what))))
+    internal suspend fun quizzes(token: String): PlayedQuizzes = decode(text(request("GET", "v1/quizzes", token)))
+    internal suspend fun certificates(token: String): Certificates = decode(text(request("GET", "v1/certificates", token)))
+    internal suspend fun nameCertificate(round: String, name: String, key: String?): CertificateNamed = decode(text(request("POST", "v1/certificates/$round/name", key, body(CertificateName(name)))))
     suspend fun report(round: String, name: String, device: String) { text(request("POST", "v1/report", null, body(ReportRequest(round, name, device)))) }
     /** The live round, for a WebSocket. */
     fun play(round: String): Request = request("GET", "v1/rounds/$round/play", null)

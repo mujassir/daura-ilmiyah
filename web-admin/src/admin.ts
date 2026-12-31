@@ -2,6 +2,7 @@
 
 import { randomKey, sha256 } from "./crypto";
 import { approveDue, AUTOMATIC, tellPlayers, tellRounds } from "./approvals";
+import { certificates } from "./admin-certificates";
 import { canSend, sendAdminCode, sendInvite } from "./email";
 import { type Env, room } from "./env";
 import { clientAddress, conflict, emailAddress, empty, type Fields, HttpError, invalid, isObject, json, notFound, readJson, text, unauthorized, whole } from "./http";
@@ -72,6 +73,8 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("POST", "questions", "import")) return importQuestions(request, env, me, now);
   if (on("PUT", "questions", "*")) return saveQuestion(request, env, me, now, a!);
   if (on("POST", "questions", "*", "state")) return setState(request, env, me, now, a!);
+
+  if (path[0] === "certificates") return certificates(request, env, me, now, path.slice(1));
 
   if (on("GET", "results")) return listResults(request, env);
   if (on("GET", "results", "*", "csv")) return download(env, a!);
@@ -482,6 +485,8 @@ async function settleReport(request: Request, env: Env, me: Admin, now: number, 
     await DB.batch([
       DB.prepare("UPDATE players SET name = ?3 WHERE name = ?2 AND id IN (SELECT player_id FROM results WHERE round_id = ?1 AND name = ?2 AND place <= 3)").bind(report.round_id, report.name, HIDDEN),
       DB.prepare("UPDATE results SET name = ?3 WHERE round_id = ?1 AND name = ?2 AND place <= 3").bind(report.round_id, report.name, HIDDEN),
+      // On the certificate too, also if they wrote another name there.
+      DB.prepare("UPDATE certificates SET name = NULL, fixed = 1 WHERE round_id = ?1 AND player_id IN (SELECT value FROM json_each(?2))").bind(report.round_id, JSON.stringify(owners.results.map((row) => row.player_id))),
       ...owners.results.map((row) => log(env, me, now, "Hid a reported name", row.player_id)),
     ]);
   } else await log(env, me, now, "Dismissed a report about a name").run();

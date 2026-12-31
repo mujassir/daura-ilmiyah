@@ -88,6 +88,18 @@ export const sendAdminCode = (env: Env, to: string, code: string, title: string)
   "Enter this code on the admin page to sign in. It works for 10 minutes.",
 ], SECRET));
 
+/** To someone who only wants their certificates in the app. */
+export const sendCertificateCode = (env: Env, to: string, code: string) => send(env, to, `${code} is your Daura-e-Ilmiyah code`, layout(null, "Confirm your email", [
+  { code },
+  { steps: ["Go back to Daura-e-Ilmiyah.", "Enter the code within 10 minutes.", "Your quizzes and certificates are then in the app."] },
+], SECRET));
+
+export const sendCertificate = (env: Env, to: string, name: string, course: string, url: string) => send(env, to, `Your certificate: ${course}`, plain([
+  `Assalamu alaikum ${name},`,
+  `Your certificate for ${course} is ready. Open it to print it or save it as a PDF. Save it soon: the link does not stay for ever.`,
+  "It is also in the Daura-e-Ilmiyah app, under My certificates, once you confirm this email address there. If your name is not right, tell the organiser.",
+], { label: "Open your certificate", url }));
+
 /** The gray box with the day, and under it like "3:00 PM, Riyadh time (GMT+3)". An email cannot know where it is read, so the zone is named. */
 function dayAndTime(at: number, zone: string): Part {
   const say = (language: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(language, { timeZone: zone, ...options });

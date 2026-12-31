@@ -72,7 +72,7 @@ account and no server.
 
 ## Supporting language
 
-Settings → Supporting Language (`SupportLanguage.swift`): English, which it starts with, or Urdu. With Urdu the sections of Learn have
+Settings → Supporting Language (`SupportSettings`): English, which it starts with, or Urdu. With Urdu the sections of Learn have
 their Urdu names beside the English ones, also on Today and in the iPad sidebar. The Qur'an card on Today then names the surah in Urdu, and the verse of the day, there and in its widget, has Muhammad Junagarhi's translation instead of the English one. Choosing one also sets the translations of Learn Salah, Duas and Hadith; each can
 then be changed in its own menu. On the first start with this setting, both go to English, whatever was chosen in them before.
 The first time someone chooses Urdu in either while the app is in English, it asks whether to change the setting and opens Settings (`SupportOffer`). Learn Arabic and the Qur'an keep their own settings. A new language needs its names in that file and its
@@ -207,13 +207,14 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 
 ## Voice feedback
 
-A few kind words are spoken when a Nazra or Hifz practice, lesson or quiz ends (`Praise.swift`). On at first; Settings → Voice Feedback turns
-it off and has the voice (a man's or a woman's) and the language, which follows the supporting language until another is chosen.
+A few kind words are spoken when a practice, lesson or quiz ends in Qaida, Nazra, Hifz or Learn Arabic (`Praise.swift`). On at first; Settings → Learning → Voice Feedback
+turns it off and has the language and the voice (a man's or a woman's), as buttons that play a sample. The language follows the supporting language until another is chosen.
 
 - **The clips** are `Resources/praise`: nine kinds, three ways of saying each, in English, Urdu and Arabic, by a man and a woman. After a change
   to their words in `tools/praise_voices.py` run `python3 ios/tools/praise_voices.py` (`pip3 install edge-tts`), which makes only what changed.
   Android takes the same clips. They are computer voices, and no native speaker has checked the Urdu and Arabic yet.
 - **What is said** is decided in `Praise.kind`: all correct first, then better than the time before, then the score. `Praise.kt` has the same rules.
+- **Where**: some lines speak of ayat, reciting or each word. `Praise.Place` says which are used in Qaida and Learn Arabic. The coach on the Qaida pages ("Very nice.") is apart from it, in English only.
 - **When it is quiet**: over a recitation or an open microphone, with the silent switch on, and for an old report. The speaker button on a new
   report says it again.
 
