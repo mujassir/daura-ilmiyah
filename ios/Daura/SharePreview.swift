@@ -687,6 +687,8 @@ struct SharePreview: View {
     @State private var isPicking = false
     /// There is room for the options beside the card.
     @State private var isWide = false
+    /// An iPad's page has room for more of the options under the card.
+    @State private var isTall = false
 
     private enum Group: String, CaseIterable { case all = "All", sky = "Sky", nature = "Nature", plain = "Plain" }
 
@@ -783,7 +785,7 @@ struct SharePreview: View {
         let layout = isWide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 12))
         layout {
             VStack(spacing: 12) {
-                HStack(alignment: .top, spacing: 14) { rail; card }
+                stage
                 notice
             }
             VStack(spacing: 12) {
@@ -792,7 +794,7 @@ struct SharePreview: View {
                 ScrollView { options.padding(.vertical, 4).frame(maxWidth: .infinity) }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicatorsFlash(trigger: tab) // there may be more below
-                    .frame(height: isWide ? nil : 218)
+                    .frame(height: isWide ? nil : isTall ? 320 : 218)
                 actions
             }
             .frame(width: isWide ? 380 : nil)
@@ -803,6 +805,7 @@ struct SharePreview: View {
         .frame(maxWidth: isWide ? .infinity : 620)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 700 && $0.size.width > $0.size.height } action: { isWide = $0 }
+        .onGeometryChange(for: Bool.self) { Device.isPad && $0.size.height >= 900 } action: { isTall = $0 }
         .background(Palette.canvas.ignoresSafeArea())
         .tint(Palette.green)
         .presentationDragIndicator(.hidden)
@@ -848,32 +851,44 @@ struct SharePreview: View {
     private var canSend: Bool { isReady && fitted != nil && (!film.isOn || film.recitation != nil) }
     private var isWaiting: Bool { !isReady && !isFailed || film.isOn && film.recitation == nil && !film.isFailed }
 
-    private var card: some View {
+    /// The card, as large as there is room for, and the buttons beside it. On an iPad, where the room is wider than the card, they stay together in the middle.
+    private var stage: some View {
         GeometryReader { room in
-            let size = look.shape.size, fit = min(room.size.width / size.width, room.size.height / size.height)
-            // Under the card where there is room, as below a horizontal one; else over it, away from the words.
-            let isUnder = room.size.height - size.height * fit >= 54
-            VStack(spacing: 10) {
-                // While it is heard, the ayah and the word being said.
-                let cards = cards, page = film.place?.page ?? 0, word = film.place?.word ?? 0
-                ShareCard(content: cards.indices.contains(page) ? cards[page] : content, look: look,
-                          fit: (page > 0 && fits.indices.contains(page) ? fits[page] : fitted) ?? ShareFit(scale: look.shape.smallest, height: size.height),
-                          marked: word > 0 && look.marksWords && lettered.indices.contains(page) ? lettered[page].letters(word) : nil,
-                          marksMeaning: word == ShareVideoPlan.meaning && look.marksWords)
-                    .scaleEffect(fit)
-                    .frame(width: size.width * fit, height: size.height * fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-                    .overlay { if isWaiting { ProgressView().controlSize(.large).tint(look.inkColor) } }
-                    .opacity(fitted == nil ? 0.35 : 1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    // Its own element, as a photo is larger than the card it is cut to.
-                    .overlay { Color.clear.accessibilityElement().accessibilityLabel("\(film.isOn ? "Video" : "Picture") card: \(plain)").accessibilityAddTraits(.isImage) }
-                    .overlay(alignment: look.textPlace == .bottom ? .top : .bottom) { if film.isOn, !isUnder { sound(over: true).padding(10) } }
-                if film.isOn, isUnder { sound(over: false).frame(width: size.width * fit) }
+            let size = look.shape.size, gap: CGFloat = 14
+            let fit = max(min((room.size.width - Self.railWidth - gap) / size.width, room.size.height / size.height), 0)
+            HStack(alignment: .top, spacing: gap) {
+                rail
+                // Play is under the card where there is room, as below a horizontal one; else over it, away from the words.
+                card(fit: fit, isUnder: room.size.height - size.height * fit >= 54)
+                    .frame(maxWidth: Device.isPad ? size.width * fit : .infinity, maxHeight: .infinity, alignment: isWide ? .center : .top)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isWide ? .center : .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private static let railWidth: CGFloat = 50
+
+    private func card(fit: CGFloat, isUnder: Bool) -> some View {
+        let size = look.shape.size
+        return VStack(spacing: 10) {
+            // While it is heard, the ayah and the word being said.
+            let cards = cards, page = film.place?.page ?? 0, word = film.place?.word ?? 0
+            ShareCard(content: cards.indices.contains(page) ? cards[page] : content, look: look,
+                      fit: (page > 0 && fits.indices.contains(page) ? fits[page] : fitted) ?? ShareFit(scale: look.shape.smallest, height: size.height),
+                      marked: word > 0 && look.marksWords && lettered.indices.contains(page) ? lettered[page].letters(word) : nil,
+                      marksMeaning: word == ShareVideoPlan.meaning && look.marksWords)
+                .scaleEffect(fit)
+                .frame(width: size.width * fit, height: size.height * fit)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                .overlay { if isWaiting { ProgressView().controlSize(.large).tint(look.inkColor) } }
+                .opacity(fitted == nil ? 0.35 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                // Its own element, as a photo is larger than the card it is cut to.
+                .overlay { Color.clear.accessibilityElement().accessibilityLabel("\(film.isOn ? "Video" : "Picture") card: \(plain)").accessibilityAddTraits(.isImage) }
+                .overlay(alignment: look.textPlace == .bottom ? .top : .bottom) { if film.isOn, !isUnder { sound(over: true).padding(10) } }
+            if film.isOn, isUnder { sound(over: false).frame(width: size.width * fit) }
         }
     }
 
@@ -914,7 +929,7 @@ struct SharePreview: View {
         }
         .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .frame(width: 50)
+        .frame(width: Self.railWidth)
     }
 
     private func kind(_ title: String, _ symbol: String, isVideo: Bool) -> some View {
