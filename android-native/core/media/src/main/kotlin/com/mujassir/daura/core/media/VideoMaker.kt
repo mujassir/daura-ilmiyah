@@ -20,12 +20,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * One slide of a lesson's video. [draw] paints it on 360 × 640 points when its turn comes, and [later] what takes its place
+ * One slide of a video. [draw] paints it on 360 × 640 points, or the size asked for, when its turn comes, and [later] what takes its place
  * after so many seconds: a word lighting up as it is said. Times are in seconds.
  */
 class Slide(
     val seconds: Double,
-    /** 16 kHz mono sound that starts with the slide. What is longer than the slide is cut off. */
+    /** Mono sound that starts with the slide, 16 kHz where the video is not told otherwise. What is longer than the slide is cut off. */
     val sound: FloatArray? = null,
     /** Draw the sound as a wave that fills as it plays ([VideoMaker.WAVE]). */
     val wave: Boolean = false,
@@ -45,7 +45,7 @@ class Slide(
 }
 
 /**
- * Makes the video of a lesson to share: 720 × 1280, 15 pictures a second, H.264 and AAC. Whatever a slide shows, picture and
+ * Makes the video of a lesson, or of a card, to share: 720 × 1280 or another size, 15 pictures a second, H.264 and AAC. Whatever a slide shows, picture and
  * sound are both counted from the start of the video, so they stay together to the end.
  */
 object VideoMaker {
@@ -60,20 +60,23 @@ object VideoMaker {
     private const val FPS = 15
     private const val BARS = 40
 
-    /** [progress]: 0 to 1. Cancelling stops it and leaves no file. */
-    suspend fun make(slides: List<Slide>, into: File, progress: (Float) -> Unit = {}): File = withContext(Dispatchers.Default) {
-        val (soundFormat, packets) = SoundFiles.encode(soundtrack(slides))
-        whole(into) { part -> Making(part, soundFormat, packets).use { it.make(slides, progress) } }.also { progress(1f) }
+    /** What a video is made with. [width] and [height] in points, both even; [rate]: of the slides' sound; the others are bits a second. */
+    class Form(val width: Int = WIDTH, val height: Int = HEIGHT, val bits: Int = 900_000, val rate: Int = SoundFiles.RATE, val soundBits: Int = 64_000)
+
+    /** [progress]: 0 to 1. [sound]: of the whole video, in place of the slides' own. Cancelling stops it and leaves no file. */
+    suspend fun make(slides: List<Slide>, into: File, progress: (Float) -> Unit = {}, form: Form = Form(), sound: FloatArray? = null): File = withContext(Dispatchers.Default) {
+        val (soundFormat, packets) = SoundFiles.encode(sound?.let(SoundFiles::shorts) ?: soundtrack(slides, form.rate), form.soundBits, form.rate)
+        whole(into) { part -> Making(part, soundFormat, packets, form).use { it.make(slides, progress) } }.also { progress(1f) }
     }
 
     /** All the sound, each piece where its slide begins. */
-    internal fun soundtrack(slides: List<Slide>): ShortArray {
-        val all = ShortArray((slides.sumOf { it.seconds } * SoundFiles.RATE).toInt())
+    internal fun soundtrack(slides: List<Slide>, rate: Int = SoundFiles.RATE): ShortArray {
+        val all = ShortArray((slides.sumOf { it.seconds } * rate).toInt())
         var start = 0.0
         for (slide in slides) {
-            val at = (start * SoundFiles.RATE).roundToLong().toInt()
+            val at = (start * rate).roundToLong().toInt()
             slide.sound?.let { sound ->
-                val most = min(all.size - at, (slide.seconds * SoundFiles.RATE).toInt())
+                val most = min(all.size - at, (slide.seconds * rate).toInt())
                 SoundFiles.shorts(if (sound.size > most) sound.copyOf(max(0, most)) else sound).copyInto(all, at)
             }
             start += slide.seconds
@@ -94,9 +97,9 @@ object VideoMaker {
         return FloatArray(bars) { max(0.08f, levels[it] / top) }
     }
 
-    private class Making(file: File, soundFormat: MediaFormat, private val sound: List<Packet>) : AutoCloseable {
-        private val width = WIDTH * SCALE
-        private val height = HEIGHT * SCALE
+    private class Making(file: File, soundFormat: MediaFormat, private val sound: List<Packet>, private val form: Form) : AutoCloseable {
+        private val width = form.width * SCALE
+        private val height = form.height * SCALE
         private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         private val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         private val soundTrack = muxer.addTrack(soundFormat)
@@ -120,7 +123,7 @@ object VideoMaker {
         private fun RectF.pixels() = Rect((left * SCALE).toInt(), (top * SCALE).toInt(), (right * SCALE).toInt(), (bottom * SCALE).toInt())
 
         suspend fun make(slides: List<Slide>, progress: (Float) -> Unit) {
-            codec.configure(videoFormat(width, height, FPS, 900_000, 2, YuvColors.Hd), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.configure(videoFormat(width, height, FPS, form.bits, 2, YuvColors.Hd), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
             val total = slides.sumOf { it.seconds }
             var start = 0.0
@@ -128,7 +131,7 @@ object VideoMaker {
             for (one in slides) {
                 val end = start + one.seconds
                 val peaks = if (one.wave && one.sound != null) peaks(one.sound) else FloatArray(0)
-                val length = (one.sound?.size ?: 0) / SoundFiles.RATE.toDouble()
+                val length = (one.sound?.size ?: 0) / form.rate.toDouble()
                 var part = -1
                 var filled = -1
                 open(one.film)

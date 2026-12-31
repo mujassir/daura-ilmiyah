@@ -128,10 +128,11 @@ actor QaidaVideoWriter {
     private var time = 0.0
     private var frame = 0
 
-    init(to url: URL) throws {
+    /// `size` in points, and `bits` a second. The wave and the corner have their place on a lesson's canvas only.
+    init(to url: URL, size: CGSize = QaidaVideoExporter.canvas, bits: Int = 900_000) throws {
         let scale = QaidaVideoExporter.scale
-        width = Int(QaidaVideoExporter.canvas.width * scale)
-        height = Int(QaidaVideoExporter.canvas.height * scale)
+        width = Int(size.width * scale)
+        height = Int(size.height * scale)
         let area = QaidaVideoExporter.wave
         // Core Graphics counts from the bottom.
         wave = CGRect(x: area.minX * scale, y: CGFloat(height) - area.maxY * scale, width: area.width * scale, height: area.height * scale)
@@ -140,7 +141,7 @@ actor QaidaVideoWriter {
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 900_000, AVVideoMaxKeyFrameIntervalDurationKey: 2]
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bits, AVVideoMaxKeyFrameIntervalDurationKey: 2]
         ])
         input.expectsMediaDataInRealTime = false
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [

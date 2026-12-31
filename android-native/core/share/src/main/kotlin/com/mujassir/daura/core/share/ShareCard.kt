@@ -52,7 +52,7 @@ import kotlin.math.sqrt
 private const val D = 3f
 private val density = Density(D, 1f)
 
-/** A card as it was drawn. [fits]: false where its words are too many for it, and it must not be sent. */
+/** A card as it was drawn. [fits]: false where its words are too many for it, or for the card of another ayah of its video, and it must not be sent. */
 class SharePicture(val bitmap: Bitmap, val fits: Boolean)
 
 /** Draws the cards. One at a time, and off the main thread. */
@@ -60,8 +60,12 @@ class SharePicture(val bitmap: Bitmap, val fits: Boolean)
 class ShareCards @Inject constructor(@ApplicationContext private val context: Context, private val photos: SharePhotos) {
     private val measurer by lazy { TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 0) }
 
-    internal fun draw(content: ShareContent, design: ShareDesign, photo: SharePhoto, /** The shade is for words of this height; for a test. */ shaded: Float? = null): SharePicture {
-        val fitted = fit(content, design)
+    /** [scale]: of the words, where it was found before ([fit]). [marked]: letters of the Arabic in another colour. */
+    @Synchronized
+    internal fun draw(
+        content: ShareContent, design: ShareDesign, photo: SharePhoto, /** The shade is for words of this height; for a test. */ shaded: Float? = null, scale: Float? = null, marked: IntRange? = null,
+    ): SharePicture {
+        val fitted = if (scale != null) words(content, design, scale, marked) else fit(content, design)
         val words = fitted ?: words(content, design, design.shape.smallest)
         val shape = design.shape
         val bitmap = Bitmap.createBitmap((shape.width * D).toInt(), (shape.height * D).toInt(), Bitmap.Config.ARGB_8888)
@@ -77,6 +81,7 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
     }
 
     /** The words at the largest scale at which all of them are on the card; null where they would be too small to read. */
+    @Synchronized
     internal fun fit(content: ShareContent, design: ShareDesign): ShareWords? {
         fun measure(scale: Float) = words(content, design, scale).takeIf { it.height <= design.room * D }
         var low = design.shape.smallest
@@ -91,7 +96,7 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
         return best
     }
 
-    internal fun words(content: ShareContent, design: ShareDesign, scale: Float) = ShareWords(content, design, scale, measurer, context)
+    internal fun words(content: ShareContent, design: ShareDesign, scale: Float, marked: IntRange? = null) = ShareWords(content, design, scale, measurer, context, marked)
 
     // The four styles
 
@@ -165,7 +170,7 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
 }
 
 /** The words of a card at one scale, laid out one below the other. [height] in pixels. */
-internal class ShareWords(private val content: ShareContent, private val design: ShareDesign, private val scale: Float, private val measurer: TextMeasurer, context: Context) {
+internal class ShareWords(private val content: ShareContent, private val design: ShareDesign, val scale: Float, private val measurer: TextMeasurer, context: Context, private val marked: IntRange? = null) {
     private class Block(val top: Float, val left: Float, val draw: DrawScope.() -> Unit)
 
     private val assets = context.assets
@@ -217,7 +222,8 @@ internal class ShareWords(private val content: ShareContent, private val design:
         val text = part.hafs?.let { AnnotatedString(it, SpanStyle(fontFamily = font.family(assets), fontSize = size.sp)) } ?: font.styled(part.arabic, size.sp, assets)
         // As high as the font's own lines, and the space the app gives between them.
         val line = when (font) { ArabicFont.IndoPak -> 2.11f; ArabicFont.Madinah -> 1.76f; ArabicFont.System -> 1.6f } + font.lineSpace
-        return measure(text, TextStyle(design.ink, size.sp, lineHeight = (size * line).sp, lineHeightStyle = even, platformStyle = padded, textAlign = align, textDirection = TextDirection.Rtl, localeList = LocaleList("ar")), true)
+        val shown = marked?.takeIf { !it.isEmpty() && it.last < text.length }?.let { AnnotatedString.Builder(text).apply { addStyle(SpanStyle(design.mark), it.first, it.last + 1) }.toAnnotatedString() } ?: text
+        return measure(shown, TextStyle(design.ink, size.sp, lineHeight = (size * line).sp, lineHeightStyle = even, platformStyle = padded, textAlign = align, textDirection = TextDirection.Rtl, localeList = LocaleList("ar")), true)
     }
 
     private fun urduStyle(size: Float) = TextStyle(fontSize = size.sp, fontFamily = urdu, lineHeight = (size * 2.2f).sp, lineHeightStyle = even, platformStyle = padded, textDirection = TextDirection.Rtl, localeList = LocaleList("ur"))
