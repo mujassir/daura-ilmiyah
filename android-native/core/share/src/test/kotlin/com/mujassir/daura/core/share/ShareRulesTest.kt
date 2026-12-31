@@ -122,9 +122,76 @@ class ShareRulesTest {
         assertEquals("None is marked once it is over", listOf(0L to 1, 2000L to 2, 5000L to 0), marks(2))
     }
 
+    private val fourAyat = SurahTimings("", listOf(
+        SurahTimings.Verse(0, 9_540.0, 12_220.0, listOf(SurahTimings.Segment(1, 9_500.0, 9_880.0), SurahTimings.Segment(4, 11_220.0, 12_220.0))),
+        SurahTimings.Verse(1, 12_410.0, 15_080.0, listOf(SurahTimings.Segment(1, 12_100.0, 13_880.0), SurahTimings.Segment(2, 13_880.0, 15_080.0))),
+        SurahTimings.Verse(2, 15_080.0, 18_450.0, emptyList()), SurahTimings.Verse(3, 19_150.0, 59_500.0, emptyList()),
+    ))
+    private val passages = (1..4).map { Passage(9_500.0, fourAyat.verses[it - 1].to, fourAyat.verses.take(it)) }
+
+    @Test fun `the minute of a video counts the translation too`() {
+        fun most(vararg meanings: Double) = ShareVideoPlan.most(passages, meanings.toList())
+        assertEquals(4, ShareVideoPlan.most(passages, null))
+        assertEquals(4, most(1.0, 1.0, 1.0, 1.0))
+        assertEquals("The recitation alone would have had room", 3, most(4.0, 4.0, 4.0, 4.0))
+        assertEquals(2, most(20.0, 20.0, 20.0, 20.0))
+        assertEquals("One is never too long", 1, most(90.0, 4.0, 4.0, 4.0))
+        assertEquals("Not past a translation whose length is not known", 2, most(4.0, 4.0))
+        assertEquals(1, most())
+    }
+
+    @Test fun `a translation read aloud comes after its ayah`() {
+        val plan = ShareVideoPlan(passages[1], listOf(4.0, 6.0))
+        assertEquals(0.3 + 2.72 + 0.5 + 4 + 0.5, plan.pages[0].seconds, 1e-9)
+        assertEquals(2.86 + 0.5 + 6 + 0.7, plan.pages[1].seconds, 1e-9)
+        assertEquals(plan.pages.sumOf { it.seconds }, plan.seconds, 1e-9)
+        fun marks(page: Int) = plan.pages[page].words.takeLast(3).map { (from, word) -> Math.round(from * 1000) to word }
+        assertEquals("The translation is marked while it is read, and no word", listOf(3020L to 0, 3520L to Passage.MEANING, 7520L to 0), marks(0))
+        assertEquals(listOf(2860L to 0, 3360L to Passage.MEANING, 9360L to 0), marks(1))
+    }
+
+    @Test fun `the sound is where the cards say it is`() {
+        val rate = ShareVideos.RATE
+        val voice = FloatArray((passages[1].seconds * rate).toInt()) { 0.5f }
+        val meanings = listOf(FloatArray(4 * rate) { 0.25f }, FloatArray(6 * rate) { 0.25f })
+        val sound = ShareVideos.sound(passages[1], voice, meanings)
+        val plan = ShareVideoPlan(passages[1], listOf(4.0, 6.0))
+        assertEquals(plan.seconds, sound.size / rate.toDouble(), 0.001)
+        fun at(second: Double) = sound[(second * rate).toInt()]
+        val second = plan.pages[0].seconds
+        assertEquals("Quiet, the ayah, quiet, its translation, quiet, the next", listOf(0f, 0.5f, 0f, 0.25f, 0f, 0.5f), listOf(0.2, 1.0, 3.2, 5.0, second - 0.2, second + 1).map(::at))
+        assertEquals(listOf(0f, 0.25f, 0f), listOf(second + 3.0, second + 5, plan.seconds - 0.3).map(::at))
+        // Without one it is a single piece, as it was recorded.
+        val alone = ShareVideos.sound(passages[1], voice, emptyList())
+        assertEquals(1.0 + passages[1].seconds, alone.size / rate.toDouble(), 0.001)
+        assertTrue((rate..5 * rate).all { alone[it] == 0.5f })
+    }
+
+    @Test fun `the words are at the top, the middle or the bottom`() {
+        fun place(style: ShareStyle, shape: ShareShape = ShareShape.Vertical, chosen: SharePlace? = null) = ShareDesign(ShareLook(style = style, shape = shape, place = chosen), ArabicFont.IndoPak).place
+        assertEquals("As before there was a choice", listOf(SharePlace.Top, SharePlace.Bottom, SharePlace.Middle, SharePlace.Middle), ShareStyle.entries.map { place(it) })
+        assertEquals("A panel has no middle", SharePlace.Bottom, place(ShareStyle.Panel, chosen = SharePlace.Middle))
+        assertEquals("But beside its photo", SharePlace.Middle, place(ShareStyle.Panel, ShareShape.Horizontal, SharePlace.Middle))
+        fun top(chosen: SharePlace, high: Float) = ShareDesign(ShareLook(place = chosen), ArabicFont.IndoPak).wordsTop(high)
+        assertEquals(listOf(56f, 220f, 384f), SharePlace.entries.map { top(it, 200f) })
+        assertEquals("Never above the edge", listOf(56f, 56f, 56f), SharePlace.entries.map { top(it, 600f) })
+    }
+
+    @Test fun `the translation is read aloud only in a video, and only one that has a recording`() {
+        val piece = SharePiece(parts = listOf(SharePiece.Part(arabic = "")), source = com.mujassir.daura.core.content.prayer.SalahText("a", "b", "a"), verse = 5)
+        val video = state(piece, ShareLook(readsMeaning = true)).copy(film = ShareFilm())
+        assertEquals("Ibrahim Walk", video.voice?.name)
+        assertNull(video.copy(film = null).voice)
+        assertNull(video.copy(look = ShareLook()).voice)
+        assertNull(video.copy(look = ShareLook(readsMeaning = true, showsMeaning = false)).voice)
+        assertNull(video.copy(translation = Translation.find(203)!!).voice)
+        assertEquals(listOf(20, 234, 9001), voiced.map { it.id }.sorted())
+    }
+
     @Test fun `a look kept before there were videos`() {
         val look = Json.decodeFromString<ShareLook>("{\"shape\":\"Square\",\"ink\":2}")
         assertEquals(Triple(ShareShape.Square, null, true), Triple(look.shape, look.reciter, look.marksWords))
+        assertEquals(null to false, look.place to look.readsMeaning)
         // The word being said is never in the colour of the others.
         for (ground in ShareGround.entries) for (ink in 0..2) ShareDesign(look.copy(style = ShareStyle.Plain, ground = ground, ink = ink), ArabicFont.IndoPak).let { assertTrue(it.mark != it.ink) }
     }

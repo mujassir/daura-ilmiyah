@@ -100,7 +100,7 @@ class SharePhotos @Inject constructor(@ApplicationContext private val context: C
     }
 
     private fun blurred(photo: SharePhoto, picture: Bitmap, scale: Float, width: Float, height: Float, subject: Float, blur: Float): Bitmap {
-        val key = "${photo.id}-$width-$height-$blur"
+        val key = "${photo.id}-$width-$height-$subject-$blur"
         blurred?.let { (made, bitmap) -> if (made == key) return bitmap }
         // At a part of the size, which nobody can tell once it is blurred.
         val part = scale / if (blur < 3) 2 else 4
@@ -125,7 +125,7 @@ class SharePhotos @Inject constructor(@ApplicationContext private val context: C
     }
 
     /** How bright the photo is where it lies behind a card of this size. */
-    internal fun light(photo: SharePhoto, width: Float, height: Float, subject: Float): ShareLight = "${photo.id}-$width-$height".let { key ->
+    internal fun light(photo: SharePhoto, width: Float, height: Float, subject: Float): ShareLight = "${photo.id}-$width-$height-$subject".let { key ->
         lights[key] ?: run {
             val spots = Bitmap.createBitmap((width / ShareLight.SPOT).toInt(), (height / ShareLight.SPOT).toInt(), Bitmap.Config.ARGB_8888)
             fill(spots, picture(photo, width, height), photo, subject)

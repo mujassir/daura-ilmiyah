@@ -60,12 +60,12 @@ class SharePicture(val bitmap: Bitmap, val fits: Boolean)
 class ShareCards @Inject constructor(@ApplicationContext private val context: Context, private val photos: SharePhotos) {
     private val measurer by lazy { TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr, cacheSize = 0) }
 
-    /** [scale]: of the words, where it was found before ([fit]). [marked]: letters of the Arabic in another colour. */
+    /** [scale]: of the words, where it was found before ([fit]). [marked]: letters of the Arabic in another colour; [marksMeaning]: all of the translation. */
     @Synchronized
     internal fun draw(
-        content: ShareContent, design: ShareDesign, photo: SharePhoto, /** The shade is for words of this height; for a test. */ shaded: Float? = null, scale: Float? = null, marked: IntRange? = null,
+        content: ShareContent, design: ShareDesign, photo: SharePhoto, /** The shade is for words of this height; for a test. */ shaded: Float? = null, scale: Float? = null, marked: IntRange? = null, marksMeaning: Boolean = false,
     ): SharePicture {
-        val fitted = if (scale != null) words(content, design, scale, marked) else fit(content, design)
+        val fitted = if (scale != null) words(content, design, scale, marked, marksMeaning) else fit(content, design)
         val words = fitted ?: words(content, design, design.shape.smallest)
         val shape = design.shape
         val bitmap = Bitmap.createBitmap((shape.width * D).toInt(), (shape.height * D).toInt(), Bitmap.Config.ARGB_8888)
@@ -96,23 +96,27 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
         return best
     }
 
-    internal fun words(content: ShareContent, design: ShareDesign, scale: Float, marked: IntRange? = null) = ShareWords(content, design, scale, measurer, context, marked)
+    internal fun words(content: ShareContent, design: ShareDesign, scale: Float, marked: IntRange? = null, marksMeaning: Boolean = false) =
+        ShareWords(content, design, scale, measurer, context, marked, marksMeaning)
 
     // The four styles
 
     private fun DrawScope.photo(design: ShareDesign, words: ShareWords, photo: SharePhoto, high: Float) {
         val shape = design.shape
         val look = design.look
-        behind(photo, shape.width.toFloat(), shape.height.toFloat(), look.blur)
-        val end = design.photoTop + high / D + 10
-        val least = photos.light(photo, shape.width.toFloat(), shape.height.toFloat(), ShareDesign.SUBJECT).shade(design.photoTop - 10f, end)
-        // No darker or longer than the words need. Down to their end it is even; then it fades, as far as there is room.
+        behind(photo, shape.width.toFloat(), shape.height.toFloat(), look.blur, design.subject)
+        val top = design.wordsTop(high / D)
+        val end = top + high / D + 10
+        val least = photos.light(photo, shape.width.toFloat(), shape.height.toFloat(), design.subject).shade(top - 10, end)
+        // No darker or longer than the words need. Over them it is even, and up to the edge they are at; then it fades, as far as there is room.
         val upper = least + max(0.9f - least, 0f) * look.shade
         val rest = min(upper, 0.12f + look.shade * 0.3f)
-        val solid = min(end / shape.height, 1f)
+        val begin = if (design.place == SharePlace.Top) 0f else max((top - 10) / shape.height, 0f)
+        val solid = if (design.place == SharePlace.Bottom) 1f else min(end / shape.height, 1f)
         val faded = min(solid + 0.16f, 1f)
-        drawRect(Brush.verticalGradient(0f to Color.Black.copy(upper), solid to Color.Black.copy(upper), faded to Color.Black.copy(rest), 1f to Color.Black.copy(rest)))
-        words.draw(this, 0f, design.photoTop * D)
+        val first = if (begin > 0) rest else upper
+        drawRect(Brush.verticalGradient(0f to Color.Black.copy(first), max(begin - 0.16f, 0f) to Color.Black.copy(first), begin to Color.Black.copy(upper), solid to Color.Black.copy(upper), faded to Color.Black.copy(rest), 1f to Color.Black.copy(rest)))
+        words.draw(this, 0f, top * D)
     }
 
     private fun DrawScope.panel(design: ShareDesign, words: ShareWords, photo: SharePhoto) {
@@ -122,20 +126,22 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
             val side = ShareDesign.SIDE_PHOTO.toFloat()
             behind(photo, side, shape.height.toFloat(), subject = 0.6f)
             drawRect(design.accent, Offset(side * D, 0f), Size(2 * D, size.height))
-            words.draw(this, side * D, (size.height - words.height) / 2)
+            words.draw(this, side * D, placed(design, words.height, ShareDesign.PANEL_PADDING))
         } else {
             val high = max(shape.height - words.height / D - design.around, design.leastPhoto)
-            behind(photo, shape.width.toFloat(), high, subject = 0.6f)
-            drawRect(design.accent, Offset(0f, high * D), Size(size.width, 2 * D))
-            val top = (high + 2) * D
-            words.draw(this, 0f, top + (size.height - top - words.height) / 2)
+            // The words, a line and the photo, or the other way round.
+            val paper = (shape.height - high - 2) * D
+            val isAbove = design.place == SharePlace.Top
+            translate(top = if (isAbove) paper + 2 * D else 0f) { behind(photo, shape.width.toFloat(), high, subject = 0.6f) }
+            drawRect(design.accent, Offset(0f, if (isAbove) paper else high * D), Size(size.width, 2 * D))
+            words.draw(this, 0f, (if (isAbove) 0f else (high + 2) * D) + (paper - words.height) / 2)
         }
     }
 
     private fun DrawScope.page(design: ShareDesign, words: ShareWords, photo: SharePhoto) {
-        behind(photo, design.shape.width.toFloat(), design.shape.height.toFloat(), design.look.blur)
+        behind(photo, design.shape.width.toFloat(), design.shape.height.toFloat(), design.look.blur, design.subject)
         val high = words.height + ShareDesign.PAGE_PADDING * 2 * D
-        val at = Offset(ShareDesign.PAGE_MARGIN * D, (size.height - high) / 2)
+        val at = Offset(ShareDesign.PAGE_MARGIN * D, placed(design, high, ShareDesign.PAGE_MARGIN))
         drawIntoCanvas { canvas ->
             val paper = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; setShadowLayer(10 * D, 0f, 3 * D, 0x4D000000) }
             canvas.nativeCanvas.drawRoundRect(at.x, at.y, size.width - at.x, at.y + high, 14 * D, 14 * D, paper)
@@ -148,7 +154,14 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
         drawRect(design.look.ground.color)
         if (design.look.pattern) star(size.width * 1.35f, design.accent.copy(0.13f))
         border(design.accent.copy(0.65f), Offset.Zero, size, 12f, 10f)
-        words.draw(this, 0f, (size.height - words.height) / 2)
+        words.draw(this, 0f, placed(design, words.height, ShareDesign.MARGIN))
+    }
+
+    /** The top of what is this [high], in pixels, at its place on the card and [margin] points from the edge. */
+    private fun DrawScope.placed(design: ShareDesign, high: Float, margin: Int) = when (design.place) {
+        SharePlace.Top -> margin * D
+        SharePlace.Middle -> (size.height - high) / 2
+        SharePlace.Bottom -> size.height - margin * D - high
     }
 
     private fun DrawScope.behind(photo: SharePhoto, width: Float, height: Float, blur: Float = 0f, subject: Float = ShareDesign.SUBJECT) =
@@ -170,7 +183,7 @@ class ShareCards @Inject constructor(@ApplicationContext private val context: Co
 }
 
 /** The words of a card at one scale, laid out one below the other. [height] in pixels. */
-internal class ShareWords(private val content: ShareContent, private val design: ShareDesign, val scale: Float, private val measurer: TextMeasurer, context: Context, private val marked: IntRange? = null) {
+internal class ShareWords(private val content: ShareContent, private val design: ShareDesign, val scale: Float, private val measurer: TextMeasurer, context: Context, private val marked: IntRange? = null, private val marksMeaning: Boolean = false) {
     private class Block(val top: Float, val left: Float, val draw: DrawScope.() -> Unit)
 
     private val assets = context.assets
@@ -210,7 +223,7 @@ internal class ShareWords(private val content: ShareContent, private val design:
             val style = if (content.code == "ur") urduStyle(18 * scale * look.meaningSize) else (15.5f * scale * look.meaningSize).let {
                 TextStyle(fontSize = it.sp, lineHeight = (it * 1.22f + 3 * scale).sp, lineHeightStyle = even, localeList = LocaleList(content.code), textDirection = TextDirection.Ltr)
             }
-            text(measure(small(meaning, style), style.copy(color = design.ink, textAlign = align), true), gap)
+            text(measure(small(meaning, style), style.copy(color = if (marksMeaning) design.mark else design.ink, textAlign = align), true), gap)
         }
     }
 

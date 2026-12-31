@@ -108,9 +108,12 @@ fun SheetTitle(title: String) = Text(
 @Composable
 fun Note(text: String) = Text(text, Modifier.padding(horizontal = 20.dp, vertical = 16.dp), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
 
-/** The translations by language, and where they are from. [hasVoices]: says which can be read aloud. */
-fun LazyListScope.translations(chosen: Translation?, hasVoices: Boolean = true, onChoose: (Translation) -> Unit) {
-    for ((language, all) in Translation.offered.groupBy { it.language }) {
+/** The translations that can be read aloud. */
+internal val voiced get() = Translation.offered.filter { Voice.of(it.id) != null }
+
+/** The translations by language, and where they are from. [hasVoices]: says which can be read aloud; [onlyVoices]: has no others. */
+fun LazyListScope.translations(chosen: Translation?, hasVoices: Boolean = true, onlyVoices: Boolean = false, onChoose: (Translation) -> Unit) {
+    for ((language, all) in (if (onlyVoices) voiced else Translation.offered).groupBy { it.language }) {
         item {
             val native = all.first().nativeLanguage
             Text(
@@ -126,9 +129,9 @@ fun LazyListScope.translations(chosen: Translation?, hasVoices: Boolean = true, 
 /** Chooses a translator for the shared card only. The one of the readers stays as it is. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TranslatorSheet(chosen: Translation, onChoose: (Translation) -> Unit, onClose: () -> Unit) = ModalBottomSheet(onClose, containerColor = Daura.colors.canvas) {
+internal fun TranslatorSheet(chosen: Translation, hasVoices: Boolean, onlyVoices: Boolean, onChoose: (Translation) -> Unit, onClose: () -> Unit) = ModalBottomSheet(onClose, containerColor = Daura.colors.canvas) {
     SheetTitle("Translation")
-    LazyColumn { translations(chosen, hasVoices = false) { onChoose(it); onClose() } }
+    LazyColumn { translations(chosen, hasVoices, onlyVoices) { onChoose(it); onClose() } }
 }
 
 @Composable

@@ -38,13 +38,14 @@ class ShareCardsTest {
     private fun save(name: String, bitmap: Bitmap) = File(folder, "$name.jpg").outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }
 
     @Test fun everyPhotoInEveryStyleAndShape() = runBlocking {
-        for (photo in photos.library()) for (style in listOf(ShareStyle.Photo, ShareStyle.Panel, ShareStyle.Page)) for (shape in ShareShape.entries) for ((name, content) in listOf("short" to short, "hadith" to hadith)) {
-            val design = ShareDesign(ShareLook(shape = shape, style = style), ArabicFont.IndoPak)
+        for (photo in photos.library()) for (style in listOf(ShareStyle.Photo, ShareStyle.Panel, ShareStyle.Page)) for (shape in ShareShape.entries) for (place in SharePlace.entries) for ((name, content) in listOf("short" to short, "hadith" to hadith)) {
+            val design = ShareDesign(ShareLook(shape = shape, style = style, place = place), ArabicFont.IndoPak)
+            if (design.place != place) continue
             val card = cards.draw(content, design, photo)
-            assertTrue("$photo $style $shape $name", card.fits)
+            assertTrue("$photo $style $shape $place $name", card.fits)
             assertEquals(shape.width * 3 to shape.height * 3, card.bitmap.width to card.bitmap.height)
             if (style == ShareStyle.Photo) readable(content, design, photo)
-            save("${photo.id}-$style-$shape-$name", card.bitmap)
+            save("${photo.id}-$style-$shape-$place-$name", card.bitmap)
         }
         assertEquals("Too bright behind the text", emptyList<String>(), dim)
     }
@@ -53,7 +54,7 @@ class ShareCardsTest {
     private fun readable(content: ShareContent, design: ShareDesign, photo: SharePhoto) {
         val words = cards.fit(content, design)!!
         val bare = cards.draw(content.copy(parts = emptyList(), source = "", credits = emptyList(), grade = null), design, photo, words.height).bitmap
-        val from = design.photoTop * 3
+        val from = (design.wordsTop(words.height / 3) * 3).toInt()
         val to = (from + words.height).toInt().coerceAtMost(bare.height)
         val pixels = IntArray(bare.width * (to - from))
         bare.getPixels(pixels, 0, bare.width, 0, from, bare.width, to - from)
@@ -65,7 +66,7 @@ class ShareCardsTest {
             brightest = max(brightest, sum / 36)
         }
         val contrast = (ShareLight.luminance(0xE4BF71) + 0.05f) / (brightest + 0.05f)
-        if (contrast < 4.5f) dim += "${photo.id} ${design.shape}: $contrast"
+        if (contrast < 4.5f) dim += "${photo.id} ${design.shape} ${design.place}: $contrast"
     }
 
     @Test fun everyFontGroundAndLanguage() = runBlocking {

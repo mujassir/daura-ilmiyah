@@ -559,7 +559,8 @@ class RecitationPlayer @Inject constructor(
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .build().also { it.addListener(events); player = it }
 
-    private val sounds by lazy {
+    /** Where recordings come from, kept for the next time. */
+    internal val sounds by lazy {
         val cache = SimpleCache(File(context.cacheDir, "recitations"), LeastRecentlyUsedCacheEvictor(512L * 1024 * 1024), StandaloneDatabaseProvider(context))
         DefaultDataSource.Factory(
             context, CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(http)).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR),
