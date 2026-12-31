@@ -37,7 +37,10 @@ function ffmpeg(args, stdin = 'ignore') {
 const [folder, ...wanted] = process.argv.slice(2);
 if (!folder) throw new Error('Name the folder for the clips that are to be uploaded');
 mkdirSync(folder, { recursive: true });
-const { loops } = JSON.parse(readFileSync(`${out}loops.json`, 'utf8'));
+const list = () => JSON.parse(readFileSync(`${out}loops.json`, 'utf8')).loops;
+const loops = list();
+// As the file is written: a space after each colon and comma, and a scene on a line.
+const line = one => JSON.stringify(one, null, 1).replace(/\n\s*/g, ' ').replace(/([{[]) /g, '$1').replace(/ ([}\]])/g, '$1');
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
@@ -70,8 +73,12 @@ for (const { id, seconds, quality } of await page.evaluate(() => scenes)) {
     const light = ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${wide}x${high}`, '-i', '-', `${file}-light.png`], 'pipe');
     light.stdin.end(most);
     await light.done;
-    if (name) loop.clips[cut] = { name, sha256: createHash('sha256').update(readFileSync(clip)).digest('hex') };
-    writeFileSync(`${out}loops.json`, `{\n  "loops": [\n${loops.map(one => `    ${JSON.stringify(one)}`).join(',\n')}\n  ]\n}\n`);
+    if (name) {
+      // Read again, as another run may have made other scenes meanwhile.
+      const now = list();
+      now.find(one => one.id === id).clips[cut] = { name, sha256: createHash('sha256').update(readFileSync(clip)).digest('hex') };
+      writeFileSync(`${out}loops.json`, `{\n  "loops": [\n${now.map(one => `    ${line(one)}`).join(',\n')}\n  ]\n}\n`);
+    }
     console.log(clip);
   }
 }
