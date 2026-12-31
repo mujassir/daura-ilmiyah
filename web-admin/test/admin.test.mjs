@@ -115,12 +115,18 @@ const day = (days) => new Date(Date.now() + days * 86_400_000).toISOString().sli
 const LONG = "x".repeat(4001);
 test("one quiz: wrong values are refused, and a new time keeps its id and who registered", async () => {
   await app.db.prepare("UPDATE rounds SET state = 'skipped' WHERE pinned = 1").run();
-  for (const wrong of [{ title: "" }, { title: "x".repeat(31) }, { maxQuestions: 4 }, { maxQuestions: 51 }, { answerSeconds: 9 }, { answerSeconds: 20.5 }, { joinSeconds: 601 }, { points: 0 }, { maxPlayers: 2001 }, { time: "24:00" }, { zone: "Mars/Base" }, { date: "2027-02-30" }, { date: "2020-01-01" }, { date: null }, { date: "" }, { languages: [] }, { languages: ["fr"] }, { languages: null }]) {
+  for (const wrong of [{ title: "" }, { title: "x".repeat(36) }, { maxQuestions: 4 }, { maxQuestions: 51 }, { answerSeconds: 9 }, { answerSeconds: 20.5 }, { joinSeconds: 601 }, { points: 0 }, { maxPlayers: 2001 }, { time: "24:00" }, { zone: "Mars/Base" }, { date: "2027-02-30" }, { date: "2020-01-01" }, { date: null }, { date: "" }, { languages: [] }, { languages: ["fr"] }, { languages: null }]) {
     assert.equal((await create({ date: day(3), ...wrong })).status, 400, JSON.stringify(wrong));
   }
   assert.equal((await api("GET", "quizzes")).body.quizzes.filter((one) => one.state === "planned").length, 0);
   assert.equal((await api("GET", "quizzes/nothing")).status, 404);
   assert.equal((await api("PUT", "quizzes/nothing", { ...(await api("GET", "quizzes/new")).body.plan, date: day(3) })).status, 404);
+
+  // The longest title there may be.
+  const longest = await create({ date: day(3), title: "x".repeat(35) });
+  assert.deepEqual([longest.status, longest.body.round.title], [200, "x".repeat(35)]);
+  assert.equal((await api("POST", `quizzes/${longest.body.round.id}/cancel`)).status, 200);
+  await app.db.prepare("DELETE FROM rounds WHERE id = ?").bind(longest.body.round.id).run();
 
   // What all quizzes share. Rules can be written in some languages only, and removed again.
   assert.equal((await share({ rules: { en: LONG } })).status, 400);
@@ -595,8 +601,11 @@ test("an admin sees a quiz live: joining, each question, and the end", async () 
     const before = await live();
     assert.deepEqual([before.phase, before.index, before.answered, before.closed.length], ["question", index, 0, index]);
     for (const [name, well] of Object.entries(does)) {
-      phones[name].send({ type: "answer", index, choice: (well ? right : wrong)(asked[name]) });
-      await phones[name].until("accepted", (one) => one.index === index);
+      // The other way first, and then changed: only the last one is counted, and as one answer.
+      for (const choice of [(well ? wrong : right)(asked[name]), (well ? right : wrong)(asked[name])]) {
+        phones[name].send({ type: "answer", index, choice });
+        await phones[name].until("accepted", (one) => one.index === index && one.choice === choice);
+      }
     }
     const open = await live();
     assert.deepEqual([open.answered, open.closed, open.top], [Object.keys(does).length, before.closed, before.top], "nothing about the open question but how many answered");
@@ -646,6 +655,27 @@ test("an admin sees a quiz live that people join late: every share is of those w
   const end = await live();
   assert.deepEqual(end.closed, [{ right: 0, wrong: 0, asked: 0 }, { right: 1, wrong: 0, asked: 1 }, { right: 0, wrong: 0, asked: 2 }]);
   assert.deepEqual([end.hardest.reduce((sum, one) => sum + one.asked - one.right, 0), end.hardest.every((one) => one.right < one.asked)], [2, true]);
+});
+
+test("the players of a quiz include those with a name only, unless the same phone enrolled with an email", async () => {
+  const at = Date.now() + 86_400_000, add = (device, name) => app.db.prepare("INSERT INTO named VALUES ('named-round', ?, ?, 'ios', 1)").bind(device, name).run();
+  await app.db.prepare("INSERT INTO rounds (id, starts_at, state, plan, created_at) SELECT 'named-round', ?, 'open', plan, 1 FROM rounds WHERE plan IS NOT NULL LIMIT 1").bind(at).run();
+  await add("d1", "Sara");
+  await add("d2", "Hamza");
+  await app.db.prepare("INSERT INTO players VALUES ('named-player', 'hamza-n@example.com', 'Hamza', 0, 0)").run();
+  await app.db.prepare("INSERT INTO registrations (round_id, player_id, device, platform, registered_at) VALUES ('named-round', 'named-player', 'd2', 'ios', 0)").run();
+  const { body } = await api("GET", "players?round=named-round");
+  assert.deepEqual([body.players.map((one) => one.name), body.named], [["Hamza"], [{ name: "Sara", platform: "ios", at: 1 }]]);
+  // The numbers agree with that list. Hamza, on one phone both ways, counts once, and a name only is never in the prize pool.
+  const listed = async () => (await api("GET", "quizzes")).body.quizzes.find((one) => one.id === "named-round");
+  const { registered, named, approved } = await listed(), { round } = (await api("GET", "quizzes/named-round")).body;
+  assert.deepEqual([registered, named, approved], [1, 1, 0]);
+  assert.deepEqual([round.registered, round.named, round.enrolled], [1, 1, 0]);
+  // After 30 days nobody knows either number.
+  await app.db.prepare("UPDATE rounds SET starts_at = ? WHERE id = 'named-round'").bind(at - 40 * 86_400_000).run();
+  const old = await listed();
+  assert.deepEqual([old.registered, old.named], [null, null]);
+  await app.db.prepare("UPDATE rounds SET starts_at = ? WHERE id = 'named-round'").bind(at).run();
 });
 
 test("signing out ends the session", async () => {

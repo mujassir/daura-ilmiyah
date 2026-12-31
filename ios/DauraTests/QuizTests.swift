@@ -440,15 +440,25 @@ final class QuizTests: XCTestCase {
         .question(QuizQuestion(index: index, total: 5, text: QuizText(en: "Made up?"), options: options, opensAt: 1000, closesAt: 21_000, yourChoice: yours))
     }
 
-    func testFirstTapIsFinal() {
+    func testAnswerCanBeChangedUntilTheTimeIsUp() {
         var play = QuizPlay()
         play.hear(question(0))
         XCTAssertFalse(play.tap("x", now: 5000))
         XCTAssertTrue(play.tap("a", now: 5000))
-        XCTAssertFalse(play.tap("b", now: 5001))
+        XCTAssertFalse(play.tap("a", now: 5001)) // the same one again is nothing new
+        XCTAssertTrue(play.tap("b", now: 5002))
+        XCTAssertEqual(play.answer, .sending)
+        // The reply to the first tap does not undo the second.
+        play.hear(.accepted(index: 0, choice: "a"))
+        XCTAssertEqual(play.choice, "b")
+        XCTAssertEqual(play.answer, .sending)
+        play.hear(.accepted(index: 0, choice: "b"))
+        XCTAssertEqual(play.answer, .sent)
+        XCTAssertTrue(play.tap("a", now: 20_999))
         XCTAssertEqual(play.answer, .sending)
         play.hear(.accepted(index: 0, choice: "a"))
-        XCTAssertEqual(play.answer, .sent)
+        XCTAssertFalse(play.tap("b", now: 21_000)) // locked
+        XCTAssertEqual(play.choice, "a")
         play.hear(.closed(QuizClosed(index: 0, yourChoice: "a", until: 23_000)))
         XCTAssertEqual(play.phase, .closed)
         XCTAssertFalse(play.tap("b", now: 6000))
@@ -510,7 +520,7 @@ final class QuizTests: XCTestCase {
         XCTAssertEqual(missed.lines(now: 11_500), ["Time is up"])
         XCTAssertFalse(missed.tap("a", now: 11_500))
         missed.hear(.question(ahead(0, opens: 13_000)))
-        XCTAssertEqual(missed.lines(now: 13_000), ["Tap once. You cannot change it after."])
+        XCTAssertEqual(missed.lines(now: 13_000), ["You can change your answer until time is up."])
         XCTAssertTrue(missed.tap("a", now: 13_100))
         // Tapped meanwhile, and refused as too early: the same answer goes on being sent.
         XCTAssertTrue(tapped.tap("b", now: 2000))
@@ -530,7 +540,7 @@ final class QuizTests: XCTestCase {
         again.yourChoice = "c"
         tapped.hear(.question(again))
         XCTAssertEqual(tapped.answer, .sent)
-        XCTAssertFalse(tapped.tap("a", now: 16_100))
+        XCTAssertTrue(tapped.tap("a", now: 16_100))
     }
 
     /// By this device's clock the question comes too early: the server is right.
@@ -554,10 +564,23 @@ final class QuizTests: XCTestCase {
         play.hear(question(3))
         XCTAssertEqual(play.choice, "c")
         XCTAssertEqual(play.answer, .sending)
-        // The server has it, or had another one first.
+        // The server only has the one before the change, which is still on its way.
         play.hear(question(3, yours: "d"))
-        XCTAssertEqual(play.choice, "d")
+        XCTAssertEqual(play.choice, "c")
+        XCTAssertEqual(play.answer, .sending)
+        play.hear(.accepted(index: 3, choice: "c"))
+        play.hear(question(3, yours: "c"))
         XCTAssertEqual(play.answer, .sent)
+        // The change never arrived: the one before counts.
+        XCTAssertTrue(play.tap("a", now: 20_900))
+        play.hear(.closed(QuizClosed(index: 3, yourChoice: "c", until: 23_000)))
+        XCTAssertEqual(play.choice, "c")
+        XCTAssertEqual(play.pause, .answered)
+        // After the app was stopped, the server knows.
+        var stopped = QuizPlay()
+        stopped.hear(question(3, yours: "d"))
+        XCTAssertEqual(stopped.choice, "d")
+        XCTAssertEqual(stopped.answer, .sent)
         // Back in the pause: the question, then that it is closed.
         var fresh = QuizPlay()
         fresh.hear(question(4))
@@ -594,10 +617,10 @@ final class QuizTests: XCTestCase {
             XCTAssertTrue(early.tap("a", now: 2000))
             early.hear(.accepted(index: 0, choice: "a"))
             XCTAssertEqual(early.phase, .question)
-            XCTAssertEqual(early.lines(now: 2100), ["Answer sent"])
+            XCTAssertEqual(early.lines(now: 2100), ["Answer sent. You can still change it."])
             XCTAssertEqual(early.lines(now: end + 100), ["Answer sent"])
             XCTAssertEqual(QuizClock.seconds(until: ask.closesAt, now: 1000), Int(seconds))
-            XCTAssertEqual(missed.lines(now: end - 1), ["Tap once. You cannot change it after."])
+            XCTAssertEqual(missed.lines(now: end - 1), ["You can change your answer until time is up."])
             XCTAssertEqual(missed.lines(now: end), ["Time is up"])
             XCTAssertFalse(missed.tap("a", now: end))
             early.hear(.closed(QuizClosed(index: 0, yourChoice: "a", until: end + 2000)))
@@ -651,8 +674,8 @@ final class QuizTests: XCTestCase {
         XCTAssertNil(answered.pause)
     }
 
-    /// The server keeps the first answer it got, which may be another than the one sent again, and may say so after the question closed.
-    func testAcceptedCountsWhateverItHoldsAndWhenever() {
+    /// After the question closed the server's word counts, whatever it holds.
+    func testAcceptedCountsAfterClosing() {
         var other = QuizPlay(), after = QuizPlay()
         for play in [0, 1] {
             var one = QuizPlay()
@@ -660,6 +683,7 @@ final class QuizTests: XCTestCase {
             XCTAssertTrue(one.tap("a", now: 5000))
             if play == 0 { other = one } else { after = one }
         }
+        other.hear(.closed(QuizClosed(index: 0, yourChoice: nil, until: 23_000)))
         other.hear(.accepted(index: 0, choice: "b"))
         XCTAssertEqual([other.choice], ["b"])
         XCTAssertEqual(other.answer, .sent)
@@ -801,7 +825,7 @@ final class QuizTests: XCTestCase {
 
     /// A store that finds "Bilal" enrolled for `names`, with reminders for r1 and r2. What was saved before comes back after the test.
     @MainActor private func nameOnly(_ names: [String]) throws -> () -> QuizStore {
-        let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded"]
+        let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded", "quiz.named.unsent"]
         let before = keys.map { ($0, defaults.object(forKey: $0)) }
         addTeardownBlock {
             for (key, value) in before { UserDefaults.standard.set(value, forKey: key) }
@@ -821,12 +845,21 @@ final class QuizTests: XCTestCase {
         let open = try nameOnly(["r1", "over"]), store = open()
         XCTAssertEqual(store.named["r1"], "Bilal")
         await store.deleteNameOnly(for: "r1")
+        // Nothing answers in the tests, so the server hears of it later.
+        XCTAssertEqual(UserDefaults.standard.dictionary(forKey: "quiz.named.unsent") as? [String: String], ["r1": ""])
         // The same after the app is opened again.
         for store in [store, open()] {
             XCTAssertEqual(store.named, [:])
             XCTAssertEqual(store.name, "")
             XCTAssertEqual(Set(store.reminded.keys), ["r2"])
         }
+    }
+
+    @MainActor func testEnrollingWithANameOnlyWithoutAConnection() async throws {
+        let store = try nameOnly([])(), round = QuizTarget(id: "r1", startsAt: start, joinOpensAt: start - minute, registerClosesAt: start - minute)
+        try await store.enroll(name: "Omar", for: round)
+        XCTAssertEqual(store.named, ["r1": "Omar"])
+        XCTAssertEqual(UserDefaults.standard.dictionary(forKey: "quiz.named.unsent") as? [String: String], ["r1": "Omar"])
     }
 
     /// The enrollment for the other quiz is not touched, nor the name it needs.

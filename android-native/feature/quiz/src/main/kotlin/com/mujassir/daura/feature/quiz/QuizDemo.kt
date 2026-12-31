@@ -41,11 +41,11 @@ internal data class QuizDemo(
         }
     }
 
-    /** The first tap on an open question is final, as in a round. */
+    /** The last tap on an open question counts, as in a round. */
     fun choose(index: Int, option: String, now: Long): QuizDemo {
         val one = pass(now)
         val question = one.state.question?.takeIf {
-            one.state.stage == LiveState.Stage.Question && it.index == index && it.choice == null && !it.isClosed && now < it.closesAt && it.options.any { each -> each.id == option }
+            one.state.stage == LiveState.Stage.Question && it.index == index && it.choice != option && !it.isClosed && now < it.closesAt && it.options.any { each -> each.id == option }
         } ?: return one
         return one.copy(state = one.state.copy(question = question.copy(choice = option, isSent = true)), choices = one.choices + (index to option))
     }

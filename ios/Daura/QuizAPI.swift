@@ -14,6 +14,9 @@ enum QuizError: LocalizedError, Equatable {
         }
     }
 
+    /// No fault of what was sent: it can work later. A server from before the question answers 404.
+    var isPassing: Bool { if case .server(let status, _, _) = self { status == 404 || status == 429 || status >= 500 } else { true } }
+
     var code: String? { if case .server(_, let code, _) = self { code } else { nil } }
 }
 
@@ -75,6 +78,13 @@ struct QuizAPI: Sendable {
 
     func cancel(round: String) async throws -> QuizRegistered {
         try read(try await perform("POST", "v1/register", body: ["roundId": round, "cancel": true]))
+    }
+
+    /// Enrolled with a name only; without a name, taken back.
+    func named(round: String, name: String?, device: String) async throws {
+        var body: [String: Any] = ["roundId": round, "device": device]
+        if let name { body["name"] = name; body["platform"] = "ios" } else { body["cancel"] = true }
+        _ = try await perform("POST", "v1/named", body: body)
     }
 
     func deletePlayer() async throws { _ = try await perform("DELETE", "v1/player") }

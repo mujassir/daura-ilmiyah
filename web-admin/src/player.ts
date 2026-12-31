@@ -4,7 +4,7 @@ import { randomKey, sha256 } from "./crypto";
 import { approveDue, approveWait, mailRegistered, tellRounds } from "./approvals";
 import { canSend, sendCode } from "./email";
 import { approvals, type Env, isLocal, room } from "./env";
-import { bearer, clientAddress, conflict, deviceId, emailAddress, empty, type Fields, HttpError, json, notFound, platformName, readJson, unauthorized } from "./http";
+import { bearer, clientAddress, conflict, deviceId, emailAddress, empty, type Fields, HttpError, invalid, json, notFound, platformName, readJson, unauthorized } from "./http";
 import { limit, newCode, useCode } from "./limits";
 import { playerName } from "./names";
 import { orderIn } from "./order";
@@ -169,6 +169,31 @@ export async function register(request: Request, env: Env, ctx: ExecutionContext
   return json({ token, me: await me(env, { ...player, name }, rounds, settings) });
 }
 
+/**
+ * An enrollment with a name only, so that admins see who means to come. It holds no place in the quiz, and joining does not need it.
+ * The phone sends it again for another name.
+ */
+export async function named(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request), device = deviceId(body.device), now = Date.now();
+  if (typeof body.roundId !== "string") throw invalid("The quiz is missing.");
+  await limit(env, `named-device:${device}`, 30, now);
+  await limit(env, `named-address:${clientAddress(request)}`, 200, now);
+  // Always possible, also when the quiz is over: it is their name.
+  if (body.cancel === true) {
+    await env.DB.prepare("DELETE FROM named WHERE round_id = ?1 AND device = ?2").bind(body.roundId, device).run();
+    return empty();
+  }
+  const name = playerName(body.name), platform = platformName(body.platform);
+  const [settings, rounds] = await Promise.all([readSettings(env), currentRounds(env, now)]);
+  const round = rounds.find((one) => one.id === body.roundId);
+  if (!settings.on || !round || round.state === "cancelled" || now >= joinOpensAt(round, settings)) throw conflict("closed", "Enrolling for this round has closed. You can still join and just play.");
+  const kept = await env.DB.prepare(`INSERT INTO named (round_id, device, name, platform, at) SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE EXISTS (SELECT 1 FROM named WHERE round_id = ?1 AND device = ?2) OR (SELECT COUNT(*) FROM named WHERE round_id = ?1) < ?6
+    ON CONFLICT (round_id, device) DO UPDATE SET name = excluded.name, platform = excluded.platform RETURNING at`).bind(round.id, device, name, platform, now, rulesOf(round, settings).maxPlayers).first();
+  if (!kept) throw conflict("full", "The list of this round is full. You can still join and just play.");
+  return empty();
+}
+
 /** What follows a new registration. The player is registered by now, so nothing here may fail the request. */
 async function registered(env: Env, ctx: ExecutionContext, player: Player, round: Round, settings: Settings, approveAt: number | null, now: number): Promise<void> {
   let decided: string[] = [];
@@ -192,6 +217,8 @@ export async function erase(env: Env, playerId: string, now: number): Promise<vo
   const player = await DB.prepare("SELECT email FROM players WHERE id = ?1").bind(playerId).first<{ email: string }>();
   await DB.batch([
     DB.prepare("DELETE FROM player_tokens WHERE player_id = ?1").bind(playerId),
+    // The same phones, before what links them to the player is gone.
+    DB.prepare("DELETE FROM named WHERE device IN (SELECT device FROM registrations WHERE player_id = ?1)").bind(playerId),
     DB.prepare("DELETE FROM registrations WHERE player_id = ?1").bind(playerId),
     DB.prepare("DELETE FROM codes WHERE purpose = 'player' AND email = ?1").bind(player?.email ?? ""),
     DB.prepare("DELETE FROM kept_out WHERE player_id = ?1").bind(playerId),

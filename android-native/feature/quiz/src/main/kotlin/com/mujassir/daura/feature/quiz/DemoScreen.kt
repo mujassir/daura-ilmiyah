@@ -128,7 +128,7 @@ internal fun DemoIntro(padding: PaddingValues, languages: List<SalahLanguage>, w
     DauraCard(padding = 18.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Point("It plays like the real quiz")
-            Point("Your first tap is final")
+            Point("You can change your answer until time is up")
             Point("The right answers come at the end")
             Point("These questions are never in the real quiz")
             Point("No points and no places", isGiven = false)

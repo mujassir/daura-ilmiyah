@@ -66,6 +66,7 @@ import androidx.lifecycle.viewModelScope
 import com.mujassir.daura.core.data.db.AppScope
 import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.place.PlaceStore
+import com.mujassir.daura.core.data.prayer.Azkar
 import com.mujassir.daura.core.data.prayer.Dhikr
 import com.mujassir.daura.core.data.prayer.PrayerDay
 import com.mujassir.daura.core.data.prayer.PrayerKind
@@ -130,22 +131,20 @@ fun TasbeehCard(onOpen: () -> Unit, model: TasbeehViewModel = hiltViewModel()) {
             IconTile(Icons.Rounded.BlurCircular, Daura.colors.goldDeep, size = 56.dp)
             Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                 Text("Tasbeeh", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(state?.let { summary(it.history.salah(it.today.day), it.history.daily(it.today.day)) }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
+                Text(state?.let { with(it.history) { val day = it.today.day; summary(salah(day), daily(day), Azkar.entries.sumOf { one -> azkar(one, day) }) } }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
             }
             Chevron()
         }
     }
 }
 
-internal fun summary(salah: Int, daily: Int) = when {
-    salah + daily == 0 -> "Nothing ticked yet today"
-    daily == 0 -> "$salah of 5 salah"
-    else -> "$salah of 5 salah · $daily of ${Dhikr.daily.size} daily"
-}
+internal fun summary(salah: Int, daily: Int, azkar: Int = 0) =
+    if (salah + daily + azkar == 0) "Nothing ticked yet today"
+    else listOfNotNull("$salah of 5 salah", if (daily > 0) "$daily of ${Dhikr.daily.size} daily" else null, if (azkar > 0) "$azkar azkar" else null).joinToString(" · ")
 
-/** Ticks for the tasbeeh after each salah and those said once a day: one day at a time, or a week at a glance. */
+/** Ticks for the tasbeeh after each salah, the morning and evening azkar and those said once a day: one day at a time, or a week at a glance. */
 @Composable
-fun TasbeehScreen(onBack: () -> Unit, model: TasbeehViewModel = hiltViewModel()) {
+fun TasbeehScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: TasbeehViewModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     var isWeek by rememberSaveable { mutableStateOf(false) }
     // How many days before today the day shown is, and how many weeks before the last seven days the week.
@@ -160,8 +159,8 @@ fun TasbeehScreen(onBack: () -> Unit, model: TasbeehViewModel = hiltViewModel())
         ) {
             // The switch always goes to today, or to the last seven days.
             ModePicker(isWeek) { isWeek = it; daysBack = 0; weeksBack = 0 }
-            if (isWeek) Week(shown, weeksBack, { weeksBack = it }, model) { daysBack = it; isWeek = false }
-            else Day(shown, daysBack, { daysBack = it }, model)
+            if (isWeek) Week(shown, weeksBack, { weeksBack = it }, model, onOpen) { daysBack = it; isWeek = false }
+            else Day(shown, daysBack, { daysBack = it }, model, onOpen)
         }
     }
 }
@@ -185,14 +184,16 @@ private fun Dates(title: String, unit: String, back: Int, last: Int, onBack: (In
 // The day
 
 @Composable
-private fun Day(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit, model: TasbeehViewModel) {
+private fun Day(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit, model: TasbeehViewModel, onOpen: (Any) -> Unit) {
     val format = rememberTimeFormat()
     val day = state.today.day.minusDays(back.toLong())
     val isLastNight = back == 0 && state.today.isLastNight
     Dates(if (back == 0 && !isLastNight) "Today, ${format.dayMonth(day)}" else format.shortDay(day), "day", back, TasbeehLog.SHOWN_DAYS - 1, onBack)
     if (isLastNight) Text("Ticks count for yesterday, until Fajr", Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = Daura.colors.muted)
     AfterSalahCard(state, day) { model.toggle(TasbeehItem.AfterSalah(it), day) }
-    Text("Once a day", Modifier.padding(start = 6.dp, top = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
+    Section("Morning and evening")
+    AzkarCard(state.history, day, onOpen)
+    Section("Once a day")
     DauraCard(padding = 0.dp) {
         for (dhikr in Dhikr.daily) {
             if (dhikr != Dhikr.daily.first()) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Daura.colors.line)
@@ -200,6 +201,10 @@ private fun Day(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit,
         }
     }
 }
+
+@Composable
+private fun Section(title: String) =
+    Text(title, Modifier.padding(start = 6.dp, top = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
 
 /** The gold of the green card, which stays dark in the light theme too. */
 private val GoldOnGreen = Color(0xFFE4BF71)
@@ -263,7 +268,7 @@ private fun DailyRow(dhikr: Dhikr, isOn: Boolean, onToggle: () -> Unit) {
 // The week
 
 @Composable
-private fun Week(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit, model: TasbeehViewModel, onOpen: (Int) -> Unit) {
+private fun Week(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit, model: TasbeehViewModel, onOpen: (Any) -> Unit, onOpenDay: (Int) -> Unit) {
     val format = rememberTimeFormat()
     val haptics = rememberHaptics()
     // Days before today, today last.
@@ -275,8 +280,16 @@ private fun Week(state: TasbeehViewModel.State, back: Int, onBack: (Int) -> Unit
         val count = state.history.salah(date(daysBack))
         WeekDay(
             format.weekday(date(daysBack)), daysBack == 0,
-            place.clickable(onClickLabel = "Open the day", role = Role.Button) { onOpen(daysBack) }.semantics(mergeDescendants = true) { contentDescription = "${spoken(daysBack)}, $count of 5 salah" },
-        ) { SalahRing(count) }
+            place.clickable(onClickLabel = "Open the day", role = Role.Button) { onOpenDay(daysBack) }.semantics(mergeDescendants = true) { contentDescription = "${spoken(daysBack)}, $count of 5 salah" },
+        ) { CountRing(count, 5) }
+    }
+    for (azkar in Azkar.entries) WeekCard(azkar.title, "Tap a day to open them", null, days) { daysBack, place ->
+        val count = state.history.azkar(azkar, date(daysBack))
+        WeekDay(
+            format.weekday(date(daysBack)), daysBack == 0,
+            place.clickable(onClickLabel = "Open them", role = Role.Button) { onOpen(azkar.route(date(daysBack))) }
+                .semantics(mergeDescendants = true) { contentDescription = "${azkar.title}, ${spoken(daysBack)}, $count of ${azkar.duas.size}" },
+        ) { CountRing(count, azkar.duas.size) }
     }
     for (dhikr in Dhikr.daily) WeekCard(dhikr.title, "${dhikr.target} times", dhikr.opening, days) { daysBack, place ->
         val isOn = state.history.isTicked(dhikr, date(daysBack))
@@ -313,11 +326,11 @@ private fun WeekDay(name: String, isToday: Boolean, modifier: Modifier, mark: @C
     mark()
 }
 
-/** How many of the day's five salah were followed by the tasbeeh: a ring, and a full tick once all are. */
+/** How many of the day's five salah were followed by the tasbeeh, or how many azkar were said: a ring, and a full tick once all are. */
 @Composable
-private fun SalahRing(count: Int) {
-    if (count == 0 || count == 5) return TickCircle(count == 5, 28.dp)
-    ProgressRing(count / 5f, Daura.colors.green, Modifier.size(28.dp), width = 4.dp) {
+private fun CountRing(count: Int, all: Int) {
+    if (count == 0 || count == all) return TickCircle(count == all, 28.dp)
+    ProgressRing(count / all.toFloat(), Daura.colors.green, Modifier.size(28.dp), width = 4.dp) {
         // It has to fit in the ring, whatever the text size.
         val size = with(LocalDensity.current) { 12.dp.toSp() }
         Text("$count", fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold, color = Daura.colors.ink)
@@ -327,11 +340,11 @@ private fun SalahRing(count: Int) {
 // Parts
 
 /** One node with its own words. Unlike `clearAndSetSemantics`, it keeps the tick and the tap of the `toggleable` before it. */
-private fun Modifier.spoken(name: String, state: String) = semantics(mergeDescendants = true) { contentDescription = name; stateDescription = state }
+internal fun Modifier.spoken(name: String, state: String) = semantics(mergeDescendants = true) { contentDescription = name; stateDescription = state }
 
 /** A round tick: filled when it is on. */
 @Composable
-private fun TickCircle(isOn: Boolean, size: Dp, fill: Color = Daura.colors.green, mark: Color = Daura.colors.card, outline: Color = Daura.colors.muted.copy(alpha = 0.7f)) {
+internal fun TickCircle(isOn: Boolean, size: Dp, fill: Color = Daura.colors.green, mark: Color = Daura.colors.card, outline: Color = Daura.colors.muted.copy(alpha = 0.7f)) {
     val color by animateColorAsState(if (isOn) fill else fill.copy(alpha = 0f), label = "tick")
     Box(Modifier.size(size).background(color, CircleShape).then(if (isOn) Modifier else Modifier.border(2.dp, outline, CircleShape)), Alignment.Center) {
         if (isOn) Icon(Icons.Rounded.Check, null, Modifier.size(size * 0.62f), tint = mark)
@@ -339,7 +352,7 @@ private fun TickCircle(isOn: Boolean, size: Dp, fill: Color = Daura.colors.green
 }
 
 @Composable
-private fun Name(title: String, detail: String) = Column {
+internal fun Name(title: String, detail: String) = Column {
     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Daura.colors.ink)
     Text(detail, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
 }

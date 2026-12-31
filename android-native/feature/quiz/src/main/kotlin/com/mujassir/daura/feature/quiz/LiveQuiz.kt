@@ -48,9 +48,9 @@ data class LiveState(
 /** A question and what was answered. Whether that was right is not known before the results. */
 data class LiveQuestion(
     val index: Int, val total: Int, val text: QuizText, /** In this phone's own order. */ val options: List<QuizOption>, val opensAt: Long, val closesAt: Long,
-    /** The first tap, which is final. */
+    /** The last tap. Another one changes it until the time is up. */
     val choice: String? = null,
-    /** The server has it. */
+    /** The server has it, and not only the one before a change. */
     val isSent: Boolean = false,
     /** The server did not take it any more. */
     val isLate: Boolean = false,
@@ -104,17 +104,17 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
 
     override fun onForeground() { poke.trySend(Unit) }
 
-    /** The first tap counts; every other is ignored. */
+    /** The last tap counts, until the time is up. The same one again is ignored. */
     fun choose(index: Int, option: String) {
-        var isFirst = false
+        var isNew = false
         _state.update { now ->
             val question = now.question
-            isFirst = now.stage == LiveState.Stage.Question && question?.index == index && question.choice == null && !question.isClosed && clock.now() < question.closesAt && question.options.any { it.id == option }
-            if (isFirst) now.copy(question = question!!.copy(choice = option)) else now
+            isNew = now.stage == LiveState.Stage.Question && question?.index == index && question.choice != option && !question.isLate && !question.isClosed && clock.now() < question.closesAt && question.options.any { it.id == option }
+            if (isNew) now.copy(question = question!!.copy(choice = option, isSent = false)) else now
         }
-        if (isFirst) tapped.trySend(Unit)
+        if (isNew) tapped.trySend(Unit)
     }
-    /** The answer the server has not confirmed yet. It keeps the first one it got, so saying it again does no harm. */
+    /** The answer the server has not confirmed yet. It counts the same one once, so saying it again does no harm. */
     private fun answer(to: WebSocket) {
         val question = _state.value.question?.takeIf { !it.isSent && !it.isLate && !it.isClosed } ?: return
         to.send(DauraJson.encodeToString(AnswerRequest("answer", question.index, question.choice ?: return)))
@@ -231,7 +231,10 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
                 // It opens on time also when the connection is slow or gone by then.
                 coming = scope.launch { delay(message.question.opensAt - clock.now()); ask(round, message.question, isAhead = true) }
             }
-            is LiveMessage.Accepted -> change(message.index) { it.copy(choice = message.choice, isSent = true, isLate = false) }
+            is LiveMessage.Accepted -> change(message.index) {
+                // While the question is open, another choice than the last tap is what the server had before the change: that goes on being sent.
+                if (!it.isClosed && it.choice != null && it.choice != message.choice) it.copy(isSent = false) else it.copy(choice = message.choice, isSent = true, isLate = false)
+            }
             is LiveMessage.Late -> change(message.index) {
                 // Too early by the server's clock, and not used up: it goes out again.
                 if (it.isAhead && clock.now() < it.closesAt) it else it.copy(isLate = true)
@@ -258,14 +261,14 @@ class LiveQuiz @Inject constructor(private val api: QuizApi, private val quiz: Q
             var before = shown?.takeIf { it.index == message.index }
             // The server was held up, and opens it later than it said. What it did not take can be answered again.
             if (before != null && message.closesAt > before.closesAt && clock.now() < message.closesAt) before = before.copy(choice = before.choice.takeIf { _ -> !before!!.isLate }, isLate = false, isClosed = false)
-            // Tapped while the connection was away or the question was only here, and the server may not have it yet.
-            val waiting = before?.choice.takeIf { message.yourChoice == null && before?.isLate != true && before?.isClosed != true }
+            // Tapped or changed while the connection was away or the question was only here, and the server may not have it yet.
+            val waiting = before?.choice.takeIf { (message.yourChoice == null || before?.isSent != true) && before?.isLate != true && before?.isClosed != true }
             isWaiting = waiting != null && before?.isAhead == true && !before.isSent
             now.copy(
                 stage = LiveState.Stage.Question, total = message.total,
                 question = LiveQuestion(
                     message.index, message.total, message.text, options, message.opensAt, message.closesAt,
-                    choice = message.yourChoice ?: waiting, isSent = message.yourChoice != null || waiting != null && before?.isSent == true,
+                    choice = waiting ?: message.yourChoice, isSent = if (waiting == null) message.yourChoice != null else waiting == message.yourChoice || before?.isSent == true,
                     isLate = before?.isLate == true && message.yourChoice == null, isClosed = before?.isClosed == true, isAhead = isAhead,
                 ),
             )

@@ -69,7 +69,7 @@ struct QuizDemo: Equatable {
         }
     }
 
-    /// The first tap on an open question is final, as in a round.
+    /// The last tap on an open question counts, as in a round.
     mutating func tap(_ option: String, now: Int64) {
         pass(now: now)
         guard play.tap(option, now: now), let index = play.question?.index else { return }

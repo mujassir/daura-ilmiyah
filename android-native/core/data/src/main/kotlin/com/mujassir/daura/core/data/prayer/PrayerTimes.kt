@@ -96,6 +96,18 @@ object UmmAlQura : PrayerMethod {
         }
     }
 
+    /** Where the sun stands in the sky. The air bends its light a little near the horizon, which is left out. */
+    fun sun(latitude: Double, longitude: Double, now: Instant): SunPlace {
+        val days = now.toEpochMilli() / 86_400_000.0
+        val sun = Sun(days + 2440587.5)
+        // How far the earth has turned since the sun was due south or north.
+        val turned = rad(((days - floor(days)) * 24 + longitude / 15 - sun.noon) * 15)
+        val from = rad(latitude)
+        val up = sin(from) * sin(sun.declination) + cos(from) * cos(sun.declination) * cos(turned)
+        val north = cos(from) * sin(sun.declination) - sin(from) * cos(sun.declination) * cos(turned)
+        return SunPlace(fixAngle(deg(atan2(-cos(sun.declination) * sin(turned), north))), deg(asin(up.coerceIn(-1.0, 1.0))))
+    }
+
     private fun julian(day: LocalDate): Double {
         val early = day.monthValue <= 2
         val y = if (early) day.year - 1 else day.year
@@ -109,6 +121,12 @@ object UmmAlQura : PrayerMethod {
     private fun deg(radians: Double) = radians * 180 / Math.PI
     private fun fixAngle(a: Double) = (a % 360).let { if (it < 0) it + 360 else it }
     private fun fixHour(a: Double) = (a % 24).let { if (it < 0) it + 24 else it }
+}
+
+/** [azimuth]: degrees clockwise from true north. [altitude]: degrees above the horizon, below 0 at night. */
+data class SunPlace(val azimuth: Double, val altitude: Double) {
+    /** High overhead it shows no direction, and at night there is none. */
+    val showsTheWay get() = altitude > 0 && altitude < 75
 }
 
 /** The time that is now, from Fajr, sunrise and the four others, and the one that comes next. */

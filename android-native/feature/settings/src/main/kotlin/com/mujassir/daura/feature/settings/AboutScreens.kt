@@ -105,7 +105,7 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
         News("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", Icons.Rounded.PictureAsPdf, Tints.red),
         News("Find Ayah", "Select words of the Qur’an in another app, or read them off a page with Google Lens, then choose Share and Find Ayah. Daura opens the ayah, or lists the places when the words are in more than one.", Icons.Rounded.TravelExplore, Tints.blue),
         News("Shortcuts on the app icon", "Press and hold Daura’s icon for Continue Reading, Prayer Times and Prayer Tracker.", Icons.Rounded.GridView, Tints.teal),
-        News("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this device until you join, and you can delete the enrollment at any time.", Icons.Rounded.PersonAdd, Tints.blue),
+        News("Enroll with name only", "Give just your name and the quiz language, and set reminders. You can delete the enrollment at any time.", Icons.Rounded.PersonAdd, Tints.blue),
         News("Practise as any speaker", "In Learn Arabic, a dialogue between men only or women only can now be practised as one of its speakers by name, or with a partner, Side by Side or Face to Face.", Icons.Rounded.Group, Tints.indigo),
         News("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", Icons.Rounded.AutoAwesome, Tints.teal),
     )

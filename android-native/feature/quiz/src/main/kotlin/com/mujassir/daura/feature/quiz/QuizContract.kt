@@ -9,7 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 
-// What the quiz server and the app say to each other (`web-admin/API.md`, version 13). Times are the server's, in
+// What the quiz server and the app say to each other (`web-admin/API.md`, version 14). Times are the server's, in
 // milliseconds since 1970. Fields and messages this version does not know are ignored.
 
 @Serializable
@@ -93,6 +93,8 @@ internal fun QuizNext.isApproving(id: String, now: Long) = approval(id)?.let { n
 @Serializable internal data class RegisterRequest(
     val roundId: String, val name: String? = null, val email: String? = null, val code: String? = null, val device: String? = null, val platform: String? = null, val cancel: Boolean? = null,
 )
+/** Enrolled with a name only; with [cancel], taken back. */
+@Serializable internal data class NamedRequest(val roundId: String, val device: String, val name: String? = null, val platform: String? = null, val cancel: Boolean? = null)
 @Serializable internal data class RegisterAnswer(val token: String? = null, val me: QuizMe? = null)
 @Serializable internal data class ReportRequest(val roundId: String, val name: String, val device: String)
 

@@ -962,7 +962,7 @@ private struct QuizNameOnlyCard: View {
                         }
                         Button("Keep it", role: .cancel) {}
                     } message: {
-                        Text((store.hasToken ? "Your enrollment and reminders for this quiz are removed. Your confirmed email stays." : "Your name and your reminders for this quiz are removed from this \(Device.name).")
+                        Text((store.hasToken ? "Your enrollment and reminders for this quiz are removed. Your confirmed email stays." : "Your name and your reminders for this quiz are removed from this \(Device.name) and from Daura.")
                             + " This cannot be undone. \(Self.calendar)")
                     }
             }
@@ -1158,7 +1158,7 @@ struct QuizRenameView: View {
 
 // MARK: - Enrolling with a name only
 
-/// The name and the quiz language of someone who just plays, and then the reminders. Nothing is sent until they join.
+/// The name and the quiz language of someone who just plays, and then the reminders.
 struct QuizNameOnlyView: View {
     var round: QuizTarget
     @Binding var path: [QuizStep]
@@ -1167,25 +1167,33 @@ struct QuizNameOnlyView: View {
     @State private var store = QuizStore.shared
     /// Enrolled before: this page only changes the name or the language.
     @State private var isChange = false
+    @State private var isBusy = false
+    @State private var error: String?
 
     var body: some View {
         @Bindable var draft = draft
         QuizPage(title: isChange ? "Change name" : "Enroll with name only") {
             QuizHeading(title: "Your name and language", text: "\(QuizDate.coming(round.startsAt)) your time.")
-            QuizNameCard(name: $draft.name, note: "First name or nickname only. Other players see it if you are in the top three.")
+            QuizNameCard(name: $draft.name, note: "First name or nickname only. Other players see it if you are in the top three.", error: error)
             QuizLanguageChoice(languages: round.languages).foregroundStyle(Palette.ink).card()
             VStack(alignment: .leading, spacing: 12) {
                 Text("You’re enrolling just to play").font(.headline).foregroundStyle(Palette.ink)
                 QuizPoint(text: "Every question, and your own report card")
                 QuizPoint(text: "You cannot win a place", isYes: false)
-                Text("Your name stays on this \(Device.name) until you join. Then your name and answers are sent to Daura.").font(.footnote).foregroundStyle(Palette.muted)
+                Text("Your name is sent to Daura now, so that the organisers see who is coming. Your answers are sent as you play.").font(.footnote).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .card()
         } foot: {
-            QuizButton(isChange ? "Save" : "Continue") {
-                store.enroll(name: draft.trimmedName, for: round)
-                if isChange { dismiss() } else { path.append(.reminders(round, number: nil)) }
+            QuizButton(isChange ? "Save" : "Continue", isBusy: isBusy) {
+                Task {
+                    (isBusy, error) = (true, nil)
+                    do {
+                        try await store.enroll(name: draft.trimmedName, for: round)
+                        if isChange { dismiss() } else { path.append(.reminders(round, number: nil)) }
+                    } catch { self.error = error.localizedDescription }
+                    isBusy = false
+                }
             }
             .disabled(!QuizName.isPossible(draft.name))
         }

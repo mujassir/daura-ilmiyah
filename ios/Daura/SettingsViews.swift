@@ -305,6 +305,14 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.12") {
+                whatsNew("A new Qibla", "The dial is a map of the world that turns with your \(Device.name), and a prayer mat points to the Kaaba. The screen turns green when you face it. By day, check the compass with the sun.", "location.north.line.fill", Palette.green)
+                whatsNew("Morning and evening azkar", "Tick off the duas of the morning and the evening each day, in Tasbeeh and in Duas.", "sun.horizon.fill", Palette.gold)
+            }
+            Section("Version 1.1.11") {
+                whatsNew("Join the quiz late", "Daura Live Quiz has started without you? Join until the last question opens. You start at the next question, and your score is out of the questions you play.", "trophy.fill", Palette.gold)
+                whatsNew("See how far the quiz is", "While a quiz is on, its card in Learn Salah shows which question is on and how many are left.", "hourglass", Palette.green)
+            }
             Section("Version 1.1.10") {
                 whatsNew("Tick off your tasbeeh", "The Tasbeeh screen has ticks in place of the counter: one after each salah, for the 33, 33 and 34, and one for each dhikr said 100 times a day.", "circle.hexagonpath.fill", .brown)
                 whatsNew("Day and Week", "See one day, or seven days at a glance, and go back two weeks. On Today and on the Prayer screen.", "calendar", Palette.green)
@@ -317,7 +325,7 @@ struct WhatsNewView: View {
                 whatsNew("Your quiz report", "After the quiz, see every answer with a link to its lesson, and share your report as a PDF.", "doc.richtext.fill", .red)
                 whatsNew("Scan a Page", "Point the camera at a page of the Qur’an and Daura opens the ayah it reads. On the Qur’an tab. Find Ayah in the share sheet does the same for text you share.", "text.viewfinder", .blue)
                 whatsNew("Ask Siri", "Ask for the next prayer or today’s times, mark a prayer, play a surah, read on, or hear the verse or hadith of the day. In Shortcuts and Spotlight too.", "waveform.circle.fill", .purple)
-                whatsNew("Enroll with name only", "Give just your name and the quiz language, and set reminders. They stay on this \(Device.name) until you join, and you can delete the enrollment at any time.", "person.crop.circle.badge.plus", .blue)
+                whatsNew("Enroll with name only", "Give just your name and the quiz language, and set reminders. You can delete the enrollment at any time.", "person.crop.circle.badge.plus", .blue)
                 whatsNew("Bug fixes and improvements", "Between questions the quiz now tells you that your answer is in, or that you missed it, and that the next one is loading. A quiz still to come says Today or Tomorrow.", "sparkles", .teal)
             }
             Section("Version 1.1.8") {

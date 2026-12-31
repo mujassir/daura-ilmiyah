@@ -7,7 +7,8 @@ and before saying that work is done.
 ## During the quiz
 1. Every question shows a timer: a bar and the seconds left, from `opensAt` and `closesAt`.
 2. The question stays for the full answer time set by the admin, whenever the player answers. The screen stays the same after
-   an answer: the choice is marked "Your answer" in a neutral colour, with "Answer sent", and the timer runs on to 0.
+   an answer: the choice is marked "Your answer" in a neutral colour, with "Answer sent", and the timer runs on to 0. Until then
+   the answer can be changed (point 72).
 3. No answer in time is a missed question, 0 points.
 4. The next question always comes 2 seconds after the timer reaches 0 (10 seconds: at 12), for everyone together. This is not
    a setting. The line in the pause is "Next question", with no number. "Time is up" shows if nothing was chosen. After the
@@ -225,8 +226,8 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     lists the chosen questions, and after the quiz the drawn ones (point 60). The buttons of each quiz in the list are icons with a
     tooltip, and with their names on a phone. (Asked by the user on 30 December.)
 66. In the admin's list of quizzes, Enrolled and Played are written as 10 (2 + 8): the total, then in green those in the prize pool
-    (approved) and in amber the others. If one of the two is 0, only the total stands there, in the color of the other. Someone enrolled with a name only is not in Enrolled, as the service does not know of them
-    (point 54), but is in Played. After 30 days only the total of Played is left. (Asked by the user on 30 December.)
+    (approved) and in amber the others. If one of the two is 0, only the total stands there, in the color of the other. Someone enrolled with a name only was not in Enrolled, but is since
+    point 70. After 30 days only the total of Played is left. (Asked by the user on 30 December.)
 67. A quiz's page has a Live tab from when joining opens, and an open page turns to it by itself. It shows four screens, one after the
     other: joining, a question that is open, the pause after it, and the end. The result of the last question also stays under the next
     one, as the pause is too short to read it. Points and places change when a question closes. It never shows the words of a question
@@ -247,6 +248,22 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     - Places kept for enrolled players are free from the start on.
     - In the Live tab of the admin (point 67) every share is of those who got the question, and the question that is on says how many joined
       during it.
+
+69. Admins see who enrolled with a name only, before the quiz: the Players page lists them under the enrolled players, without a button, as
+    there is nothing to approve. This changes point 54: the name is sent when someone enrolls with it, and removed when they delete the
+    enrollment, or 30 days after the quiz. The page in the apps says so. Those who enrolled with an older app show only once they join: their
+    name was promised to stay on the phone, so an update does not send it. (Asked by the user on
+    30 December.)
+70. Enrolled in the admin page counts those who enrolled with a name only too, everywhere: the next quiz, the lists of quizzes, a quiz's page
+    and its Players tab. This changes point 66. On the next quiz and in the lists, "7 by email, 3 with name only" stands under the number when
+    there are any; the lists show them in amber, out of the prize pool. Someone who enrolled both ways on one phone counts once, as by email.
+    They hold no place in the quiz, and who can win is as before. (Asked by the user on 31 December.)
+71. A quiz's title may have 35 characters, before 30. The bar at the top of the apps' quiz pages cuts a long one short with "…"; the quiz
+    card and the results wrap it. (Asked by the user on 31 December.)
+72. A player can change their answer as often as they like until the timer reaches 0. Then the last choice is locked, and the next
+    question comes after the same 2 seconds. This replaces "the first tap is final". (Asked by the user on 31 December.) The time that
+    separates equal scores is that of the last change, so that a quick guess corrected later wins nothing over someone who thought first.
+    Tapping the same answer again does not change its time.
 
 ## Local test servers
 26. iOS uses port 8791 and Android 8792, each with its own state. Port 8787 belongs to an unrelated Docker container. Port 3300 is the service in

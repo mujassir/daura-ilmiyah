@@ -50,8 +50,10 @@ data class QuizState(
     val token: String? = null,
     /** The name used last. */
     val name: String = "",
-    /** The quizzes someone enrolled for with a name only, and that name, by id. Only on this phone: the server learns the name when they join. */
+    /** The quizzes someone enrolled for with a name only, and that name, by id. */
     val named: Map<String, String> = emptyMap(),
+    /** What the server still has to hear of them, by id: the name, or nothing for one that was deleted. */
+    val unsent: Map<String, String> = emptyMap(),
     /** The round joined last, and the key to come back to it and to see its results. */
     val joined: String? = null, val key: String? = null,
     /** The server's last answer. null: it was never reached. */
@@ -94,6 +96,8 @@ class Quiz @Inject constructor(
 
     private val loaded = CompletableDeferred<Unit>()
     private val lock = Mutex()
+    /** One word about [QuizState.named] after the other, so that an earlier one never arrives after a later one. */
+    private val telling = Mutex()
     private var following: Job? = null
     private val registrations = MutableStateFlow(0)
     /** Goes up with every registration and cancellation: an answer asked for before one knows nothing of it. */
@@ -156,6 +160,7 @@ class Quiz @Inject constructor(
             }
         }
         reminders.follow(now.next)
+        sendUnsent()
     }
 
     suspend fun sendCode(email: String) { load(); api.sendCode(email.trim(), now.device) }
@@ -188,8 +193,9 @@ class Quiz @Inject constructor(
     suspend fun delete() {
         now.token?.let { token -> try { api.delete(token) } catch (error: QuizError) { if (!error.isUnknownPlayer) throw error } }
         forget()
-        lock.withLock { keep { it.copy(name = "", named = emptyMap()) } }
+        lock.withLock { keep { it.copy(name = "", named = emptyMap(), unsent = it.unsent + it.named.mapValues { "" }) } }
         reminders.clear()
+        sendUnsent()
     }
 
     private suspend fun <T> known(work: suspend (String) -> T): T = try {
@@ -213,23 +219,42 @@ class Quiz @Inject constructor(
 
     suspend fun report(round: String, name: String) = api.report(round, name, now.device)
 
-    /** Enrolls with a name only, to just play. Nothing is sent: the name waits here for the join page. Those of quizzes that are over are not kept. */
+    /** Enrolls with a name only, to just play. Fails only for a name the server refuses; without a connection it hears of it later. Those of quizzes that are over are not kept. */
     suspend fun enroll(round: String, name: String) {
         load()
-        lock.withLock { keep { state -> state.copy(name = name.trim(), named = state.named.filterKeys { it == state.next?.round?.id || it == state.next?.following?.id } + (round to name.trim())) } }
+        telling.withLock {
+            val isLeft = try { api.named(NamedRequest(round, now.device, name.trim(), PLATFORM)); false } catch (error: QuizError) { if (error.code == "bad_name") throw error; error.isPassing }
+            lock.withLock {
+                keep { state ->
+                    state.copy(
+                        name = name.trim(), named = state.named.filterKeys { it == state.next?.round?.id || it == state.next?.following?.id } + (round to name.trim()),
+                        unsent = if (isLeft) state.unsent + (round to name.trim()) else state.unsent - round,
+                    )
+                }
+            }
+        }
     }
 
-    /** Takes back an enrollment with a name only, and its reminders. The service was never told of it. */
+    /** Takes back an enrollment with a name only, and its reminders. */
     suspend fun deleteNamed(round: String) {
         load()
         lock.withLock {
             keep { state ->
                 val named = state.named.filterKeys { it != round && (it == state.next?.round?.id || it == state.next?.following?.id) }
                 // The name stays only where it is also that of a confirmed email, or of the other quiz.
-                state.copy(name = if (state.token == null && named.isEmpty()) "" else state.name, named = named)
+                state.copy(name = if (state.token == null && named.isEmpty()) "" else state.name, named = named, unsent = state.unsent + (round to ""))
             }
         }
         reminders.clear(round)
+        sendUnsent()
+    }
+
+    private suspend fun sendUnsent() = telling.withLock {
+        for ((round, name) in now.unsent) {
+            try { api.named(if (name.isEmpty()) NamedRequest(round, now.device, cancel = true) else NamedRequest(round, now.device, name, PLATFORM)) } catch (error: QuizError) { if (error.isPassing) continue }
+            // Deleted meanwhile, that is still to be said.
+            lock.withLock { keep { if (it.unsent[round] == name) it.copy(unsent = it.unsent - round) else it } }
+        }
     }
 
     // For the live round.

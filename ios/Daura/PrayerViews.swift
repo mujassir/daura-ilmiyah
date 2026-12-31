@@ -242,7 +242,7 @@ struct QiblaView: View {
     @StateObject private var compass = Compass()
 
     var body: some View {
-        VStack(spacing: 24) {
+        Group {
             if let error = model.locationError, model.location == nil {
                 ContentUnavailableView {
                     Label("Location needed", systemImage: "location.slash")
@@ -252,50 +252,13 @@ struct QiblaView: View {
                     Button("Try Again") { model.locate(asked: true) }.buttonStyle(.borderedProminent)
                     if model.locationDenied { OpenSettingsButton() }
                 }
+                .dauraScreen()
             } else if let location = model.location {
-                let bearing = Geo.qibla(lat: location.coordinate.latitude, lng: location.coordinate.longitude)
-                let heading = compass.heading
-                let turn = ((bearing - heading + 540).truncatingRemainder(dividingBy: 360)) - 180
-                let aligned = abs(turn) < 5
-
-                Spacer()
-                QiblaDial(bearing: bearing, heading: heading, aligned: aligned)
-                    .frame(width: 300, height: 300)
-                    .sensoryFeedback(.success, trigger: aligned) { _, new in new }
-
-                VStack(spacing: 6) {
-                    Text(aligned ? "You are facing the Qibla" : (turn > 0 ? "Turn right" : "Turn left"))
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(aligned ? Palette.green : Palette.ink)
-                        .contentTransition(.opacity)
-                        .animation(.default, value: aligned)
-                    if !aligned {
-                        Text("\(Int(abs(turn).rounded()))° \(turn > 0 ? "to the right" : "to the left")")
-                            .font(.headline.monospacedDigit())
-                            .foregroundStyle(Palette.muted)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                Spacer()
-
-                HStack(spacing: 0) {
-                    stat("Qibla", String(format: "%.0f°", bearing))
-                    Divider().frame(height: 36)
-                    stat("Heading", String(format: "%.0f°", heading))
-                    Divider().frame(height: 36)
-                    stat("Kaaba", String(format: "%.0f km", Geo.distanceKm(location.coordinate.latitude, location.coordinate.longitude, Geo.kaaba.lat, Geo.kaaba.lng)))
-                }
-                .card(padding: 14)
-                Text("Hold your \(Device.name) flat, away from metal and magnets.")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.muted)
+                QiblaCompass(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, compass: compass)
             } else {
-                LoadingState(text: "Finding your location…")
+                LoadingState(text: "Finding your location…").dauraScreen()
             }
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .dauraScreen()
         .navigationTitle("Qibla")
         .locationFailedAlert()
         .navigationBarTitleDisplayMode(.inline)
@@ -305,91 +268,256 @@ struct QiblaView: View {
         }
         .onDisappear { compass.stop() }
     }
+}
 
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Palette.ink)
-            Text(title).font(.caption).foregroundStyle(Palette.muted)
+/// The dial and its words, once the place is known. When the phone points to the Qibla the whole screen is green, in the
+/// light look too.
+private struct QiblaCompass: View {
+    var latitude: Double
+    var longitude: Double
+    @ObservedObject var compass: Compass
+    @State private var map: QiblaMap?
+    /// The heading, going on past 360 and below 0, so that the dial takes the short way round.
+    @State private var shown = 0.0
+    @State private var aligned = false
+    @ScaledMetric private var sunSize = 44.0
+
+    /// An approximate place can be a few kilometres off, which turns the Qibla when the Kaaba is this near.
+    private static let near = 40.0
+
+    private var bearing: Double { Geo.qibla(lat: latitude, lng: longitude) }
+    private var distance: Double { Geo.distanceKm(latitude, longitude, Geo.kaaba.lat, Geo.kaaba.lng) }
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let sun = PrayerCalculator.sunPlace(latitude: latitude, longitude: longitude, at: context.date)
+            GeometryReader { room in
+                // On a phone on its side the dial still fits on the screen.
+                let side = min(room.size.width, 520, max(room.size.height * 0.62, 260))
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Spacer(minLength: 0)
+                        words.padding(.horizontal, 20)
+                        Spacer(minLength: 0)
+                        QiblaDial(heading: compass.isMissing ? 0 : shown, hasCompass: !compass.isMissing, bearing: bearing, aligned: aligned, map: map, sun: sun.showsTheWay ? sun.azimuth : nil)
+                            .frame(width: side, height: side)
+                        Spacer(minLength: 0)
+                        VStack(spacing: 14) {
+                            if sun.showsTheWay { sunCheck(Geo.sunWords(qibla: bearing, sun: sun)) }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("Qibla \(Int(bearing.rounded()))° from north")
+                                Spacer(minLength: 12)
+                                Text("Kaaba \(Int(distance.rounded()).formatted()) km").multilineTextAlignment(.trailing)
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(muted)
+                            hints
+                        }
+                        .padding(.horizontal, 20)
+                        .frame(maxWidth: 560)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, minHeight: room.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
         }
-        .frame(maxWidth: .infinity)
+        .modifier(QiblaGround(aligned: aligned))
+        .animation(.easeInOut(duration: 0.3), value: aligned)
+        .sensoryFeedback(.success, trigger: aligned) { _, new in new }
+        .onChange(of: compass.heading, initial: true) { _, heading in
+            guard let heading else { return }
+            let step = Geo.turn(to: heading, from: shown)
+            withAnimation(.smooth(duration: 0.25)) { shown += step }
+            align()
+        }
+        .onChange(of: bearing) { align() }
+        .task(id: [latitude, longitude]) {
+            let (latitude, longitude) = (latitude, longitude)
+            map = await Task.detached { QiblaMap(land: QiblaMap.land, latitude: latitude, longitude: longitude) }.value
+        }
+    }
+
+    private var turn: Double { Geo.turn(to: bearing, from: compass.heading ?? 0) }
+    private var muted: Color { aligned ? QiblaColors.mutedOnGreen : Palette.muted }
+
+    /// It stays aligned a little longer than it takes to become so, or it would flicker at the edge.
+    private func align() {
+        guard compass.heading != nil else { return }
+        aligned = abs(turn) < (aligned ? 7 : 5)
+    }
+
+    /// VoiceOver hears a change of side and the Qibla being met, not every degree.
+    @ViewBuilder private var words: some View {
+        let degrees = Int(abs(turn).rounded()), side = turn > 0 ? "Turn right" : "Turn left"
+        VStack(spacing: 4) {
+            if compass.isMissing {
+                Text("\(Int(bearing.rounded()))° \(Qibla.compass(bearing))").font(.title.weight(.bold)).foregroundStyle(Palette.ink)
+                Text("This \(Device.name) has no compass. The Qibla is \(Int(bearing.rounded()))° clockwise from true north, as drawn below.")
+                    .font(.body).foregroundStyle(muted)
+            } else if compass.heading != nil {
+                Text(aligned ? "You are facing the Qibla" : "\(side) \(degrees)°")
+                    .font(.title.weight(.bold).monospacedDigit())
+                    .foregroundStyle(aligned ? .white : Palette.ink)
+                    .accessibilityLabel(aligned ? "You are facing the Qibla" : side)
+                Text(aligned ? "Lay your mat along the \(Device.name)" : "until the prayer mat points straight up")
+                    .font(.body)
+                    .foregroundStyle(muted)
+                    .accessibilityLabel(aligned ? "Lay your mat along the \(Device.name)" : "\(degrees) degrees, until the prayer mat points straight up")
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: aligned) { _, new in if new { AccessibilityNotification.Announcement("You are facing the Qibla").post() } }
+    }
+
+    private func sunCheck(_ words: String) -> some View {
+        HStack(spacing: 14) {
+            Image("QiblaSun").resizable().scaledToFit().frame(width: sunSize, height: sunSize).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Check with the sun").font(.headline).foregroundStyle(aligned ? .white : Palette.ink)
+                Text("When you face the Qibla now, the sun is \(words).").font(.subheadline).foregroundStyle(muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(aligned ? QiblaColors.cardOnGreen : Palette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var hints: some View {
+        Group {
+            if distance < Self.near {
+                Text("You are close to the Kaaba, and Daura knows only roughly where you are. Follow the signs and the rows of the mosque here.")
+                    .foregroundStyle(aligned ? Palette.goldOnGreen : Palette.goldDeep)
+            }
+            if !compass.isMissing {
+                Text("Hold your \(Device.name) flat, away from metal and magnets.").foregroundStyle(muted)
+            }
+        }
+        .font(.footnote)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// A small Kaaba: a black block with a gold band. On the dark card it has a light edge, or it could not be seen.
-private struct KaabaGlyph: View {
-    var highlighted: Bool
-    private static let edge = Palette.adaptive(light: .clear, dark: UIColor(white: 0.92, alpha: 1))
+/// The colour of the whole screen, with the bar at the top.
+private struct QiblaGround: ViewModifier {
+    var aligned: Bool
 
-    var body: some View {
-        RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(Palette.adaptive(light: UIColor(white: 0.1, alpha: 1), dark: .black))
-            .frame(width: 26, height: 26)
-            .overlay(alignment: .top) {
-                Rectangle().fill(Palette.gold).frame(height: 4).padding(.top, 6)
-            }
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Self.edge, lineWidth: 1.5))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(highlighted ? Palette.green : .clear, lineWidth: 2)
-                    .padding(-3)
-            )
+    func body(content: Content) -> some View {
+        let ground = aligned ? Palette.greenDeep : Palette.canvas
+        content
+            .background(ground.ignoresSafeArea())
+            .toolbarBackground(ground, for: .navigationBar)
+            .toolbarBackgroundVisibility(aligned ? .visible : .automatic, for: .navigationBar)
+            .toolbarColorScheme(aligned ? .dark : nil, for: .navigationBar)
     }
 }
 
-/// A compass card that turns with the phone. North and the Kaaba sit on the card; the arrow at the top is where the phone points.
-private struct QiblaDial: View {
-    let bearing: Double
-    let heading: Double
-    let aligned: Bool
+/// The sea, the land, the line to the Kaaba, the ring and the letters.
+private struct QiblaColors {
+    var sea, land, way, ring, ink, north: Color
+
+    static let usual = QiblaColors(
+        sea: adaptive(0xD5E8EF, 0x16303A), land: adaptive(0xA9C79C, 0x3C5F49), way: adaptive(0x8A5A00, 0xFFD98A),
+        ring: adaptive(0x2B2F33, 0x8E9297), ink: adaptive(0x3A4046, 0xE6EBE7), north: adaptive(0xA31D12, 0xFFB3A8))
+    static let aligned = QiblaColors(
+        sea: adaptive(0x184733), land: adaptive(0x35795A), way: adaptive(0xFFD98A), ring: adaptive(0xE4BF71), ink: adaptive(0xE6EBE7), north: adaptive(0xFFB3A8))
+    static let mutedOnGreen = adaptive(0xCFE0D5)
+    static let cardOnGreen = adaptive(0x1D5139)
+
+    private static func adaptive(_ light: Int, _ dark: Int? = nil) -> Color {
+        func color(_ hex: Int) -> UIColor {
+            UIColor(red: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        }
+        return Palette.adaptive(light: color(light), dark: color(dark ?? light))
+    }
+}
+
+/// The world around this place, turning with the phone, and on it the prayer mat that points to the Kaaba. The Kaaba and
+/// the sun are outside the ring, each in its true direction. The arrow at the top stays, and is where the phone points.
+/// All sizes are parts of a dial 390 wide. The Android app draws the same (QiblaScreen.kt).
+private struct QiblaDial: View, Animatable {
+    var heading: Double
+    var hasCompass: Bool
+    var bearing: Double
+    var aligned: Bool
+    var map: QiblaMap?
+    /// Its direction from north; nil when it shows no direction.
+    var sun: Double?
+
+    var animatableData: Double {
+        get { heading }
+        set { heading = newValue }
+    }
 
     var body: some View {
-        ZStack {
-            Circle().fill(Palette.card)
-                .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
-            Circle().strokeBorder(aligned ? Palette.green : Palette.line, lineWidth: aligned ? 4 : 1.5)
+        let colors = aligned ? QiblaColors.aligned : .usual
+        Canvas { context, size in
+            let unit = Double(min(size.width, size.height)) / 390, radius = 121 * unit
+            context.translateBy(x: size.width / 2, y: size.height / 2)
 
-            ZStack {
-                ForEach(0..<72) { tick in
-                    Rectangle()
-                        .fill(tick % 18 == 0 ? Palette.ink : Color.secondary.opacity(0.5))
-                        .frame(width: tick % 6 == 0 ? 2 : 1, height: tick % 6 == 0 ? 12 : 6)
-                        .offset(y: -132)
-                        .rotationEffect(.degrees(Double(tick) * 5))
-                }
-                ForEach(Array(["N", "E", "S", "W"].enumerated()), id: \.offset) { index, letter in
-                    Text(letter)
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(letter == "N" ? .red : .secondary)
-                        .rotationEffect(.degrees(-Double(index) * 90 + heading))
-                        .offset(y: -108)
-                        .rotationEffect(.degrees(Double(index) * 90))
-                }
-                // The Kaaba on the card, at the Qibla bearing.
-                VStack(spacing: 4) {
-                    KaabaGlyph(highlighted: aligned)
-                        .rotationEffect(.degrees(-bearing + heading))
-                    Rectangle()
-                        .fill(LinearGradient(colors: [(aligned ? Palette.green : Palette.gold), .clear], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 3, height: 44)
-                }
-                .offset(y: -42)
-                .rotationEffect(.degrees(bearing))
+            func circle(_ radius: Double, at center: CGPoint = .zero) -> Path {
+                Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
             }
-            .rotationEffect(.degrees(-heading))
+            /// A place on the turning dial, in units from the middle.
+            func spot(_ degrees: Double, _ distance: Double) -> CGPoint {
+                let angle = (degrees - heading) * .pi / 180
+                return CGPoint(x: sin(angle) * distance * unit, y: -cos(angle) * distance * unit)
+            }
+            func picture(_ name: String, _ width: Double, _ height: Double, at center: CGPoint, in context: GraphicsContext) {
+                context.draw(Image(name), in: CGRect(x: center.x - width * unit / 2, y: center.y - height * unit / 2, width: width * unit, height: height * unit))
+            }
 
-            // Where the phone points.
-            Image(systemName: "arrowtriangle.up.fill")
-                .font(.system(size: 18))
-                .foregroundStyle(aligned ? Palette.green : Palette.ink)
-                .offset(y: -162)
-            Circle().fill(Palette.ink).frame(width: 10, height: 10)
+            context.fill(circle(128 * unit), with: .color(colors.ring))
+            context.fill(circle(radius), with: .color(colors.sea))
+            if let map {
+                var world = context
+                world.clip(to: circle(radius))
+                world.rotate(by: .degrees(-heading))
+                world.scaleBy(x: radius, y: radius)
+                world.fill(map.path, with: .color(colors.land), style: FillStyle(eoFill: true))
+            }
+
+            var toKaaba = context
+            toKaaba.rotate(by: .degrees(bearing - heading))
+            toKaaba.stroke(Path { $0.move(to: .zero); $0.addLine(to: CGPoint(x: 0, y: -120 * unit)) }, with: .color(colors.way),
+                           style: StrokeStyle(lineWidth: 3 * unit, dash: [5 * unit, 4 * unit]))
+            if let map {
+                let makkah = CGPoint(x: 0, y: -map.kaaba * radius)
+                toKaaba.fill(circle(7 * unit, at: makkah), with: .color(colors.sea))
+                toKaaba.fill(circle(5 * unit, at: makkah), with: .color(colors.way))
+            }
+
+            for (index, letter) in ["N", "E", "S", "W"].enumerated() {
+                context.draw(Text(letter).font(.system(size: 16 * unit, weight: .bold)).foregroundStyle(index == 0 ? colors.north : colors.ink), at: spot(Double(index) * 90, 97))
+            }
+            picture("QiblaMat", 92 * 0.7, 148 * 0.7, at: .zero, in: toKaaba)
+            // Behind the Kaaba, where both are in the same direction.
+            if let sun { picture("QiblaSun", 46, 46, at: spot(sun, 154), in: context) }
+            picture("QiblaKaaba", 68, 68, at: spot(bearing, 162), in: context)
+
+            // Where the phone points. Without a compass there is none, and north is up.
+            if hasCompass { context.fill(Path {
+                $0.move(to: CGPoint(x: 0, y: -127 * unit))
+                $0.addLine(to: CGPoint(x: 12 * unit, y: -107 * unit))
+                $0.addLine(to: CGPoint(x: -12 * unit, y: -107 * unit))
+                $0.closeSubpath()
+            }, with: .color(colors.ring)) }
         }
+        // The words say all of this.
         .accessibilityHidden(true)
     }
 }
 
 final class Compass: NSObject, ObservableObject, CLLocationManagerDelegate {
-    @Published var heading: Double = 0
+    /// nil until the compass has said something.
+    @Published var heading: Double?
+    /// Some iPads have no compass.
+    let isMissing = !CLLocationManager.headingAvailable()
     private let manager = CLLocationManager()
 
     override init() {

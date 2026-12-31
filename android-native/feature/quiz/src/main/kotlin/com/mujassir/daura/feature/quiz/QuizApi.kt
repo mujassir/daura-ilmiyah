@@ -23,6 +23,8 @@ import okhttp3.Response
 /** Something the quiz server would not do. [message] is for people; [code] is to act on. */
 class QuizError(val status: Int, val code: String, message: String) : IOException(message) {
     val isOffline get() = code == OFFLINE
+    /** No fault of what was sent: it can work later. A server from before the question answers 404. */
+    val isPassing get() = isOffline || status == 404 || status == 429 || status >= 500
     /** The server does not know the player any more. */
     val isUnknownPlayer get() = code == "unauthorized"
 
@@ -44,6 +46,7 @@ class QuizApi @Inject constructor(private val http: OkHttpClient, address: QuizA
     suspend fun next(token: String?): QuizNext = decode<QuizNext>(text(request("GET", "v1/next", token))).also { clock.heard(it.serverTime) }
     suspend fun sendCode(email: String, device: String) { text(request("POST", "v1/code", null, body(CodeRequest(email, device)))) }
     internal suspend fun register(token: String?, what: RegisterRequest): RegisterAnswer = decode(text(request("POST", "v1/register", token, body(what))))
+    internal suspend fun named(what: NamedRequest) { text(request("POST", "v1/named", null, body(what))) }
     suspend fun delete(token: String) { text(request("DELETE", "v1/player", token)) }
     suspend fun results(round: String, key: String?): QuizResults = decode(text(request("GET", "v1/rounds/$round/results", key)))
     suspend fun report(round: String, name: String, device: String) { text(request("POST", "v1/report", null, body(ReportRequest(round, name, device)))) }

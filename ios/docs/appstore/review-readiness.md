@@ -138,3 +138,19 @@ Submitted for review from App Store Connect; the status read "Waiting for Review
 | Self Tazkiyah texts marked as a draft | 2.1 | **Risk**, as for 1.1.9, which was approved with it. |
 | Face ID usage description | 5.1.1 | **To fix in the next build.** Not in build 20: it still speaks only of the parent's part of the app; Self Tazkiyah's lock uses Face ID too. |
 | EU trader status | — | **To do (you).** App Store Connect still shows the Digital Services Act banner. |
+
+## Version 1.1.11 (22): submitted on 30 December 2026
+
+Submitted for review from App Store Connect. 1.1.10 (20) was live at the time. Release is automatic after approval, to all users at once.
+
+| Area | Guideline | Status |
+|---|---|---|
+| Build 1.1.11 (22) uploaded and attached | — | **Done.** |
+| What's New text | 2.3 | **Done.** In `metadata.md`. |
+| Review notes | 2.1 | **Done.** Late joining, and name-only enrollments that are now sent; in `review-notes.md`. |
+| Privacy policy | 5.1.1 | **Done.** It says that name-only enrollments are sent, and when they are deleted. |
+| App Privacy answers | 5.1.1 | OK, published. Name and Device ID were already declared. |
+| Description, keywords, screenshots | 2.3 | Carried over from 1.1.10; the screenshots were not looked at again. |
+| Screen recording attachment | 2.1 | None attached. Attach one if Apple asks. |
+| Self Tazkiyah texts marked as a draft | 2.1 | **Risk**, as for 1.1.9 and 1.1.10, which were approved with it. |
+| Face ID usage description | 5.1.1 | **To fix in the next build.** Not in build 22: it still speaks only of the parent's part of the app. |

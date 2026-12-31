@@ -25,7 +25,8 @@ struct TasbeehCard: View {
                 IconTile(symbol: "circle.hexagonpath.fill", tint: Palette.goldDeep, size: 56)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Tasbeeh").font(.headline).foregroundStyle(Palette.ink)
-                    Text(summary(salah: log.salahCount(by: person, on: day), daily: log.dailyCount(by: person, on: day)))
+                    Text(summary(salah: log.salahCount(by: person, on: day), daily: log.dailyCount(by: person, on: day),
+                                 azkar: Azkar.allCases.reduce(0) { $0 + log.azkarCount($1, by: person, on: day) }))
                         .font(.subheadline)
                         .foregroundStyle(Palette.muted)
                         .contentTransition(.numericText())
@@ -40,14 +41,16 @@ struct TasbeehCard: View {
         .accessibilityHint("Opens your tasbeeh")
     }
 
-    private func summary(salah: Int, daily: Int) -> String {
-        if salah + daily == 0 { return "Nothing ticked yet today" }
-        let first = "\(salah) of \(PrayerKind.daily.count) salah"
-        return daily == 0 ? first : "\(first) · \(daily) of \(Dhikr.daily.count) daily"
+    private func summary(salah: Int, daily: Int, azkar: Int) -> String {
+        if salah + daily + azkar == 0 { return "Nothing ticked yet today" }
+        var parts = ["\(salah) of \(PrayerKind.daily.count) salah"]
+        if daily > 0 { parts.append("\(daily) of \(Dhikr.daily.count) daily") }
+        if azkar > 0 { parts.append("\(azkar) azkar") }
+        return parts.joined(separator: " · ")
     }
 }
 
-/// Ticks for the tasbeeh after each salah and those said once a day: one day at a time, or a week at a glance.
+/// Ticks for the tasbeeh after each salah, the morning and evening azkar and those said once a day: one day at a time, or a week at a glance.
 struct TasbeehView: View {
     private enum Mode { case day, week }
 
@@ -105,12 +108,9 @@ struct TasbeehView: View {
             Text("Ticks count for yesterday, until Fajr").font(.footnote).foregroundStyle(Palette.muted)
         }
         AfterSalahCard(person: person, day: day) { daysBack > 0 || tracked.hasOpened($0, now: now) }
-        Text("Once a day")
-            .font(.headline)
-            .foregroundStyle(Palette.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 6)
-            .accessibilityAddTraits(.isHeader)
+        heading("Morning and evening")
+        AzkarCard(person: person, day: day)
+        heading("Once a day")
         VStack(spacing: 0) {
             ForEach(Dhikr.daily) { dhikr in
                 if dhikr != Dhikr.daily.first { Divider().overlay(Palette.line) }
@@ -119,6 +119,15 @@ struct TasbeehView: View {
         }
         .padding(.horizontal, 16)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .font(.headline)
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Week
@@ -137,11 +146,21 @@ struct TasbeehView: View {
                 daysBack = day.back
                 mode = .day
             } label: {
-                WeekDayLabel(day: day) { SalahRing(count: count) }
+                WeekDayLabel(day: day) { CountRing(count: count, all: PrayerKind.daily.count) }
             }
             .accessibilityLabel(day.spoken)
             .accessibilityValue("\(count) of \(PrayerKind.daily.count) salah")
             .accessibilityHint("Opens the day")
+        }
+        ForEach(Azkar.allCases) { azkar in
+            WeekCard(title: azkar.title, detail: "Tap a day to open them", days: days) { day in
+                let count = log.azkarCount(azkar, by: person, on: day.date)
+                NavigationLink { AzkarView(azkar: azkar, day: day.date) } label: {
+                    WeekDayLabel(day: day) { CountRing(count: count, all: azkar.duas.count) }
+                }
+                .accessibilityLabel("\(azkar.title), \(day.spoken)")
+                .accessibilityValue("\(count) of \(azkar.duas.count)")
+            }
         }
         ForEach(Dhikr.daily) { dhikr in
             WeekCard(title: dhikr.title, detail: "\(dhikr.target) times", arabic: dhikr.opening, days: days) { day in
@@ -190,7 +209,7 @@ private struct TasbeehDates: View {
 }
 
 /// A round tick: filled when it is on.
-private struct TickCircle: View {
+struct TickCircle: View {
     var isOn: Bool
     var size: CGFloat
     var fill = Palette.green
@@ -416,12 +435,12 @@ private struct WeekDayLabel<Mark: View>: View {
     }
 }
 
-/// How many of the day's five salah were followed by the tasbeeh: a ring, and a full tick once all are.
-private struct SalahRing: View {
+/// How many of the day's five salah were followed by the tasbeeh, or how many azkar were said: a ring, and a full tick once all are.
+private struct CountRing: View {
     var count: Int
+    var all: Int
 
     var body: some View {
-        let all = PrayerKind.daily.count
         if count == 0 || count == all {
             TickCircle(isOn: count == all, size: 28)
         } else {

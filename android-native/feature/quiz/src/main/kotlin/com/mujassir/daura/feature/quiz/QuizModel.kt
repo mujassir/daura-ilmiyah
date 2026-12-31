@@ -55,7 +55,7 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
         }
     }
 
-    /** Both are on this phone alone, so they never wait for what the server is asked. */
+    /** Both are done on this phone at once, and never wait for the server. */
     fun deleteNamed(round: String) { viewModelScope.launch { quiz.deleteNamed(round) } }
     fun deleteReminders(round: String) { viewModelScope.launch { reminders.clear(round) } }
 
