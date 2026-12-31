@@ -125,6 +125,7 @@ An ayah, a few in a row, or a dua from the Qur'an can also be a short video with
 - The nine photos (`SharePhoto.swift`, `Resources/share-photos`) are from Pexels; `photos.json` has the photographer and the page of each, and
   `tools/share_photos.py` cuts them. The shade over a photo is worked out from what is behind the text. The user's own photo is a small copy on the device.
 - The moving backgrounds of a video (`Resources/share-loops`) are drawn by our own code: `tools/share_loops.html` has the scenes and `tools/share_loops.mjs` makes the clips.
+  One comes with the app; the others are fetched from `content.mujassir.com/share-loops/` when they are chosen (`ShareClips`).
 - The reference and a hadith's grade are always on the card; the translator's name is not. The translation starts in the supporting language.
 - An ayah in the Madinah font needs the King Fahd Complex's spelling (`FlowingVerse.hafs`), fetched with the surah. The other spelling shows wrong signs in it.
 

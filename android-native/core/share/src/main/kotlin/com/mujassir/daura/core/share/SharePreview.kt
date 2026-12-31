@@ -299,9 +299,14 @@ private fun Person(title: String, name: String, avatar: @Composable () -> Unit, 
 @Composable
 private fun Notice(state: ShareState, picture: SharePicture?, model: SharePreviewModel) {
     val film = state.film
+    val now by model.clips.now.collectAsStateWithLifecycle()
+    val clip = picture?.space?.takeIf { it.photo == state.moving }?.let { it.photo.fetched(it.width, it.height) }
     if (state.isFailed && !state.isReady || film?.isFailed == true) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(if (film?.isMissing == true) "This reciter’s recording cannot be cut to these words. Choose another reciter." else if (film?.isFailed == true) "This recitation needs the internet. Try again, or choose another reciter." else "This translation needs the internet the first time.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
         if (film?.isMissing != true) TextButton(model::tryAgain) { Text("Try Again") }
+    } else if (clip != null && clip.name in now.failed) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("This moving background needs the internet the first time. Try again, or choose another.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
+        TextButton({ model.fetch(clip) }) { Text("Try Again") }
     } else if (picture?.fits == false) {
         // What would still make room.
         val ways = listOfNotNull("fewer ayat".takeIf { film != null && film.ayat > 1 }, "Vertical".takeIf { state.look.shape != ShareShape.Vertical }, "the Plain style".takeIf { state.design.style != ShareStyle.Plain }, "smaller Arabic", "no translation".takeIf { state.look.showsMeaning })
@@ -388,13 +393,14 @@ private fun BackgroundOptions(state: ShareState, model: SharePreviewModel, onPic
     }
     val hasPhoto = style != ShareStyle.Plain
     val own = state.own
+    val now by model.clips.now.collectAsStateWithLifecycle()
     val ownIsOn = hasPhoto && own != null && state.photo == own
     Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(10.dp)) {
         Tile("Your Photo", ownIsOn, Modifier.width(80.dp), { if (own != null && !ownIsOn) model.use(own) else onPick() }) {
             if (own != null) Thumbnail(own, model)
             else Box(Modifier.fillMaxSize().background(Daura.colors.card), Alignment.Center) { Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Daura.colors.green) }
         }
-        for (photo in state.photos) Tile(photo.name, hasPhoto && state.photo == photo, Modifier.width(80.dp), { model.use(photo) }) { Thumbnail(photo, model) }
+        for (photo in state.photos) Tile(photo.name, hasPhoto && state.photo == photo, Modifier.width(80.dp), { model.use(photo) }, now.progress(photo)) { Thumbnail(photo, model) }
     }
     if (ownIsOn) Row(Modifier.fillMaxWidth()) {
         TextButton(onPick) { Text("Choose Another") }
@@ -503,12 +509,13 @@ private fun Item(title: String, isOn: Boolean, onClick: () -> Unit) =
     DropdownMenuItem({ Text(title) }, onClick, Modifier.semantics { selected = isOn }, trailingIcon = { if (isOn) Icon(Icons.Rounded.Check, null, tint = Daura.colors.green) })
 
 @Composable
-private fun Tile(name: String, isOn: Boolean, modifier: Modifier, onClick: () -> Unit, picture: @Composable () -> Unit) = Column(
+private fun Tile(name: String, isOn: Boolean, modifier: Modifier, onClick: () -> Unit, /** While it is fetched. */ progress: Float? = null, picture: @Composable () -> Unit) = Column(
     modifier.clip(MaterialTheme.shapes.small).selectable(isOn, role = Role.RadioButton, onClick = onClick), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
 ) {
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.fillMaxWidth().height(76.dp).clip(shape).border(if (isOn) 3.dp else 1.dp, if (isOn) Daura.colors.green else Daura.colors.line, shape)) {
         Box(Modifier.fillMaxSize().padding(if (isOn) 3.dp else 1.dp).clip(RoundedCornerShape(10.dp))) { picture() }
+        if (progress != null) CircularProgressIndicator({ progress.coerceAtLeast(0.03f) }, Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(7.dp).size(28.dp).semantics { contentDescription = "Downloading" }, color = Color.White, trackColor = Color.White.copy(alpha = 0.35f))
         if (isOn) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).background(Color.White, CircleShape), tint = Color(0xFF1F6438))
     }
     Text(name, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (isOn) FontWeight.Bold else FontWeight.Normal, color = Daura.colors.ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = shrinks(MaterialTheme.typography.labelMedium))

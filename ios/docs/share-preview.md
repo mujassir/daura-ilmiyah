@@ -174,11 +174,14 @@ Blue Sky, Moonlit Clouds, White Clouds, Red Sunset, Misty Morning, Over the Sea,
 16 or 20 seconds that ends where it begins, so it goes round without a seam for as long as the video is, and runs on from ayah to ayah.
 
 - **Drawn by our own code,** not filmed: there is nothing to license, and no person or place in them. The scenes are in `tools/share_loops.html`, and `tools/share_loops.mjs` makes the files from them.
-- **In the app,** in `Resources/share-loops`, for both apps: vertical (720 × 1280) and horizontal (1280 × 720), 24 pictures a second, HEVC, without sound. All of them take 30 MB. `loops.json` has their names and order.
+- **The files** are vertical (720 × 1280) and horizontal (1280 × 720), 24 pictures a second, HEVC, without sound. `Resources/share-loops`, for both apps, has the first picture and the shade of each, and `loops.json` with their names and order.
+- **Fetched when it is chosen:** a clip comes from `content.mujassir.com/share-loops/`, only in the cut the card needs, and is checked by its SHA-256 (`ShareClips`). A ring on its tile shows how far it is, and its first picture is on the card until then.
+  It is kept in the cache, which the system may clear and which is not in backups. Share and Save to Photos wait for it: a video is never made without it. Without the internet the preview says so.
+- **Shooting Stars comes with the app,** as the smallest (0.8 MB), so that one of them works without the internet. It has no `clips` in `loops.json`.
+- **For a new or changed clip** run `tools/share_loops.mjs`, and upload what it made before the app update. A file in the cloud is never replaced, as older apps have its checksum: a changed one has a new number in its name.
 - **The shade** is worked out from the brightest each spot ever is (`-light.png`, measured when the clip is made), so that the text can be read all the way through. The birds and stars that pass are part of that.
 - **In the preview** the clip plays behind the card. With Reduce Motion, or Android's animations turned off, its first picture is shown there; the video that is made moves all the same.
 - **Blur** is not offered for them.
-- **Later** they may be fetched when they are chosen, and not come with the app.
 
 ## On Android
 

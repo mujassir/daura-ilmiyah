@@ -193,6 +193,9 @@ enum ShareVideoMaker {
                 guard let fit = ShareCard.fit(card.content, look) else { throw CocoaError(.fileWriteUnknown) }
                 if let clip, let (area, subject) = ShareCard.space(look, fit: fit) {
                     // The clip runs on from card to card. All of them have the same cut, as only the height of a panel's photo changes.
+                    // A video is never made without the clip that was chosen: it waits for it.
+                    if let missing = clip.fetched(for: area.size) { try await ShareClips.shared.get(missing) }
+                    try Task.checkCancellation()
                     guard let url = clip.clip(for: area.size) else { throw CocoaError(.fileNoSuchFile) }
                     let last = ground?.loop
                     guard let loop = await last?.url == url ? last : QaidaClipLoop(url) else { throw CocoaError(.fileReadCorruptFile) }

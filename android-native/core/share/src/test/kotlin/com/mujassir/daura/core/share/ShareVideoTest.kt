@@ -58,12 +58,18 @@ import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.DauraTheme
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,7 +157,9 @@ class ShareVideoTest {
         assertTrue("An id is one of a photo or of a clip", (loops + photos.library()).groupBy { it.id }.all { it.value.size == 1 })
         val content = ShareContent(null, listOf(ShareContent.Part(null, "بِسْمِ اللّٰهِ", null, null, "In the name of Allah")), "Al-Fatihah 1:1", null, null, listOf("Recited by Mishary Rashid Alafasy"), "en", false)
         for (loop in loops) for (shape in ShareShape.entries) {
-            context.assets.open(loop.clip(shape.width.toFloat(), shape.height.toFloat())).close()
+            val clip = loop.fetched(shape.width.toFloat(), shape.height.toFloat())
+            assertEquals("One comes with the app, for where there is no internet", loop.id == "shooting-stars", clip == null)
+            if (clip == null) context.assets.open(loop.asset(shape.width.toFloat(), shape.height.toFloat())).close() else assertTrue(clip.name, clip.name.startsWith("${loop.id}-") && clip.sha256.length == 64)
             val design = ShareDesign(ShareLook(style = ShareStyle.Photo, shape = shape), ArabicFont.IndoPak)
             val card = cards.draw(content, design, loop)
             save("moving-${loop.id}-$shape", card.bitmap)
@@ -206,9 +214,10 @@ class ShareVideoTest {
         val downloader = Downloader(http)
         val texts = TranslationTexts(context, http, quran)
         val offline = OfflineRecitations(context, http, downloader, quran, texts, settings, AppMessages(), scope)
+        val loops = ShareClips(context, downloader)
         val model = SharePreviewModel(
-            context, settings, SupportLanguages(settings), quran, texts, photos, cards, RecitationSource(context, http, quran, offline), ShareVideos(context, cards, RecitationCut(http, downloader)),
-            TranslationClips(context, downloader, offline), player(downloader, offline), ReciterPhotos(context, downloader),
+            context, settings, SupportLanguages(settings), quran, texts, photos, cards, RecitationSource(context, http, quran, offline), ShareVideos(context, cards, RecitationCut(http, downloader), loops),
+            TranslationClips(context, downloader, offline), loops, player(downloader, offline), ReciterPhotos(context, downloader),
         )
         compose.setContent { DauraTheme(false) { Surface { SharePreviewHost(model) } } }
         settings[ShareLook.setting] = """{"style":"Plain"}"""
@@ -283,7 +292,14 @@ class ShareVideoTest {
         assertEquals("The photo stays chosen", photo, state.look.photo)
         assertFalse("A clip is not blurred", has("Blur"))
         assertTrue(has("Shade"))
+        // There is no internet here: it says so, and the one that comes with the app needs none.
+        model.change { it.copy(showsMeaning = false) } // or it would say so of the translation
+        until { has("This moving background needs the internet") }
         page("moving")
+        compose.onNodeWithText("Shooting Stars").performScrollTo().performClick()
+        until { model.picture.value?.space?.photo?.id == "shooting-stars" && !has("This moving background needs the internet") }
+        compose.onNodeWithText("Moonlit Clouds").performScrollTo().performClick()
+        until { model.picture.value?.space?.photo?.id == "moonlit-clouds" }
         compose.onNodeWithContentDescription("Picture").performClick()
         until { model.state.value!!.group == ShareGroup.All }
         assertEquals(photo, model.state.value!!.photo?.id)
@@ -293,6 +309,27 @@ class ShareVideoTest {
         model.use(model.state.value!!.library.last())
         assertEquals(null, model.state.value!!.moving)
         assertEquals(model.state.value!!.library.last(), model.state.value!!.photo)
+    }
+
+    @Test fun `a clip is fetched once, and only kept when it is the file it should be`() = runBlocking {
+        var asked = 0
+        val file = "A clip".encodeToByteArray()
+        val server = OkHttpClient.Builder().addInterceptor { chain ->
+            asked++
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(file.toResponseBody()).build()
+        }.build()
+        val clips = ShareClips(context, Downloader(server))
+        val sum = MessageDigest.getInstance("SHA-256").digest(file).joinToString("") { "%02x".format(it) }
+        val clip = ShareClip("test-${System.nanoTime()}", sum)
+        assertEquals(null, clips.kept(clip))
+        val both = listOf(async(Dispatchers.IO) { clips.get(clip) }, async(Dispatchers.IO) { clips.get(clip) }).awaitAll()
+        assertEquals(both[0], both[1])
+        assertEquals("A clip", clips.kept(clip)!!.readText())
+        assertEquals(1, asked)
+        val wrong = ShareClip("test-${System.nanoTime()}", "0".repeat(64))
+        assertTrue(runCatching { clips.get(wrong) }.exceptionOrNull() is IOException)
+        assertEquals(null, clips.kept(wrong))
+        assertEquals(ShareClips.Now(failed = setOf(wrong.name)), clips.now.value)
     }
 
     @Test fun `a dua from a hadith is only a picture`() {

@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mujassir.daura.core.content.ContentFiles
 import com.mujassir.daura.core.content.hadith.FullHadith
+import com.mujassir.daura.core.data.net.Downloader
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.media.Slide
 import com.mujassir.daura.core.media.VideoMaker
@@ -16,6 +17,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,12 +65,12 @@ class ShareCardsTest {
         val design = ShareDesign(ShareLook(), ArabicFont.IndoPak)
         val words = cards.fit(short, design)!!
         val space = cards.space(design, words, loop)!!
-        val clip = File(folder, "clip.part").also { file -> context.assets.open(loop.clip(space.width, space.height)).use { from -> file.outputStream().use(from::copyTo) } }
+        // Fetched, as when it is chosen: this test needs the internet.
+        val clip = ShareClips(context, Downloader(OkHttpClient())).get(loop.fetched(space.width, space.height)!!)
         val card = cards.draw(short, design, loop, scale = words.scale, clear = true).bitmap
         val whole = RectF(0f, 0f, space.width, space.height)
         val slide = Slide(17.0, ground = Slide.Ground(clip, whole, space.place(720, 1280).toAndroidRectF())) { it.drawBitmap(card, null, whole, Paint(Paint.FILTER_BITMAP_FLAG)) }
         val made = VideoMaker.make(listOf(slide), File(folder, "moving.mp4"), form = VideoMaker.Form(360, 640, 3_000_000, fps = 24))
-        clip.delete()
         val source = MediaMetadataRetriever().apply { setDataSource(made.path) }
         val first = photos.still(space)
         // In the sea, below the words and their shade.

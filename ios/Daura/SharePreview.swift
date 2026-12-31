@@ -747,6 +747,13 @@ struct SharePreview: View {
     /// The look of what is made now. Only a video has a moving background.
     private var shown: ShareLook { look.shown(isVideo: film.isOn) }
 
+    /// The clip behind the card, where it does not come with the app.
+    private var clip: SharePhoto.Clip? {
+        guard look.style != .plain, let moving = shown.moving else { return nil }
+        let space = ShareCard.space(look, fit: fitted ?? ShareFit(scale: look.shape.smallest, height: look.shape.size.height))
+        return space.flatMap { moving.fetched(for: $0.area.size) }
+    }
+
     private var reciter: MushafReciter { .find(look.reciter ?? MushafAudio.shared.reciterID) }
 
     /// Who reads the translation aloud in the video; nil for nobody.
@@ -862,6 +869,8 @@ struct SharePreview: View {
         .task(id: film.isOn ? "\(film.recitation?.url.absoluteString ?? "") \(film.count) \(voice?.id ?? 0)" : "") {
             if film.isOn, let text = MushafModel.shared.text { await film.measure(piece, voice: voice, text: text) }
         }
+        // Fetched when it is chosen. Until it is here its first picture shows.
+        .task(id: "\(clip?.name ?? "")-\(attempt)") { if let clip { _ = try? await ShareClips.shared.get(clip) } }
         .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .onChange(of: picked) { if let picked { Task { await keep(picked) } } }
         .onChange(of: content.plain) { fit() }
@@ -1056,6 +1065,13 @@ struct SharePreview: View {
                 Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
             }
             .font(.footnote).foregroundStyle(Palette.muted)
+        } else if let clip, ShareClips.shared.failed.contains(clip.name) {
+            HStack {
+                Text("This moving background needs the internet the first time. Try again, or choose another.")
+                Spacer()
+                Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
+            }
+            .font(.footnote).foregroundStyle(Palette.muted)
         } else if fitted == nil {
             Text("Too long for this \(film.isOn ? "video" : "picture"). \(ways), or use Share Text.")
                 .font(.footnote).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
@@ -1196,7 +1212,7 @@ struct SharePreview: View {
                     HStack(spacing: 10) {
                         yours.frame(width: 76)
                         ForEach(photos) { photo in
-                            tile(photo.name, isOn: look.style != .plain && shown.photo == photo) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
+                            tile(photo.name, isOn: look.style != .plain && shown.photo == photo, progress: ShareClips.shared.progress(of: photo)) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
                         }
                     }
                 }
@@ -1234,11 +1250,18 @@ struct SharePreview: View {
         Color.clear.overlay { if let picture = photo.thumbnail { Image(uiImage: picture).resizable().scaledToFill() } }
     }
 
-    private func tile(_ name: String, isOn: Bool, choose: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
+    private func tile(_ name: String, isOn: Bool, /* while it is fetched */ progress: Double? = nil, choose: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
         Button(action: choose) {
             VStack(spacing: 5) {
                 picture()
                     .frame(maxWidth: .infinity).frame(height: 72)
+                    .overlay {
+                        if let progress {
+                            Circle().stroke(.white.opacity(0.35), lineWidth: 4)
+                                .overlay { Circle().trim(from: 0, to: max(progress, 0.03)).stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                                .frame(width: 28, height: 28).padding(7).background(.black.opacity(0.5), in: Circle())
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? Palette.green : Palette.line, lineWidth: isOn ? 3 : 1) }
                     .overlay(alignment: .topTrailing) {
@@ -1251,6 +1274,7 @@ struct SharePreview: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
+        .accessibilityValue(progress.map { "Downloading, \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? "")
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 
