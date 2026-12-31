@@ -1,16 +1,18 @@
 package com.mujassir.daura.feature.ask
 
+import android.Manifest
 import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
-import android.speech.SpeechRecognizer
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
@@ -21,7 +23,12 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
@@ -102,14 +109,9 @@ class AskTest {
     private val quran = QuranContent(files, scope)
     private val books = PrayerBooks(files)
     private val arabic = ArabicContent(files)
-    private val ear = object : SpeechEar {
-        override val exists = true
-        var onText: (String, Boolean) -> Unit = { _, _ -> }
-        var onProblem: (Int) -> Unit = {}
-        var language = ""
-        override fun start(language: String, onText: (String, Boolean) -> Unit, onProblem: (Int) -> Unit) { this.language = language; this.onText = onText; this.onProblem = onProblem }
-        override fun stop() {}
-    }
+    private val ear = FakeEar()
+    private val microphone = FakeMicrophone()
+    private val roman = AskRomanUrdu(context)
 
     @Before fun start() {
         server.dispatcher = object : Dispatcher() {
@@ -127,7 +129,8 @@ class AskTest {
     private fun reply(vararg places: String, more: Boolean = false, broad: Boolean = false, count: Boolean = false) =
         MockResponse(body = """{"places":[${places.joinToString { "\"$it\"" }}],"more":$more,"broad":$broad,"count":$count}""")
     private fun service() = AskService(http, settings, server.url("/").toString(), server.url("/api/library/search").toString())
-    private val model by lazy { AskModel(service(), AskVoice(ear), quran, books, arabic, TranslationTexts(context, http, quran), people, settings, hadith, SupportLanguages(settings)) }
+    private val support = SupportLanguages(settings)
+    private val model by lazy { AskModel(service(), AskVoice(ear, microphone, roman), quran, books, arabic, TranslationTexts(context, http, quran), people, settings, hadith, support, roman) }
     private val library by lazy { runBlocking { val course = arabic.course(); val lessons = course.units.associate { it.id to arabic.lessons(it.id) }; AskLibrary(quran.text(), books.duas(), books.salah(), course) { lessons.getValue(it) } } }
     private fun wait(until: () -> Boolean) = compose.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); until() }
     private fun search(question: String): AskModel.State { model.search(question); wait { !model.state.value.isSearching }; return model.state.value }
@@ -234,7 +237,7 @@ class AskTest {
         assertEquals(listOf("quran:2:153", "quran:3:200"), ids(model.state.value.places))
         assertTrue(asked.last(), "arabic:b1u01:2" in Json.parseToJsonElement(asked.last()).jsonObject.getValue("shown").toString())
         answer = { reply("arabic:b1u01:2") }
-        assertEquals(AskModel.Note.NotFound, search("Learn Arabic").note)
+        assertEquals(AskModel.Note.NotFound, search("Learn Arabic for shopping").note)
     }
 
     @Test fun `what is said when the AI cannot help`() {
@@ -347,30 +350,18 @@ class AskTest {
         save("child")
         compose.onAllNodesWithContentDescription("Use AI").assertCountEquals(0)
         // The phone's speech recognition may send the sound away, so a child only types.
-        compose.onAllNodesWithContentDescription("Ask by voice").assertCountEquals(0)
-        model.speak()
-        assertFalse(model.voice.state.value.isListening)
-        assertEquals("", ear.language)
+        compose.onAllNodesWithContentDescription("Speak your question").assertCountEquals(0)
+        model.listen()
+        assertFalse(model.voice.state.value.isOn)
+        assertTrue(ear.runs.isEmpty())
+        // Only the screens on a child's own Today and Learn open.
+        search("Prayer Times").let { assertEquals(listOf(NamedScreen.Prayer), it.screens.map { match -> match.screen }) }
+        assertTrue(search("Hadith").screens.isEmpty())
+        assertTrue(NamedScreen.Qaida !in model.screens.value && NamedScreen.Nazra in model.screens.value)
         people.openMyself()
         wait { !model.isChild.value }
-        compose.onNodeWithContentDescription("Ask by voice").assertExists()
-        model.speak(AskVoice.Language.Urdu)
-        assertEquals("ur-PK", ear.language)
-    }
-
-    @Test fun `asking by voice`() {
-        val voice = AskVoice(ear)
-        voice.start(AskVoice.Language.Urdu)
-        assertEquals("ur-PK", ear.language)
-        ear.onText("safar", false); ear.onText("safar ki dua", true)
-        assertEquals(AskVoice.State(false, "safar ki dua"), voice.state.value)
-        voice.start(AskVoice.Language.English)
-        ear.onProblem(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
-        assertEquals("English could not be heard on this phone. You can type your question.", voice.state.value.problem)
-        // Silence after some words is the end of the question.
-        voice.start(AskVoice.Language.English)
-        ear.onText("patience", false); ear.onProblem(SpeechRecognizer.ERROR_NO_MATCH)
-        assertEquals(AskVoice.State(false, "patience"), voice.state.value)
+        compose.onNodeWithContentDescription("Speak your question").assertExists()
+        assertTrue(NamedScreen.Hadith in model.screens.value)
     }
 
     // The screen
@@ -391,47 +382,198 @@ class AskTest {
         save("welcome")
         compose.onNodeWithText("Search").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("patience in hardship")
-        compose.onNodeWithContentDescription("Search").performClick()
-        compose.onNodeWithText("Use AI to search?").assertExists()
+        compose.onNodeWithText("In Daura").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNodeWithText("Search with AI?").assertExists()
         assertTrue(asked.isEmpty())
         save("permission")
         compose.onNodeWithText("Allow").performClick()
         wait { model.state.value.places.isNotEmpty() }
         assertEquals(1, asked.size)
-        compose.onNodeWithText("Search with AI").assertExists()
         save("results")
         compose.onNodeWithText("Al-Baqarah", substring = true).performClick()
         assertEquals(Routes.FlowingReader(2, 153), opened.last())
-        compose.onNodeWithText("Start Over").performClick()
-        compose.onNodeWithText("Ask in your own words").assertExists()
+        compose.onNodeWithText("Ask a follow-up").assertExists()
+        compose.onNodeWithContentDescription("Clear").performClick()
+        compose.onNodeWithText("Recent").assertExists()
+        assertTrue(model.state.value.asked.isEmpty())
     }
 
-    @Test fun `one button turns the AI on and off, and asks before it is on`() {
+    @Test fun `the AI is on until it is turned off, and still asks first`() {
+        answer = { reply("quran:2:153") }
         show()
-        val button = compose.onNodeWithContentDescription("Use AI")
-        button.assertIsNotSelected().performClick()
-        compose.onNodeWithText("Allow").performClick()
-        wait { model.permission.value == AskPermission.Allowed }
-        button.assertIsSelected()
-        compose.onNodeWithText("Search with AI").assertExists()
-        button.performClick()
+        val switch = compose.onNodeWithContentDescription("Use AI")
+        switch.assertIsOn()
+        assertEquals(AskPermission.NotAsked, model.permission.value)
+        switch.performClick()
         wait { model.permission.value == AskPermission.Declined }
-        button.assertIsNotSelected()
+        switch.assertIsOff()
+        // It was never answered, so it is asked about again.
+        switch.performClick()
+        wait { model.permission.value == AskPermission.NotAsked }
+        ask("patience")
+        compose.onNodeWithText("Search Without AI").performClick()
+        wait { model.permission.value == AskPermission.Declined && !model.state.value.isSearching }
+        assertTrue(asked.isEmpty())
+        // Answered once: the switch is enough.
+        switch.performClick()
+        wait { model.permission.value == AskPermission.Allowed }
+        // Results found the other way are not left.
+        assertTrue(model.state.value.asked.isEmpty())
+        ask("patience")
+        wait { asked.size == 1 }
     }
 
-    @Test fun `recent searches take the place of the examples`() {
+    @Test fun `recent searches, each with a way to take it away`() {
         show()
-        compose.onNodeWithText("2:255").assertExists()
+        compose.onNodeWithText("You could ask").assertExists()
         for (question in listOf("one", "two", "three", "four", "five", "six", "seven", "THREE")) search(question)
-        wait { model.recent.value == listOf("THREE", "seven", "six", "five", "four", "two") }
+        wait { model.recent.value.map { it.text } == listOf("THREE", "seven", "six", "five", "four", "two") }
+        for (question in listOf("Hadith about good character", "Ayat about patience", "open tasbeeh", "والدین کے بارے میں آیات")) search(question)
         model.clear()
-        compose.onNodeWithText("Recent searches").assertExists()
-        compose.onNodeWithText("seven").assertExists()
-        compose.onAllNodesWithText("2:255").assertCountEquals(0)
+        compose.onNodeWithText("Recent").assertExists()
+        // As the screen it is, which opens at once.
+        compose.onNodeWithText("Tasbeeh").assertExists()
+        compose.onNodeWithText("You could ask").assertDoesNotExist()
         save("recent")
-        compose.onNodeWithContentDescription("Clear recent searches").performClick()
+        compose.onNodeWithText("Tasbeeh").performClick()
+        assertEquals(Routes.Tasbeeh, opened.last())
+        compose.onNodeWithContentDescription("Remove Tasbeeh").performClick()
+        wait { model.recent.value.none { it.kind == AskRecent.Kind.Screen } }
+        assertEquals(4, model.recent.value.size)
+        compose.onNodeWithContentDescription("Clear all recent searches").performClick()
         wait { model.recent.value.isEmpty() }
-        compose.onNodeWithText("2:255").assertExists()
+        compose.onNodeWithText("You could ask").assertExists()
+    }
+
+    private fun type(text: String) = compose.onNode(hasSetTextAction()).run { performTextClearance(); performTextInput(text) }
+    private fun ask(text: String) { type(text); compose.onNode(hasSetTextAction()).performImeAction() }
+
+    @Test fun `typing the name of a screen opens it`() {
+        show()
+        type("pray")
+        for (title in listOf("Prayer Times", "Prayer Tracker", "Learn Salah", "Ayat about prayer", "Hadith about prayer")) compose.onNodeWithText(title).assertExists()
+        save("typing")
+        compose.onNodeWithText("Prayer Times").performClick()
+        assertEquals(Routes.Prayer, opened.last())
+        type("قبلہ")
+        compose.onNodeWithText("Qibla").performClick()
+        assertEquals(Routes.Qibla, opened.last())
+        // Sent as a question it is not asked of anyone, and nobody is asked about the AI.
+        ask("open the tasbeeh")
+        compose.onNodeWithText("Or ask AI").assertExists()
+        compose.onAllNodesWithText("Search with AI?").assertCountEquals(0)
+        save("named")
+        compose.onNodeWithText("Tasbeeh").performClick()
+        assertEquals(Routes.Tasbeeh, opened.last())
+        assertTrue(asked.isEmpty() && searched.isEmpty())
+    }
+
+    @Test fun `typed Roman Urdu also gets an Urdu line, when Urdu is wanted`() {
+        model.allow(false)
+        show()
+        ask("walidain ke bare mein ayat")
+        wait { model.state.value.urdu != null && !model.state.value.isSearching }
+        compose.onAllNodesWithText("والدین کے بارے میں آیات").assertCountEquals(0)
+        compose.onNodeWithText("Search again").performClick()
+        compose.onNodeWithContentDescription("Urdu").performClick()
+        wait { model.speaks.value == AskVoice.Language.Urdu }
+        ask("walidain ke bare mein ayat")
+        wait { !model.state.value.isSearching }
+        compose.onNodeWithText("والدین کے بارے میں آیات").assertExists()
+        save("roman-urdu")
+    }
+
+    // Speaking
+
+    private val mic get() = compose.onNodeWithContentDescription("Speak your question")
+    private fun allowMicrophone() = shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    private fun hold() { mic.performTouchInput { down(center) }; compose.waitForIdle() }
+    private val held get() = compose.onNodeWithContentDescription("Stop and send")
+
+    @Test fun `holding the mic, and letting go`() {
+        allowMicrophone(); model.allow(false); model.choose(AskVoice.Language.English)
+        show()
+        hold()
+        ear.last.hearer.onReady()
+        compose.onNodeWithText("Listening").assertExists()
+        compose.onNodeWithText("Release to search").assertExists()
+        compose.onNodeWithText("Speak now").assertExists()
+        ear.last.hearer.onHeard(Heard("where is patience"), false)
+        ear.last.hearer.onLoudness(6f)
+        compose.waitForIdle()
+        compose.onNodeWithText("where is patience").assertExists()
+        save("holding")
+        held.performTouchInput { advanceEventTime(1000); up() }
+        compose.onNodeWithText("Finding your words…").assertExists()
+        ear.last.hearer.onHeard(Heard("where is patience in the Quran", 0.9), true)
+        wait { model.state.value.asked == "where is patience in the Quran" }
+        // The language was chosen, so there is nothing to say about it.
+        compose.onAllNodesWithText("Heard as", substring = true).assertCountEquals(0)
+    }
+
+    @Test fun `sliding away sends nothing, and a tap only shows how`() {
+        allowMicrophone(); model.choose(AskVoice.Language.English)
+        show()
+        hold()
+        ear.last.hearer.onReady()
+        ear.last.hearer.onHeard(Heard("patience"), false)
+        held.performTouchInput { moveBy(Offset(-300f, 0f)) }
+        compose.onNodeWithText("Release to cancel").assertExists()
+        compose.onNodeWithText("Slide back to keep").assertExists()
+        save("cancelling")
+        // Back again, and away for good.
+        held.performTouchInput { moveBy(Offset(300f, 0f)) }
+        compose.onNodeWithText("Release to send").assertExists()
+        held.performTouchInput { moveBy(Offset(-300f, 0f)); advanceEventTime(1000); up() }
+        compose.waitForIdle()
+        assertFalse(model.voice.state.value.isOn)
+        assertTrue(ear.last.isCancelled)
+        assertTrue(model.state.value.asked.isEmpty())
+        compose.onNodeWithText("Hold the mic while you speak").assertDoesNotExist()
+
+        mic.performTouchInput { down(center); advanceEventTime(100); up() }
+        compose.onNodeWithText("Hold the mic while you speak").assertExists()
+        save("hint")
+        assertFalse(model.voice.state.value.isOn)
+        // Android takes the touch away, as for a call.
+        hold()
+        held.performTouchInput { advanceEventTime(1000); cancel() }
+        compose.waitForIdle()
+        assertFalse(model.voice.state.value.isOn)
+        assertTrue(model.state.value.asked.isEmpty())
+    }
+
+    @Test fun `TalkBack starts with one double-tap and sends with the next`() {
+        allowMicrophone(); model.allow(false); model.choose(AskVoice.Language.Arabic)
+        show()
+        mic.performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Double-tap the mic to send").assertExists()
+        ear.last.hearer.onReady()
+        ear.last.hearer.onHeard(Heard("آيات عن الصبر", 0.9), false)
+        held.performSemanticsAction(SemanticsActions.OnClick)
+        ear.last.hearer.onHeard(Heard("آيات عن الصبر", 0.9), true)
+        wait { model.state.value.asked == "آيات عن الصبر" }
+        assertEquals("ar-SA", ear.last.language)
+    }
+
+    @Test fun `heard as one language, when another was meant`() {
+        allowMicrophone(); model.allow(false)
+        ear.answers["ur-PK"] = Heard("waledain kay barey main ayat", 0.8)
+        ear.answers["ar-SA"] = Heard("وير داز", 0.2)
+        show()
+        hold()
+        microphone.speak()
+        wait { model.voice.state.value.isHearing }
+        ear.last.hearer.onHeard(Heard("Validan ke barime"), false)
+        held.performTouchInput { advanceEventTime(1000); up() }
+        ear.runs[0].hearer.onHeard(Heard("Validan ke barime", 0.35), true)
+        wait { model.state.value.asked == "والدین کے بارے میں آیات" && !model.state.value.isSearching }
+        compose.onNodeWithText("Heard as Urdu").performClick()
+        save("heard-as-menu")
+        compose.onNodeWithText("English: Validan ke barime").performClick()
+        wait { model.state.value.asked == "Validan ke barime" }
+        compose.onNodeWithText("Heard as English").assertExists()
     }
 
     @Test fun `not found, dark, with large text`() {
@@ -443,4 +585,41 @@ class AskTest {
         compose.onNodeWithText("Sorry, I can't help with that yet").assertExists()
         save("not-found-dark-large")
     }
+
+    /** Only to look at: DAURA_PAGES names a folder for the pictures. */
+    private fun looks(name: String, dark: Boolean, fontScale: Float) {
+        allowMicrophone(); model.choose(AskVoice.Language.English); model.choose(null)
+        for (question in listOf("Hadith about good character", "camels", "Ayat about patience", "prayer times", "والدین کے بارے میں آیات")) search(question)
+        model.clear()
+        show(dark, fontScale)
+        save("$name-recent")
+        type("nam"); save("$name-typing")
+        type(""); hold()
+        microphone.speak()
+        wait { model.voice.state.value.isHearing }
+        for (level in 1..12) microphone.speak((level * 900).toShort())
+        ear.last.hearer.onHeard(Heard("والدین کے بارے میں"), false)
+        wait { model.voice.state.value.text.isNotEmpty() }
+        save("$name-holding")
+        held.performTouchInput { moveBy(Offset(-400f, 0f)) }
+        save("$name-cancelling")
+        held.performTouchInput { up() }
+        ask("patience in hardship")
+        save("$name-permission")
+        compose.onNodeWithText("Search Without AI").performScrollTo().performClick()
+        wait { !model.state.value.isSearching && model.state.value.asked.isNotEmpty() }
+        save("$name-results")
+    }
+    @Test fun `what is sent is a tap away`() {
+        compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) { DauraTheme(true) { Surface { PermissionWords {} } } } }
+        compose.onNodeWithText("Cloudflare", substring = true).assertDoesNotExist()
+        save("sheet")
+        compose.onNodeWithText("What is sent and kept").performClick()
+        compose.onNodeWithText("Cloudflare", substring = true).assertExists()
+        save("sheet-all")
+    }
+    @Test fun `looks light`() = looks("phone", false, 1f)
+    @Test fun `looks dark and large`() = looks("phone-dark-large", true, 1.8f)
+    @Test @Config(qualifiers = "w800dp-h1280dp-240dpi") fun `looks on a tablet`() = looks("tablet", false, 1f)
+    @Test @Config(qualifiers = "w1280dp-h800dp-240dpi") fun `looks on a tablet, dark and large`() = looks("tablet-dark-large", true, 1.8f)
 }

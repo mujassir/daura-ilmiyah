@@ -1,12 +1,10 @@
 package com.mujassir.daura.feature.ask
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -17,50 +15,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Mosque
-import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,20 +46,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -117,8 +90,10 @@ import com.mujassir.daura.core.design.HadithGrade
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.design.Tints
 import com.mujassir.daura.core.design.nastaliq
+import com.mujassir.daura.core.design.rememberHaptics
 import com.mujassir.daura.core.media.rememberMicrophoneAccess
 import com.mujassir.daura.feature.ask.AskModel.Note
+import com.mujassir.daura.feature.ask.AskVoice.Phase
 import kotlinx.coroutines.delay
 
 /** [isFirst]: it is the first screen of its section. Opened from Today, it has a way back and the keyboard up. */
@@ -126,7 +101,6 @@ fun NavGraphBuilder.askGraph(nav: NavController, isFirst: Boolean) {
     composable<Routes.Ask> { AskScreen({ nav.navigate(it) { launchSingleTop = true } }, onBack = if (isFirst) null else ({ nav.popBackStack() })) }
 }
 
-private val EXAMPLES = listOf("Where does the Qur'an speak about patience?", "Hadith about good character", "والدین کے بارے میں آیات", "2:255")
 /** For a question that names nothing to look for. */
 private val TOPICS = listOf("patience", "gratitude", "kindness to parents", "prayer", "charity", "forgiveness").map { "Ayat about $it" }
 
@@ -146,99 +120,181 @@ fun AskScreen(onOpen: (Any) -> Unit, model: AskModel = hiltViewModel(), onBack: 
     val permission by model.permission.collectAsStateWithLifecycle()
     val voice by model.voice.state.collectAsStateWithLifecycle()
     val books by model.hadith.state.collectAsStateWithLifecycle()
+    val recent by model.recent.collectAsStateWithLifecycle()
+    val screens by model.screens.collectAsStateWithLifecycle()
+    val spoken by model.spoken.collectAsStateWithLifecycle()
+    val toAsk by model.toAsk.collectAsStateWithLifecycle()
+    val wantsUrdu by model.wantsUrdu.collectAsStateWithLifecycle()
+    /** What is in the field: what is being typed, or the question of the results. */
     var question by rememberSaveable { mutableStateOf("") }
     var asksPermission by rememberSaveable { mutableStateOf(false) }
-    val recent by model.recent.collectAsStateWithLifecycle()
+    var isTyping by remember { mutableStateOf(false) }
+    /** The finger has slid away from the mic: letting go sends nothing. */
+    var cancels by remember { mutableStateOf(false) }
+    /** A finger is on the mic. Not so when TalkBack started it. */
+    var isHolding by remember { mutableStateOf(false) }
+    /** A few words over the mic, for a moment. */
+    var hint by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val field = remember { FocusRequester() }
+    val haptics = rememberHaptics()
     val hasAi = !isChild && model.hasService
+    val usesAi = hasAi && permission != AskPermission.Declined
     val list = rememberLazyListState()
 
-    fun search(ai: Boolean) {
-        val clean = question.trim().take(AskService.LONGEST)
-        if (clean.isEmpty()) return
-        model.search(clean, ai)
-        // The field is left empty, ready for a follow-up.
-        question = ""
-    }
-    fun submit() {
-        model.voice.stop()
-        focus.clearFocus()
-        if (question.isBlank()) return
-        if (hasAi && permission == AskPermission.NotAsked) asksPermission = true else search(permission == AskPermission.Allowed)
-    }
-    fun startOver() { question = ""; model.clear() }
-    fun ask(example: String) { question = example; submit() }
+    val clean = question.trim().take(AskService.LONGEST)
+    val isWriting = isTyping || clean.isNotEmpty() && clean != state.asked
+    val canFollowUp = usesAi && state.canFollowUp && state.screens.isEmpty()
 
-    LaunchedEffect(voice.text) { if (voice.text.isNotEmpty()) question = voice.text }
+    fun ask(text: String) {
+        val wanted = text.trim().take(AskService.LONGEST)
+        focus.clearFocus()
+        question = wanted
+        if (wanted.isEmpty()) return
+        // A screen's name is not sent to anyone.
+        val isScreen = NamedScreen.find(wanted, typing = false, screens).any { it.isWhole }
+        if (hasAi && permission == AskPermission.NotAsked && !isScreen) asksPermission = true else model.search(wanted, usesAi && permission == AskPermission.Allowed)
+    }
+    fun open(screen: NamedScreen) { model.keep(screen.title); focus.clearFocus(); onOpen(screen.route) }
+    fun startOver() { question = ""; model.clear() }
+
+    val microphone = rememberMicrophoneAccess { allowed -> if (allowed) hint = true else model.voice.refused() }
+    fun press() {
+        // The words of the last hold are still coming.
+        if (voice.phase == Phase.Heard) return
+        hint = false
+        // Android asks over the screen, so the finger has to come off the mic.
+        if (!microphone.granted) return microphone.ask()
+        isHolding = true
+        haptics.grab()
+        model.listen()
+    }
+    fun letGo(held: Long, isKept: Boolean) {
+        cancels = false
+        if (!isHolding) return
+        isHolding = false
+        if (isKept && held >= HOLD) return model.voice.finish()
+        model.voice.stop()
+        // A tap, not a hold.
+        if (isKept) hint = true
+    }
+    /** For TalkBack and others that cannot hold: once to start, and again to send. */
+    fun toggle() = when {
+        voice.phase == Phase.Listening -> model.voice.finish()
+        voice.phase == Phase.Heard -> Unit
+        !microphone.granted -> microphone.ask()
+        else -> model.listen()
+    }
+
+    // Once: not again on the way back from a result.
+    var hasOpened by rememberSaveable { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        if (onBack == null || hasOpened) return@LaunchedEffect
+        hasOpened = true
+        field.requestFocus()
+        keyboard?.show()
+    }
+    LaunchedEffect(toAsk) { toAsk?.let { model.asking(); ask(it) } }
+    LaunchedEffect(hint) { if (hint) { delay(2500); hint = false } }
+    LaunchedEffect(cancels) { if (cancels) haptics.tick() }
     LaunchedEffect(state.asked) { list.scrollToItem(0) }
     LifecycleStartEffect(model) { onStopOrDispose { model.voice.stop() } }
 
-    DauraScreen(if (hasAi && permission == AskPermission.Allowed) "Search with AI" else "Search", onBack, actions = {
-        if (hasAi) AiButton(permission == AskPermission.Allowed) { on -> if (on) asksPermission = true else { question = ""; model.allow(false) } }
-    }, widest = Dp.Infinity) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    DauraScreen("Search", onBack, actions = { if (hasAi) AiSwitch(usesAi) { question = if (state.asked.isEmpty()) question else ""; model.turnAi(it) } }, widest = Dp.Infinity) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            QuestionField(
+                question, { question = it.take(AskService.LONGEST) }, voice, cancels, field, { isTyping = it }, { ask(question) },
+                // While writing it empties the field; over results it goes back to the start.
+                { if (isTyping) question = "" else startOver() },
+                if (isChild) "Name of a surah" else if (canFollowUp) "Ask a follow-up, or something new" else if (usesAi) "Search or type a question" else "Search Daura",
+            )
             LazyColumn(Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth(), list, PaddingValues(16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (state.asked.isEmpty()) welcome(isChild, recent, model::clearRecent, ::ask) else results(state, books, isChild, model, onOpen, { onOpen(route(it, state.library ?: return@results)) }, ::ask, ::startOver)
+                if (voice.isOn) return@LazyColumn item("listening") { ListeningNow(voice, cancels, isHolding, usesAi) }
+                if (voice.heardNothing || voice.wasTooSoon) item("nothing-heard") {
+                    Remark(if (voice.wasTooSoon) "The mic was not ready yet. Keep holding, and speak when you see “Speak now”." else "Nothing was heard. Hold the mic and try again, or choose your language first.", Icons.Rounded.MicOff)
+                }
+                if (isWriting && clean.isNotEmpty()) {
+                    val found = NamedScreen.find(clean, typing = true, screens)
+                    if (found.isNotEmpty()) inDaura(found, ::open)
+                    item("ask-heading") { Heading(if (usesAi) "Ask AI" else "Search", if (usesAi) Icons.Rounded.AutoAwesome else Icons.Rounded.Search) }
+                    val subject = if (isChild) null else AskTopic.subject(clean)
+                    if (subject != null) about(subject, ::ask) else item("typed") { AskRows { AskRow(clean, Icons.Rounded.Search, GREEN) { ask(clean) } } }
+                } else if (state.asked.isNotEmpty() && !isTyping) {
+                    spoken?.takeIf { it.wasFound && it.text.trim().take(AskService.LONGEST) == state.asked }?.let { said -> item("heard-as") { HeardAs(said, model::meant) } }
+                    state.urdu?.takeIf { wantsUrdu }?.let { urdu -> item("urdu") { Words(urdu, MaterialTheme.typography.titleLarge, Modifier.fillMaxWidth().semantics { contentDescription = "Your question in Urdu: $urdu" }) } }
+                    if (state.screens.isEmpty()) return@LazyColumn results(state, books, isChild, model, onOpen, { onOpen(route(it, state.library ?: return@results)) }, ::ask)
+                    inDaura(state.screens, ::open)
+                    AskTopic.subject(state.asked)?.takeIf { !isChild }?.let { subject ->
+                        item("ask-heading") { Heading(if (usesAi) "Or ask AI" else "Or search") }
+                        about(subject, ::ask)
+                    }
+                } else if (!isChild) {
+                    if (recent.isEmpty()) youCouldAsk(::ask) else item("recent") { Recent(recent, model::clearRecent, model::remove) { item -> item.screen?.let(::open) ?: ask(item.text) } }
+                    if (!usesAi) item("without-ai") { Small("Finds screens, surahs and matching words. Nothing is sent to the AI.") }
+                }
             }
-            QuestionBar(question, { question = it }, ::submit, isChild, state.canFollowUp, model, voice, startsTyping = onBack != null)
+            val again: @Composable (Modifier) -> Unit = { modifier -> AskAgain(if (canFollowUp) "Ask a follow-up" else "Search again", modifier) { question = ""; field.requestFocus(); keyboard?.show() } }
+            val isDone = state.asked.isNotEmpty() && !isWriting
+            if (isChild) { if (isDone) again(Modifier.padding(16.dp, 8.dp)) } else MicBar(voice, cancels, isHolding, hint, model.voice::stop, { cancels = it }, ::press, ::letGo, ::toggle) { modifier ->
+                val speaks by model.speaks.collectAsStateWithLifecycle()
+                if (isDone) again(modifier) else Languages(speaks, model.voice.hasAuto, modifier, model::choose)
+            }
         }
     }
     if (asksPermission) PermissionSheet { allowed ->
         asksPermission = false
-        if (allowed != null) {
-            if (allowed || permission != AskPermission.Allowed) model.allow(allowed)
-            search(allowed)
-        }
+        if (allowed != null) { model.allow(allowed); model.search(clean, allowed) }
     }
     voice.problem?.let { AlertDialog(model.voice::seen, title = { Text("Ask by Voice") }, text = { Text(it) }, confirmButton = { TextButton(model.voice::seen) { Text("OK") } }) }
 }
+/** Shorter than this is a tap. */
+private const val HOLD = 350L
 
 @Composable
-private fun AiButton(on: Boolean, onChange: (Boolean) -> Unit) = FilterChip(
-    on, { onChange(!on) }, { Text("AI") }, Modifier.padding(end = 8.dp).semantics { contentDescription = "Use AI" },
-    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(FilterChipDefaults.IconSize)) }, shape = CircleShape,
-)
-
-// Before a question
-
-private fun LazyListScope.welcome(isChild: Boolean, recent: List<String>, onClear: () -> Unit, onAsk: (String) -> Unit) {
-    item("welcome") {
-        Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Search, null, Modifier.size(48.dp), tint = Daura.colors.green)
-            Text(if (isChild) "What are you looking for?" else "Ask in your own words", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(if (isChild) "Type the name of a surah." else "Daura takes you to the ayah or hadith. It finds places in the app and does not write answers.",
-                style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted, textAlign = TextAlign.Center)
-        }
-    }
-    if (isChild) return
-    if (recent.isEmpty()) return questions(EXAMPLES, onAsk)
-    item("recent") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent searches", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            TextButton(onClear, Modifier.semantics { contentDescription = "Clear recent searches" }) { Text("Clear") }
-        }
-    }
-    questions(recent, onAsk)
+private fun AiSwitch(on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp), tint = if (on) Daura.colors.green else Daura.colors.muted)
+    Text("AI", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Switch(on, onChange, Modifier.semantics { contentDescription = "Use AI" })
 }
 
-private fun LazyListScope.questions(all: List<String>, onAsk: (String) -> Unit) = items(all, { "ask-$it" }) { example ->
-    DauraCard(onClick = { onAsk(example) }, padding = 14.dp) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(example, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Icon(Icons.Rounded.NorthWest, null, Modifier.size(18.dp), tint = Daura.colors.muted)
+// Before a question, and while it is typed
+
+private fun LazyListScope.youCouldAsk(onAsk: (String) -> Unit) = item("could") {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Heading("You could ask")
+        AskRows {
+            AskRow("Ayat about patience", Icons.AutoMirrored.Rounded.MenuBook, GREEN) { onAsk("Ayat about patience") }
+            Line()
+            AskRow("Hadith about good character", Icons.Rounded.FormatQuote, GOLD) { onAsk("Hadith about good character") }
+        }
+    }
+}
+
+private fun LazyListScope.about(subject: String, onAsk: (String) -> Unit) = item("about") {
+    AskRows {
+        AskRow("Ayat about $subject", Icons.AutoMirrored.Rounded.MenuBook, GREEN, "Qur’an") { onAsk("Ayat about $subject") }
+        Line()
+        AskRow("Hadith about $subject", Icons.Rounded.FormatQuote, GOLD, "The six books") { onAsk("Hadith about $subject") }
+    }
+}
+
+private fun LazyListScope.inDaura(found: List<NamedScreen.Match>, onOpen: (NamedScreen) -> Unit) = item("in-daura") {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Heading("In Daura")
+        AskRows {
+            found.forEachIndexed { at, match ->
+                if (at > 0) Line()
+                val screen = match.screen
+                AskRow(screen.title, screen.icon, screen.tint, screen.place + match.other?.let { " · also called $it" }.orEmpty()) { onOpen(screen) }
+            }
         }
     }
 }
 
 // Results
 
-private fun LazyListScope.results(state: AskModel.State, books: HadithLibrary.State, isChild: Boolean, model: AskModel, onRoute: (Any) -> Unit, onOpen: (AskPlace) -> Unit, onAsk: (String) -> Unit, onStartOver: () -> Unit) {
-    item("asked") {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(state.asked, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            TextButton(onStartOver) { Text("Start Over") }
-        }
-    }
+private fun LazyListScope.results(state: AskModel.State, books: HadithLibrary.State, isChild: Boolean, model: AskModel, onRoute: (Any) -> Unit, onOpen: (AskPlace) -> Unit, onAsk: (String) -> Unit) {
     if (state.isSearching) return item("searching-${state.asked}") { Searching(isChild) }
     message(state, isChild)?.let { item("message") { Remark(it) } }
     val library = state.library ?: return
@@ -318,7 +374,7 @@ internal fun message(state: AskModel.State, isChild: Boolean): String? {
         Note.Limit -> "You have reached today's limit for Ask AI. " + if (found) "These match your words." else "Please try again tomorrow."
         Note.Unreachable -> "Ask AI could not be reached. " + if (found) "These match your words." else "Please try again in a little while."
         Note.Count -> if (found) "Sorry, Ask AI can't count or give statistics. These are places about your subject." else null
-        Note.ByWords -> if (isChild) null else "These match your words."
+        Note.ByWords -> if (isChild || !found) null else "These match your words."
         else -> null
     }
 }
@@ -327,8 +383,8 @@ internal fun message(state: AskModel.State, isChild: Boolean): String? {
 private fun Small(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted)
 
 @Composable
-private fun Remark(text: String) = Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
-    Icon(Icons.Rounded.Info, null, Modifier.size(20.dp), tint = Daura.colors.muted)
+private fun Remark(text: String, icon: ImageVector = Icons.Rounded.Info) = Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
+    Icon(icon, null, Modifier.size(20.dp), tint = Daura.colors.muted)
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
 }
 
@@ -350,7 +406,7 @@ private fun LazyListScope.guidance(note: Note?, isChild: Boolean, onAsk: (String
         note == Note.Broad -> "That's a big topic" to "Ask AI finds places about one subject at a time. Try one of these, or name your own."
         note == Note.Count -> "Sorry, I can't count or give statistics" to "Ask AI can only find places in Daura. Name a subject, and it will show you places about it."
         note == Note.NotFound -> "Sorry, I can't help with that yet" to
-            "For now, Ask AI can only find places in Daura: ayat of the Qur'an, and hadith. For a religious ruling, please ask a scholar."
+            "Search finds ayat of the Qur'an, hadith, and the screens of Daura. For a religious ruling, please ask a scholar."
         else -> return
     }
     item("guidance") {
@@ -361,8 +417,10 @@ private fun LazyListScope.guidance(note: Note?, isChild: Boolean, onAsk: (String
         }
     }
     if (isChild) return
-    if (note == Note.NotFound) item("could") { Text("You could ask", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-    questions(if (note == Note.Broad) TOPICS else EXAMPLES, onAsk)
+    if (note != Note.Broad) return youCouldAsk(onAsk)
+    item("topics") {
+        AskRows { TOPICS.forEachIndexed { at, topic -> if (at > 0) Line(); AskRow(topic, Icons.AutoMirrored.Rounded.MenuBook, GREEN) { onAsk(topic) } } }
+    }
 }
 
 private class Look(val title: String, val icon: ImageVector, val tint: Color)
@@ -444,70 +502,3 @@ private fun Ayah(place: AskPlace.Ayah, library: AskLibrary, model: AskModel) {
     Small(chosen.translator)
 }
 private const val LONG = 40
-
-// The question
-
-@Composable
-private fun QuestionBar(
-    question: String, onChange: (String) -> Unit, onSubmit: () -> Unit, isChild: Boolean, canFollowUp: Boolean, model: AskModel, voice: AskVoice.State,
-    startsTyping: Boolean,
-) {
-    val field = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    // Once: not again on the way back from a result.
-    var typed by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!startsTyping || typed) return@LaunchedEffect
-        typed = true
-        field.requestFocus()
-        keyboard?.show()
-    }
-    val language by model.language.collectAsStateWithLifecycle()
-    val focus = LocalFocusManager.current
-    val microphone = rememberMicrophoneAccess { allowed -> if (allowed) { focus.clearFocus(); onChange(""); model.speak() } else model.voice.refused() }
-    Column(Modifier.fillMaxWidth().background(Daura.colors.canvas).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        if (voice.isListening) Row(Modifier.widthIn(max = 728.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Icon(Icons.Rounded.GraphicEq, null, tint = Daura.colors.red)
-            Text(language.hint, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = Daura.colors.muted)
-            Languages(language, model::speak)
-        }
-        Surface(Modifier.widthIn(max = 728.dp), RoundedCornerShape(28.dp), Daura.colors.card, border = BorderStroke(1.dp, Daura.colors.line)) {
-            Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextField(
-                    question, { onChange(it.take(AskService.LONGEST)) }, Modifier.weight(1f).focusRequester(field), placeholder = { Text(if (isChild) "Name of a surah" else if (canFollowUp) "Ask a follow-up, or something new" else "Find an ayah or hadith", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { onSubmit() },
-                    trailingIcon = if (question.isNotEmpty() && !voice.isListening) { { IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Clear", tint = Daura.colors.muted) } } } else null,
-                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-                )
-                if (!isChild) IconButton({ if (voice.isListening) model.voice.stop() else microphone.ask() }) {
-                    if (voice.isListening) Icon(Icons.Rounded.Stop, "Stop listening", tint = Daura.colors.red) else Icon(Icons.Rounded.Mic, "Ask by voice", tint = Daura.colors.green)
-                }
-                IconButton(onSubmit, enabled = question.isNotBlank(), shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors()) { Icon(Icons.Rounded.ArrowUpward, "Search") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Languages(chosen: AskVoice.Language, onChoose: (AskVoice.Language) -> Unit) = Box {
-    var isOpen by remember { mutableStateOf(false) }
-    TextButton({ isOpen = true }) { Text(chosen.title) }
-    DropdownMenu(isOpen, { isOpen = false }) { for (one in AskVoice.Language.entries) DropdownMenuItem({ Text(one.title) }, { isOpen = false; onChoose(one) }, leadingIcon = { RadioButton(one == chosen, null) }) }
-}
-
-/** Asks, before the first question is sent, whether it may be. null: closed without an answer, so it is asked again next time. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PermissionSheet(onDecide: (Boolean?) -> Unit) = ModalBottomSheet({ onDecide(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Daura.colors.canvas) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(14.dp)) {
-        Text("Use AI to search?", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        for (text in listOf(
-            "Your question is sent through Daura's service on Cloudflare to Claude, an AI made by Anthropic, which finds the matching places in Daura. Your last two questions and the places found for them go with it, so you can ask a follow-up. So do short pieces of the hadith Daura found on this phone, for Claude to choose from.",
-            "Sent with it: a random number for this phone, used only to limit how much is asked in a day. Not sent: your name, your account, your voice, or anything about your children.",
-            "Daura's service does not keep your questions. Anthropic normally deletes them within 30 days. Your recent searches are kept only on this phone. Please leave out personal details.",
-        )) Text(text, style = MaterialTheme.typography.bodyLarge)
-        Text("You can change this at any time with the AI button at the top.", style = MaterialTheme.typography.bodyLarge, color = Daura.colors.muted)
-        Button({ onDecide(true) }, Modifier.fillMaxWidth()) { Text("Allow", Modifier.padding(vertical = 6.dp)) }
-        TextButton({ onDecide(false) }, Modifier.fillMaxWidth()) { Text("Search Without AI", Modifier.padding(vertical = 6.dp)) }
-    }
-}

@@ -131,7 +131,7 @@ A feature is done when its acceptance checks pass on the target phones.
 - [ ] Reminders, tracker, streak and tasbeeh ([01.8](01-shell-today-prayer-settings.md#8-salah-alert), [01.9](01-shell-today-prayer-settings.md#9-prayer-tracker-and-streak))
 - [ ] Qibla, duas and Learn Salah ([01.10](01-shell-today-prayer-settings.md#10-qibla), [01.12](01-shell-today-prayer-settings.md#12-duas), [01.13](01-shell-today-prayer-settings.md#13-learn-salah-text-book))
 - [ ] Supporting Language ([01.12](01-shell-today-prayer-settings.md#12-duas))
-- [ ] Ask AI ([01.18](01-shell-today-prayer-settings.md#18-ask-ai))
+- [ ] Ask AI ([01.18](01-shell-today-prayer-settings.md#18-search-and-ask-ai))
 
 ### Phase 3: Noorani Qaida
 - [ ] Children on this device: add, edit, remove, choose ([06.2](06-children-profiles-family.md#2-children))

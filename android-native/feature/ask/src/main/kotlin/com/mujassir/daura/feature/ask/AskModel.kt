@@ -15,6 +15,7 @@ import com.mujassir.daura.core.data.people.People
 import com.mujassir.daura.core.data.people.Who
 import com.mujassir.daura.core.data.settings.AppSettings
 import com.mujassir.daura.core.data.settings.Settings
+import com.mujassir.daura.core.data.settings.SupportLanguage
 import com.mujassir.daura.core.data.settings.SupportLanguages
 import com.mujassir.daura.core.data.settings.setting
 import dagger.Binds
@@ -31,6 +32,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -39,23 +41,27 @@ import kotlinx.coroutines.withContext
 
 @Module
 @InstallIn(SingletonComponent::class)
-internal interface AskModule { @Binds fun ear(ear: PhoneEar): SpeechEar }
+internal interface AskModule {
+    @Binds fun ear(ear: PhoneEar): SpeechEar
+    @Binds fun microphone(microphone: PhoneMicrophone): AskMicrophone
+}
 
-/** Whether questions may be sent to the AI. Asked once, before the first question. */
+/** Whether questions may be sent to the AI. It is on until someone turns it off, but asks before the first question is sent. */
 enum class AskPermission(val key: String) {
     NotAsked("notAsked"), Allowed("allowed"), Declined("declined");
     companion object { fun of(key: String) = entries.firstOrNull { it.key == key } ?: NotAsked }
 }
 
 /**
- * Ask AI: a question in someone's own words, and the places in Daura that cover it. The AI names the places and writes nothing.
+ * Search: a screen of Daura by its name, or a question in someone's own words and the places in Daura that cover it. The AI names
+ * the places and writes nothing.
  * A child's view searches by words only, in what a parent chose for them.
  */
 @HiltViewModel
 class AskModel @Inject constructor(
     private val service: AskService, val voice: AskVoice, private val quran: QuranContent, private val books: PrayerBooks, private val arabic: ArabicContent,
     private val translations: TranslationTexts, private val people: People, private val settings: AppSettings,
-    val hadith: HadithLibrary, private val support: SupportLanguages,
+    val hadith: HadithLibrary, private val support: SupportLanguages, private val roman: AskRomanUrdu,
 ) : ViewModel() {
     enum class Note { NotFound, Unreachable, Limit, ByWords, Broad, Count }
     data class State(
@@ -67,6 +73,10 @@ class AskModel @Inject constructor(
         val canFollowUp: Boolean = false, val library: AskLibrary? = null,
         /** From the six books on this phone, apart from the other places. */
         val hadith: List<HadithEntry> = emptyList(), val isFindingHadith: Boolean = false,
+        /** The question is a screen's name and nothing else: these are its screens, and nothing was searched for. */
+        val screens: List<NamedScreen.Match> = emptyList(),
+        /** The question in Urdu letters, when it was Urdu in Latin ones. */
+        val urdu: String? = null,
     ) {
         val isEmpty get() = places.isEmpty() && hadith.isEmpty()
         /** Someone who asks for a hadith sees those first. */
@@ -77,7 +87,15 @@ class AskModel @Inject constructor(
     val state: StateFlow<State> = _state
     val isChild: StateFlow<Boolean> = people.who.map { it.isChildView }.stateIn(viewModelScope, SharingStarted.Eagerly, people.who.value.isChildView)
     val permission = settings.flow(PERMISSION).map(AskPermission::of).stateIn(viewModelScope, SharingStarted.Eagerly, AskPermission.of(settings[PERMISSION]))
-    val language = settings.flow(LANGUAGE).map(AskVoice.Language::of).stateIn(viewModelScope, SharingStarted.Eagerly, AskVoice.Language.of(settings[LANGUAGE]))
+    /** The language to listen in; null finds it out. */
+    val speaks = settings.flow(SPEAKS).map(::speaks).stateIn(viewModelScope, SharingStarted.Eagerly, speaks(settings[SPEAKS]))
+    private fun speaks(key: String) = AskVoice.Language.of(key) ?: if (voice.hasAuto) null else supporting()
+    private fun supporting() = if (support.now == SupportLanguage.Urdu) AskVoice.Language.Urdu else AskVoice.Language.English
+    /** Urdu is chosen here, or is the app's supporting language and no other is chosen here. */
+    val wantsUrdu = combine(settings.flow(SPEAKS), support.language) { key, supporting -> wantsUrdu(key, supporting) }.stateIn(viewModelScope, SharingStarted.Eagerly, wantsUrdu(settings[SPEAKS], support.now))
+    private fun wantsUrdu(key: String, supporting: SupportLanguage) = key == AskVoice.Language.Urdu.key || key.isEmpty() && supporting == SupportLanguage.Urdu
+    /** The screens someone may open, for finding them by name. */
+    val screens = people.who.map(NamedScreen::of).stateIn(viewModelScope, SharingStarted.Eagerly, NamedScreen.of(people.who.value))
     val salahLanguage = settings.flow(Settings.salahLanguage).stateIn(viewModelScope, SharingStarted.Eagerly, settings[Settings.salahLanguage])
     /** Of the meanings of the hadith. */
     val hadithLanguage = settings.flow(Settings.hadithLanguage).map(::hadithLanguage).stateIn(viewModelScope, SharingStarted.Eagerly, hadithLanguage(settings[Settings.hadithLanguage]))
@@ -85,9 +103,17 @@ class AskModel @Inject constructor(
     val translation = settings.flow(ListenSettings.translation).map(::translation).stateIn(viewModelScope, SharingStarted.Eagerly, translation(settings[ListenSettings.translation]))
     private fun translation(id: Int) = Translation.find(id) ?: Translation.offered.first()
     /** What was searched for last, newest first, to search again. Kept on this phone only, and never in a child's view. */
-    val recent = settings.flow(RECENT).map(::recent).stateIn(viewModelScope, SharingStarted.Eagerly, recent(settings[RECENT]))
+    val recent = settings.flow(RECENT).map(::list).stateIn(viewModelScope, SharingStarted.Eagerly, list(settings[RECENT]))
+    private fun list(kept: String) = AskRecent.list(recent(kept), NamedScreen.of(people.who.value))
     private fun recent(kept: String) = kept.lines().filter { it.isNotBlank() }
     fun clearRecent() { settings[RECENT] = "" }
+    fun remove(item: AskRecent) { settings[RECENT] = item.removedFrom(recent(settings[RECENT])).joinToString("\n") }
+    /** Never in a child's view. */
+    fun keep(text: String) {
+        if (people.who.value.isChildView) return
+        val new = text.lines().joinToString(" ")
+        settings[RECENT] = (listOf(new) + recent(settings[RECENT]).filter { !it.equals(new, ignoreCase = true) }).take(MOST_RECENT).joinToString("\n")
+    }
     val hasService get() = service.exists
 
     private var loading: Deferred<AskLibrary>? = null
@@ -101,6 +127,7 @@ class AskModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch(Dispatchers.Default) { roman.prepare() }
         // Books that are here already are opened; they are only downloaded when someone asks for them.
         if (!people.who.value.isChildView && hadith.isDownloaded) hadith.prepare()
     }
@@ -113,14 +140,42 @@ class AskModel @Inject constructor(
 
     fun allow(on: Boolean) {
         settings[PERMISSION] = (if (on) AskPermission.Allowed else AskPermission.Declined).key
-        // What is on screen came from the AI.
-        if (!on) clear()
+        settings[ANSWERED] = true
     }
+    /** The switch. Turned on again it asks, unless the question about the AI was answered before. */
+    fun turnAi(on: Boolean) {
+        if (permission.value == AskPermission.Allowed) settings[ANSWERED] = true
+        settings[PERMISSION] = (if (!on) AskPermission.Declined else if (settings[ANSWERED]) AskPermission.Allowed else AskPermission.NotAsked).key
+        // Results found the other way are not left under the switch.
+        if (_state.value.asked.isNotEmpty()) clear()
+    }
+
+    fun choose(language: AskVoice.Language?) { settings[SPEAKS] = language?.key.orEmpty() }
+
+    private val _spoken = MutableStateFlow<AskVoice.Spoken?>(null)
+    /** The last question that was spoken. */
+    val spoken: StateFlow<AskVoice.Spoken?> = _spoken
+    private val _toAsk = MutableStateFlow<String?>(null)
+    /** What was just spoken, for the screen to ask. */
+    val toAsk: StateFlow<String?> = _toAsk
+    fun asking() { _toAsk.value = null }
+
     /** Never in a child's view: the phone's speech recognition may send the sound to Google. */
-    fun speak(language: AskVoice.Language = this.language.value) {
+    fun listen() {
         if (people.who.value.isChildView) return
-        settings[LANGUAGE] = language.key
-        voice.start(language)
+        // The words so far are in the language that was heard last.
+        voice.start(speaks.value, AskVoice.Language.of(settings[HEARD]) ?: supporting()) { said ->
+            if (said.wasFound) settings[HEARD] = said.language.key
+            _spoken.value = said
+            _toAsk.value = said.text
+        }
+    }
+    /** Another language was meant than the one a question was heard in. */
+    fun meant(language: AskVoice.Language) {
+        val said = _spoken.value?.meant(language) ?: return
+        settings[HEARD] = language.key
+        _spoken.value = said
+        _toAsk.value = said.text
     }
 
     fun clear() {
@@ -135,9 +190,15 @@ class AskModel @Inject constructor(
     fun search(question: String, ai: Boolean = permission.value == AskPermission.Allowed) {
         job?.cancel()
         val who = people.who.value
-        if (!who.isChildView) {
-            val new = question.lines().joinToString(" ")
-            settings[RECENT] = (listOf(new) + recent(settings[RECENT]).filter { !it.equals(new, ignoreCase = true) }).take(MOST_RECENT).joinToString("\n")
+        voice.forget()
+        keep(question)
+        val named = NamedScreen.find(question, typing = false, NamedScreen.of(who))
+        if (named.any { it.isWhole }) {
+            // Known for certain, and nobody is asked. The next question is a new one.
+            talk = emptyList()
+            _state.update { State(question, screens = named, library = it.library) }
+            job = viewModelScope.launch { inUrdu(question) }
+            return
         }
         val usesAi = ai && hasService && !who.isChildView
         // Nothing asked without the AI is told to it later.
@@ -146,6 +207,7 @@ class AskModel @Inject constructor(
         hidden = emptyList()
         _state.update { State(question, isSearching = true, canFollowUp = talk.isNotEmpty(), library = it.library) }
         job = viewModelScope.launch {
+            inUrdu(question)
             val library = load().await()
             val parts = parts(who)
             val books = hadith.takeIf { !who.isChildView }
@@ -180,6 +242,11 @@ class AskModel @Inject constructor(
             val more = translated(question, who, library).filter { it !in found }
             show(found + more, if (found.isEmpty() && more.isEmpty() && named.isEmpty() && why == Note.ByWords) Note.NotFound else why)
         }
+    }
+
+    private suspend fun inUrdu(question: String) {
+        val urdu = withContext(Dispatchers.Default) { roman.urdu(question) }
+        _state.update { it.copy(urdu = urdu) }
     }
 
     /** The phone searches its books with the AI's words, and the AI chooses among what was found. It cannot name any other. */
@@ -232,13 +299,17 @@ class AskModel @Inject constructor(
     suspend fun meaning(place: AskPlace.Ayah, translation: Translation): String? =
         try { translations.surah(place.surah, translation.id).getOrNull(place.ayah - 1) } catch (_: IOException) { null }
 
-    override fun onCleared() = voice.stop()
+    override fun onCleared() = voice.close()
 
     companion object {
         private val PERMISSION = setting("ask.permission", "notAsked")
         private val RECENT = setting("ask.recent", "")
         internal const val MOST_RECENT = 6
-        private val LANGUAGE = setting("ask.language", "english")
+        private val SPEAKS = setting("ask.speaks", "")
+        /** The language that Auto found last. */
+        private val HEARD = setting("ask.heard", "")
+        /** The question about the AI has been answered once, so its switch need not ask again. */
+        private val ANSWERED = setting("ask.answered", false)
 
         private val HADITH = listOf("hadith", "hadees", "hadis", "ahadith", "حديث", "حدیث", "احادیث", "أحاديث")
         /** The subject to look for in the hadith books, where hardly any text has the word "hadith" itself. */

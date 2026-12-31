@@ -152,11 +152,11 @@ internal data class SettingsRows(val forParents: Boolean, val locked: Boolean) {
 }
 
 @Composable
-fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewModel(), prayer: PrayerControls = hiltViewModel()) {
+fun SettingsScreen(onOpen: (Any) -> Unit, onBack: (() -> Unit)? = null, model: SettingsViewModel = hiltViewModel(), prayer: PrayerControls = hiltViewModel()) {
     val who by model.who.collectAsStateWithLifecycle()
     val family = rememberSlots().family()
     val rows = SettingsRows.of(who)
-    DauraScreen("Settings") { padding ->
+    DauraScreen("Settings", onBack) { padding ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
             family.ProfileSection(Modifier)
             if (rows.accountSetup) SettingsGroup {
@@ -192,7 +192,7 @@ fun SettingsScreen(onOpen: (Any) -> Unit, model: SettingsViewModel = hiltViewMod
             PrayerSection(prayer) { onOpen(Routes.SalahAlert) }
             SettingsGroup("About") {
                 val context = LocalContext.current
-                FeatureRow("What’s New", Icons.Rounded.AutoAwesome, Tints.orange, onClick = { onOpen(WhatsNewRoute) }) { Arrow() }
+                FeatureRow("What’s New", Icons.Rounded.AutoAwesome, Tints.orange, onClick = { onOpen(Routes.WhatsNew) }) { Arrow() }
                 Line()
                 FeatureRow("Support", Icons.AutoMirrored.Rounded.Help, Tints.teal, onClick = { openSupport(context) }) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Opens in the browser", Modifier.size(20.dp), tint = Daura.colors.muted)
