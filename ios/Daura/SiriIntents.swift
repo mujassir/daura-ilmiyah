@@ -203,11 +203,11 @@ enum PrayerMarking {
     }
 }
 
+/// Without a prayer it is the one whose time it is, for "I prayed in Daura".
 struct MarkPrayerIntent: AppIntent {
     static let title: LocalizedStringResource = "Mark a Prayer as Prayed"
     static let description = IntentDescription("Ticks off a prayer in Daura's prayer tracker.")
 
-    /// None: the prayer whose time it is.
     @Parameter(title: "Prayer") var prayer: DailyPrayerChoice?
 
     static var parameterSummary: some ParameterSummary { Summary("Mark \(\.$prayer) as prayed") }
@@ -218,7 +218,7 @@ struct MarkPrayerIntent: AppIntent {
     }
 }
 
-/// For the shortcuts people made with it. Siri's phrases for it are with MarkPrayerIntent, as iOS allows only ten sets of them.
+/// For shortcuts already made with it: Siri's phrases use `MarkPrayerIntent`.
 struct MarkCurrentPrayerIntent: AppIntent {
     static let title: LocalizedStringResource = "Mark This Prayer as Prayed"
     static let description = IntentDescription("Ticks off the prayer whose time it is now.")
@@ -237,9 +237,10 @@ struct SurahEntity: AppEntity {
 
     var id: Int
     var name: String
+    var meaning = ""
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "Surah \(id)", synonyms: (Self.otherNames(name) + ["Surah \(id)"]).map { "\($0)" })
+        DisplayRepresentation(title: "\(name)", subtitle: "Surah \(id)", synonyms: Self.synonyms(id, name, meaning: meaning).map { "\($0)" })
     }
 
     /// The name as people say it: "Al-Baqarah" is also "Baqarah" and "Surah Baqarah", and "Ya-Sin" is "Ya Sin" and "Yasin".
@@ -255,12 +256,20 @@ struct SurahEntity: AppEntity {
         names += names.map { "Surah \($0)" }
         return names.filter { $0 != name }
     }
+
+    /// All that Siri may hear for it: "Surah 67", which works where a name does not, the name's spellings, the other
+    /// names in use, and the English meaning.
+    static func synonyms(_ id: Int, _ name: String, meaning: String = "") -> [String] {
+        let others = SurahSearch.latinNames(id).flatMap { [$0] + otherNames($0) }
+        var seen: Set<String> = [name]
+        return (["Surah \(id)", "Surah number \(id)"] + otherNames(name) + others + [meaning]).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
 }
 
 struct SurahQuery: EntityStringQuery {
     @MainActor private func all() async -> [SurahEntity] {
         await MushafModel.shared.loadText()
-        return MushafModel.shared.text?.chapters.map { SurahEntity(id: $0.id, name: $0.name) } ?? []
+        return MushafModel.shared.text?.chapters.map { SurahEntity(id: $0.id, name: $0.name, meaning: $0.meaning) } ?? []
     }
 
     func entities(for identifiers: [Int]) async throws -> [SurahEntity] {
@@ -295,6 +304,22 @@ struct PlaySurahIntent: AudioPlaybackIntent {
               let first = text.verseIndex(surah: surah.id, ayah: 1) else { return .result() }
         await MushafAudio.shared.play(fromVerse: first, through: first + chapter.ayahs - 1, text: text)
         WidgetSync.refresh()
+        return .result()
+    }
+}
+
+/// "Hey Siri, Hifz in Daura": the drill for the car (`HifzDrill`). It does not open the app.
+struct StartHifzIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Start Hifz"
+    static let description = IntentDescription("Recites each ayah of your Hifz practice, with a silence after it for you to recite it from memory.")
+
+    @Parameter(title: "Surah") var surah: SurahEntity?
+
+    static var parameterSummary: some ParameterSummary { Summary("Start Hifz of \(\.$surah)") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await HifzDrill.start(surah: surah?.id)
         return .result()
     }
 }
@@ -392,6 +417,7 @@ private struct DailyCard: View {
 
 /// What can be said to Siri without setting anything up. iOS allows ten of these, and counts a phrase with a prayer
 /// or a surah in it once for each one, up to a thousand in all: so the surahs have few phrases and the prayers many.
+/// There are ten, with seven phrases for the surahs, which makes about 920.
 struct DauraShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: NextPrayerIntent(), phrases: [
@@ -441,13 +467,6 @@ struct DauraShortcuts: AppShortcutsProvider {
             "Log my salah in \(.applicationName)",
         ], shortTitle: "Mark a Prayer", systemImageName: "checkmark.circle")
 
-        AppShortcut(intent: StartHifzIntent(), phrases: [
-            "Hifz in \(.applicationName)",
-            "Start Hifz in \(.applicationName)",
-            "Practise Hifz in \(.applicationName)",
-            "Practise \(\.$surah) in \(.applicationName)",
-        ], shortTitle: "Hifz", systemImageName: "repeat")
-
         AppShortcut(intent: PlayQuranIntent(), phrases: [
             "Play Qur'an in \(.applicationName)",
             "Play the Qur'an with \(.applicationName)",
@@ -460,6 +479,16 @@ struct DauraShortcuts: AppShortcutsProvider {
             "Recite \(\.$surah) in \(.applicationName)",
             "Listen to \(\.$surah) in \(.applicationName)",
         ], shortTitle: "Play a Surah", systemImageName: "play.circle")
+
+        AppShortcut(intent: StartHifzIntent(), phrases: [
+            "Hifz in \(.applicationName)",
+            "Start Hifz in \(.applicationName)",
+            "Practise Hifz in \(.applicationName)",
+            "Practice Hifz in \(.applicationName)",
+            "\(.applicationName) Hifz",
+            "Practise \(\.$surah) in \(.applicationName)",
+            "Practice \(\.$surah) in \(.applicationName)",
+        ], shortTitle: "Hifz", systemImageName: "repeat")
 
         AppShortcut(intent: ContinueReadingIntent(), phrases: [
             "Continue reading in \(.applicationName)",

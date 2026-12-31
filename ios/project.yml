@@ -74,7 +74,7 @@ targets:
         # A shared Arabic conversation opens the app. The website's /.well-known/apple-app-site-association must name it.
         com.apple.developer.associated-domains:
           - applinks:mujassir.com
-        # Hifz and listening on the car's screen. Apple allows it for the app's identifier.
+        # Hifz and listening in the car. Apple turned it on for this app identifier.
         com.apple.developer.carplay-audio: true
     # Keys the generated Info.plist cannot express; Xcode merges them with the INFOPLIST_KEY_ settings below.
     info:
@@ -88,23 +88,24 @@ targets:
         GoogleClientID: $(GOOGLE_CLIENT_ID)
         AskAPIURL: $(ASK_API_URL)
         QuizAPIURL: $(QUIZ_API_URL)
-        # Other ways Siri may hear the app's name.
+        # Other ways Siri may hear the app's name. iOS takes three.
         INAlternativeAppNames:
           - INAlternativeAppName: Dawra
           - INAlternativeAppName: Daura Ilmiyah
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # The car's screen (CarScene.swift) is a scene of its own beside the phone's.
+          - INAlternativeAppName: Dowra
+        # The car's screen (CarScene) next to the phone's. The phone's own scene is SwiftUI's and is not named here.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
             CPTemplateApplicationSceneSessionRoleApplication:
-              - UISceneConfigurationName: Car
-                UISceneClassName: CPTemplateApplicationScene
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: Car
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarScene
-        # An iPad has no CarPlay, and keeps its one window.
+        # An iPad has no CarPlay, and Daura keeps to one window there.
         UIApplicationSceneManifest~ipad:
           UIApplicationSupportsMultipleScenes: false
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # The widgets open the app with daura:// links.
         CFBundleURLTypes:
           - CFBundleURLName: com.mujassir.daura

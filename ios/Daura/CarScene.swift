@@ -1,65 +1,78 @@
 import CarPlay
 import UIKit
 
-/// The app on a car's screen: Hifz, and going on with the recitation. The car can start it with no screen on the phone, so nothing here
-/// may count on the phone's views. Named in Info.plist (project.yml).
+/// Daura on the car's screen: a list with Hifz and the recitation, then Now Playing. The car can start the app by itself,
+/// with nothing on the phone's screen, so this needs nothing that the app's own screens load.
 final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate, CPInterfaceControllerDelegate {
-    private var car: CPInterfaceController?
-    private let list = CPListTemplate(title: "Daura", sections: [])
+    private var controller: CPInterfaceController?
 
-    func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect controller: CPInterfaceController) {
-        car = controller
-        controller.delegate = self
-        fill()
-        controller.setRootTemplate(list, animated: false, completion: nil)
-        Task { @MainActor in
-            await MushafModel.shared.loadText() // for the names of the surahs
-            fill()
+    private lazy var hifz = row("Hifz", symbol: "repeat") { try await HifzDrill.start() }
+
+    private lazy var listening = row("Continue listening", symbol: "play.circle") {
+        let audio = MushafAudio.shared
+        if audio.drill == nil, audio.state == .paused {
+            audio.resume()
+        } else if audio.drill != nil || audio.state == .idle {
+            await QuranResume.listen()
+        }
+        if audio.state == .idle, let error = audio.error { throw HifzDrill.Failure(message: error) }
+    }
+
+    func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
+        controller = interfaceController
+        interfaceController.delegate = self
+        let list = CPListTemplate(title: "Daura", sections: [CPListSection(items: [hifz, listening])])
+        interfaceController.setRootTemplate(list, animated: false, completion: nil)
+        Task {
+            await MushafModel.shared.loadText()
+            refresh()
         }
     }
 
-    func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController controller: CPInterfaceController) {
-        car = nil
+    func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        controller = nil
     }
 
-    /// The places move on while something plays.
-    func templateWillAppear(_ template: CPTemplate, animated: Bool) {
-        if template === list { fill() }
+    func templateWillAppear(_ aTemplate: CPTemplate, animated: Bool) {
+        if aTemplate is CPListTemplate { refresh() }
     }
 
-    private func fill() {
-        let text = MushafModel.shared.text
-        func name(_ surah: Int) -> String { text?.chapter(surah)?.name ?? "Surah \(surah)" }
+    /// Under each row, where it goes on. The ayat may have been chosen anew on the phone.
+    private func refresh() {
+        guard let text = MushafModel.shared.text else { return }
+        hifz.setDetailText(HifzDrill.summary)
+        let place = ListeningPlace.now.flatMap { place in text.chapter(place.surah).map { "\($0.name) · Ayah \(place.ayah)" } }
+        listening.setDetailText(place ?? QuranResume.place)
+    }
 
-        let hifz = CPListItem(text: "Hifz", detailText: "\(name(HifzDrill.practised)) · listen, then recite", image: UIImage(systemName: "repeat"))
-        hifz.handler = { [weak self] _, done in
-            self?.start(done) { try await HifzDrill.start() }
-        }
-        let place = ListeningPlace.now
-        let listen = CPListItem(text: place == nil ? "Listen to the Qur'an" : "Continue listening", detailText: place.map { "\(name($0.surah)) · Ayah \($0.ayah)" },
-                                image: UIImage(systemName: "play.circle"))
-        listen.handler = { [weak self] _, done in
-            self?.start(done) {
-                await QuranResume.listen()
-                if MushafAudio.shared.error != nil { throw HifzDrill.Failure.noRecitation }
+    private func row(_ title: String, symbol: String, start: @escaping @MainActor () async throws -> Void) -> CPListItem {
+        let item = CPListItem(text: title, detailText: nil, image: UIImage(systemName: symbol))
+        item.handler = { [weak self] _, done in
+            Task { @MainActor in
+                do {
+                    try await start()
+                    self?.showPlayer()
+                } catch {
+                    self?.say((error as? HifzDrill.Failure)?.message ?? "The recitation could not play.")
+                }
+                done() // the row shows that it is loading until then
             }
         }
-        list.updateSections([CPListSection(items: [hifz, listen])])
+        return item
     }
 
-    /// The row shows that it is loading until `done` is called.
-    private func start(_ done: @escaping () -> Void, _ work: @escaping @MainActor () async throws -> Void) {
-        Task { @MainActor in
-            defer { done() }
-            do {
-                try await work()
-                guard let car, car.topTemplate !== CPNowPlayingTemplate.shared else { return }
-                car.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
-            } catch {
-                let words = (error as? HifzDrill.Failure).map { String(localized: $0.localizedStringResource) } ?? error.localizedDescription
-                let close = CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in self?.car?.dismissTemplate(animated: true, completion: nil) }
-                car?.presentTemplate(CPAlertTemplate(titleVariants: [words, "It could not play."], actions: [close]), animated: true, completion: nil)
-            }
+    private func showPlayer() {
+        let player = CPNowPlayingTemplate.shared
+        // iOS may have opened it already, and pushing it twice is an error.
+        guard let controller, !controller.templates.contains(where: { $0 === player }) else { return }
+        controller.pushTemplate(player, animated: true, completion: nil)
+    }
+
+    private func say(_ message: String) {
+        guard let controller, controller.presentedTemplate == nil else { return }
+        let close = CPAlertAction(title: "OK", style: .cancel) { [weak controller] _ in
+            controller?.dismissTemplate(animated: true, completion: nil)
         }
+        controller.presentTemplate(CPAlertTemplate(titleVariants: [message], actions: [close]), animated: true, completion: nil)
     }
 }

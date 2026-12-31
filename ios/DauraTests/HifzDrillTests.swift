@@ -1,71 +1,75 @@
 import XCTest
 @testable import Daura
 
-/// Hifz by ear: which ayah comes when, and how long the silences are.
+/// The order of the Hifz drill of the car, and the length of its silences.
 final class HifzDrillTests: XCTestCase {
+    /// "3r1" is the reciter's first time at ayah 3, "3t1" the turn after it.
     private func steps(_ plan: inout HifzDrillPlan, _ count: Int) -> [String] {
         (0..<count).map { _ in
             defer { plan.advance() }
-            return "\(plan.verse)\(plan.silent ? "-" : "+")\(plan.round)"
+            return "\(plan.ayah)\(plan.isTurn ? "t" : "r")\(plan.round)"
         }
     }
 
-    func testEachAyahThreeTimesThenTheNextAndAroundAgain() throws {
-        var plan = try XCTUnwrap(HifzDrillPlan(verses: [10, 12]))
-        XCTAssertEqual(steps(&plan, 13), ["10+1", "10-1", "10+2", "10-2", "10+3", "10-3", "12+1", "12-1", "12+2", "12-2", "12+3", "12-3", "10+1"])
+    func testEachAyahThreeTimesThenTheNextAndBackToTheFirst() {
+        var plan = HifzDrillPlan(surah: 67, count: 30, chosen: [5, 3])
+        XCTAssertEqual(steps(&plan, 13), ["3r1", "3t1", "3r2", "3t2", "3r3", "3t3", "5r1", "5t1", "5r2", "5t2", "5r3", "5t3", "3r1"])
     }
 
-    func testNothingToRecite() {
-        XCTAssertNil(HifzDrillPlan(verses: []))
+    func testAllAyatWhenNoneIsTicked() {
+        XCTAssertEqual(HifzDrillPlan(surah: 108, count: 3).ayat, [1, 2, 3])
+        // Ayat the surah does not have are left out.
+        XCTAssertEqual(HifzDrillPlan(surah: 108, count: 3, chosen: [0, 2, 9]).ayat, [2])
+        XCTAssertEqual(HifzDrillPlan(surah: 108, count: 3, chosen: [9]).ayat, [1, 2, 3])
     }
 
-    func testNext() throws {
-        var plan = try XCTUnwrap(HifzDrillPlan(verses: [10, 12]))
-        _ = steps(&plan, 3) // in the silence after the second time
-        plan.next()
-        XCTAssertEqual([plan.verse, plan.round], [12, 1])
-        XCTAssertFalse(plan.silent)
-        plan.next()
-        XCTAssertEqual(plan.verse, 10)
+    func testOneAyahGoesOnByItself() {
+        var plan = HifzDrillPlan(surah: 2, count: 286, chosen: [255])
+        XCTAssertEqual(steps(&plan, 7).last, "255r1")
     }
 
-    func testPrevious() throws {
-        var plan = try XCTUnwrap(HifzDrillPlan(verses: [10, 12, 15]))
+    func testNextAndPrevious() {
+        var plan = HifzDrillPlan(surah: 108, count: 3)
+        plan.previous()
+        XCTAssertEqual(plan.ayah, 1)
         plan.next()
-        plan.previous(playedFor: 5) // well into it: from its start
-        XCTAssertEqual(plan.verse, 12)
+        // In the silence too, the ayah starts from its first time.
+        for _ in 0..<3 { plan.advance() }
+        XCTAssertTrue(plan.isTurn)
+        plan.next()
+        XCTAssertEqual([plan.ayah, plan.round], [3, 1])
+        XCTAssertFalse(plan.isTurn)
+        plan.next()
+        XCTAssertEqual(plan.ayah, 1)
+        plan.next()
         plan.advance()
-        plan.previous(playedFor: 0) // in its silence: the same
-        XCTAssertEqual([plan.verse, plan.round], [12, 1])
-        XCTAssertFalse(plan.silent)
-        plan.previous(playedFor: 1) // only just begun: the one before
-        XCTAssertEqual(plan.verse, 10)
-        plan.previous(playedFor: 1)
-        XCTAssertEqual(plan.verse, 15)
+        plan.previous()
+        XCTAssertEqual(plan.ayah, 1)
+        XCTAssertFalse(plan.isTurn)
     }
 
-    func testOneAyahStaysInItself() throws {
-        var plan = try XCTUnwrap(HifzDrillPlan(verses: [7]))
+    func testGoesOnWhereItStopped() {
+        var plan = HifzDrillPlan(surah: 67, count: 30, chosen: [3, 4, 5])
         plan.next()
-        plan.previous(playedFor: 0)
-        XCTAssertEqual(steps(&plan, 7).last, "7+1")
+        XCTAssertEqual(HifzDrillPlan(surah: 67, count: 30, chosen: [3, 4, 5], kept: plan.kept).ayah, 4)
+        // Other ayat, another surah, or nothing that can be read: from the first.
+        XCTAssertEqual(HifzDrillPlan(surah: 67, count: 30, chosen: [3, 4], kept: plan.kept).ayah, 3)
+        XCTAssertEqual(HifzDrillPlan(surah: 36, count: 83, chosen: [3, 4, 5], kept: plan.kept).ayah, 3)
+        XCTAssertEqual(HifzDrillPlan(surah: 67, count: 30, chosen: [3, 4, 5], kept: "x").ayah, 3)
     }
 
     func testSilence() {
-        XCTAssertEqual(HifzDrillPlan.silence(after: 1), 4)
         XCTAssertEqual(HifzDrillPlan.silence(after: 10), 12, accuracy: 0.001)
+        XCTAssertEqual(HifzDrillPlan.silence(after: 1), 4)
+        // The silent sound is long enough for a very long ayah, recited slowly.
+        XCTAssertNotNil(Bundle.main.url(forResource: "hifz-silence", withExtension: "m4a"))
     }
 
-    func testTickedAyat() {
-        XCTAssertEqual(HifzDrillPlan.ayat(ticked: "", of: 3), [1, 2, 3])
-        XCTAssertEqual(HifzDrillPlan.ayat(ticked: "5,2,9", of: 6), [2, 5])
-        XCTAssertEqual(HifzDrillPlan.ayat(ticked: "9", of: 6), Array(1...6))
-    }
-
-    func testSilentSound() {
-        let sound = SilentSound.wav(seconds: 4)
-        XCTAssertEqual(sound.count, 44 + 4 * 8000 * 2)
-        XCTAssertEqual(String(decoding: sound.prefix(4), as: UTF8.self), "RIFF")
-        XCTAssertTrue(sound.dropFirst(44).allSatisfy { $0 == 0 })
+    func testWhatTheCarShows() {
+        var plan = HifzDrillPlan(surah: 67, count: 30, chosen: [5])
+        XCTAssertEqual(plan.title(surahName: "Al-Mulk"), "Hifz · Al-Mulk · Ayah 5")
+        XCTAssertEqual(plan.subtitle(reciter: "Hani ar-Rifai"), "Hani ar-Rifai")
+        for _ in 0..<3 { plan.advance() }
+        XCTAssertEqual(plan.subtitle(reciter: "Hani ar-Rifai"), "Your turn · 2 of 3")
     }
 }

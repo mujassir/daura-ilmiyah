@@ -110,12 +110,17 @@ listening place, which is where its button goes on.
 
 ## Hifz in the car
 
-"Hey Siri, Hifz in Daura" recites each ayah three times, with a silence after each to recite it from memory, and starts again after the last one
-(`HifzDrill.swift`). The app never listens. It takes the surah and the ticked ayat of Hifz practice; with "Practise Al-Mulk in Daura", that surah.
-`HifzDrillPlan` holds the order and the length of the silences, with no sound in it. `MushafAudio` plays it on the path of the translation voice: where a
-translation would be, it plays a silent file (`SilentSound`), as iOS would suspend the app during a timer. The drill does not move the listening place.
-`CarScene.swift` is the list on the car's screen. It needs the CarPlay audio entitlement, which Apple gave the app's identifier.
-iOS allows ten sets of Siri phrases and all ten are used, so "I prayed" and "Mark Fajr as prayed" are one set.
+"Hey Siri, Hifz in Daura" starts a drill without touching the phone: the reciter recites an ayah, then comes a silence to recite it from memory. Three
+times, then the next ayah, and after the last one again from the first. The app never listens. It is written down in
+[`04-nazra-hifz.md`](../android-native/docs/features/04-nazra-hifz.md#hifz-in-the-car).
+
+- `HifzDrillPlan.swift` is the order and the length of the silences, without sound, and has the tests. `HifzDrill.swift` starts it with the surah and ayat
+  of Hifz practice and keeps its place. `MushafAudio` plays it, the way it plays a translation after each ayah: the silence is a sound,
+  `hifz-silence.m4a` (15 minutes, cut to length), because iOS suspends an app that plays nothing.
+- `CarScene.swift` is CarPlay: "Hifz" and "Continue listening", then Now Playing. The car can start the app with nothing on the phone's screen. The scene and
+  the entitlement `com.apple.developer.carplay-audio` are in `project.yml`.
+- iOS takes ten App Shortcuts and a thousand phrases, and one with a surah in it counts 114 times. All ten are in use, so "I prayed" and "I prayed Asr" are one.
+- To try it: a simulator, then I/O → External Displays → CarPlay. Siri, calls and a locked phone need a real one.
 
 ## View Options
 

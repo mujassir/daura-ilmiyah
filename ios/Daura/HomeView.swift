@@ -912,7 +912,7 @@ private struct NowPlayingCard: View {
                         HStack(spacing: 5) {
                             Image(systemName: "waveform")
                                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: audio.state == .playing)
-                            Text(audio.state == .paused ? "Paused" : "Now Playing")
+                            Text(audio.state == .paused ? "Paused" : audio.drill == nil ? "Now Playing" : audio.drill?.isTurn == true ? "Hifz · Your turn" : "Hifz")
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Palette.green)

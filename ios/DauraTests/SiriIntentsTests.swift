@@ -60,4 +60,16 @@ final class SiriIntentsTests: XCTestCase {
         XCTAssertEqual(SurahEntity.otherNames("Ya-Sin"), ["Ya Sin", "YaSin", "Surah Ya Sin", "Surah YaSin"])
         XCTAssertEqual(SurahEntity.otherNames("Yusuf"), ["Surah Yusuf"])
     }
+
+    func testWhatSiriMayHearForASurah() {
+        let mulk = SurahEntity.synonyms(67, "Al-Mulk", meaning: "The Sovereignty")
+        for name in ["Surah 67", "Mulk", "Surah Mulk", "Tabarak", "Surah Tabarak", "The Sovereignty"] { XCTAssertTrue(mulk.contains(name), name) }
+        XCTAssertEqual(Set(mulk).count, mulk.count)
+        XCTAssertFalse(mulk.contains("Al-Mulk"))
+    }
+
+    /// iOS takes ten, and leaves out the rest without a word.
+    func testNoMoreShortcutsThanIOSTakes() {
+        XCTAssertLessThanOrEqual(DauraShortcuts.appShortcuts.count, 10)
+    }
 }
