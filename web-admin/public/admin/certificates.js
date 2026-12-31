@@ -8,6 +8,26 @@ const RESULTS = { 1: "1st place", 2: "2nd place", 3: "3rd place", top5: "top 5",
 const nameOf = ({ kind, result }) => (result ? `${KINDS[kind]}, ${RESULTS[result]}` : KINDS[kind]);
 const quizResult = (one) => one.percent === null ? h("span.faint", {}, "Did not play") : !one.passed ? `Below the pass mark, ${one.percent}%` : one.place ? `${ordinal(one.place)} place, ${one.percent}%` : `Passed, ${one.percent}%`;
 
+/** Everything about one person, in one window. `save` gets the names that were changed; `more` may add buttons. Also for the list of players. */
+export function editPerson(one, save, more) {
+  const name = h("input", { value: one.name, maxlength: 40, required: true }), arabic = h("input", { value: one.arabicName ?? "", maxlength: 40, dir: "rtl", lang: "ar" }), problem = h("p.error", { role: "alert", hidden: true });
+  let box;
+  const run = (work) => busy(async () => { problem.hidden = true; await work(); box.close(); }, (error) => { problem.textContent = error.message; problem.hidden = false; });
+  const act = (label, work, kind = "") => h(`button.btn${kind}`, { type: "button", onclick: run(work) }, label);
+  const submit = run(async () => {
+    const names = { ...(name.value.trim() !== one.name && { name: name.value }), ...(arabic.value.trim() !== (one.arabicName ?? "") && { arabicName: arabic.value }) };
+    if (Object.keys(names).length) await save(names);
+  });
+  box = dialog("Edit details", h("form", { id: "person", novalidate: true, onsubmit: submit },
+    field("Email", h("input", { value: one.email ?? "No email", readonly: true })),
+    field("English name", name, "For the certificates. If you change it, the person can no longer do so."),
+    field("Arabic name", arabic, "For the certificate of attendance. If empty, it shows the English name."), problem), (close) => [
+    more?.(act),
+    h("button.btn", { type: "button", onclick: close }, "Close"),
+    h("button.btn.primary", { type: "submit", form: "person" }, "Save"),
+  ]);
+}
+
 /** `browser` is the search box over a table, from pages.js. */
 export async function certificateList(box, id, current, browser) {
   const path = `certificates/${encodeURIComponent(id)}`;
@@ -19,29 +39,11 @@ export async function certificateList(box, id, current, browser) {
     draw();
   };
 
-  /** Everything about one person, in one window. */
-  const edit = (one) => {
-    const name = h("input", { value: one.name, maxlength: 40, required: true }), arabic = h("input", { value: one.arabicName ?? "", maxlength: 40, dir: "rtl", lang: "ar" }), problem = h("p.error", { role: "alert", hidden: true });
-    let box;
-    const failed = (error) => { problem.textContent = error.message; problem.hidden = false; };
-    const save = busy(async () => {
-      problem.hidden = true;
-      const now = { ...(name.value.trim() !== one.name && { name: name.value }), ...(arabic.value.trim() !== (one.arabicName ?? "") && { arabicName: arabic.value }) };
-      if (Object.keys(now).length) await change("name", { keys: [one.key], ...now }, "Saved.");
-      box.close();
-    }, failed);
-    const act = (label, what, body, words, kind) => h(`button.btn${kind}`, { type: "button", onclick: busy(async () => { await change(what, { keys: [one.key], ...body }, words); box.close(); }, failed) }, label);
-    box = dialog("Edit details", h("form", { id: "person", novalidate: true, onsubmit: save },
-      field("Email", h("input", { value: one.email ?? "No email", readonly: true })),
-      field("English name", name, "If you change it, the person can no longer do so."),
-      field("Arabic name", arabic, "For the certificate of attendance. If empty, it shows the English name."), problem), (close) => [
-      // Only where there is something to undo.
-      one.certificate?.state === "withdrawn" && act("Give the certificate back", "withdraw", { withdrawn: false }, "The certificate is given back.", ""),
-      one.added && act("Remove from the list", "remove", {}, "Removed.", ".danger"),
-      h("button.btn", { type: "button", onclick: close }, "Close"),
-      h("button.btn.primary", { type: "submit", form: "person" }, "Save"),
-    ]);
-  };
+  const edit = (one) => editPerson(one, async (names) => { await change("name", { keys: [one.key], ...names }, "Saved."); }, (act) => [
+    // Only where there is something to undo.
+    one.certificate?.state === "withdrawn" && act("Give the certificate back", () => change("withdraw", { keys: [one.key], withdrawn: false }, "The certificate is given back.")),
+    one.added && act("Remove from the list", () => change("remove", { keys: [one.key] }, "Removed."), ".danger"),
+  ]);
 
   /** The certificate of attendance: one PDF, with a page for each of these people. */
   const attend = async (people) => {

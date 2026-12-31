@@ -73,6 +73,14 @@ test("the name in Arabic", async () => {
   assert.ok(!/Ali|علي/.test(history), history);
 });
 
+test("the list of players has both names, and the one they play with", async () => {
+  const { Bano } = people, list = async () => (await app.call("GET", `/admin/api/players?round=${round}`, { cookie })).body.players.find((one) => `p:${one.id}` === Bano);
+  assert.deepEqual([(await list()).name, (await list()).arabicName], ["Bano", null]);
+  await admin("POST", "name", { keys: [Bano], name: "Bano Bibi", arabicName: "بانو بي بي" });
+  const { name, quizName, arabicName, email, enrolled } = await list();
+  assert.deepEqual([name, quizName, arabicName, email, enrolled], ["Bano Bibi", "Bano", "بانو بي بي", "bano@example.com", false]);
+});
+
 test("another file is refused, and the design can be removed", async () => {
   for (const pdf of ["", 5, "***", btoa("hello"), btoa("%PDF-1.7 another one"), Buffer.concat([sample(), Buffer.alloc(1024 * 1024)]).toString("base64")]) assert.equal((await admin("POST", "design", { pdf })).status, 400);
   assert.equal((await admin("POST", "design", { pdf: null })).body.design, false);

@@ -1,7 +1,7 @@
 import { readBank, writeBank } from "./bank.js";
 import { CHAPTERS } from "./book.js";
 import { watch } from "./live.js";
-import { certificateList } from "./certificates.js";
+import { certificateList, editPerson } from "./certificates.js";
 import { busy, call, chip, city, confirm, dialog, empty, field, firstPage, fresh, get, guard, h, help, icon, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, save, segments, table, toast, until, when } from "./ui.js";
 import { FileProblem, readXlsx } from "./xlsx.js";
 
@@ -323,17 +323,24 @@ async function playerList(box, argument, current, inside) {
       of: "Enrolled players", label: "Find a player", placeholder: "Email or name",
       filters: [["all", () => `All ${all.length}`], ["yes", () => `Approved ${enrolled()}`], ["no", () => `Not approved ${all.length - enrolled()}`]],
       draw: (words, filter) => {
-        const found = all.filter((one) => (filter === "all" || one.enrolled === (filter === "yes")) && (!words || `${one.email} ${one.name}`.toLowerCase().includes(words)));
+        const found = all.filter((one) => (filter === "all" || one.enrolled === (filter === "yes")) && (!words || `${one.email} ${one.name} ${one.quizName} ${one.arabicName ?? ""}`.toLowerCase().includes(words)));
         if (!found.length) return empty(all.length ? "No player matches." : here.open ? "Nobody has enrolled for this quiz yet." : "Nobody is on the list of this quiz.");
-        return table("Enrolled players", [["Name", "strong"], ["Email"], ["Enrolled"], ["Phone"], ["Prize round"], ["Action", "actions"]], found.map((one) => [
-          one.name, one.email, when(one.registeredAt), one.platform === "ios" ? "iPhone" : "Android", one.enrolled ? chip("Approved", "good") : chip("Not approved", "warn"),
-          here.open ? [
-            one.enrolled ? h("button.btn", { type: "button", onclick: set(one, false) }, "Take out") : h("button.btn.primary", { type: "button", onclick: set(one, true) }, "Approve"),
-            h("button.btn.danger", { type: "button", onclick: () => confirm(`Remove ${one.name}?`, `${one.email} is taken off the list for this round, and can enroll again until enrolling closes. The auto-approve list no longer approves them for this quiz.`, "Remove", async () => {
+        return table("Enrolled players", [["Name", "strong"], ["Urdu/Arabic name"], ["Email"], ["Enrolled"], ["Phone"], ["Prize round"], ["Action", "actions"]], found.map((one) => [
+          h("div", {}, one.name, one.quizName !== one.name && h("span.mail.flow", {}, `In the quiz: ${one.quizName}`)), one.arabicName ? h("bdi.arabic", { lang: "ar" }, one.arabicName) : "", one.email, when(one.registeredAt), one.platform === "ios" ? "iPhone" : "Android", one.enrolled ? chip("Approved", "good") : chip("Not approved", "warn"),
+          h("div.wrap.tight", {}, here.open && [
+            one.enrolled ? iconButton("undo", "Take out", `${one.name}, of the prize round`, { onclick: set(one, false) }) : iconButton("check", "Approve", `${one.name} for the prize round`, { onclick: set(one, true), kind: ".primary" }),
+            iconButton("trash", "Remove", `${one.name} from this quiz`, { kind: ".danger", onclick: () => confirm(`Remove ${one.name}?`, `${one.email} is taken off the list for this round, and can enroll again until enrolling closes. The auto-approve list no longer approves them for this quiz.`, "Remove", async () => {
               await call("POST", "players/remove", { roundId: here.id, playerId: one.id });
               all.splice(all.indexOf(one), 1);
               refresh();
-            }) }, "Remove")] : "",
+            }) })],
+          iconButton("dots", "Edit", `details of ${one.name}`, { onclick: () => editPerson(one, async (names) => {
+            const { people } = await call("POST", `certificates/${here.id}/name`, { keys: [`p:${one.id}`], ...names }), now = people.find((person) => person.key === `p:${one.id}`);
+            one.name = now.name;
+            one.arabicName = now.arabicName;
+            refresh();
+            toast("Saved.");
+          }) })),
         ]));
       },
     });

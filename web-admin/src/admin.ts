@@ -341,7 +341,8 @@ async function listPlayers(request: Request, env: Env, now: number): Promise<Res
   // Also one that nobody is on the list of, if that is the one shown.
   if (round && !offered.some((one) => one.id === round.id)) offered.push(round);
   const [players, reports, last, named] = await Promise.all([
-    env.DB.prepare("SELECT players.id, players.name, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id WHERE round_id = ?1 ORDER BY registered_at DESC").bind(round?.id ?? "").all(),
+    env.DB.prepare(`SELECT players.id, COALESCE(certificates.name, players.name) AS name, players.name AS quizName, arabic_name AS arabicName, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id
+      LEFT JOIN certificates ON certificates.player_id = players.id AND certificates.round_id = registrations.round_id WHERE registrations.round_id = ?1 ORDER BY registered_at DESC`).bind(round?.id ?? "").all(),
     env.DB.prepare("SELECT MIN(reports.id) AS id, reports.name, COUNT(*) AS count, MAX(reports.at) AS at, rounds.starts_at AS startsAt FROM reports JOIN rounds ON rounds.id = reports.round_id GROUP BY reports.round_id, reports.name ORDER BY at DESC").all(),
     round ? lastEnrolled(env, round) : { ids: [], keptOut: 0 },
     env.DB.prepare(`SELECT name, platform, at ${NAME_ONLY} AND round_id = ?1 ORDER BY at DESC`).bind(round?.id ?? "").all(),
