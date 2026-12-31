@@ -305,6 +305,10 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.12") {
+                whatsNew("A new Qibla", "The dial is a map of the world that turns with your \(Device.name), and a prayer mat points to the Kaaba. The screen turns green when you face it. By day, check the compass with the sun.", "location.north.line.fill", Palette.green)
+                whatsNew("Morning and evening azkar", "Tick off the duas of the morning and the evening each day, in Tasbeeh and in Duas.", "sun.horizon.fill", Palette.gold)
+            }
             Section("Version 1.1.11") {
                 whatsNew("Join the quiz late", "Daura Live Quiz has started without you? Join until the last question opens. You start at the next question, and your score is out of the questions you play.", "trophy.fill", Palette.gold)
                 whatsNew("See how far the quiz is", "While a quiz is on, its card in Learn Salah shows which question is on and how many are left.", "hourglass", Palette.green)
