@@ -63,6 +63,8 @@ import com.mujassir.daura.core.design.ArabicText
 import com.mujassir.daura.core.design.Daura
 import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.MessageState
+import com.mujassir.daura.core.share.Note
+import com.mujassir.daura.core.share.SheetTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

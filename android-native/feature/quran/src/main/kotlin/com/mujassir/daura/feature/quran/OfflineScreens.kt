@@ -73,6 +73,8 @@ import com.mujassir.daura.core.design.LoadingState
 import com.mujassir.daura.core.design.ProgressRing
 import com.mujassir.daura.core.design.SettingsGroup
 import com.mujassir.daura.core.design.side
+import com.mujassir.daura.core.share.Initials
+import com.mujassir.daura.core.share.ReciterAvatar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted

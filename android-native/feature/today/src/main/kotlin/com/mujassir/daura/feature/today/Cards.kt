@@ -68,6 +68,7 @@ import com.mujassir.daura.core.data.people.Stage
 import com.mujassir.daura.core.data.reading.DailyVerse
 import com.mujassir.daura.core.data.reading.QuranPlayback
 import com.mujassir.daura.core.data.settings.SupportLanguage
+import com.mujassir.daura.core.share.ReciterAvatar
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.ArabicText
 import com.mujassir.daura.core.design.Badge
@@ -86,7 +87,6 @@ import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.share.SharePiece
 import com.mujassir.daura.core.share.SharePreviews
 import com.mujassir.daura.feature.prayer.TimeFormat
-import com.mujassir.daura.feature.quran.ReciterAvatar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 

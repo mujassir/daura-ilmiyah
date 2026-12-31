@@ -9,7 +9,7 @@ plan, Share opens a preview of a picture card, and the mushafs get Share too. Co
 ## The preview
 
 The card stays in view above four tabs: Background, Translation, Text and Layout. Choices show on it at once and are
-remembered for the next share. Cancel and Shuffle are at the top; Share, Save to Photos and Share Text at the bottom.
+remembered for the next share. Cancel is at the top; Share, Save to Photos and Share Text at the bottom.
 
 | Part | Choices | Starts as |
 |---|---|---|
@@ -62,12 +62,6 @@ A heart keeps the whole look (layout, background, shade, fonts, sizes, colours, 
 are a row at the top of the preview: one tap uses one, a long press renames or deletes it. They stay on the device.
 A favourite made with the user's own picture keeps a small copy of it in the app's folder, deleted with the favourite.
 
-### Shuffle
-
-One tap gives another background, with the shade and text colour that suit it. The layout, fonts, sizes and translation
-stay. It goes through the whole library before one comes again, uses only the group that is open (Nature, for example),
-and leaves out the user's own pictures. Undo brings the last one back.
-
 ### The user's own picture, and the wallpaper
 
 iOS gives apps no way to read the device's wallpaper, with or without permission. The nearest is **Your Photo**, which
@@ -83,6 +77,7 @@ An ayah, or a dua from the Qur'an, can also be shared as a short video with the 
 - **The card is the picture's:** the same layout, style, background, fonts, sizes and translation, and a still background. The one line more is the
   reciter's name, "Recited by …", which is not in Share Text.
 - **Under the card:** Play, the reciter and how many ayat. The reciter is the app's until another is chosen here, which does not change the app's.
+  It shows the reciter's photo and opens the readers' own list. The translator, in the Translation tab, is chosen the same way.
 - **Several ayat** follow each other, each on its own card: up to 10 of the surah, for as long as they take a minute or less together
   (`ShareVideoPlan`). One ayah is always allowed, however long, as long as its words fit on the card. No ayah is ever cut.
 - **A dua** is one card, with its title, and only its own words are heard, as when it plays in Learn. A reciter whose times do not have its first or last word
@@ -178,7 +173,7 @@ device and measures the contrast behind the text.
 ## Order of work
 
 1. Built: the preview for all three, the four shapes, style D, text and translation, Save to Photos. Share in the mushafs.
-2. Built: the nine sky and nature photos, styles A, B and C, Your Photo and Shuffle.
+2. Built: the nine sky and nature photos, styles A, B and C, and Your Photo. Shuffle was built too, and later taken out.
 3. Favourite styles, several ayat on one card, long text over several pictures, two translations together.
 4. Later: the seven worship photos.
 5. Built: a short video of ayat, and of duas from the Qur'an, with the reciter's voice ([issue 34](https://github.com/mujassir/daura-ilmiyah/issues/34)).

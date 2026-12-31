@@ -14,6 +14,7 @@ import com.mujassir.daura.core.audio.ListenSettings
 import com.mujassir.daura.core.audio.Passage
 import com.mujassir.daura.core.audio.Reciter
 import com.mujassir.daura.core.audio.RecitationSource
+import com.mujassir.daura.core.audio.ReciterPhotos
 import com.mujassir.daura.core.audio.SurahAudio
 import com.mujassir.daura.core.content.prayer.SalahLanguage
 import com.mujassir.daura.core.content.prayer.SalahText
@@ -64,7 +65,7 @@ object SharePreviews {
     fun close() { _piece.value = null }
 }
 
-/** Which backgrounds are open to choose from, and Shuffle keeps to. */
+/** Which backgrounds are open to choose from. */
 internal enum class ShareGroup { All, Sky, Nature, Plain }
 
 internal enum class ShareProblem(val title: String, val text: String) {
@@ -100,8 +101,7 @@ internal data class ShareState(
     val translated: Map<Int, Map<Int, String>> = emptyMap(), val isFailed: Boolean = false,
     /** A video is made of it, and not a picture. */
     val film: ShareFilm? = null,
-    /** The look before Shuffle. */
-    val before: ShareLook? = null, /** The picture as it is now was saved. */ val isSaved: Boolean = false, val problem: ShareProblem? = null,
+    /** The picture as it is now was saved. */ val isSaved: Boolean = false, val problem: ShareProblem? = null,
 ) {
     val design = ShareDesign(look, font)
     val photo get() = own?.takeIf { it.id == look.photo } ?: library.firstOrNull { it.id == look.photo } ?: library.firstOrNull()
@@ -150,14 +150,13 @@ internal val Translation.code get() = when (language) { "Urdu" -> "ur"; "Tamil" 
 class SharePreviewModel @Inject constructor(
     @ApplicationContext private val context: Context, private val settings: AppSettings, private val support: SupportLanguages, private val quran: QuranContent, private val texts: TranslationTexts,
     private val photos: SharePhotos, private val cards: ShareCards, private val recitations: RecitationSource, private val videos: ShareVideos,
+    internal val reciterPhotos: ReciterPhotos,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ShareState?>(null)
     internal val state: StateFlow<ShareState?> = _state.asStateFlow()
     /** The card as it is now; the last one stays until the next is drawn. */
     private val _picture = MutableStateFlow<SharePicture?>(null)
     internal val picture: StateFlow<SharePicture?> = _picture.asStateFlow()
-    /** The photos Shuffle has not shown yet, for each group. */
-    private val waiting = mutableMapOf<ShareGroup, List<String>>()
     private val drawing = Dispatchers.Default.limitedParallelism(1)
 
     private data class Drawn(val contents: List<ShareContent>, val look: ShareLook, val font: ArabicFont, val photo: SharePhoto)
@@ -276,36 +275,15 @@ class SharePreviewModel @Inject constructor(
 
     internal fun use(photo: SharePhoto) = change { it.copy(photo = photo.id, style = if (it.style == ShareStyle.Plain) ShareStyle.Photo else it.style) }
 
-    /** Another photo of the open group, and none twice before all were shown. */
-    internal fun shuffle() {
-        if (_state.value?.group == ShareGroup.Plain) open(ShareGroup.All)
-        val state = _state.value ?: return
-        val now = state.look.photo.takeIf { state.design.style != ShareStyle.Plain }
-        val left = waiting[state.group].orEmpty().filter { it != now }.ifEmpty { state.photos.map { it.id }.filter { it != now }.shuffled() }
-        val next = state.photos.firstOrNull { it.id == left.lastOrNull() } ?: return
-        waiting[state.group] = left.dropLast(1)
-        change { it.copy(shade = 0f, blur = 0f, ink = 0) }
-        use(next)
-        _state.update { it?.copy(before = state.look) }
-    }
-
-    /** Brings back the background from before Shuffle, and nothing else that was changed since. */
-    internal fun undo() {
-        val state = _state.value ?: return
-        val before = state.before ?: return
-        change { it.copy(photo = before.photo, shade = before.shade, blur = before.blur, ink = before.ink, style = before.style) }
-        _state.update { it?.copy(before = null, group = if (it.design.style == ShareStyle.Plain) ShareGroup.Plain else it.group) }
-    }
-
     internal fun keep(uri: Uri) = viewModelScope.launch {
         val photo = try { photos.keep(uri) } catch (error: IOException) { return@launch failed(ShareProblem.Own, error) } catch (error: SecurityException) { return@launch failed(ShareProblem.Own, error) }
-        _state.update { it?.copy(own = photo, before = null) }
+        _state.update { it?.copy(own = photo) }
         use(photo)
     }
 
     internal fun removeOwn() = viewModelScope.launch {
         val own = _state.value?.own ?: return@launch
-        _state.update { it?.copy(own = null, before = null) }
+        _state.update { it?.copy(own = null) }
         change { if (it.photo == own.id) it.copy(photo = ShareLook().photo) else it }
         photos.removeOwn()
     }
