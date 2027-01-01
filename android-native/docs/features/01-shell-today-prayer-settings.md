@@ -883,7 +883,7 @@ meaning, and a Reference with the book, number and grade. Only sahih and hasan o
 - **The green card** can be closed, in Duas and Hadith apart, and comes back after five days. The pronunciation is off until it is chosen.
 - [ ] Reading a hadith changes nothing in Duas, and the other way round.
 
-**Books**, the second tab, shows each book as its cover, three across on a phone and six on a wide tablet. The six of Sihah Sitta are green; the eight after them are gold, and there are no headings. It has the six books complete, 34,178 hadith in Arabic, English and, but for 210, Urdu. `core/content/.../hadith/`, `HadithBookScreens.kt`.
+**Books**, the second tab, shows each book as its cover, three across on a phone and six on a wide tablet. The six of Sihah Sitta are green; the eight after them are brown, and there are no headings. The covers are the pictures of the iPhone app (`ios/Daura/Assets.xcassets/HadithBooks`), copied at build time; a new book needs one there and a line in `bookCover`. It has the six books complete, 34,178 hadith in Arabic, English and, but for 210, Urdu. `core/content/.../hadith/`, `HadithBookScreens.kt`.
 
 - **The file** (16 MB) is the one of the iOS app, and how it is made is in [`ios/README.md`](../../../ios/README.md). It is downloaded once when Hadith is opened (with
   Data Saver only when the tab is opened), and checked by its SHA-256. `VERSION` and `CHECKSUM` in `HadithLibrary.kt` change together with those of iOS.
@@ -895,7 +895,7 @@ meaning, and a Reference with the book, number and grade. Only sahih and hasan o
 - **Memory:** a low-cost phone gives the app 48 MB, and a search finds hadith in very many chapters. Never keep more than one chapter unpacked.
 - [ ] Search "patience" in Books, open a result, and go back: on Android 10 too.
 - [ ] In flight mode the tab says that the download did not finish, and "Try Again" gets it later. What was downloaded is read and searched in flight mode.
-- [ ] A gold book opens after a short download, and is then in the search: "Nawawi 5". In flight mode it says that the download did not finish, with "Try Again".
+- [ ] A brown book opens after a short download, and is then in the search: "Nawawi 5". In flight mode it says that the download did not finish, with "Try Again".
 
 ### The earlier list
 
