@@ -477,6 +477,19 @@ private struct HifzPractice: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
             CheckModeRow(.hifz)
+            Divider()
+            NavigationLink { HifzDrillView() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "car.fill").foregroundStyle(Palette.green)
+                    Text("Hifz in the Car").foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.muted)
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .card(padding: 14)
     }

@@ -825,7 +825,10 @@ final class ReciteSession {
     private var converter: AVAudioConverter?
     private var pending = Data()
     private var active = false
+    /// Sound of the app goes on playing meanwhile, which closing the microphone must not stop.
+    private var besidePlayer = false
     var isActive: Bool { active }
+    var isHearing: Bool { active && microphone.isRunning }
     /// Keep the sound, so that the student can hear it. Only in memory.
     var keeps = false
     /// What was recited since the last start.
@@ -834,13 +837,20 @@ final class ReciteSession {
     private(set) var levels: [Double] = []
     private var loudest = -30.0
 
-    func start() throws {
+    /// `besidePlayer`: for hearing between what the app plays. Made for filming, that mode takes the iPhone's own microphone
+    /// and leaves the sound in the car; the others take the car's microphone, and the car then acts as if in a call.
+    func start(besidePlayer: Bool = false) throws {
+        self.besidePlayer = besidePlayer
         pending.removeAll()
         levels = []
         recording = Recording()
         let session = AVAudioSession.sharedInstance()
         active = true
-        try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        if besidePlayer {
+            try session.setCategory(.playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+        } else {
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        }
         try session.setActive(true)
 
         guard let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true) else {
@@ -860,16 +870,22 @@ final class ReciteSession {
         return piece
     }
 
+    /// Leaves out what was heard until now.
+    func forget() { pending.removeAll() }
+
     func stop() {
         guard active else { return } // also called when the screen opens, where it must not stop other audio
         active = false
         microphone.stop()
         pending.removeAll()
+        if besidePlayer { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func add(_ data: Data) {
         pending.append(data)
+        // A drill leaves it open for hours, and takes nothing while the reciter recites.
+        if besidePlayer, pending.count > Self.bytesPerSecond * 60 { pending.removeAll() }
         measure(data)
         if keeps, recording.sound.count < Self.bytesPerSecond * 600 { recording.sound.append(data) }
     }
