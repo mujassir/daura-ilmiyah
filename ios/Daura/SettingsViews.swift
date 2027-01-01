@@ -285,6 +285,9 @@ struct WhatsNewView: View {
     var body: some View {
         List {
             Section("Version 1.1.13") {
+                if !Device.isPad { // CarPlay is only on the iPhone
+                    whatsNew("CarPlay", "Play any surah or parah on your car’s screen, or go on where you stopped. You can ask Siri too.", "car.fill", Palette.gold)
+                }
                 if !Device.isPad { // the iPad still has the Search from before
                     whatsNew("A new Search", "Tap the search button on Today and type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. What you say in Urdu is shown in Urdu script.", "mic.fill", Palette.green)
                 }

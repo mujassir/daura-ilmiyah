@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.Videocam
@@ -91,6 +92,7 @@ fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val gold = Daura.colors.goldDeep
     News(
         "Version 1.1.12",
+        News("Android Auto", "Play any surah or parah on your car’s screen, or go on where you stopped.", Icons.Rounded.DirectionsCar, gold),
         News("A new Search", "Tap the search button on Today and type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. It also opens the app’s screens by name.", Icons.Rounded.Mic, green),
         News("Share an ayah as a video", "Choose Video in the share preview for a short video with the reciter’s voice. The translation can be heard too, and the background can move. Duas from the Qur’an can be shared this way as well.", Icons.Rounded.Videocam, gold),
         News("A new Qibla", "The dial is a map of the world that turns with your device, and a prayer mat points to the Kaaba. The screen turns green when you face it.", Icons.Rounded.Explore, green),
