@@ -1,6 +1,10 @@
 package com.mujassir.daura.feature.settings
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -37,7 +41,7 @@ class RateAppTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val settings = AppSettings(PreferenceDataStoreFactory.create { File(context.cacheDir, "settings-${System.nanoTime()}.preferences_pb") }, scope)
     private val rate = RateApp(settings)
-    private val first = LocalDate.of(2026, 12, 31)
+    private val first = LocalDate.of(2020, 12, 31)
 
     @After fun stop() = scope.cancel()
 
@@ -68,8 +72,10 @@ class RateAppTest {
     }
 
     @Test fun `a tap opens the page in the Play app`() {
-        shadowOf(context).checkActivities(false)
-        compose.setContent { DauraTheme { RateRow { openListing(context, "com.mujassir.daura") } } }
+        compose.setContent {
+            val screen = LocalContext.current
+            DauraTheme { RateRow { openListing(screen, "com.mujassir.daura") } }
+        }
         compose.onNodeWithText("Rate Daura").assertIsDisplayed().performClick()
         assertEquals("market://details?id=com.mujassir.daura", shadowOf(context).nextStartedActivity.dataString)
         assertNull("only one page", shadowOf(context).nextStartedActivity)
@@ -77,10 +83,10 @@ class RateAppTest {
 
     @Test fun `without the Play app it opens the web page`() {
         val tried = mutableListOf<String?>()
-        openListing(object : android.content.ContextWrapper(context) {
-            override fun startActivity(intent: android.content.Intent) {
+        openListing(object : ContextWrapper(context) {
+            override fun startActivity(intent: Intent) {
                 tried += intent.dataString
-                if (intent.data?.scheme == "market") throw android.content.ActivityNotFoundException()
+                if (intent.data?.scheme == "market") throw ActivityNotFoundException()
             }
         }, "com.mujassir.daura")
         assertEquals(listOf("market://details?id=com.mujassir.daura", "https://play.google.com/store/apps/details?id=com.mujassir.daura"), tried)
