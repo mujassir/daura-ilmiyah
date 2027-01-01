@@ -86,6 +86,8 @@ object Settings {
     val newsSeen = setting("news.seen", "")
     /** The version code of the update that was offered last. */
     val updateAsked = setting("update.asked", 0)
+    /** The first days the app was used, such as "2027-01-01,2027-01-03". Settings offers to rate the app after three. */
+    val rateDays = setting("rate.days", "")
     /** Whether the letters a tajweed rule falls on are coloured, reading ayah by ayah. */
     val tajweed = setting("quran.tajweed", false)
     /** Whose colours: `tarteel`, `mushaf` or `qamar`. */

@@ -125,6 +125,7 @@
 		73D045FCA7F456BDBEB4745F /* 02.webp in Resources */ = {isa = PBXBuildFile; fileRef = CEF0225F16D6125582C4E6AF /* 02.webp */; };
 		73FEFF247C6D37A98586016F /* FlowingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33B825B835820F44A09AEBF /* FlowingViews.swift */; };
 		7455BBB686DB9D159983215D /* 28.webp in Resources */ = {isa = PBXBuildFile; fileRef = B94DD33E8BD1D1CD85767DC7 /* 28.webp */; };
+		74ABDA2B99705FF75B8BFD2A /* RateAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 615FE03D8310C7F999C543F4 /* RateAppTests.swift */; };
 		74BAFD4A821CF574A1F1E7CF /* FamilySignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439278854ED1E8D6780603F9 /* FamilySignIn.swift */; };
 		74D2E128259BE5009CBF82F1 /* PrayerLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67C243094D3F7D42CFDF4CE1 /* PrayerLog.swift */; };
 		75593036100A57C16FD8F6E1 /* reciter-times in Resources */ = {isa = PBXBuildFile; fileRef = F9196865C86459807AA1589C /* reciter-times */; };
@@ -263,6 +264,7 @@
 		E49EB3DCFA50A3A11D27A87E /* 09.webp in Resources */ = {isa = PBXBuildFile; fileRef = C36960325E2A7808F403FE46 /* 09.webp */; };
 		E55AE910EA453C5A332D6D6F /* Profiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA68D57C2A13BBA32F5D44 /* Profiles.swift */; };
 		E931FE9C2913B0E3925773AE /* 34.webp in Resources */ = {isa = PBXBuildFile; fileRef = 1B3FE6E1D43416F6E41CF245 /* 34.webp */; };
+		EA5B973A2B07858F246F88E8 /* RateApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3283B0A831A3ABDEC3DE39D0 /* RateApp.swift */; };
 		EB4FCEAEE914311CC8AE99D2 /* 05.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2B572164C033F111AC866DCC /* 05.webp */; };
 		EB78874936D5160828002C61 /* ReciteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3C14F153E346E8EBAD711E /* ReciteView.swift */; };
 		EB78ED3070169F3A0329B527 /* TasbeehViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE5D8956F34C4B2808A8B0EA /* TasbeehViews.swift */; };
@@ -385,6 +387,7 @@
 		30A710685A4B7FF7AD4B7790 /* AskRomanUrdu.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = AskRomanUrdu.txt; sourceTree = "<group>"; };
 		317F4E02FF19BDD236A6DBA0 /* SupportLanguageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportLanguageTests.swift; sourceTree = "<group>"; };
 		319B2FE54BA810CB3A09FC9C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		3283B0A831A3ABDEC3DE39D0 /* RateApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RateApp.swift; sourceTree = "<group>"; };
 		32B9B689612D806E42FD3F42 /* PrayerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerWidgets.swift; sourceTree = "<group>"; };
 		35308072AED72E5EE24F612B /* AskPlaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskPlaces.swift; sourceTree = "<group>"; };
 		3632EED4C59B38F0206FD0FF /* recite-license.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "recite-license.txt"; sourceTree = "<group>"; };
@@ -437,6 +440,7 @@
 		5E51BEC3B4EBFB8B74306775 /* ArabicViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArabicViews.swift; sourceTree = "<group>"; };
 		5E6687E2F9ADA99CDF39B186 /* QaidaCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QaidaCamera.swift; sourceTree = "<group>"; };
 		601B2891F762DC8D11A331A5 /* p47_x2566.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = p47_x2566.jpg; sourceTree = "<group>"; };
+		615FE03D8310C7F999C543F4 /* RateAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RateAppTests.swift; sourceTree = "<group>"; };
 		637FA0476C19275BB091E053 /* NewsSplash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewsSplash.swift; sourceTree = "<group>"; };
 		638F0E501742F288DD678F28 /* p38_x2277.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = p38_x2277.jpg; sourceTree = "<group>"; };
 		64744C7DB9090FE78B0257CC /* MushafViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MushafViews.swift; sourceTree = "<group>"; };
@@ -662,6 +666,7 @@
 				5DBF81B0A19B21A43940C5E5 /* QiblaTests.swift */,
 				398B2A55528724C460B60743 /* QuizDemoTests.swift */,
 				1B3F8859C0DE819FFCC75DA3 /* QuizTests.swift */,
+				615FE03D8310C7F999C543F4 /* RateAppTests.swift */,
 				720CA14F1BD8C1F592FA19A7 /* ShareVideoTests.swift */,
 				E1821DBF139ADF46647F46B6 /* SiriIntentsTests.swift */,
 				317F4E02FF19BDD236A6DBA0 /* SupportLanguageTests.swift */,
@@ -814,6 +819,7 @@
 				5E0603FDFEDFAB450E5EE831 /* QuranQuiz.swift */,
 				09D6656722DB5A8A6A291643 /* QuranTranslation.swift */,
 				CC7224CA3497C47495EF4BF2 /* QuranViews.swift */,
+				3283B0A831A3ABDEC3DE39D0 /* RateApp.swift */,
 				D39007CD6A1C9F1F637BC463 /* ReadGloss.swift */,
 				5BB7C882F7DC4E159B87524A /* ReadingEar.swift */,
 				A605BC6396640D5DC2EE6A25 /* ReadingHold.swift */,
@@ -1394,6 +1400,7 @@
 				6ED5E2F5029B8E3C4AD840EA /* QuranQuiz.swift in Sources */,
 				B535DFA1644F2F7ADF2CC851 /* QuranTranslation.swift in Sources */,
 				670443A705FC6DC14B175764 /* QuranViews.swift in Sources */,
+				EA5B973A2B07858F246F88E8 /* RateApp.swift in Sources */,
 				B85EEFDB0DFA871100B870B0 /* ReadGloss.swift in Sources */,
 				4907B3606B624EE98C5A75C7 /* ReadingEar.swift in Sources */,
 				E0882C29222902D88FD66C83 /* ReadingHold.swift in Sources */,
@@ -1468,6 +1475,7 @@
 				8596E57BB06FD09E85B3F45B /* QiblaTests.swift in Sources */,
 				8FD12CDF2C339953B85ACB33 /* QuizDemoTests.swift in Sources */,
 				5B176CFC2699C163B3C8482B /* QuizTests.swift in Sources */,
+				74ABDA2B99705FF75B8BFD2A /* RateAppTests.swift in Sources */,
 				5B5296C8225A3132959C051D /* ShareVideoTests.swift in Sources */,
 				2A4822A0194FC0BAEC587E6F /* SiriIntentsTests.swift in Sources */,
 				4CB684AE316AF93F5573C543 /* SupportLanguageTests.swift in Sources */,

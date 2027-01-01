@@ -32,6 +32,7 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = Appearance.system.rawValue
     @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
     @AppStorage(TajweedColour.onKey) private var tajweed = false
+    @AppStorage(RateApp.daysKey) private var rateDays = ""
     @State private var updateMessage: String?
     @State private var checking = false
     @State private var showUpdate = false
@@ -154,6 +155,17 @@ struct SettingsView: View {
             }
 
             Section("About") {
+                if RateApp.isShown(rateDays) {
+                    Link(destination: RateApp.page) {
+                        HStack {
+                            FeatureRow(title: "Rate Daura", subtitle: nil, symbol: "star.fill", tint: Palette.goldDeep)
+                            Spacer()
+                            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityHint("Opens the App Store")
+                }
                 NavigationLink { WhatsNewView() } label: {
                     FeatureRow(title: "What’s New", subtitle: nil, symbol: "sparkles", tint: .orange)
                 }

@@ -30,6 +30,7 @@ struct DauraApp: App {
             // A widget may have ticked a prayer; and the widgets should show where reading and lessons stopped.
             if phase == .background { Profiles.shared.wentToBackground() } else { Profiles.shared.cameBack() }
             if phase == .active {
+                RateApp.used()
                 PrayerLog.shared.reload()
                 FamilyDevice.opened()
                 QuizStore.shared.cameBack()

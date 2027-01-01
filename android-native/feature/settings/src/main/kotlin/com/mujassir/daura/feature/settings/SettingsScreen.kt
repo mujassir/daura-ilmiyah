@@ -123,12 +123,14 @@ enum class Appearance(val key: String, val title: String, val mode: Int) {
 }
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(@ApplicationContext private val context: Context, private val settings: AppSettings, people: People, private val support: SupportLanguages, val updates: AppUpdates, val praise: Praise) : ViewModel() {
+class SettingsViewModel @Inject constructor(@ApplicationContext private val context: Context, private val settings: AppSettings, people: People, private val support: SupportLanguages, val updates: AppUpdates, rate: RateApp, val praise: Praise) : ViewModel() {
     val who = people.who
     val appearance = settings.flow(Settings.appearance).map(Appearance::of)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Appearance.of(settings[Settings.appearance]))
     val font = settings.flow(Settings.arabicFont).map(ArabicFont::of)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ArabicFont.of(settings[Settings.arabicFont]))
+
+    val canRate = rate.isShown.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), rate.isShownNow)
 
     val tajweed = settings.flow(Settings.tajweed).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settings[Settings.tajweed])
 
@@ -192,6 +194,11 @@ fun SettingsScreen(onOpen: (Any) -> Unit, onBack: (() -> Unit)? = null, model: S
             PrayerSection(prayer) { onOpen(Routes.SalahAlert) }
             SettingsGroup("About") {
                 val context = LocalContext.current
+                val canRate by model.canRate.collectAsStateWithLifecycle()
+                if (canRate) {
+                    RateRow { openListing(context) }
+                    Line()
+                }
                 FeatureRow("What’s New", Icons.Rounded.AutoAwesome, Tints.orange, onClick = { onOpen(Routes.WhatsNew) }) { Arrow() }
                 Line()
                 FeatureRow("Support", Icons.AutoMirrored.Rounded.Help, Tints.teal, onClick = { openSupport(context) }) {
@@ -336,12 +343,4 @@ private fun Line() = HorizontalDivider(Modifier.padding(start = 64.dp), color = 
 /** Questions, answers and a message form. Nothing on a phone without a browser. */
 private fun openSupport(context: Context) {
     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://mujassir.com/daura-ilmiyah/support/"))) } catch (_: ActivityNotFoundException) { }
-}
-
-/** The Play app, or the web page on a phone without it. */
-private fun openListing(context: Context) {
-    val id = context.packageName.removeSuffix(".debug")
-    for (address in listOf("market://details?id=$id", "https://play.google.com/store/apps/details?id=$id")) {
-        try { return context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) } catch (_: ActivityNotFoundException) { }
-    }
 }
