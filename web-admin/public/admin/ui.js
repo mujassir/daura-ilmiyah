@@ -18,6 +18,7 @@ const ICONS = {
   done: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.300l2.800 2.800L16 9.500", undo: "M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11",
   eye: "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   paper: "M6 3h8l4 4v14H6zM14 3v4h4M12 10.500v6M9.500 14.200l2.500 2.500 2.500-2.500",
+  trash: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 10.500v5.500M14 10.500v5.500",
   dots: "M5 12.900a.9.9 0 1 0 0-1.800.9.9 0 0 0 0 1.800zM12 12.900a.9.9 0 1 0 0-1.800.9.9 0 0 0 0 1.800zM19 12.900a.9.9 0 1 0 0-1.800.9.9 0 0 0 0 1.800z",
   moon: "M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z",
 };
@@ -139,7 +140,7 @@ export const busy = (work, failed = (error) => toast(error.message, "bad")) => a
 };
 
 /** A button or a link shown as an icon. Its name is a tooltip for the mouse and the keyboard, and is written out on a phone, which has neither. `of` says of what, for screen readers. */
-export const iconButton = (symbol, name, of, { href, target, onclick }) => h(`${href ? "a" : "button"}.btn.symbol`, { href, target, rel: target && "noopener", onclick, type: href ? null : "button", "aria-label": `${name}: ${of}` }, icon(symbol), h("span.tip", { "aria-hidden": "true" }, name));
+export const iconButton = (symbol, name, of, { href, target, onclick, kind = "" }) => h(`${href ? "a" : "button"}.btn.symbol${kind}`, { href, target, rel: target && "noopener", onclick, type: href ? null : "button", "aria-label": `${name}: ${of}` }, icon(symbol), h("span.tip", { "aria-hidden": "true" }, name));
 
 /** A window over the page. `foot` gets a function that closes it. */
 export function dialog(title, body, foot, { wide = false } = {}) {

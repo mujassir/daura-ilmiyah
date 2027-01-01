@@ -317,9 +317,10 @@ This changes the plan, and points 14 to 19 where they speak of a next round.
     - Both lines have the same name, unless an admin writes one in Arabic for the Arabic line. In the Arabic line
       it starts right after the words before it (asked by the user); in the English one a short name stands in the middle. A longer one runs on past the dots, and
       gets smaller letters only when there is no room left. (Assumed.)
-    - The dots beside a person open one form: the email, which cannot be changed, the English name and the Arabic name, with Save and Close. (Asked by
+    - The dots beside a person, here and in the list of players, open one form: the email, which cannot be changed, the English name and the Arabic name, with Save and Close. (Asked by
       the user.) So the page no longer offers to take a certificate back (decision 73); the service still can, and one that was taken back can be given
-      back from the form.
+      back from the form. The English name is the one on the certificates: in the quiz a player keeps the name they chose, and the list of
+      players shows both when they differ. The buttons of that list are icons.
     - A certificate that was taken back (decision 73) does not take this one away; unmarking the course does. (Assumed.)
 
 ## Local test servers

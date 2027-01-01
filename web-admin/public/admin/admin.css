@@ -508,6 +508,9 @@ input[readonly] { background: var(--bg); color: var(--text-2); }
 dialog .seg { margin-bottom: 12px; }
 td.actions .wrap { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 td.actions .wrap .btn { margin: 0; }
+/* Arabic letters are smaller than Latin ones of the same size. */
+bdi.arabic { font-size: 16px; }
+@media (min-width: 701px) { td.actions .wrap.tight { flex-wrap: nowrap; } }
 
 /* Buttons that are an icon, with their name as a tooltip. On a phone the name is written beside it. */
 @media (min-width: 701px) {
@@ -604,6 +607,7 @@ a.name:hover { color: var(--accent-strong); }
 @media (min-width: 701px) {
   /* The words of the quiz result give way first. */
   .mail { white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+  .mail.flow { white-space: normal; }
   tr:has(.mail) .wrap { flex-wrap: nowrap; }
   .wrap .gap { flex: none; width: 36px; }
 }
@@ -615,7 +619,9 @@ table.data td.light { font-weight: 450; }
 .tags > span { padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600; }
 .winners { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
 /* Taking something away is quiet in a list, where it stands in every row. */
-@media (min-width: 701px) { table.data .btn.danger:not(:hover, :focus-visible) { border-color: transparent; background: transparent; box-shadow: none; } }
+@media (min-width: 701px) { table.data .btn.danger:not(.symbol, :hover, :focus-visible) { border-color: transparent; background: transparent; box-shadow: none; }
+  /* The same box as the icons beside it. */
+  .btn.danger.symbol:not(:hover, :focus-visible) { border-color: var(--border-strong); } }
 
 /* The start page: the switch for all quizzes, and the next quiz. */
 .power { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 12px 22px; }
