@@ -1084,7 +1084,7 @@ The fifth tab, one page. What a person sees depends on who is using the app:
    - "Arabic Font", with the current choice.
    - "Offline Recitations": other document.
 5. **"Prayer"**: "Salah Alert" switch and "Iqamah Times", see [Salah alert](#8-salah-alert); "Location" with the place name, tap to update. Footer: "Tap Location to update it for prayer times and the Qibla.", or the location problem in red with "Open Settings" when refused.
-6. **"About"**: "What's New", "Support" (opens <https://mujassir.com/daura-ilmiyah/support/> in the browser), "Privacy", "Terms of Service", "Check for Updates" with the version and build, such as "1.1.2 (7)".
+6. **"About"**: "Rate Daura" (only after the app was used on 3 different days; opens the App Store or Google Play page, never the system's rating prompt; `RateApp`), "What's New", "Support" (opens <https://mujassir.com/daura-ilmiyah/support/> in the browser), "Privacy", "Terms of Service", "Check for Updates" with the version and build, such as "1.1.2 (7)".
 7. "Daura" and "Daura-e-Ilmiyah Shariyah" at the bottom.
 
 ### Locked settings
