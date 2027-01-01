@@ -3,8 +3,9 @@ import Foundation
 /// The order of a Hifz drill, without any sound: an ayah, a silence to recite it from memory, both some times over, then the
 /// next ayah. After the last one it starts again from the first.
 struct HifzDrillPlan: Equatable {
+    static let standardTimes = 3
     /// How often each ayah is recited, with a silence after each time.
-    static let times = 3
+    let times: Int
 
     let surah: Int
     /// The ayat to go through, in order. Never empty.
@@ -19,10 +20,11 @@ struct HifzDrillPlan: Equatable {
 
     /// `count`: how many ayat the surah has. `chosen`: those ticked in Hifz practice, or none for all of them.
     /// `kept`: where an earlier drill stopped; it goes on from there when it had the same ayat.
-    init(surah: Int, count: Int, chosen: [Int] = [], kept: String? = nil) {
+    init(surah: Int, count: Int, chosen: [Int] = [], times: Int = standardTimes, kept: String? = nil) {
         let all = 1...max(1, count)
         let some = Set(chosen.filter(all.contains)).sorted()
         self.surah = surah
+        self.times = max(1, times)
         ayat = some.isEmpty ? Array(all) : some
         if let kept, let ayah = kept.split(separator: ":").last.flatMap({ Int($0) }), let found = ayat.firstIndex(of: ayah) {
             place = found
@@ -37,7 +39,7 @@ struct HifzDrillPlan: Equatable {
     mutating func advance() {
         if !isTurn {
             isTurn = true
-        } else if round < Self.times {
+        } else if round < times {
             (round, isTurn) = (round + 1, false)
         } else {
             next()
@@ -57,6 +59,8 @@ struct HifzDrillPlan: Equatable {
     /// What the car and the lock screen show.
     func title(surahName: String) -> String { "Hifz · \(surahName) · Ayah \(ayah)" }
 
-    /// Under it: the reciter while they recite, then whose turn it is.
-    func subtitle(reciter: String) -> String { isTurn ? "Your turn · \(round) of \(Self.times)" : reciter }
+    /// Under it: the reciter while they recite, then whose turn it is, and whether the microphone hears it.
+    func subtitle(reciter: String, listening: Bool = false) -> String {
+        isTurn ? "Your turn · \(round) of \(times)\(listening ? " · Listening" : "")" : reciter
+    }
 }

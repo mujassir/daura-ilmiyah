@@ -298,20 +298,23 @@ After Stop: "Tap a word to compare it with your own voice, or an ayah's number t
 
 ### Hifz in the car
 
-iPhone only for now ([issue 87](https://github.com/mujassir/daura-ilmiyah/issues/87)). Android Auto follows once the iPhone version is approved. Nothing is touched and
-nothing is listened to: the reciter recites an ayah, then a silence is left to recite it from memory.
+iPhone only for now ([issue 87](https://github.com/mujassir/daura-ilmiyah/issues/87)). Android Auto follows once the iPhone version is approved. Nothing is touched: the
+reciter recites an ayah, then a silence is left to recite it from memory. The phone's microphone hears that turn and keeps a record; it never changes the drill.
 
 | | |
 |---|---|
 | Started by | "Hey Siri, Hifz in Daura", "Practise Al-Mulk in Daura" (also "Surah 67"), or "Hifz" on the car's screen |
 | Who | "Myself" only. No child lessons, no score |
 | Ayat | The surah of Hifz practice (`recite.lastSurah`) and its ticked ayat (`hifz.ayat.SURAH`); all when none is ticked. A surah that was named has its own ticked ayat |
-| Order | Ayah, silence, 3 times; then the next ayah; after the last one the first again, until paused |
+| Order | Ayah, silence, as many times as chosen on the phone (`hifz.carTurns`, 3 to begin with); then the next ayah; after the last one the first again, until paused |
 | Silence | The ayah's length × 1.2, at least 4 seconds. It is a silent sound, as a timer would let the system suspend the app |
 | Next, previous | The next or previous chosen ayah, from its first time. Next at the last goes to the first; previous at the first starts it again |
 | Place | Its own (`hifz.drill`): it goes on at the ayah where it stopped, if the surah and the ayat are still the same. The listening place does not move |
 | Voice | The mushaf's reciter; no translation is read |
-| Shown | "Hifz · Al-Mulk · Ayah 5", with the reciter's name, or "Your turn · 2 of 3" in the silence |
+| Shown | "Hifz · Al-Mulk · Ayah 5", with the reciter's name, or "Your turn · 2 of 3 · Listening" in the silence, with a microphone and growing rings in place of the reciter's picture |
+| Listening | The phone's own microphone, never the car's. Only when it was set up on the phone: microphone allowed, speech checker downloaded, "Listen to me" on (`hifz.carListens`). Otherwise the drill goes on without it |
+| Mistakes | Not shown, said or waited for in the car. Each turn's words are kept on the phone (Practice Hifz, "Hifz in the Car"), the last 100 drills; the voice is not kept |
+| Car's lists | Tabs: Daura ("Hifz", "Continue Recite"), Surahs, Parahs. A surah or parah plays from its start and goes on. "Surahs" on Now Playing leads back to the lists |
 
 ---
 

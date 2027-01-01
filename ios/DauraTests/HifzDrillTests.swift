@@ -1,3 +1,4 @@
+import ReciteEngine
 import XCTest
 @testable import Daura
 
@@ -71,5 +72,47 @@ final class HifzDrillTests: XCTestCase {
         XCTAssertEqual(plan.subtitle(reciter: "Hani ar-Rifai"), "Hani ar-Rifai")
         for _ in 0..<3 { plan.advance() }
         XCTAssertEqual(plan.subtitle(reciter: "Hani ar-Rifai"), "Your turn · 2 of 3")
+        XCTAssertEqual(plan.subtitle(reciter: "Hani ar-Rifai", listening: true), "Your turn · 2 of 3 · Listening")
+    }
+
+    /// A car that shows few rows gets the surahs in parts, with none left out.
+    func testListsOfTheCarFitItsLimit() {
+        XCTAssertEqual(CarScene.parts(of: 114, limit: 500), [0..<114])
+        let parts = CarScene.parts(of: 114, limit: 12)
+        XCTAssertEqual(parts.count, 10)
+        XCTAssertEqual(parts.flatMap { Array($0) }, Array(0..<114))
+        XCTAssertTrue(parts.allSatisfy { $0.count <= 12 })
+    }
+
+    func testAsManyTurnsAsChosen() {
+        var plan = HifzDrillPlan(surah: 108, count: 3, times: 2)
+        XCTAssertEqual(steps(&plan, 5), ["1r1", "1t1", "1r2", "1t2", "2r1"])
+        XCTAssertEqual(HifzDrillPlan(surah: 108, count: 3, times: 0).times, 1)
+    }
+
+    /// Every turn is kept by itself, also the next time round at the same ayah, and one that was paused goes on.
+    @MainActor func testTheRecordOfTheTurns() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let log = HifzDrillLog(file: file)
+        var plan = HifzDrillPlan(surah: 108, count: 3, chosen: [1], times: 1)
+        log.begin(plan)
+        XCTAssertTrue(log.records.isEmpty) // nothing was heard yet
+        plan.advance()
+        log.nextTurn()
+        log.heard([0: .ok, 1: .maybe], of: 3, in: plan)
+        log.heard([2: .likely], of: 3, in: plan)
+        log.nextTurn()
+        log.heard([0: .ok], of: 3, in: plan)
+        let record = try XCTUnwrap(log.records.first)
+        XCTAssertEqual(record.turns.map { $0.marks }, [[0: .ok, 1: .maybe, 2: .likely], [0: .ok]])
+        XCTAssertEqual(record.score, 2.5 / 4, accuracy: 0.001)
+        // Another drill is another record, and both are there the next time.
+        log.begin(plan)
+        log.heard([0: .ok], of: 3, in: plan)
+        XCTAssertEqual(HifzDrillLog(file: file).records, log.records)
+        XCTAssertEqual(log.records.count, 2)
+        log.delete(record.id)
+        XCTAssertEqual(HifzDrillLog(file: file).records.count, 1)
     }
 }

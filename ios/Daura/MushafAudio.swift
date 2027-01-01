@@ -242,6 +242,11 @@ final class MushafAudio {
     private var inClip = false
     /// The Hifz drill that is playing: each ayah, then a silence to recite it in.
     private(set) var drill: HifzDrillPlan?
+    /// Hears the listener in those silences.
+    @ObservationIgnored private let ear = HifzDrillEar()
+    /// Which picture of the microphone is shown, while it listens.
+    @ObservationIgnored private var picture = 0
+    @ObservationIgnored private var pictures: Task<Void, Never>?
     /// Silence for the drill. A sound and not a timer, because iOS suspends an app that plays nothing.
     private static let silence = Bundle.main.url(forResource: "hifz-silence", withExtension: "m4a")
 
@@ -290,6 +295,7 @@ final class MushafAudio {
     /// Goes through the ayat of a Hifz drill until it is stopped, in the chosen reciter's voice.
     func play(drill: HifzDrillPlan, text: MushafText) async {
         guard let verse = text.verseIndex(surah: drill.surah, ayah: drill.ayah) else { return }
+        HifzDrillLog.shared.begin(drill)
         await play(fromVerse: verse, through: nil, translated: false, reciter: nil, lesson: nil, drill: drill, text: text)
     }
 
@@ -361,6 +367,7 @@ final class MushafAudio {
         player?.pause()
         clip?.pause()
         if state == .playing { state = .paused }
+        closeEar()
         updateNowPlaying()
     }
 
@@ -370,6 +377,7 @@ final class MushafAudio {
         activateSession()
         if inClip, let clip { clip.play() } else if !seeking { player.play() }
         state = .playing
+        hearTurn()
         updateNowPlaying()
     }
 
@@ -417,6 +425,7 @@ final class MushafAudio {
         dropFailureWatch()
         player = nil
         dropClip()
+        closeEar()
         lesson = nil
         drill = nil
         stretch = nil
@@ -499,9 +508,37 @@ final class MushafAudio {
         player = nil
         seeking = false
         dropClip()
+        closeEar()
     }
 
     // MARK: Hifz drill
+
+    /// The listener's turn: the microphone hears it, and the car's screen shows that.
+    private func hearTurn() {
+        guard let drill, drill.isTurn, inClip, state == .playing, ear.isOpen else { return }
+        ear.listen(to: drill)
+        pictures?.cancel()
+        pictures = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled, let self else { return }
+                self.picture += 1
+                self.updateNowPlaying()
+            }
+        }
+    }
+
+    private func endTurn() {
+        ear.rest()
+        pictures?.cancel()
+        pictures = nil
+        picture = 0
+    }
+
+    private func closeEar() {
+        endTurn()
+        ear.close()
+    }
 
     /// The ayah the drill is at, as a place in the surah's timings.
     private func place(of drill: HifzDrillPlan) -> Int? {
@@ -514,6 +551,8 @@ final class MushafAudio {
             stop()
             return
         }
+        endTurn()
+        HifzDrillLog.shared.nextTurn()
         HifzDrill.keep(drill)
         playStretch(index)
     }
@@ -595,7 +634,6 @@ final class MushafAudio {
         inClip = true
         if drill != nil {
             drill?.advance()
-            updateNowPlaying()
         }
         // Without a connection the translation cannot load: go on with the Arabic.
         clipStatus = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
@@ -606,6 +644,8 @@ final class MushafAudio {
             }
         }
         if state == .playing { clip.play() }
+        hearTurn()
+        if drill != nil { updateNowPlaying() }
     }
 
     private func clipEnded() {
@@ -731,7 +771,7 @@ final class MushafAudio {
         }
         if let drill {
             info[MPMediaItemPropertyTitle] = drill.title(surahName: chapter?.name ?? "Surah \(surah)")
-            info[MPMediaItemPropertyArtist] = drill.subtitle(reciter: MushafReciter.find(playingReciter).name)
+            info[MPMediaItemPropertyArtist] = drill.subtitle(reciter: MushafReciter.find(playingReciter).name, listening: pictures != nil)
             // The bar goes through the ayah, then through the silence.
             if inClip, let clip, let item = clip.currentItem {
                 info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0, clip.currentTime().seconds)
@@ -742,7 +782,11 @@ final class MushafAudio {
                 info[MPMediaItemPropertyPlaybackDuration] = (end(of: timing) - timing.from) / 1000
             }
         }
-        if let art = artwork[playingReciter] { info[MPMediaItemPropertyArtwork] = art }
+        if pictures != nil {
+            info[MPMediaItemPropertyArtwork] = HifzDrillEar.pictures[picture % HifzDrillEar.pictures.count]
+        } else if let art = artwork[playingReciter] {
+            info[MPMediaItemPropertyArtwork] = art
+        }
         center.nowPlayingInfo = info
         center.playbackState = state == .playing ? .playing : .paused
     }
@@ -758,6 +802,7 @@ final class MushafAudio {
     }
 
     private func activateSession() {
+        if drill != nil, ear.open() { return } // ready to play as well
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         try? session.setActive(true)

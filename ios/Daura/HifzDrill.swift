@@ -6,6 +6,8 @@ import Foundation
 enum HifzDrill {
     /// Its own place, apart from where somebody listens or reads.
     private static let placeKey = "hifz.drill"
+    /// How many turns each ayah gets.
+    static let timesKey = "hifz.carTurns"
 
     /// Said by Siri and shown in the car.
     struct Failure: Error, CustomLocalizedStringResourceConvertible {
@@ -19,7 +21,8 @@ enum HifzDrill {
         let surah = asked ?? max(1, defaults.integer(forKey: "recite.lastSurah"))
         guard let chapter = text.chapter(surah) else { return nil }
         let ticked = (defaults.string(forKey: "hifz.ayat.\(surah)") ?? "").split(separator: ",").compactMap { Int($0) }
-        return HifzDrillPlan(surah: surah, count: chapter.ayahs, chosen: ticked, kept: defaults.string(forKey: placeKey))
+        return HifzDrillPlan(surah: surah, count: chapter.ayahs, chosen: ticked,
+                            times: defaults.object(forKey: timesKey) as? Int ?? HifzDrillPlan.standardTimes, kept: defaults.string(forKey: placeKey))
     }
 
     static func keep(_ plan: HifzDrillPlan) { UserDefaults.standard.set(plan.kept, forKey: placeKey) }
@@ -31,7 +34,7 @@ enum HifzDrill {
             throw Failure(message: "Daura could not open the Qur'an text.")
         }
         let audio = MushafAudio.shared
-        if let running = audio.drill, running.surah == plan.surah, running.ayat == plan.ayat {
+        if let running = audio.drill, running.surah == plan.surah, running.ayat == plan.ayat, running.times == plan.times {
             if audio.state == .paused { audio.resume() }
             if audio.state != .idle { return }
         }
