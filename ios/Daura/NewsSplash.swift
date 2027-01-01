@@ -8,11 +8,12 @@ import SwiftUI
     static let version = "1.1.13"
     /// The most important of `WhatsNewView`. Five at most: they never scroll.
     static let items = [
+        // CarPlay is only on the iPhone.
+        Device.isPad ? nil : Item(title: "CarPlay", text: "Play any surah or parah on your car’s screen.", symbol: "car.fill", tint: Palette.gold),
         // The iPad still has the Search from before.
         Device.isPad ? nil : Item(title: "A new Search", text: "Hold the mic and ask in Urdu, English or Arabic. Let go to search.", symbol: "mic.fill", tint: Palette.green),
         Item(title: "Share an ayah as a video", text: "With the reciter’s voice, the translation and a moving background.", symbol: "video.fill", tint: Palette.gold),
         Item(title: "Quiz certificates", text: "See your earlier quizzes and share your certificates.", symbol: "rosette", tint: Palette.green),
-        Item(title: "Choose your azkar", text: "Add or remove duas in the morning and evening lists.", symbol: "checklist", tint: Palette.gold),
     ].compactMap { $0 }
 
     struct Item: Identifiable {
