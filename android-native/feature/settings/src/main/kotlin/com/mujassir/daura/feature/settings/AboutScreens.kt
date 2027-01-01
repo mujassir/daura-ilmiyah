@@ -14,6 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -86,6 +89,14 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.12",
+        News("A new Search", "Tap the search button on Today and type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. It also opens the app’s screens by name.", Icons.Rounded.Mic, green),
+        News("Share an ayah as a video", "Choose Video in the share preview for a short video with the reciter’s voice. The translation can be heard too, and the background can move. Duas from the Qur’an can be shared this way as well.", Icons.Rounded.Videocam, gold),
+        News("A new Qibla", "The dial is a map of the world that turns with your device, and a prayer mat points to the Kaaba. The screen turns green when you face it.", Icons.Rounded.Explore, green),
+        News("Morning and evening azkar", "Tick off the duas of the morning and the evening each day, in Tasbeeh and in Duas, and add or remove duas in the lists. The shortest come first.", Icons.Rounded.WbTwilight, gold),
+        News("Quiz certificates", "My quizzes keeps your earlier results and your certificates, ready to share. In the live quiz you can change your answer until the time is up.", Icons.Rounded.WorkspacePremium, green),
+    )
     News(
         "Version 1.1.11",
         News("Join the quiz late", "Daura Live Quiz has started without you? Join until the last question opens. You start at the next question, and your score is out of the questions you play.", Icons.Rounded.EmojiEvents, gold),
