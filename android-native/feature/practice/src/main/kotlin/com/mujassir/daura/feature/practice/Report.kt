@@ -170,6 +170,19 @@ data class PracticeReport(
             )
         }
 
+        /** Hifz in the car. [words]: those of the surah's ayat as they were checked. */
+        fun of(record: DrillRecord, surah: String, words: List<List<String>>, spell: (Int, List<String>) -> List<String>): PracticeReport {
+            val levels = record.turns.flatMap { it.levels.values }
+            return PracticeReport(
+                "Hifz in the Car", surah, ayatTitle(record.ayat), record.score, if (record.turns.size == 1) "1 turn heard" else "${record.turns.size} turns heard",
+                listOf("${levels.count { it.isRight }} of ${levels.size} words correct"),
+                record.turns.withIndex().filter { it.value.ayah in 1..words.size }.map { (index, turn) ->
+                    Row(index, turn.ayah, "Ayah ${turn.ayah} · Turn ${turn.round} of ${record.times}", spell(turn.ayah, words[turn.ayah - 1]), turn.levels, emptyMap())
+                },
+                CheckMode.Basic, record.date,
+            )
+        }
+
         private fun hintLine(hints: Int) = if (hints == 0) null else if (hints == 1) "1 hint asked for" else "$hints hints asked for"
 
         /** One attempt of a lesson, with the missed ayat practised after the one before it. [words]: those of an ayah as they were checked. */

@@ -9,13 +9,19 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
     <application>
+        <!-- Daura plays in Android Auto: its lists are in CarLibrary. -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <service
             android:name=".RecitationService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <!-- Android Auto. -->
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
+            <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_car_surahs" />
         </service>
         <!-- Downloads of recitations go on with the screen off. -->
         <service

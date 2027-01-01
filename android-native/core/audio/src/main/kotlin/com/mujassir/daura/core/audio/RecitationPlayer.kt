@@ -18,6 +18,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -27,15 +28,24 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import com.mujassir.daura.core.audio.offline.OfflineRecitations
 import com.mujassir.daura.core.content.quran.QuranContent
 import com.mujassir.daura.core.content.quran.QuranText
@@ -79,6 +89,8 @@ data class Recitation(
     val reciter: Int = 0,
     /** One ayah for a student ([RecitationPlayer.recite]). The readers do not follow it. */
     val lesson: Boolean = false,
+    /** The step of a Hifz drill ([RecitationPlayer.play]); null for a recitation. */
+    val drill: HifzDrillPlan? = null,
 ) {
     enum class Status { Idle, Loading, Playing, Paused }
     val isOn get() = status != Status.Idle
@@ -116,7 +128,7 @@ class RecitationPlayer @Inject constructor(
     /** A stretch of the player's list: a surah from its start, one ayah of it, or that ayah's translation. */
     private class Piece(
         val audio: SurahAudio, /** The only ayah in it, or -1. */ val index: Int, /** Where it begins in the surah's recording. */ val start: Double = 0.0,
-        val translation: Boolean = false,
+        val translation: Boolean = false, /** Its step of a drill: [index], or the silence after it. */ val drill: HifzDrillPlan? = null,
     )
     /** Some words, from a word of one ayah to a word of the same or a later one. */
     private class Quote(val from: Int, val fromWord: Int, val to: Int, val toWord: Int)
@@ -125,7 +137,7 @@ class RecitationPlayer @Inject constructor(
     /** Set by tests, which have no sound. */
     internal var renderers: RenderersFactory? = null
     private var player: ExoPlayer? = null
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private var controller: ListenableFuture<MediaController>? = null
     private var text: QuranText? = null
     private var loading: Job? = null
@@ -143,7 +155,23 @@ class RecitationPlayer @Inject constructor(
     /** The last recitation was heard to its end: it was not stopped, and did not fail. */
     var isOver = false
         private set
-    private var titled: Pair<Int, Boolean>? = null
+    private var titled: Any? = null
+
+    /** The step of the drill that is heard, or that loads. */
+    private var drill: HifzDrillPlan? = null
+    private var ear: DrillEar? = null
+    /** The turn the microphone listens to now, and the one it listened to last. */
+    private var hearing: Piece? = null
+    private var heard: Piece? = null
+    private var pictures: Job? = null
+    private var picture = 0
+    private var leaving: Job? = null
+    /** Something chosen in the car is being looked up. */
+    private var asked: Job? = null
+    private val library by lazy { CarLibrary(context, quran, places, settings) }
+
+    /** Given by Hilt. Tests go without it. */
+    @Inject fun hearWith(ear: DrillEar) { this.ear = ear }
 
     val chosenReciter: Reciter get() = Reciter.find(settings[ListenSettings.reciter])
 
@@ -154,6 +182,22 @@ class RecitationPlayer @Inject constructor(
     fun play(verse: Int, through: Int? = null, translated: Boolean = true) {
         endLesson(LessonEnd.Stopped)
         begin(verse, through, translated, settings[ListenSettings.reciter], playing = true)
+    }
+
+    /** Goes through the ayat of a Hifz drill until it is stopped, in the chosen reciter's voice. */
+    suspend fun play(drill: HifzDrillPlan) = withContext(Dispatchers.Main.immediate) {
+        val verse = quran.text().verse(drill.surah, drill.ayah) ?: return@withContext
+        endLesson(LessonEnd.Stopped)
+        _repeat.value = Repeat.Off
+        ear?.begin(drill)
+        settings[HifzDrills.place] = drill.kept
+        begin(verse, null, translated = false, settings[ListenSettings.reciter], playing = true, drill = drill)
+    }
+
+    /** Hifz without touching the phone, from what was chosen in Hifz practice, or with another [surah]. Goes on with the drill if it is the one that is on. */
+    suspend fun practiseHifz(surah: Int? = null) = withContext(Dispatchers.Main.immediate) {
+        val plan = HifzDrills.plan(quran.text(), settings, surah)
+        if (drill?.isSame(plan) == true && _state.value.isOn) resume() else play(plan)
     }
 
     /**
@@ -232,13 +276,27 @@ class RecitationPlayer @Inject constructor(
         wanted = null
         last = null
         titled = null
+        endDrill()
         _repeat.value = Repeat.Off
         player?.run { stop(); clearMediaItems(); repeatMode = Player.REPEAT_MODE_OFF }
-        closeSession()
+        // A car that is connected goes on showing its lists.
+        if (!RecitationService.isBrowsed) closeSession()
         show(Recitation())
-        // Lessons start one ayah after another: the player is kept for a while.
+        rest()
+    }
+
+    /** Lessons start one ayah after another: the player is kept for a while, and as long as a car shows it. */
+    private fun rest() {
         resting?.cancel()
-        resting = scope.launch { delay(60_000); player?.release(); player = null }
+        resting = if (session != null) null else scope.launch { delay(60_000); player?.release(); player = null }
+    }
+
+    private fun endDrill() {
+        quietEar()
+        leaving?.cancel()
+        heard = null
+        if (drill != null) ear?.close()
+        drill = null
     }
 
     private fun endLesson(how: LessonEnd) { lesson?.let { lesson = null; it.end.complete(how) } }
@@ -246,12 +304,14 @@ class RecitationPlayer @Inject constructor(
     private fun fail(reason: String) {
         val student = lesson
         lesson = null
+        // The car says it too.
+        if (student == null) session?.sendError(SessionError(SessionError.ERROR_IO, reason))
         stop()
         if (student != null) student.end.complete(LessonEnd.Failed(reason)) else messages.show("Recitation", reason)
     }
 
     /** [at]: a moment of the surah to begin at, when not at the ayah's start. */
-    private fun begin(verse: Int, through: Int?, translated: Boolean, reciter: Int, playing: Boolean, at: Double? = null) {
+    private fun begin(verse: Int, through: Int?, translated: Boolean, reciter: Int, playing: Boolean, at: Double? = null, drill: HifzDrillPlan? = null) {
         loading?.cancel()
         following?.cancel()
         ticking?.cancel()
@@ -260,12 +320,15 @@ class RecitationPlayer @Inject constructor(
         isOver = false
         // The last ayah must not go on while this one loads.
         player?.pause()
+        if (drill == null) endDrill() else { quietEar(); this.drill = drill }
         this.translated = translated
         this.reciter = reciter
         last = through
         wanted = verse
-        show(Recitation(if (playing) Recitation.Status.Loading else Recitation.Status.Paused, verse, reciter = reciter, lesson = lesson != null))
+        show(Recitation(if (playing) Recitation.Status.Loading else Recitation.Status.Paused, verse, reciter = reciter, lesson = lesson != null, drill = drill))
         loading = scope.launch {
+            // At once: Android allows it only while the app is on the screen.
+            if (drill != null) ear?.open()
             val text = quran.text().also { text = it }
             val audio = try {
                 source.surah(reciter, text.surahOf(verse))
@@ -277,7 +340,7 @@ class RecitationPlayer @Inject constructor(
         }
     }
 
-    private val voice: Voice? get() = if (translated && lesson == null) listening()?.let { Voice.of(it.id) }?.takeIf { settings[ListenSettings.readAloud] } else null
+    private val voice: Voice? get() = if (translated && lesson == null && drill == null) listening()?.let { Voice.of(it.id) }?.takeIf { settings[ListenSettings.readAloud] } else null
     /** The surah is played ayah by ayah. */
     private val isCut get() = lesson != null || voice != null || _repeat.value == Repeat.Ayah
 
@@ -287,14 +350,16 @@ class RecitationPlayer @Inject constructor(
         val quote = lesson?.quote
         if (quote != null && audio.timings.span(quote.from, quote.fromWord, quote.to, quote.toWord) == null)
             return fail("${Reciter.find(audio.reciter).name}’s recitation cannot be played word by word here. Choose another reciter in Options.")
-        val pieces = if (isCut) pieces(audio, index) else listOf(whole(audio))
+        val drill = drill
+        val steps = drill?.let { steps(audio, it) ?: return fail("The recitation could not load. Check your connection.") }
+        val pieces = if (drill != null) emptyList() else if (isCut) pieces(audio, index) else listOf(whole(audio))
         val player = open()
         wanted = null
         // The opening of a surah is heard with its first ayah.
         val from = at ?: if (lesson == null && text!!.ayahOf(verse) == 1) 0.0 else audio.timings.verses[index].from
         player.repeatMode = if (_repeat.value == Repeat.Ayah) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         player.playbackParameters = PlaybackParameters(if (lesson != null) lessonSpeed else settings[ListenSettings.speed].toFloat())
-        player.setMediaItems(pieces, 0, (from - (pieces[0].piece?.start ?: 0.0)).toLong().coerceAtLeast(0))
+        if (steps != null) player.setMediaSources(steps) else player.setMediaItems(pieces, 0, (from - (pieces[0].piece?.start ?: 0.0)).toLong().coerceAtLeast(0))
         titled = null
         player.prepare()
         player.playWhenReady = playWhenLoaded
@@ -341,11 +406,33 @@ class RecitationPlayer @Inject constructor(
         .setMediaMetadata(metadata(piece, maxOf(0, piece.index)))
         .build()
 
+    /** An ayah of a drill, and the silence to recite it in. A sound and not a timer, so that the phone does not put the app to sleep. null: the reciter's times have no such ayah. */
+    private fun steps(audio: SurahAudio, drill: HifzDrillPlan): List<MediaSource>? {
+        val text = text!!
+        val verse = text.verse(drill.surah, drill.ayah)
+        val index = audio.timings.verses.indexOfFirst { it.verse == verse }
+        if (index < 0) return null
+        val from = audio.timings.verses[index].from
+        val to = audio.timings.endOfLesson(index, audio.reciter, text)
+        val recited = item(audio.uri, Piece(audio, index, from, drill = drill), to)
+        // Its length is heard at the reciter's speed too, but it is never shorter than the least.
+        val least = HifzDrillPlan.silence(0.0) * settings[ListenSettings.speed]
+        val silence = SilenceMediaSource.Factory().setDurationUs((maxOf(HifzDrillPlan.silence(to - from), least) * 1000).toLong())
+            .setTag(Piece(audio, index, to, drill = drill.advanced())).createMediaSource()
+        return listOf(sources.createMediaSource(recited), silence)
+    }
+
     /** Keeps what comes next in the list before it is needed, so that there is no gap, also between surahs. */
     private fun follow() {
         val player = player ?: return
         val end = player.currentTimeline.windowCount.takeIf { it > 0 }?.let { player.getMediaItemAt(it - 1).piece } ?: return
         if (lesson != null || _repeat.value == Repeat.Ayah || following?.isActive == true) return
+        if (end.drill != null) {
+            // What was heard goes, as a drill may last for hours.
+            if (player.currentMediaItemIndex >= 8) player.removeMediaItems(0, player.currentMediaItemIndex)
+            if (player.mediaItemCount - 1 - player.currentMediaItemIndex < 2) steps(end.audio, end.drill.advanced())?.let(player::addMediaSources)
+            return
+        }
         val verses = end.audio.timings.verses
         val ahead = player.mediaItemCount - 1 - player.currentMediaItemIndex
         val lastIndex = if (end.index < 0) verses.size - 1 else end.index
@@ -376,7 +463,7 @@ class RecitationPlayer @Inject constructor(
         val piece = player.currentMediaItem?.piece ?: return 0 to 0.0
         val ms = piece.start + player.currentPosition
         return when {
-            piece.translation -> piece.index to piece.audio.timings.verses[piece.index].to
+            piece.translation || piece.drill?.isTurn == true -> piece.index to piece.audio.timings.verses[piece.index].to
             piece.index >= 0 -> piece.index to ms
             else -> piece.audio.timings.indexAt(ms) to ms
         }
@@ -388,32 +475,58 @@ class RecitationPlayer @Inject constructor(
         val (index, ms) = current()
         val verse = piece.audio.timings.verses[index]
         val before = _state.value
-        // Before the surah's first ayah nothing is marked.
-        val position = if (piece.translation) verse.segments.lastOrNull()?.position ?: 0
+        // Before the surah's first ayah nothing is marked, and nothing on the listener's turn.
+        val position = if (piece.drill?.isTurn == true) 0 else if (piece.translation) verse.segments.lastOrNull()?.position ?: 0
             else piece.audio.timings.positionAt(index, ms) ?: if (before.verse == verse.verse) before.position else 0
         val status = when {
             !player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE -> Recitation.Status.Paused
             player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_IDLE -> Recitation.Status.Loading
             else -> Recitation.Status.Playing
         }
-        show(Recitation(status, verse.verse, position, piece.translation, piece.audio.offline, piece.audio.reciter, lesson != null))
-        if (titled != verse.verse to piece.translation && lesson == null) {
-            titled = verse.verse to piece.translation
+        if (piece.drill != null) follow(piece, piece.drill, status)
+        show(Recitation(status, verse.verse, position, piece.translation, piece.audio.offline, piece.audio.reciter, lesson != null, piece.drill))
+        val title = listOf(verse.verse, piece.translation, piece.drill, hearing != null && ear?.isHearing == true, picture)
+        if (titled != title && lesson == null) {
+            titled = title
             val item = player.currentMediaItem!!
             player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(metadata(piece, index)).build())
         }
         follow()
     }
 
+    /** The microphone goes with the drill: it listens in the silences, while they play. */
+    private fun follow(piece: Piece, step: HifzDrillPlan, status: Recitation.Status) {
+        if (step != drill) { drill = step; settings[HifzDrills.place] = step.kept }
+        val listens = step.isTurn && status == Recitation.Status.Playing
+        if (listens && hearing !== piece) {
+            hearing = piece
+            ear?.listen(step, again = heard === piece)
+            heard = piece
+            pictures?.cancel()
+            pictures = scope.launch { while (true) { delay(700); picture = (picture + 1) % MicPictures.COUNT; tick() } }
+        } else if (!listens) quietEar()
+        // Not for hours after somebody left the car. It opens again with the next drill.
+        if (status != Recitation.Status.Paused) { leaving?.cancel(); leaving = null }
+        else if (leaving == null) leaving = scope.launch { delay(10 * 60_000); ear?.close() }
+    }
+
+    private fun quietEar() {
+        if (hearing == null) return
+        hearing = null
+        picture = 0
+        pictures?.cancel()
+        ear?.rest()
+    }
+
     private fun show(new: Recitation) {
         val before = _state.value.verse
         _state.value = new
         // A lesson, or a part asked for in practice, is not where somebody was listening.
-        if (new.verse != null && new.verse != before && !new.lesson && last == null) text?.let { places.saveListening(it.key(new.verse)) }
+        if (new.verse != null && new.verse != before && !new.lesson && last == null && new.drill == null) text?.let { places.saveListening(it.key(new.verse)) }
         val shown = if (new.lesson) Recitation() else new
         val text = text
         _now.value = QuranPlayback.Now(
-            QuranPlayback.Status.valueOf(shown.status.name), shown.verse?.let { verse -> text?.let { "${it.chapterOf(verse).name} · Ayah ${it.ayahOf(verse)}" } },
+            QuranPlayback.Status.valueOf(shown.status.name), shown.verse?.let { verse -> text?.let { new.drill?.title(it.chapterOf(verse).name) ?: "${it.chapterOf(verse).name} · Ayah ${it.ayahOf(verse)}" } },
             (if (shown.isOn) Reciter.find(shown.reciter) else chosenReciter).name, shown.offline,
             shown.verse?.let { verse -> text?.let { it.chapterOf(verse).inUrdu(it.ayahOf(verse)) } },
         )
@@ -454,6 +567,11 @@ class RecitationPlayer @Inject constructor(
             heard.end.complete(LessonEnd.Heard)
             return
         }
+        // Its next steps were not there in time.
+        drill?.let { step ->
+            val next = step.advanced().let { if (it.isTurn) it.advanced() else it }
+            text?.verse(next.surah, next.ayah)?.let { return begin(it, null, translated = false, reciter, playing = true, drill = next) }
+        }
         val piece = player?.run { if (mediaItemCount > 0) getMediaItemAt(mediaItemCount - 1).piece else null }
         val verses = piece?.audio?.timings?.verses
         // What follows could not be loaded in time: ask for it again, and say so if it fails.
@@ -477,6 +595,13 @@ class RecitationPlayer @Inject constructor(
         val player = player ?: return
         val piece = player.currentMediaItem?.piece ?: return
         if (lesson != null || loading?.isActive == true) return
+        if (piece.drill != null) {
+            val steps = steps(piece.audio, if (step > 0) piece.drill.next() else piece.drill.previous()) ?: return
+            quietEar()
+            player.setMediaSources(steps)
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            return tick()
+        }
         val (index, ms) = current()
         val verses = piece.audio.timings.verses
         val target = if (step < 0 && (piece.translation || ms - verses[index].from > 2000)) index else index + step
@@ -487,7 +612,7 @@ class RecitationPlayer @Inject constructor(
 
     @MainThread
     fun setRepeat(repeat: Repeat) {
-        if (repeat == _repeat.value || lesson != null) return
+        if (repeat == _repeat.value || lesson != null || drill != null) return
         val cut = isCut
         _repeat.value = repeat
         val player = player ?: return
@@ -519,7 +644,7 @@ class RecitationPlayer @Inject constructor(
     private fun again() {
         val state = _state.value
         val verse = wanted ?: state.verse ?: return
-        if (state.isOn) begin(verse, last, translated, settings[ListenSettings.reciter], playing = state.status != Recitation.Status.Paused)
+        if (state.isOn) begin(verse, last, translated, settings[ListenSettings.reciter], playing = state.status != Recitation.Status.Paused, drill = drill?.again())
     }
 
     /** The translation shown while listening, and read aloud if it can be; null for Arabic only. */
@@ -550,7 +675,9 @@ class RecitationPlayer @Inject constructor(
 
     // The player, the lock screen and the notification
 
-    private fun open(): ExoPlayer = player ?: ExoPlayer.Builder(context, DefaultMediaSourceFactory(sounds, ExtractorsFactory { arrayOf(RecitationExtractor()) }))
+    private val sources by lazy { DefaultMediaSourceFactory(sounds, ExtractorsFactory { arrayOf(RecitationExtractor()) }) }
+
+    private fun open(): ExoPlayer = player ?: ExoPlayer.Builder(context, sources)
         .setLooper(Looper.getMainLooper())
         .apply { renderers?.let(::setRenderersFactory) }
         // Calls and other apps pause it, and so do unplugged headphones.
@@ -571,21 +698,33 @@ class RecitationPlayer @Inject constructor(
         val text = text ?: return MediaMetadata.EMPTY
         val chapter = text.chapter(piece.audio.surah) ?: return MediaMetadata.EMPTY
         val reciter = Reciter.find(piece.audio.reciter)
+        val drill = piece.drill
+        if (drill != null) {
+            val isHeard = hearing != null && ear?.isHearing == true
+            val metadata = MediaMetadata.Builder().setTitle(drill.title(chapter.name)).setArtist(drill.subtitle(reciter.name, isHeard)).setAlbumTitle("Hifz")
+            // The player of a car has no animation of its own: its picture changes. Without the microphone it stays still.
+            if (drill.isTurn) metadata.setArtworkData(MicPictures[if (isHeard) picture else 0], MediaMetadata.PICTURE_TYPE_FRONT_COVER) else metadata.setArtworkUri(photo(reciter))
+            return metadata.setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).setIsPlayable(true).setIsBrowsable(false).build()
+        }
         return MediaMetadata.Builder()
             .setTitle("${chapter.name} · Ayah ${text.ayahOf(piece.audio.timings.verses[index].verse)}")
             .setArtist(reciter.name).setAlbumTitle("Surah ${chapter.id} · ${chapter.meaning}")
-            .setArtworkUri(photos.saved(reciter)?.let(Uri::fromFile) ?: reciter.photoUrl?.let(Uri::parse))
+            .setArtworkUri(photo(reciter))
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).setIsPlayable(true).setIsBrowsable(false)
             .build()
     }
+
+    private fun photo(reciter: Reciter): Uri? = photos.saved(reciter)?.let(Uri::fromFile) ?: reciter.photoUrl?.let(Uri::parse)
 
     /** What the lock screen, headset and car see: their next and previous are ayat. */
     private inner class Outside(player: Player) : ForwardingSimpleBasePlayer(player) {
         override fun getState(): State {
             val state = super.getState()
             val commands = state.availableCommands.buildUpon()
-                .addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                .removeAll(COMMAND_SET_REPEAT_MODE, COMMAND_SET_SHUFFLE_MODE, COMMAND_CHANGE_MEDIA_ITEMS, COMMAND_SET_MEDIA_ITEM, COMMAND_SEEK_TO_MEDIA_ITEM)
+                .addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, COMMAND_SET_MEDIA_ITEM, COMMAND_PLAY_PAUSE, COMMAND_PREPARE)
+                .removeAll(COMMAND_SET_REPEAT_MODE, COMMAND_SET_SHUFFLE_MODE, COMMAND_CHANGE_MEDIA_ITEMS, COMMAND_SEEK_TO_MEDIA_ITEM)
+                // A drill has no place to drag to.
+                .removeIf(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, drill != null)
                 .build()
             return state.buildUpon().setAvailableCommands(commands).build()
         }
@@ -599,42 +738,99 @@ class RecitationPlayer @Inject constructor(
             return Futures.immediateVoidFuture()
         }
 
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            // What was just chosen in the car plays by itself. This class has a pause and a stop of its own, which come back here.
+            if (asked?.isActive != true) {
+                if (!playWhenReady) this@RecitationPlayer.pause() else if (_state.value.isOn) resume() else scope.launch { listenFromPlace() }
+            }
+            return Futures.immediateVoidFuture()
+        }
+
+        // Done where something begins to play.
+        override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+        /** A row that was tapped in the car, or words that were said. */
+        override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+            val item = mediaItems.getOrNull(maxOf(0, startIndex)) ?: return Futures.immediateVoidFuture()
+            asked?.cancel()
+            asked = scope.launch {
+                val words = item.requestMetadata.searchQuery
+                when (val wish = if (words != null) library.said(words) else library.wish(item.mediaId)) {
+                    is CarLibrary.Wish.Hifz -> practiseHifz(wish.surah)
+                    CarLibrary.Wish.Continue -> if (drill == null && _state.value.status == Recitation.Status.Paused) resume() else if (drill != null || !_state.value.isOn) listenFromPlace()
+                    is CarLibrary.Wish.From -> play(wish.verse)
+                    null -> session?.sendError(SessionError(SessionError.ERROR_BAD_VALUE, "Daura did not find that. Say a surah's name, a parah's number, or Hifz."))
+                }
+            }
+            return Futures.immediateVoidFuture()
+        }
+
         override fun handleStop(): ListenableFuture<*> {
             // After this call, as it closes the session that is asking.
-            scope.launch(Dispatchers.Main) { stop() }
+            scope.launch(Dispatchers.Main) { this@RecitationPlayer.stop() }
             return Futures.immediateVoidFuture()
         }
     }
 
     private fun openSession() {
-        if (session != null) return
-        val stop = SessionCommand(STOP, Bundle.EMPTY)
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val session = MediaSession.Builder(context, Outside(player!!)).setId("recitation")
-            .setMediaButtonPreferences(listOf(CommandButton.Builder(CommandButton.ICON_STOP).setDisplayName("Stop").setSessionCommand(stop).build()))
-            .setCallback(object : MediaSession.Callback {
-                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                    MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                        .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(stop).build()).build()
-
-                override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == STOP) scope.launch(Dispatchers.Main) { stop() }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
-            })
-            .apply { if (open != null) setSessionActivity(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE)) }
-            .build()
-        this.session = session
-        RecitationService.session = session
+        session()
         // Being connected starts the service, which then keeps itself and the app alive while it plays.
-        controller = MediaController.Builder(context, SessionToken(context, ComponentName(context, RecitationService::class.java))).buildAsync()
+        if (controller == null) controller = MediaController.Builder(context, SessionToken(context, ComponentName(context, RecitationService::class.java))).buildAsync()
+    }
+
+    /** What the service gives to others. A car may ask while nothing plays, for the lists; for others there is nothing then. */
+    internal fun sessionFor(isBrowsing: Boolean): MediaLibrarySession? = session ?: if (isBrowsing) { resting?.cancel(); session() } else null
+
+    /** The car was left. */
+    internal fun carLeft() { if (!_state.value.isOn) { closeSession(); rest() } }
+
+    private fun session(): MediaLibrarySession = session ?: run {
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        MediaLibrarySession.Builder(context, Outside(open()), Visitors()).setId("recitation")
+            .setBitmapLoader(MicPictures.Loader(CacheBitmapLoader(DataSourceBitmapLoader.Builder(context).build())))
+            .setMediaButtonPreferences(listOf(CommandButton.Builder(CommandButton.ICON_STOP).setDisplayName("Stop").setSessionCommand(stopping).build()))
+            .apply { if (open != null) setSessionActivity(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE)) }
+            .build().also { session = it }
+    }
+
+    private val stopping = SessionCommand(STOP, Bundle.EMPTY)
+
+    /** What the car and other controllers may do and see. */
+    private inner class Visitors : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(stopping).build()).build()
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == STOP) scope.launch(Dispatchers.Main) { stop() }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        /** Only ids and words come from outside. [Outside] finds what they stand for. */
+        override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(mediaItems)
+
+        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
+            // The phone asks for what to offer after a restart: nothing, as before.
+            Futures.immediateFuture(if (params?.isRecent == true) LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED) else LibraryResult.ofItem(library.root, params))
+
+        override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> =
+            answer { library.item(mediaId)?.let { LibraryResult.ofItem(it, null) } }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = answer {
+            library.children(parentId)?.let { all -> LibraryResult.ofItemList(all.drop((page.toLong() * pageSize).coerceAtMost(all.size.toLong()).toInt()).take(pageSize), params) }
+        }
+
+        private fun <T : Any> answer(find: suspend () -> LibraryResult<T>?): ListenableFuture<LibraryResult<T>> = SettableFuture.create<LibraryResult<T>>().also { future ->
+            scope.launch { future.set(try { find() } catch (_: IOException) { null } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)) }
+        }
     }
 
     private fun closeSession() {
         controller?.let(MediaController::releaseFuture)
         controller = null
-        RecitationService.close()
-        session?.release()
+        session?.let { RecitationService.close(it); it.release() }
         session = null
     }
 

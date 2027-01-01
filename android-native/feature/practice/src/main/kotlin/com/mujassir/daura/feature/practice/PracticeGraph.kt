@@ -4,6 +4,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.mujassir.daura.core.design.Routes
 
 /** Nazra and Hifz. The page of one lesson is `Routes.Lesson`, through [QuranLessonScreens]. */
@@ -11,6 +12,8 @@ fun NavGraphBuilder.practiceGraph(nav: NavController) {
     composable<Routes.Nazra> { NazraScreen(nav) }
     composable<Routes.Hifz> { HifzScreen(nav) }
     composable<Routes.RecitationChecking> { TajweedRulesScreen(hiltViewModel<CheckingModel>().settings, modes = true) { nav.popBackStack() } }
+    composable<DrillRoute> { DrillScreen(nav) }
+    composable<DrillRecordRoute> { DrillRecordScreen(nav, it.toRoute<DrillRecordRoute>().id) }
     composable<PlanRoute> { PlanScreen(nav) }
     composable<PlaceRoute> { PlaceScreen(nav) }
     composable<EditRoute> { EditScreen(nav) }

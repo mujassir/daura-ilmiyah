@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.practice
 
+import com.mujassir.daura.core.audio.HifzDrills
 import com.mujassir.daura.core.data.lessons.QuranPractice
 import com.mujassir.daura.core.data.lessons.WordLevel
 import com.mujassir.daura.core.data.settings.AppSettings
@@ -30,7 +31,7 @@ object PracticeSettings {
     /** How many times the reciter recites the chosen ayat of Hifz. */
     val listens = setting("hifz.repeat", 1)
     fun ayah(surah: Int) = setting("lesson.ayah.$surah", 1)
-    fun ayat(practice: QuranPractice, surah: Int) = setting(if (practice == QuranPractice.Hifz) "hifz.ayat.$surah" else "lesson.ayat.$surah", "")
+    fun ayat(practice: QuranPractice, surah: Int) = if (practice == QuranPractice.Hifz) HifzDrills.ayat(surah) else setting("lesson.ayat.$surah", "")
     /** How much of the words shows before they are recited: 0 nothing, 1 the first word, 2 all. */
     val shown = setting("hifz.prompt", 0)
     fun mode(practice: QuranPractice) = setting("check.${practice.key}", CheckMode.Basic.key)

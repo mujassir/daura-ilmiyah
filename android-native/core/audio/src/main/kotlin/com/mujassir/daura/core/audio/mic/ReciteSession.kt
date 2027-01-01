@@ -33,8 +33,11 @@ class ReciteSession @Inject constructor(private val microphone: Microphone) {
     val trouble: SharedFlow<MicrophoneTrouble> get() = microphone.trouble
     val isAllowed: Boolean get() = microphone.isAllowed
 
-    /** Begins afresh. Throws [MicrophoneUnavailable]. */
-    suspend fun start() {
+    /**
+     * Begins afresh. Throws [MicrophoneUnavailable]. [besidePlayer]: on the phone's own microphone while the app's player plays
+     * on, perhaps for hours. Then only the last minute waits to be taken.
+     */
+    suspend fun start(besidePlayer: Boolean = false) {
         stop()
         val fresh = Recording()
         synchronized(lock) {
@@ -42,11 +45,17 @@ class ReciteSession @Inject constructor(private val microphone: Microphone) {
             _levels.value = emptyList()
             recording = fresh
         }
-        microphone.start { sound, _ -> add(sound, fresh) }
+        microphone.start(takeSound = !besidePlayer, onPhone = besidePlayer) { sound, _ ->
+            if (besidePlayer) synchronized(lock) { if (pending.size > RATE * 60) pending = Sound() }
+            add(sound, fresh)
+        }
     }
 
     /** The sound since the last call, once there is at least 0.3 s of it; at most 25 s at once. 16 kHz, 16-bit mono. */
     fun take(): ShortArray? = synchronized(lock) { if (pending.size < RATE * 3 / 10) null else pending.takeFirst(RATE * 25) }
+
+    /** Drops the sound that was not taken yet, and goes on listening. */
+    fun forget() = synchronized(lock) { pending = Sound() }
 
     /** Sound that was not taken yet is dropped; [recording] stays. */
     fun stop() {

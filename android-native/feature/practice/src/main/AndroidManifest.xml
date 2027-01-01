@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Hifz in the car: the phone's microphone hears the listener's turns with the phone locked. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <application>
+        <service android:name=".DrillListening" android:exported="false" android:foregroundServiceType="microphone" />
+    </application>
+</manifest>

@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.BaseRenderer
@@ -83,7 +84,7 @@ class RecitationPlayerTest {
 
     @Before fun record() {
         // The service that keeps the app alive is Android's part.
-        shadowOf(context).declareActionUnbindable("androidx.media3.session.MediaSessionService")
+        for (action in listOf("MediaLibraryService", "MediaSessionService")) shadowOf(context).declareActionUnbindable("androidx.media3.session.$action")
         player.renderers = RenderersFactory { _, _, _, _, _ -> arrayOf(Silence()) }
         for (surah in 112..114) for (reciter in listOf(7, 12)) {
             val ayat = text.chapter(surah)!!.ayat
@@ -199,6 +200,94 @@ class RecitationPlayerTest {
         until("112:4") { place == "112:4" }
         player.skip(1)
         until("the next surah") { place == "113:1" }
+    }
+
+    private class Ear : DrillEar {
+        val heard = mutableListOf<String>()
+        override var isHearing = false
+        override fun begin(drill: HifzDrillPlan) { heard += "begin" }
+        override suspend fun open() { heard += "open" }
+        override fun listen(drill: HifzDrillPlan, again: Boolean) { heard += "${drill.ayah}.${drill.round}${if (again) " again" else ""}"; isHearing = true }
+        override fun rest() { heard += "rest"; isHearing = false }
+        override fun close() { heard += "close" }
+    }
+
+    @Test fun `a drill leaves a silence after each ayah, and goes round`() {
+        val ear = Ear().also(player::hearWith)
+        places.saveListening("113:4")
+        runBlocking { player.play(HifzDrillPlan.of(112, 4, listOf(2, 3), times = 1)) }
+        val steps = mutableListOf<Pair<String?, Boolean>>()
+        var time = 0
+        until("112:2 again", 60_000) {
+            time += 20
+            if (state.status == Recitation.Status.Playing) (place to state.drill!!.isTurn).let { if (steps.lastOrNull() != it) steps += it }
+            steps.size == 5
+        }
+        assertEquals(listOf("112:2" to false, "112:2" to true, "112:3" to false, "112:3" to true, "112:2" to false), steps)
+        // Two ayat of 2 s, each with the shortest silence of 4 s.
+        assertTrue("$time", time in 11_000..15_000)
+        assertEquals(listOf("begin", "open", "2.1", "rest", "3.1", "rest"), ear.heard)
+        assertEquals("Hifz · Al-Ikhlas · Ayah 2", player.now.value.place)
+        // Listening keeps its own place.
+        assertEquals("113:4", runBlocking { text.key(places.listening()!!.verse) })
+        player.stop()
+        assertEquals("close", ear.heard.last())
+        assertNull(state.drill)
+    }
+
+    @Test fun `a drill pauses in a turn, skips by ayat, and goes on where it stopped`() {
+        val ear = Ear().also(player::hearWith)
+        settings[HifzDrills.ayat(112).of("myself")] = "1,3"
+        runBlocking { player.practiseHifz(112) }
+        until("the turn") { state.drill?.isTurn == true && state.status == Recitation.Status.Playing }
+        player.pause()
+        until("a pause") { state.status == Recitation.Status.Paused }
+        assertEquals("rest", ear.heard.last())
+        runBlocking { player.practiseHifz(112) }
+        until("the same turn") { ear.heard.last() == "1.1 again" }
+        player.skip(1)
+        until("112:3") { place == "112:3" && state.drill?.isTurn == false && state.status == Recitation.Status.Playing }
+        player.skip(1)
+        until("the first again") { place == "112:1" }
+        player.skip(-1)
+        until("still the first") { place == "112:1" && state.status == Recitation.Status.Playing }
+        player.skip(1)
+        until("112:3 once more") { place == "112:3" }
+        player.choose(Reciter.find(12))
+        until("the other reciter") { state.reciter == 12 && state.status == Recitation.Status.Playing }
+        assertEquals("112:3", place)
+        player.stop()
+        runBlocking { player.practiseHifz(112) }
+        until("where it stopped") { place == "112:3" && state.status == Recitation.Status.Playing }
+        // Something else ends it, and the microphone with it.
+        player.play(verse("113:1"))
+        assertEquals("close", ear.heard.last())
+        until("113:1") { place == "113:1" && state.status == Recitation.Status.Playing }
+        assertNull(state.drill)
+    }
+
+    @Test fun `a car chooses, pauses, skips and stops`() {
+        assertNull("Nothing for others while nothing plays", player.sessionFor(isBrowsing = false))
+        val car = player.sessionFor(isBrowsing = true)!!.player
+        fun choose(item: MediaItem) { car.setMediaItem(item); car.prepare(); car.play() }
+        choose(MediaItem.Builder().setMediaId("surah/113").build())
+        until("113:1") { place == "113:1" && state.status == Recitation.Status.Playing }
+        car.pause()
+        until("a pause") { state.status == Recitation.Status.Paused }
+        car.play()
+        until("sound") { state.status == Recitation.Status.Playing }
+        car.seekToNext()
+        until("113:2") { place == "113:2" }
+        choose(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery("hifz surah 112").build()).build())
+        until("the drill") { place == "112:1" && state.drill != null && state.status == Recitation.Status.Playing }
+        car.seekToNext()
+        until("its next ayah") { place == "112:2" }
+        assertEquals("Hifz · Al-Ikhlas · Ayah 2", car.mediaMetadata.title)
+        car.stop()
+        until("the end") { !state.isOn }
+        // The play button goes on with the recitation, where it was.
+        player.sessionFor(isBrowsing = true)!!.player.play()
+        until("113:2 again") { place == "113:2" && state.status == Recitation.Status.Playing }
     }
 
     @Test fun `an ayah repeats, and goes on when it should not`() {

@@ -71,14 +71,16 @@ class Microphone @Inject constructor(@ApplicationContext private val context: Co
      * [takeSound]: other apps are silent meanwhile, and a call gives [trouble]. Say false when the app's own player plays while
      * the microphone is on: the player would lose the sound to it. Then stopping for a call is up to the player.
      *
+     * [onPhone]: the phone's own microphone, whatever it is connected to.
+     *
      * [onSound] is called on the microphone's own thread about 25 times a second, with the sound and when its first sample was
      * heard, on the clock of [System.nanoTime]. The array is a new one each time.
      */
-    suspend fun start(takeSound: Boolean = true, onSound: (sound: ShortArray, nanos: Long) -> Unit) {
+    suspend fun start(takeSound: Boolean = true, onPhone: Boolean = false, onSound: (sound: ShortArray, nanos: Long) -> Unit) {
         stop()
         val turn = synchronized(lock) { ++asked }
         withContext(Dispatchers.IO) {
-            val run = Run(takeSound, onSound)
+            val run = Run(takeSound, onPhone, onSound)
             val wanted = synchronized(lock) { (asked == turn).also { if (it) running = run } }
             if (wanted) run.begin() else run.drop()
         }
@@ -103,8 +105,11 @@ class Microphone @Inject constructor(@ApplicationContext private val context: Co
     }
 
     /** One time that the microphone is on. */
-    private inner class Run(takeSound: Boolean, private val onSound: (ShortArray, Long) -> Unit) {
-        private val record = open().also { record -> end?.let { choose(record, it) } }
+    private inner class Run(takeSound: Boolean, onPhone: Boolean, private val onSound: (ShortArray, Long) -> Unit) {
+        private val record = open().also { record ->
+            if (onPhone) audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }?.let { record.preferredDevice = it }
+            end?.let { choose(record, it) }
+        }
         @Volatile private var over = false
 
         private val focus = if (!takeSound) null else AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)

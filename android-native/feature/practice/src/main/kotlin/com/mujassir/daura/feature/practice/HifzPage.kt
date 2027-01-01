@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -62,7 +63,7 @@ import kotlin.coroutines.resume
 
 /** Reciting from memory, in free practice, in a lesson ([lesson]) and in a quiz ([question]). Its buttons are in [HifzBar]. */
 @Composable
-internal fun HifzPage(practice: HifzPractice, desk: Desk, modifier: Modifier = Modifier, lesson: QuranLessonPlan? = null, question: Run.Question? = null, onSurah: (Int) -> Unit = {}) {
+internal fun HifzPage(practice: HifzPractice, desk: Desk, modifier: Modifier = Modifier, lesson: QuranLessonPlan? = null, question: Run.Question? = null, /** Opens "Hifz in the Car"; null where it is not offered. */ onCar: (() -> Unit)? = null, onSurah: (Int) -> Unit = {}) {
     val state by practice.state.collectAsStateWithLifecycle()
     val recited by practice.recited.collectAsStateWithLifecycle(null)
     val spell = rememberSpelling(desk.tools.quran, state.surah)
@@ -121,6 +122,11 @@ internal fun HifzPage(practice: HifzPractice, desk: Desk, modifier: Modifier = M
                             Note(SHOWN_ABOUT[state.shown.coerceIn(0, 2)])
                         }
                         CheckModeRow(QuranPractice.Hifz, desk.tools.settings, practice::stopListening)
+                        if (onCar != null) Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onCar).heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.DirectionsCar, null, tint = Daura.colors.green)
+                            Text("Hifz in the Car", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Daura.colors.ink)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Daura.colors.muted)
+                        }
                     }
                 }
             } else ProgressCard(state)
