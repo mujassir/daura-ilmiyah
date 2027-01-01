@@ -272,6 +272,14 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.13") {
+                if !Device.isPad { // the iPad still has the Search from before
+                    whatsNew("A new Search", "Tap the search button on Today and type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. What you say in Urdu is shown in Urdu script.", "mic.fill", Palette.green)
+                }
+                whatsNew("Share an ayah as a video", "Choose Video in the share preview for a short video with the reciter’s voice. The translation can be heard too, and the background can move. Duas from the Qur’an can be shared this way as well.", "video.fill", Palette.gold)
+                whatsNew("Quiz certificates", "My quizzes keeps your earlier results and your certificates, ready to share.", "rosette", Palette.green)
+                whatsNew("Choose your azkar", "Add or remove duas in the morning and evening lists. The shortest come first.", "checklist", Palette.gold)
+            }
             Section("Version 1.1.12") {
                 whatsNew("A new Qibla", "The dial is a map of the world that turns with your \(Device.name), and a prayer mat points to the Kaaba. The screen turns green when you face it. By day, check the compass with the sun.", "location.north.line.fill", Palette.green)
                 whatsNew("Morning and evening azkar", "Tick off the duas of the morning and the evening each day, in Tasbeeh and in Duas.", "sun.horizon.fill", Palette.gold)
