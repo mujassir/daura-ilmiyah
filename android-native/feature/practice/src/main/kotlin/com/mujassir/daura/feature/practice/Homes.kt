@@ -168,6 +168,6 @@ internal fun NazraScreen(nav: NavController, model: NazraViewModel = hiltViewMod
 internal fun HifzScreen(nav: NavController, model: HifzViewModel = hiltViewModel(), lessons: LessonsViewModel = hiltViewModel()) {
     val state by model.hifz.state.collectAsStateWithLifecycle()
     Home(model, LearnSection.Hifz, listOf("practice" to "Practice", "lessons" to "Lessons"), state.phase == HifzPhase.Reciting || state.phase == HifzPhase.Paused, nav, lessons, bar = { HifzBar(model.hifz, model.desk) }) { _, modifier ->
-        HifzPage(model.hifz, model.desk, modifier) { model.open(it) }
+        HifzPage(model.hifz, model.desk, modifier, onCar = { model.leave(); nav.navigate(DrillRoute) }) { model.open(it) }
     }
 }

@@ -298,12 +298,12 @@ After Stop: "Tap a word to compare it with your own voice, or an ayah's number t
 
 ### Hifz in the car
 
-iPhone only for now ([issue 87](https://github.com/mujassir/daura-ilmiyah/issues/87)). Android Auto follows once the iPhone version is approved. Nothing is touched: the
+On iPhone with CarPlay and Siri ([issue 87](https://github.com/mujassir/daura-ilmiyah/issues/87)), on Android with Android Auto. Nothing is touched: the
 reciter recites an ayah, then a silence is left to recite it from memory. The phone's microphone hears that turn and keeps a record; it never changes the drill.
 
 | | |
 |---|---|
-| Started by | "Hey Siri, Hifz in Daura", "Practise Al-Mulk in Daura" (also "Surah 67"), or "Hifz" on the car's screen |
+| Started by | "Hey Siri, Hifz in Daura", "Practise Al-Mulk in Daura" (also "Surah 67"), or "Hifz" on the car's screen. Android: "Hifz" on the car's screen, the Google Assistant ("Play Hifz", "Play Surah Ikhlas" or "Play Parah 30" in Daura), or "Start" on the phone's page |
 | Who | "Myself" only. No child lessons, no score |
 | Ayat | The surah of Hifz practice (`recite.lastSurah`) and its ticked ayat (`hifz.ayat.SURAH`); all when none is ticked. A surah that was named has its own ticked ayat |
 | Order | Ayah, silence, as many times as chosen on the phone (`hifz.carTurns`, 3 to begin with); then the next ayah; after the last one the first again, until paused |
@@ -315,6 +315,16 @@ reciter recites an ayah, then a silence is left to recite it from memory. The ph
 | Listening | The phone's own microphone, never the car's. Only when it was set up on the phone: microphone allowed, speech checker downloaded, "Listen to me" on (`hifz.carListens`). Otherwise the drill goes on without it |
 | Mistakes | Not shown, said or waited for in the car. Each turn's words are kept on the phone (Practice Hifz, "Hifz in the Car"), the last 100 drills; the voice is not kept |
 | Car's lists | Tabs: Daura ("Hifz", "Continue Recite"), Surahs, Parahs. A surah or parah plays from its start and goes on. "Surahs" on Now Playing leads back to the lists |
+
+**On Android**
+
+- Android lets an app open the microphone only while it is on the phone's screen; after that it may go on with the phone locked. So "Start" on the phone's page "Hifz in the Car" is how a drive
+  with listening begins. A drill started on the car's screen with Daura not open on the phone goes on without listening, and shows "Your turn" without "Listening".
+- `RecitationService` is a media library for the car; `CarLibrary` is its lists and what was said, `HifzDrillPlan` the order of the drill. `DrillListening` is the service that holds the microphone
+  (foreground service type `microphone`), `DrillLog` the records (`hifz-drills.json`). The microphone closes after 10 minutes of pause.
+- `MicPictures.Loader` gives the microphone's pictures at once. Without it Media3 shows no picture for a moment at every step, and the car's screen flickers.
+- **Before the release:** the service type `microphone` has to be declared in the Play Console (Policy, App content, Foreground service permissions), with a video of it in use.
+- To try it without a car: Google's Desktop Head Unit, from the SDK Manager, with a phone that has Android Auto.
 
 ---
 

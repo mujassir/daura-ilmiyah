@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.map
 /** The language shown beside the app's English in Learn. A new one needs its names in `LearnSection` and its text in Learn Salah, Duas and Hadith. */
 enum class SupportLanguage(val key: String, val title: String) {
     English("en", "English"), Urdu("ur", "Urdu (اردو)");
-    companion object { fun of(key: String) = entries.firstOrNull { it.key == key } ?: English }
+    companion object {
+        val setting = setting("support.language", "en")
+        fun of(key: String) = entries.firstOrNull { it.key == key } ?: English
+    }
 }
 
 /** An explanation in each supporting language. Arabic inside the Urdu is marked as {letters}. */
@@ -44,7 +47,7 @@ class SupportLanguages @Inject constructor(private val settings: AppSettings) {
     fun answered() { _offer.value = null }
 
     private companion object {
-        val LANGUAGE = setting("support.language", "en")
+        private val LANGUAGE = SupportLanguage.setting
         val ASKED = setting("support.asked", false)
     }
 }

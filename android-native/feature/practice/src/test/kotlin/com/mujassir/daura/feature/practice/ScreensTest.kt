@@ -1,5 +1,8 @@
 package com.mujassir.daura.feature.practice
 
+import com.mujassir.daura.core.data.settings.Settings
+import com.mujassir.daura.core.audio.HifzDrills
+import com.mujassir.daura.core.audio.HifzDrillPlan
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -211,6 +214,36 @@ class ScreensTest {
         wait("The reciter recites your ayat 12 times")
         assertEquals(12, settings[PracticeSettings.listens])
         save("hifz-repeat")
+    }
+
+    private fun drills(log: DrillLog) = DrillViewModel(player, log, settings, quran, checker, speech, DrillEars(context, ReciteSession(Microphone(context)), checker, speech, settings, log, scope))
+
+    @Test fun `Hifz in the car is set up, and lists its drills`() {
+        settings[Settings.lastSurah.of("myself")] = 112
+        val log = DrillLog(scope, File(context.cacheDir, "drills-${System.nanoTime()}.json"))
+        val turn = HifzDrillPlan.of(112, 4).advanced()
+        log.begin(turn)
+        log.heard(mapOf(0 to WordLevel.Ok, 1 to WordLevel.Ok, 2 to WordLevel.Maybe, 3 to WordLevel.Likely), 4, turn)
+        show { DrillScreen(rememberNavController(), drills(log)) }
+        wait("Al-Ikhlas · All 4 ayat")
+        wait("Set Up Listening")
+        wait("Al-Ikhlas · Ayah 1")
+        save("drill")
+        compose.onNodeWithText("Listen to me", substring = true).performScrollTo().performClick()
+        compose.waitUntil(5_000) { !settings[HifzDrills.listens] }
+        none("Set Up Listening")
+    }
+
+    @Test fun `a drill shows the words of each turn`() {
+        val log = DrillLog(scope, File(context.cacheDir, "drills-${System.nanoTime()}.json"))
+        val turn = HifzDrillPlan.of(112, 4).advanced()
+        log.begin(turn)
+        log.heard(mapOf(0 to WordLevel.Ok, 1 to WordLevel.Ok, 2 to WordLevel.Maybe, 3 to WordLevel.Likely), 4, turn)
+        show { DrillRecordScreen(rememberNavController(), log.records.value.single().id.toString(), drills(log)) }
+        wait("1 turn heard")
+        wait("2 of 4 words correct")
+        wait("Ayah 1 · Turn 1 of 3")
+        save("drill-record")
     }
 
     @Test fun `a lesson shows its only attempt, and a parent may delete it`() {
