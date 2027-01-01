@@ -101,6 +101,12 @@ struct QuranTranslation: Identifiable, Hashable {
         return kept.isEmpty ? nil : .init(language, kept)
     }
 
+    /// Those that can be read aloud.
+    static let voiced: [Language] = languages.compactMap { language in
+        let kept = language.translations.filter { $0.voice != nil }
+        return kept.isEmpty ? nil : .init(language, kept)
+    }
+
     /// Moves someone who used a translation that is no longer offered to one that is, in their language if possible.
     /// Run once at launch, before anything reads the choice.
     static func keepToOffered() {
@@ -392,6 +398,12 @@ struct TranslatorAvatar: View {
 struct TranslationPickerSheet: View {
     /// The translation in use; 0 for Arabic only.
     let selection: Int
+    /// Says which can be read aloud.
+    var hasVoices = true
+    /// Has no others.
+    var onlyVoices = false
+    /// For a choice of its own, as on a shared card: always a translation, and the reader's stays as it is.
+    var onChoose: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
     private var audio: MushafAudio { .shared }
 
@@ -399,7 +411,7 @@ struct TranslationPickerSheet: View {
         NavigationStack {
             Group {
                 if Device.isPad {
-                    TranslationGrid(selection: selection, choose: choose)
+                    TranslationGrid(selection: selection, isForReader: onChoose == nil, hasVoices: hasVoices, onlyVoices: onlyVoices, choose: choose)
                 } else {
                     list
                 }
@@ -413,20 +425,22 @@ struct TranslationPickerSheet: View {
 
     private var list: some View {
             List {
-                Section {
-                    arabicOnly
-                    if let chosen = QuranTranslation.find(selection) {
-                        row(chosen, showLanguage: true)
-                        if chosen.voice != nil {
-                            Toggle("Read Aloud After Each Ayah", isOn: Binding(
-                                get: { audio.voice?.textID == chosen.id },
-                                set: { audio.readAloud($0, translation: chosen.id) }
-                            ))
-                            .tint(Palette.green)
+                if onChoose == nil {
+                    Section {
+                        arabicOnly
+                        if let chosen = QuranTranslation.find(selection) {
+                            row(chosen, showLanguage: true)
+                            if chosen.voice != nil {
+                                Toggle("Read Aloud After Each Ayah", isOn: Binding(
+                                    get: { audio.voice?.textID == chosen.id },
+                                    set: { audio.readAloud($0, translation: chosen.id) }
+                                ))
+                                .tint(Palette.green)
+                            }
                         }
                     }
                 }
-                ForEach(QuranTranslation.languages) { language in
+                ForEach(onlyVoices ? QuranTranslation.voiced : QuranTranslation.languages) { language in
                     Section {
                         ForEach(language.translations) { row($0) }
                     } header: {
@@ -434,7 +448,7 @@ struct TranslationPickerSheet: View {
                     }
                 }
                 Section {} footer: {
-                    Text("Translations from Quran.com and QuranEnc.com. Recordings from EveryAyah.com and QuranEnc.com.")
+                    Text("Translations from Quran.com and QuranEnc.com.\(hasVoices ? " Recordings from EveryAyah.com and QuranEnc.com." : "")")
                 }
             }
             .listStyle(.insetGrouped)
@@ -468,7 +482,7 @@ struct TranslationPickerSheet: View {
     }
 
     private func row(_ translation: QuranTranslation, showLanguage: Bool = false) -> some View {
-        let selected = translation.id == selection
+        let selected = translation.id == selection, voice = hasVoices ? translation.voice : nil
         return Button { choose(translation.id) } label: {
             HStack(spacing: 14) {
                 TranslatorAvatar(translation: translation, size: 50)
@@ -486,7 +500,7 @@ struct TranslationPickerSheet: View {
                         if showLanguage && translation.nativeTranslator != nil {
                             Text(translation.language).font(.subheadline).foregroundStyle(Palette.muted).fixedSize()
                         }
-                        if translation.voice != nil {
+                        if voice != nil {
                             HStack(spacing: 4) {
                                 Image(systemName: "speaker.wave.2.fill")
                                 Text("Audio")
@@ -499,7 +513,7 @@ struct TranslationPickerSheet: View {
                             .fixedSize()
                         }
                     }
-                    if let voice = translation.voice {
+                    if let voice {
                         Text(voice.credit).font(.caption).foregroundStyle(Palette.muted).lineLimit(1)
                     }
                 }
@@ -511,12 +525,12 @@ struct TranslationPickerSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(translation.translator), \(translation.language)\(translation.voice.map { ", \($0.credit)" } ?? "")")
+        .accessibilityLabel("\(translation.translator), \(translation.language)\(voice.map { ", \($0.credit)" } ?? "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func choose(_ id: Int) {
-        audio.setTranslation(id)
+        if let onChoose { onChoose(id) } else { audio.setTranslation(id) }
         dismiss()
     }
 }

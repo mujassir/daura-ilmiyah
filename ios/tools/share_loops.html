@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<!-- Draws the moving backgrounds of the share videos, a picture at a time: share_loops.mjs opens this and keeps what it draws.
+     Every scene comes back to exactly where it began after `seconds`: whatever goes round does so a whole number of times. -->
+<html><body><canvas id="c"></canvas><script>
+const TAU = Math.PI * 2, mod = (a, b) => ((a % b) + b) % b, rnd = n => mod(Math.sin(n * 127.1 + 3.7) * 43758.5453, 1);
+/** How long the scene drawn now is, and a sine in it that goes round a whole number of times: `speed` is about how fast, in radians a second. */
+let L = 16;
+const turns = speed => Math.max(1, Math.round(speed * L / TAU)) * TAU / L;
+const wave = (t, speed, phase = 0) => Math.sin(t * turns(speed) + phase);
+
+// Shaders
+
+const HEAD = `precision highp float;uniform vec2 R;uniform float t,L;uniform vec3 A,B,C,D,E,F,G;uniform vec4 P;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+vec2 h2(vec2 p){float n=h(p);return vec2(n,h(p+n+7.1));}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float f(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;a*=.5;}return s;}
+// How much of the loop's own beginning shows already. Two noises mixed are flatter than one, so what they differ from the middle is made up for.
+float W(){return smoothstep(.55,1.,t/L);}
+float both(float a,float b,float m){float w=W();return m+((a-m)*(1.-w)+(b-m)*w)/sqrt(w*w+(1.-w)*(1.-w));}
+float twinkle(float speed,float phase){return sin(t*floor(speed*L/6.2832+.5)*6.2832/L+phase);}
+`;
+const SHADERS = {
+clouds: `// 20 seconds on, where the clouds are well placed.
+float raw(vec2 p,float t){t+=20.;vec2 q=p*vec2(1.7,2.6)*P.x+vec2(t*.07*P.z,0.);return f(q+.55*f(q*1.4+vec2(t*.03,t*.015)*P.z));}
+float c(vec2 p){return smoothstep(P.y,P.y+.38,both(raw(p,t),raw(p,t-L),.485));}
+void main(){vec2 u=gl_FragCoord.xy/R,p=gl_FragCoord.xy/R.y;vec3 s=mix(A,B,u.y);float d=c(p),l=c(p+vec2(.035,.05));vec2 m=vec2(.5*R.x/R.y,.3);float r=length(p-m);bool night=P.w>.5;
+if(night){vec2 g=p*70.,gi=floor(g);float st=step(.965,h(gi))*smoothstep(.2,.05,length(fract(g)-.3-.4*h2(gi)));s+=st*(.4+.4*twinkle(1.5,h(gi+5.)*6.28));s=mix(s,vec3(1.,.98,.88)*(.86+.2*n(p*26.)),smoothstep(.077,.0745,r));}
+vec3 w=mix(C,D,clamp(l*.95-.05,0.,1.)*.8);if(night)w+=vec3(.55,.6,.68)*exp(-r*5.5)*(1.-.5*l);
+vec3 o=mix(s,w,d*(night?.9:1.));if(night)o+=vec3(.3,.36,.45)*exp(-r*5.)*smoothstep(.071,.077,r);
+gl_FragColor=vec4(o,1.);}`,
+dusk: `void main(){vec2 u=gl_FragCoord.xy/R,p=gl_FragCoord.xy/R.y;vec3 c=mix(A,B,smoothstep(0.,.45,u.y));c=mix(c,C,smoothstep(.35,1.,u.y));
+vec2 s=p-vec2(.5*R.x/R.y,P.y);float r=length(s);c+=G*.35*exp(-r*5.);c=mix(c,F,smoothstep(P.x+.0015,P.x-.0015,r));
+vec2 q=p*vec2(1.6,7.);float k=smoothstep(.45,.8,both(f(q+vec2(t*.03,0.)),f(q+vec2((t-L)*.03,0.)),.485));c=mix(c,mix(G,F,.35),k*P.z);
+if(P.w>1.5){float q=.24+.13*f(vec2(p.x*2.2,5.));c=mix(c,mix(D,A,.6),smoothstep(q+.002,q,u.y));c=mix(c,A,.55*smoothstep(q-.02,q-.14,u.y));}
+float m=.13+.09*f(vec2(p.x*3.,2.));c=mix(c,D,smoothstep(m+.002,m,u.y));if(P.w>1.5)c=mix(c,A,.5*smoothstep(m-.01,m-.11,u.y)*step(u.y,m));
+m=.05+.1*f(vec2(p.x*4.,9.));c=mix(c,E,smoothstep(m+.002,m,u.y));gl_FragColor=vec4(c,1.);}`,
+sea: `float w1(vec2 q,float t){return f(q+vec2(t*.25,t*.8))*.6+n(q*vec2(1.,2.2)+vec2(-t*.4,t*1.3))*.4;}
+void main(){vec2 u=gl_FragCoord.xy/R,p=gl_FragCoord.xy/R.y;float H=.36,cx=.5*R.x/R.y;vec3 c;
+if(p.y>H){float y=(p.y-H)/(1.-H);c=mix(vec3(1.,.74,.42),vec3(.93,.45,.36),smoothstep(0.,.4,y));c=mix(c,vec3(.24,.24,.46),smoothstep(.3,1.,y));float r=length(p-vec2(cx,H+.05));c+=vec3(1.,.6,.2)*.4*exp(-r*6.);c=mix(c,vec3(1.,.95,.74),smoothstep(.0735,.0705,r));
+vec2 q=p*vec2(2.,9.);c=mix(c,vec3(1.,.64,.5),.5*smoothstep(.5,.85,both(f(q+vec2(t*.025,0.)),f(q+vec2((t-L)*.025,0.)),.485)));}
+else{float d=H-p.y,z=.12/(d+.012);vec2 q=vec2((p.x-cx)*(z+.35)*13.,z*7.-d*26.);float w=both(w1(q,t),w1(q,t-L),.49);
+c=mix(vec3(.86,.45,.36),vec3(.07,.15,.28),smoothstep(0.,.32,d));c*=.68+.6*w;float g=exp(-abs(p.x-cx)/(.045+d*.3));c+=vec3(1.,.72,.36)*g*smoothstep(.47,.68,w)*1.1;c=mix(c,vec3(1.,.7,.42),exp(-d*60.)*.6);}
+gl_FragColor=vec4(c,1.);}`,
+};
+const gc = document.createElement('canvas'), gl = gc.getContext('webgl', { preserveDrawingBuffer: true, antialias: false }), programs = {};
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+function program(name) {
+  if (programs[name]) return programs[name];
+  const p = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, HEAD + SHADERS[name]]]) {
+    const s = gl.createShader(kind);
+    gl.shaderSource(s, text);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.bindAttribLocation(p, 0, 'a');
+  gl.linkProgram(p);
+  return programs[name] = p;
+}
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+const shader = (name, colours = [], numbers = [0, 0, 0, 0]) => (c, w, H, t) => {
+  if (gc.width != w || gc.height != H) { gc.width = w; gc.height = H; }
+  gl.viewport(0, 0, w, H);
+  const p = program(name), at = one => gl.getUniformLocation(p, one);
+  gl.useProgram(p);
+  gl.uniform2f(at('R'), w, H);
+  gl.uniform1f(at('t'), t);
+  gl.uniform1f(at('L'), L);
+  colours.forEach((one, i) => gl.uniform3fv(at('ABCDEFG'[i]), rgb(one)));
+  gl.uniform4fv(at('P'), numbers);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  c.drawImage(gc, 0, 0);
+};
+
+// Drawn over them
+
+const fill = (c, w, H, ...stops) => { const g = c.createLinearGradient(0, 0, 0, H); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); c.fillStyle = g; c.fillRect(0, 0, w, H); };
+const glows = {};
+function glow(colour) {
+  if (glows[colour]) return glows[colour];
+  const s = document.createElement('canvas'); s.width = s.height = 128;
+  const c = s.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, `rgba(${colour},1)`); g.addColorStop(.25, `rgba(${colour},.45)`); g.addColorStop(1, `rgba(${colour},0)`);
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  return glows[colour] = s;
+}
+const orb = (c, colour, x, y, r, a) => { c.globalAlpha = Math.max(0, Math.min(1, a)); c.drawImage(glow(colour), x - r, y - r, r * 2, r * 2); c.globalAlpha = 1; };
+function bird(c, x, y, s, f) {
+  const u = -f * .62 * s, m = -f * .3 * s - .16 * s;
+  c.beginPath(); c.moveTo(x - s, y + u);
+  c.quadraticCurveTo(x - .5 * s, y + m - .12 * s, x, y - .06 * s); c.quadraticCurveTo(x + .5 * s, y + m - .12 * s, x + s, y + u);
+  c.quadraticCurveTo(x + .45 * s, y + m + .12 * s, x + .09 * s, y + .13 * s); c.lineTo(x, y + .24 * s); c.lineTo(x - .09 * s, y + .13 * s);
+  c.quadraticCurveTo(x - .45 * s, y + m + .12 * s, x - s, y + u); c.fill();
+}
+/** Three rows of birds, the nearest the largest. A row is several flocks alike, each of which is where the next one was when the loop ends. */
+const flocks = (ground, colours, { y = [.3, .42, .55], speed = 1 } = {}) => (c, w, H, t) => {
+  ground(c, w, H, t);
+  for (let k = 0; k < 3; k++) {
+    const s = H * [.012, .019, .03][k], n = [9, 7, 5][k], way = w + H * .7;
+    const many = Math.max(1, Math.round(way / ([.035, .055, .085][k] * speed * H * L)));
+    c.fillStyle = colours[k];
+    for (let one = 0; one < many; one++) {
+      const cx = mod(way * (one + t / L) / many + k * way * .37, way) - H * .35, cy = H * (y[k] + .02 * wave(t, .4, k * 2));
+      for (let i = 0; i < n; i++) {
+        const j = Math.ceil(i / 2), e = i % 2 ? -1 : 1, glide = Math.max(0, wave(t, .5, i * .6 + k));
+        bird(c, cx - j * s * 2.1 + wave(t, .7, i * 1.9) * s * .3, cy + e * j * s * 1.25 + wave(t, .9, i * 2.4) * s * .35, s,
+          wave(t, 6.4 - k * 1.1, i * .8) * (1 - .75 * glide) + .18 * glide);
+      }
+    }
+  }
+};
+const great = (ground, colour) => (c, w, H, t) => {
+  ground(c, w, H, t);
+  c.fillStyle = colour;
+  const once = t * TAU / L;
+  for (let i = 0; i < 420; i++) {
+    const a = rnd(i) * TAU + once + .25 * wave(t, .3, rnd(i + 40) * TAU), q = Math.sqrt(rnd(i + 80)), b = a + q * 2.2, sx = .3 + .1 * wave(t, .3), sy = .1 + .045 * wave(t, .3, 1);
+    const x = Math.cos(b) * q * sx + .1 * Math.sin(a * 2 + once), y = Math.sin(b) * q * sy + .06 * Math.sin(b + once) + x * .35 * Math.sin(once + 2);
+    bird(c, w / 2 + x * H * .85 + wave(t, .3, 4) * w * .1, H * .5 + y * H * 1.2, H * (.0036 + .003 * rnd(i + 7)), wave(t, 9, i));
+  }
+};
+const WHITE = '255,255,255', WARM = '255,220,160';
+function deep(c, w, H, t) {
+  fill(c, w, H, '#050a22', '#0e1c47', '#1d2152');
+  c.globalCompositeOperation = 'lighter';
+  orb(c, '70,80,190', w * .75, H * .3, H * .5, .35); orb(c, '30,120,150', w * .15, H * .8, H * .5, .3);
+  const wide = Math.max(1, w / H);
+  for (let i = 0; i < 320 * wide; i++) {
+    const z = 1 - mod(rnd(i) + t / L, 1), k = .16 / (z + .02), x = w / 2 + (rnd(i + 500) - .5) * k * H * 2.2 * wide, y = H / 2 + (rnd(i + 900) - .5) * k * H * 2.2;
+    if (x < -20 || x > w + 20 || y < -20 || y > H + 20) continue;
+    orb(c, i % 5 ? WHITE : WARM, x, y, Math.min(H * .016, H * .0032 * (.5 + k)), Math.min(1, (1 - z) * 2.2) * (.8 + .2 * wave(t, 2, i)));
+  }
+  c.globalCompositeOperation = 'source-over';
+}
+const ridge = (c, w, H, y, a, colour, s) => {
+  c.fillStyle = colour; c.beginPath(); c.moveTo(0, H);
+  for (let i = 0; i <= 160; i++) { const x = i / 160 * w / H; c.lineTo(i / 160 * w, H * (y - a * (.5 * Math.sin(x * 5 + s) + .3 * Math.sin(x * 11 + s * 2) + .14 * Math.sin(x * 27 + s * 3)))); }
+  c.lineTo(w, H); c.fill();
+};
+function shooting(c, w, H, t) {
+  fill(c, w, H, '#070b2a', '#1b2a66', '#47468a', '#a36a8c');
+  for (let i = 0; i < 150 * Math.max(1, w / H); i++) orb(c, WHITE, rnd(i) * w, rnd(i + 99) * H * .8, H * .004, .35 + .4 * wave(t, 1.2, i * 2));
+  c.globalCompositeOperation = 'lighter';
+  // When each begins, and where. Each takes 1.8 seconds.
+  for (const [from, across, down] of [[1.2, .92, .08], [6.4, .6, .2], [11, 1.05, .28], [15.8, .75, .05]]) {
+    const q = (t - from) / 1.8;
+    if (q < 0 || q > 1) continue;
+    const show = Math.sin(q * Math.PI), x = w * across - q * H * .42, y = H * down + q * H * .24, l = H * .17 * show, g = c.createLinearGradient(x, y, x + l * .87, y - l * .5);
+    g.addColorStop(0, `rgba(255,250,230,${show})`); g.addColorStop(1, 'rgba(180,200,255,0)');
+    c.strokeStyle = g; c.lineCap = 'round'; c.lineWidth = H * .0032; c.beginPath(); c.moveTo(x, y); c.lineTo(x + l * .87, y - l * .5); c.stroke();
+    orb(c, WHITE, x, y, H * .012, show);
+  }
+  c.globalCompositeOperation = 'source-over';
+  ridge(c, w, H, .84, .07, '#3a3566', 2); ridge(c, w, H, .91, .06, '#1b1c42', 5); ridge(c, w, H, .97, .04, '#0a0d26', 8);
+}
+function trails(c, w, H, t) {
+  fill(c, w, H, '#060b26', '#122a5c', '#2d4d7c');
+  c.globalCompositeOperation = 'lighter';
+  const far = Math.max(1.15, w / H * .75);
+  for (let i = 0; i < 520 * far; i++) {
+    // Each comes, goes on a part of its circle and fades, at a time of its own.
+    const q = mod(t / L + rnd(i + 200), 1), r = H * far * Math.sqrt(rnd(i + 11)), a = rnd(i) * TAU + q * L * .035;
+    c.strokeStyle = `rgba(${[WHITE, '190,215,255', WARM][i % 3]},${(.25 + .5 * rnd(i + 70)) * Math.sin(q * Math.PI) * 1.25})`;
+    c.lineWidth = H * (.0012 + .0016 * rnd(i + 33)); c.beginPath(); c.arc(w / 2, H * .42, r, a - .5, a); c.stroke();
+  }
+  c.globalCompositeOperation = 'source-over';
+  ridge(c, w, H, .88, .05, '#0a1a33', 1); ridge(c, w, H, .95, .04, '#050d1c', 4);
+}
+
+// Flowers
+
+const twinkling = (c, w, H, t, y = .45) => { for (let i = 0; i < 45 * Math.max(1, w / H); i++) orb(c, WHITE, rnd(i) * w, rnd(i + 99) * H * y, H * .004, .35 + .4 * wave(t, 1.2, i * 2)); };
+/** Lights that rise from the ground and fade at the top. */
+const fireflies = (c, w, H, t, colour, many) => {
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < many * Math.max(1, w / H); i++) {
+    const y = mod(rnd(i + 7) - t / L, 1);
+    orb(c, colour, rnd(i + 31) * w + .03 * H * wave(t, .6, i), y * H, H * .011, Math.sin(y * Math.PI) * (.55 + .45 * wave(t, 2, i * 3)));
+  }
+  c.globalCompositeOperation = 'source-over';
+};
+const petal = (c, r, wide) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(wide * .75, -r * .25, wide, -r * .82, 0, -r); c.bezierCurveTo(-wide, -r * .82, -wide * .75, -r * .25, 0, 0); };
+const light = (c, colour, x, y, r, a) => { c.globalCompositeOperation = 'lighter'; orb(c, colour, x, y, r, a); c.globalCompositeOperation = 'source-over'; };
+/** One seen from above. `open` is from 0 to 1. */
+function flower(c, colour, x, y, r, open, turn, petals = 8) {
+  light(c, colour, x, y, r * 2.8, .22 + .5 * open);
+  c.save(); c.translate(x, y); c.scale(1, .78); c.rotate(turn);
+  for (let row = 0; row < 2; row++) {
+    c.rotate(TAU / petals / 2);
+    for (let k = 0; k < petals; k++) { c.rotate(TAU / petals); petal(c, r * (row ? .66 : 1), r * (.16 + .2 * open) * 8 / petals); c.fillStyle = `rgba(${colour},${row ? .95 : .6})`; c.fill(); }
+  }
+  c.restore();
+  orb(c, '255,250,220', x, y, r * .5, .7 + .3 * open);
+}
+function tulip(c, colour, x, y, r, open, lean) {
+  light(c, colour, x, y - r * .6, r * 2.6, .2 + .45 * open);
+  c.save(); c.translate(x, y); c.rotate(lean);
+  const g = c.createLinearGradient(0, 0, 0, -r * 1.7);
+  g.addColorStop(0, `rgba(${colour},.75)`); g.addColorStop(1, '#fff3e0'); c.fillStyle = g;
+  for (const [a, alpha] of [[-.5, .95], [.5, .95], [-.25, .75], [.25, .75], [0, 1]]) { c.save(); c.rotate(a * (.45 + .75 * open)); c.globalAlpha = alpha; petal(c, r * 1.7, r * .5); c.fill(); c.restore(); }
+  c.restore();
+}
+/** Flowers on stems that sway, open and close, the nearest in front. */
+const garden = (sky, colours, { many, size, top, stem, lights, tulips = false, petals = 8 }) => (c, w, H, t) => {
+  fill(c, w, H, ...sky);
+  twinkling(c, w, H, t);
+  const n = Math.round(many * Math.max(1, w / H * 1.35));
+  for (let i = 0; i < n; i++) {
+    const near = i / n, phase = rnd(i) * TAU, s = (.035 + .05 * near) * size, sway = wave(t, .8, phase) * .018 * H, open = .5 + .5 * wave(t, .75, phase);
+    const foot = (mod(i * .618, 1) * 1.1 - .05) * w, x = foot + sway, y = (top + (.92 - top) * near) * H, r = s * H * (.6 + .5 * open), colour = colours[i % colours.length];
+    c.strokeStyle = stem; c.lineWidth = H * s * .08; c.beginPath(); c.moveTo(foot, H * 1.05); c.quadraticCurveTo(foot - sway, (y + H) / 2, x, y); c.stroke();
+    if (tulips) tulip(c, colour, x, y, r, open, sway / H * 6); else flower(c, colour, x, y, r, open, sway / H * 6 + phase, petals);
+  }
+  fireflies(c, w, H, t, lights, 26);
+};
+function lotuses(c, w, H, t) {
+  fill(c, w, H, '#0b1030', '#1c2a5e', '#3c3a72', '#142a4c', '#071427');
+  twinkling(c, w, H, t, .4);
+  const shore = H * .52, mx = w / 2, my = H * .435, mr = H * .034;
+  orb(c, '190,210,255', mx, my, mr * 5, .35);
+  c.fillStyle = '#fff8e2'; c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fill();
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 34; i++) {
+    const q = i / 34, wide = Math.min(w, H * .8) * (.05 + .16 * q) * (.6 + .4 * wave(t, 1.1, i * 2.3));
+    c.fillStyle = `rgba(200,210,255,${.05 + .2 * (1 - q) * (.6 + .4 * wave(t, 1.4, i * 1.7))})`;
+    c.beginPath(); c.ellipse(mx + wave(t, .6, i) * H * .017, shore + q * q * (H - shore), wide, H * (.0016 + .002 * q), 0, 0, TAU); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+  const all = [[.2, .6, .05], [.78, .64, .06], [.46, .72, .075], [.12, .82, .09], [.86, .86, .1], [.48, .95, .11]];
+  if (w > H) all.splice(2, 0, [.36, .62, .05], [.93, .7, .065], [.64, .74, .075], [.28, .77, .08]);
+  all.forEach(([across, down, size], i) => {
+    const open = .5 + .5 * wave(t, .55, i * 1.7), r = size * H, x = across * w + wave(t, .3, i) * H * .007, y = down * H + wave(t, .8, i) * H * .003, colour = ['255,160,205', '255,205,225', '215,175,255'][i % 3];
+    for (let k = 0; k < 3; k++) {
+      const q = mod(2 * t / L + k / 3 + i * .2, 1);
+      c.strokeStyle = `rgba(190,215,255,${.32 * (1 - q) * Math.min(1, q * 8)})`; c.lineWidth = H * .0015; c.beginPath(); c.ellipse(x, y, r * (.8 + q * 1.7), r * (.2 + q * .45), 0, 0, TAU); c.stroke();
+    }
+    c.fillStyle = '#0f4a48'; c.beginPath(); c.ellipse(x, y + r * .05, r * 1.15, r * .28, 0, 0, TAU); c.fill();
+    light(c, colour, x, y - r * .35, r * 1.9, .2 + .4 * open);
+    c.save(); c.translate(x, y + r * .08);
+    for (const [n, long, wide, alpha] of [[4, 1, .26, .75], [3, .88, .27, .88], [2, .72, .26, 1]]) for (let k = -n; k <= n; k++) {
+      c.save(); c.rotate(k / n * (.5 + .75 * open) * (long + .05)); petal(c, r * long * (k % 2 ? 1 : .96), r * wide);
+      const g = c.createLinearGradient(0, 0, 0, -r * long);
+      g.addColorStop(0, '#fff2d2'); g.addColorStop(.35, `rgb(${colour})`); g.addColorStop(1, '#fff4fa');
+      c.globalAlpha = alpha; c.fillStyle = g; c.fill(); c.restore();
+    }
+    c.restore();
+    orb(c, '255,225,150', x, y - r * .12, r * .45, .5 + .4 * open);
+  });
+  fireflies(c, w, H, t, '255,225,190', 18);
+}
+function blossoms(c, w, H, t) {
+  fill(c, w, H, '#1a1040', '#4a1f5e', '#8a3563', '#3a1440');
+  orb(c, '255,170,190', w * .5, H * .62, H * .55, .4);
+  // Each goes one place on in its row while the loop lasts, and begins again below where nobody sees it. The nearest are larger, and faster.
+  const rows = Math.round(12 * Math.max(1, w / H * 1.35));
+  for (let i = 0; i < rows; i++) {
+    const near = i / rows, n = near < .35 ? 4 : near < .75 ? 3 : 2, r = H * .05 * (.35 + .65 * near);
+    for (let k = 0; k < n; k++) {
+      // All of it comes from how far it is, so that it is what the next one was.
+      const q = mod((k + t / L) / n + rnd(i), 1), open = .55 + .45 * Math.sin(q * 9 * n + i), x = mod(i * .618, 1) * 1.1 - .05 + .12 * Math.sin(q * 5 + i * 2) * H / Math.max(w, H);
+      flower(c, ['255,170,200', '255,215,170', '225,170,255'][i % 3], x * w, (1.16 - 1.32 * q) * H, r * (.75 + .25 * open), open, q * n * 3.6 * (i % 2 ? 1 : -1) + i, i % 3 ? 6 : 8);
+    }
+  }
+  fireflies(c, w, H, t, '255,225,190', 30);
+}
+
+/** By their id in loops.json. `quality`: x265's, where less is finer. Soft clouds need it finer, and among many small things that move nobody sees that it is not. */
+const SCENES = {
+  'blue-sky': { seconds: 16, quality: 17, draw: shader('clouds', ['#9ed1f2', '#1757a8', '#fffbf2', '#94adcc'], [1, .36, 1, 0]) },
+  'moonlit-clouds': { seconds: 16, quality: 17, draw: shader('clouds', ['#1d3560', '#060d26', '#7f93ba', '#1a2747'], [1.2, .37, .9, 1]) },
+  'white-clouds': { seconds: 16, quality: 17, draw: shader('clouds', ['#8fd0ee', '#0f62b4', '#ffffff', '#7f9fc4'], [.72, .2, .6, 0]) },
+  'red-sunset': { seconds: 16, draw: flocks(shader('dusk', ['#ffad5c', '#d95c5c', '#332b61', '#6b3352', '#2b1730', '#ffedb3', '#ff9940'], [.086, .3, .45, 1]), ['#5b2b46', '#3a1b36', '#1c0d1f']) },
+  'misty-morning': { seconds: 16, draw: flocks(shader('dusk', ['#fbe6c8', '#f2c9b0', '#8fb0c9', '#8c9aa8', '#4f6472', '#fffaf0', '#ffdca0'], [.05, .38, .35, 2]), ['#8a8f9c', '#5f6b7a', '#36424f']) },
+  'over-the-sea': { seconds: 16, draw: flocks(shader('sea'), ['#7a3b4c', '#4a2540', '#241228'], { y: [.24, .36, .5] }) },
+  'moonlit-flight': { seconds: 16, draw: flocks(shader('dusk', ['#4f6fa0', '#223a6e', '#080f2c', '#1a2a52', '#0a1230', '#fff7dc', '#8fb0e6'], [.11, .35, .25, 1]), ['#2a3a66', '#141f45', '#070c22'], { y: [.57, .63, .7], speed: .8 }) },
+  'great-flock': { seconds: 20, quality: 27, draw: great(shader('dusk', ['#ffd08a', '#e88a6a', '#5b6a9c', '#6a4a62', '#2e2038', '#fff2c8', '#ffb060'], [.06, .2, .3, 1]), '#2b1a30') },
+  'lotus-lake': { seconds: 20, draw: lotuses },
+  'lantern-tulips': { seconds: 20, draw: garden(['#1b0f33', '#4b1d4c', '#6d2b46', '#1c0c1e'], ['255,120,90', '255,170,80', '255,105,140'], { many: 14, size: .95, top: .55, stem: '#3c5a3a', lights: '255,205,130', tulips: true }) },
+  'floating-blossoms': { seconds: 20, draw: blossoms },
+  'blue-meadow': { seconds: 20, draw: garden(['#04122b', '#0a3355', '#0a4f60', '#032029'], ['90,200,255', '120,150,255', '110,245,225'], { many: 60, size: .52, top: .5, stem: '#0c4a3e', lights: '150,240,255', petals: 6 }) },
+  'deep-night': { seconds: 20, draw: deep },
+  'shooting-stars': { seconds: 20, draw: shooting },
+  'star-trails': { seconds: 20, quality: 26, draw: trails },
+};
+const canvas = document.getElementById('c');
+/** One picture of a scene, as a data address. */
+window.picture = (id, width, height, t, type = 'image/jpeg', quality = .98) => {
+  if (canvas.width != width || canvas.height != height) { canvas.width = width; canvas.height = height; }
+  L = SCENES[id].seconds;
+  const c = canvas.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  SCENES[id].draw(c, width, height, t);
+  return canvas.toDataURL(type, quality);
+};
+window.scenes = Object.entries(SCENES).map(([id, { seconds, quality = 22 }]) => ({ id, seconds, quality }));
+</script></body></html>

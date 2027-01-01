@@ -5,12 +5,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.audio.mic.Wave
 import com.mujassir.daura.core.content.qaida.QaidaBook
 import com.mujassir.daura.core.content.qaida.QaidaMark
 import com.mujassir.daura.core.data.json.uuidOrNull
 import com.mujassir.daura.core.data.lessons.PracticeKind
 import com.mujassir.daura.core.data.lessons.QaidaAttempt
+import com.mujassir.daura.core.data.lessons.QaidaItemResult
 import com.mujassir.daura.core.data.lessons.QaidaLessonPlan
 import com.mujassir.daura.core.data.lessons.QaidaUnfinished
 import com.mujassir.daura.core.data.lessons.Recordings
@@ -26,12 +28,16 @@ import kotlin.math.max
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,11 +93,19 @@ internal class PhoneStage @Inject constructor(
     override fun nanos() = System.nanoTime()
 }
 
+/** The kind words for an attempt that is kept. null when nothing was heard. */
+internal fun howItWent(lesson: QaidaLessonPlan, attempt: QaidaAttempt): Praise.Kind? {
+    if (attempt.items.all { it.result == QaidaItemResult.Skipped }) return null
+    val earlier = lesson.attempts.takeWhile { it.id != attempt.id }.lastOrNull()
+    return Praise.kind(lesson.complete(attempt).score, lesson.minimum, earlier?.let { lesson.complete(it).score })
+}
+
 /** A lesson being practised. It lives through a turn of the phone; a lesson that Android stopped goes on from its last item. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class PracticeModel @Inject constructor(
     private val saved: SavedStateHandle, private val desk: QaidaDesk, private val stage: PhoneStage, private val sounds: QaidaSounds, private val speech: ReciteModel,
+    private val praise: Praise,
 ) : ViewModel() {
     data class Screen(
         val book: QaidaBook, val runner: QaidaRunner, val state: QaidaRunner.State,
@@ -119,7 +133,21 @@ internal class PracticeModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** What was said at the end; null while the voice feedback is off. */
+    private val _said = MutableStateFlow<Praise.Line?>(null)
+    val said: Flow<Praise.Line?> = combine(_said, praise.choice) { line, choice -> line.takeIf { choice.isOn } }
+    fun sayAgain(line: Praise.Line) = praise.replay(line)
+
     init {
+        // Once each time a lesson ends. The missed ones after it are a practice of their own.
+        viewModelScope.launch {
+            runner.filterNotNull().collectLatest { runner ->
+                praise.stop()
+                _said.value = null
+                val made = runner.state.mapNotNull { it.attempt }.first()
+                _said.value = howItWent(desk.store.now.lesson(runner.lesson.id) ?: runner.lesson, made)?.let { praise.say(it, Praise.Place.Qaida) }
+            }
+        }
         stage.onLost = { pause() }
         viewModelScope.launch { stage.trouble.collect { pause() } }
         viewModelScope.launch {
@@ -160,6 +188,7 @@ internal class PracticeModel @Inject constructor(
     }
 
     override fun onCleared() {
+        praise.stop()
         runner.value?.pause()
         stage.release()
     }

@@ -60,7 +60,7 @@ Five tabs, the same for everyone but a child, who has no Hadith. There is no onb
 | 4 | "Hadith" | `quote.bubble` | [Hadith](#hadith) |
 | 5 | "Settings" | `gearshape` | Settings, without a Done button |
 
-[Ask AI](#18-ask-ai), titled "Search with AI" while the AI is allowed and "Search" otherwise, opens from the search button on Today, with the keyboard up and a back button. The sidebar of a wide window lists it too.
+[Search](#18-search-and-ask-ai) opens from the search button on Today, with the keyboard up and a back button. The sidebar of a wide window lists it too.
 
 Each tab has its own navigation stack, so changing tab keeps the place in each. On iOS 26 the bar shrinks when scrolling down.
 
@@ -105,7 +105,7 @@ Each tab has its own navigation stack, so changing tab keeps the place in each. 
 | `daura://quran` | Qur'an tab |
 | `daura://learn`, `daura://qaida`, `daura://nazra`, `daura://hifz` | Learn tab (the tab only, not the lesson screen) |
 | `daura://prayer`, `daura://tracker`, `daura://qibla` | Today, with that screen open |
-| `daura://ask` | Ask AI, over Today |
+| `daura://ask` | Search, over Today |
 | `daura://share-verse?day=N`, `daura://share-hadith?day=N` | Android only, for the share icon of the widgets: the share preview of that day's verse or hadith. N is the day number of [the verse of the day](#3-today). iOS uses a button intent instead (`ShareDailyIntent`) |
 | `daura://pair?code=ABCD2345` | Connect a device, only when the build has a family service and this device has no family role. Otherwise nothing |
 | `https://mujassir.com/daura-ilmiyah/arabic/?lesson=b1u01-1`, `daura://arabic?lesson=b1u01-1` | That Arabic lesson at its dialogue, see [07](07-learn-arabic.md#8-sharing-a-conversation). A lesson the app does not have opens the course |
@@ -868,8 +868,7 @@ looks in every language, whatever the vowel marks. Everyone but a child, from Le
 - [ ] A hadith dua plays in flight mode; a dua from the Qur'an plays just its words. Turning the page stops the sound.
 
 **Supporting Language** (Settings; `SupportLanguage.kt`): English, or Urdu, which shows the Urdu names beside the English ones in Learn, on Today
-and in the lessons, and turns the translations of Learn Salah, Duas and Hadith to it. Choosing Urdu in any of those asks once whether to change the
-setting.
+and in the lessons. It is chosen with two buttons, which also turn the translations of Learn Salah, Duas and Hadith to it. Choosing Urdu inside Learn Salah, Duas or Hadith asks once whether to change the setting.
 
 ### Hadith
 
@@ -884,7 +883,7 @@ meaning, and a Reference with the book, number and grade. Only sahih and hasan o
 - **The green card** can be closed, in Duas and Hadith apart, and comes back after five days. The pronunciation is off until it is chosen.
 - [ ] Reading a hadith changes nothing in Duas, and the other way round.
 
-**Books**, the second tab, shows each book as its cover, three across on a phone and six on a wide tablet. The six of Sihah Sitta are green; the eight after them are gold, and there are no headings. It has the six books complete, 34,178 hadith in Arabic, English and, but for 210, Urdu. `core/content/.../hadith/`, `HadithBookScreens.kt`.
+**Books**, the second tab, shows each book as its cover, three across on a phone and six on a wide tablet. The six of Sihah Sitta are green; the eight after them are brown, and there are no headings. The covers are the pictures of the iPhone app (`ios/Daura/Assets.xcassets/HadithBooks`), copied at build time; a new book needs one there and a line in `bookCover`. It has the six books complete, 34,178 hadith in Arabic, English and, but for 210, Urdu. `core/content/.../hadith/`, `HadithBookScreens.kt`.
 
 - **The file** (16 MB) is the one of the iOS app, and how it is made is in [`ios/README.md`](../../../ios/README.md). It is downloaded once when Hadith is opened (with
   Data Saver only when the tab is opened), and checked by its SHA-256. `VERSION` and `CHECKSUM` in `HadithLibrary.kt` change together with those of iOS.
@@ -896,7 +895,7 @@ meaning, and a Reference with the book, number and grade. Only sahih and hasan o
 - **Memory:** a low-cost phone gives the app 48 MB, and a search finds hadith in very many chapters. Never keep more than one chapter unpacked.
 - [ ] Search "patience" in Books, open a result, and go back: on Android 10 too.
 - [ ] In flight mode the tab says that the download did not finish, and "Try Again" gets it later. What was downloaded is read and searched in flight mode.
-- [ ] A gold book opens after a short download, and is then in the search: "Nawawi 5". In flight mode it says that the download did not finish, with "Try Again".
+- [ ] A brown book opens after a short download, and is then in the search: "Nawawi 5". In flight mode it says that the download did not finish, with "Try Again".
 
 ### The earlier list
 
@@ -1085,7 +1084,7 @@ The fifth tab, one page. What a person sees depends on who is using the app:
    - "Arabic Font", with the current choice.
    - "Offline Recitations": other document.
 5. **"Prayer"**: "Salah Alert" switch and "Iqamah Times", see [Salah alert](#8-salah-alert); "Location" with the place name, tap to update. Footer: "Tap Location to update it for prayer times and the Qibla.", or the location problem in red with "Open Settings" when refused.
-6. **"About"**: "What's New", "Support" (opens <https://mujassir.com/daura-ilmiyah/support/> in the browser), "Privacy", "Terms of Service", "Check for Updates" with the version and build, such as "1.1.2 (7)".
+6. **"About"**: "Rate Daura" (only after the app was used on 3 different days; opens the App Store or Google Play page, never the system's rating prompt; `RateApp`), "What's New", "Support" (opens <https://mujassir.com/daura-ilmiyah/support/> in the browser), "Privacy", "Terms of Service", "Check for Updates" with the version and build, such as "1.1.2 (7)".
 7. "Daura" and "Daura-e-Ilmiyah Shariyah" at the bottom.
 
 ### Locked settings
@@ -1309,19 +1308,27 @@ Things that look like mistakes, gaps or choices. None were changed on iOS.
 
 ---
 
-## 18. Ask AI
+## 18. Search and Ask AI
 
 ### What it does and who sees it
 
-A question in one's own words, typed or spoken, in English, Roman Urdu, Urdu or Arabic. The app shows the ayat and hadith that cover
+The search button on Today opens it ready to type, with a mic at the right, just above the keyboard. The name of a screen opens that screen. Anything else is a
+question in one's own words, typed or spoken, in English, Roman Urdu, Urdu or Arabic. The app shows the ayat and hadith that cover
 it (for now nothing else: duas and lessons that the service names are left out, `AskModel.parts`), and a tap opens the exact place. **The AI only names places; every word shown is the app's own.** The service is in
 [`search/`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/search/README.md). On Android it is the module `feature:ask`; the address is `daura.askApiUrl` in `gradle.properties`,
 and without one the app searches by words.
 
 ### Rules
 
-- **Asked first.** Before the first question a sheet says what is sent and to whom. "Search Without AI" searches by words. The AI button at the top right turns it on and off.
-- **Recent searches.** The last six take the place of the example questions, with Clear beside them. Kept on the phone only, and never in a child's view.
+- **Asked first.** Before the first question a sheet says what is sent and to whom. "Search Without AI" searches by words. The AI switch at the top right is on until someone
+  turns it off. Turned on again it asks, unless the sheet was answered before (`ask.answered`).
+- **Screens by name** (`NamedScreen`): in English, Roman Urdu, Urdu or Arabic. While typing, a part of the name is enough, four at most. A question that is a screen's name
+  and nothing else ("open the qibla") shows the screen, and is not sent to anyone. A child gets the screens of their own Today and Learn.
+- **While typing** "pray" also offers "Ayat about prayer" and "Hadith about prayer" (`AskTopic`).
+- **Recent searches.** The last six, each with an icon for its kind (screen, ayat, hadith, other) and a cross to remove it, and Clear All. Two ways to name one screen are one row.
+  Kept on the phone only, and never in a child's view. Without any, two example questions.
+- **Roman Urdu** (`AskRomanUrdu`): typed, it also gets a line in Urdu letters above the results when Urdu is the chosen language, or the app's supporting language in Auto. Its words are
+  `ios/Daura/AskRomanUrdu.txt`, which the build copies. The rules are those of `AskRomanUrdu.swift`: change both together.
 - **Sent:** the question (300 characters at most), a random number for the phone, the last two questions with the places found for them, and, for
   "Show More", the places already shown. For hadith also short pieces of those found on the phone. Nothing else.
 - **Hadith:** the service gives words to search with, the phone looks for them in its six books, and the AI chooses among what was found (`/v1/hadith`).
@@ -1330,7 +1337,16 @@ and without one the app searches by words.
 - **By words** (`AskLibrary`): titles count three times as much as texts, and rare words more than common ones. Also when the service cannot be
   reached or the day's limit is used up; a line says so. An adult's words also go to Daura's own server, which finds them in translations.
 - **A child's view** never uses a server, and finds only the Qur'an. Without Nazra or Hifz among their places a child has no search.
-- **Voice** is the phone's own speech recognition (`SpeechRecognizer`), in English, Urdu or Arabic. Not every phone has all three; it then says so.
+- **The mic** is held to speak and let go to send. More than 80 dp to the left, letting go cancels. Under 0.35 seconds is a tap, which only shows how. With TalkBack a double-tap
+  starts and another sends. Not in a child's view.
+- **Voice** (`AskVoice`) is the phone's own speech recognition (`SpeechRecognizer`), in English, Urdu or Arabic. Not every phone has all three; it then says so. A language can be
+  chosen; then the recogniser listens by itself, and is started again if it stops at a pause.
+- **Auto** needs Android 13. The app records, and gives the sound to the recogniser of the language that was heard last (`EXTRA_AUDIO_SOURCE`); its words show meanwhile. Once the mic
+  is let go, the same recording goes to the other two, one after another, as Android promises only one at a time. The surest wins, helped by words that are common in questions
+  (`AskVoice.best`, as on the iPhone). One that is 90% sure settles it alone. "Heard as Urdu" above the results offers what the others heard. Below Android 13 there is no Auto,
+  and the supporting language is chosen first.
+- **Not known until tried on phones:** whether each maker's recogniser takes recorded sound (it is optional), how sure Google's says it is of a language that was not spoken, and
+  whether it writes Urdu in Urdu letters. Latin ones are turned into Urdu.
 
 ### Acceptance checks
 
@@ -1338,8 +1354,12 @@ and without one the app searches by words.
 - [ ] "Where does the Qur'an speak about patience?", then "and in hardship?" as a follow-up, then Show More.
 - [ ] In flight mode the results are by words, with the line that says so.
 - [ ] A child finds a surah, but no hadith, and no request leaves the phone.
-- [ ] Asking by voice in each language, and with the microphone refused.
+- [ ] Asking by voice in each language and in Auto, with a pause in the middle, and with the microphone refused.
+- [ ] A tap, sliding away and back, and a call while the mic is held. The keyboard stays up meanwhile.
+- [ ] With TalkBack.
+- [ ] "Tasbeeh", "نماز کے اوقات" and "القبلة" open their screens, also in flight mode.
 
 ### Source
 
+[AskPhoneView.swift](../../../ios/Daura/AskPhoneView.swift) · [AskListener.swift](../../../ios/Daura/AskListener.swift) · [AskScreens.swift](../../../ios/Daura/AskScreens.swift) · [AskRomanUrdu.swift](../../../ios/Daura/AskRomanUrdu.swift) ·
 [AskView.swift](../../../ios/Daura/AskView.swift) · [AskPlaces.swift](../../../ios/Daura/AskPlaces.swift) · [AskService.swift](../../../ios/Daura/AskService.swift)

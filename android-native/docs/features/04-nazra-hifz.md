@@ -660,8 +660,12 @@ The first that fits:
 | `passed` | Passed; free practice passes at 60% |
 | `again` | Everything else. It never says "wrong" or "failed" |
 
-Each kind has three lines, and the same one is not said twice running. Settings → "Voice Feedback" (on at first), "Man" or "Woman" (each tap plays a
-sample), and "Language": English, Urdu or Arabic. The language follows the supporting language until another is chosen.
+Learn Arabic (a practised dialogue, a lesson's quiz and a unit's test) and Qaida lessons and quizzes have it too. A dialogue with less than 90% of its lines
+said is `early`, one whose words were not checked `passed`; nothing is said when nothing was heard. `better` compares with the time before on the same screen (dialogue),
+the best score (Arabic quiz) or the attempt before (Qaida). Lines about ayat, reciting or each word are left out there (`Praise.Place`).
+
+Each kind has three lines, and the same one is not said twice running, if there are others. Settings → Learning → "Voice Feedback" (on at first), then the
+language (English, Urdu or Arabic) and "Man" or "Woman", as buttons; each tap plays a sample. The language follows the supporting language until another is chosen.
 The clips are `praise/<kind>-<1..3>-<en|ur|ar>-<man|woman>.mp3`, made by `ios/tools/praise_voices.py`.
 
 ### Video

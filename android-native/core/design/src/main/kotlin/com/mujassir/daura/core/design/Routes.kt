@@ -1,5 +1,9 @@
 package com.mujassir.daura.core.design
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.navigation.NavController
+import androidx.navigation.NavDestination.Companion.hasRoute
 import kotlinx.serialization.Serializable
 
 /**
@@ -15,6 +19,7 @@ object Routes {
     /** Ask AI; Search for a child. */
     @Serializable data object Ask
     @Serializable data object Settings
+    @Serializable data object WhatsNew
 
     // Qur'an
     /** 0: the last place read. */
@@ -102,3 +107,7 @@ object Links {
     const val READ = "read"
     fun to(place: String) = "$SCHEME://$place"
 }
+
+/** The screen was opened from Search. A tab's first screen has a way back only then. */
+@Composable
+fun NavController.isOverSearch(): Boolean = remember { previousBackStackEntry?.destination?.hasRoute<Routes.Ask>() == true }

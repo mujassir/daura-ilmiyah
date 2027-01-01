@@ -1,14 +1,23 @@
 package com.mujassir.daura.core.share
 
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mujassir.daura.core.content.ContentFiles
 import com.mujassir.daura.core.content.hadith.FullHadith
+import com.mujassir.daura.core.data.net.Downloader
 import com.mujassir.daura.core.design.ArabicFont
+import com.mujassir.daura.core.media.Slide
+import com.mujassir.daura.core.media.VideoMaker
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,22 +47,48 @@ class ShareCardsTest {
     private fun save(name: String, bitmap: Bitmap) = File(folder, "$name.jpg").outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }
 
     @Test fun everyPhotoInEveryStyleAndShape() = runBlocking {
-        for (photo in photos.library()) for (style in listOf(ShareStyle.Photo, ShareStyle.Panel, ShareStyle.Page)) for (shape in ShareShape.entries) for ((name, content) in listOf("short" to short, "hadith" to hadith)) {
-            val design = ShareDesign(ShareLook(shape = shape, style = style), ArabicFont.IndoPak)
+        for (photo in photos.library()) for (style in listOf(ShareStyle.Photo, ShareStyle.Panel, ShareStyle.Page)) for (shape in ShareShape.entries) for (place in SharePlace.entries) for ((name, content) in listOf("short" to short, "hadith" to hadith)) {
+            val design = ShareDesign(ShareLook(shape = shape, style = style, place = place), ArabicFont.IndoPak)
+            if (design.place != place) continue
             val card = cards.draw(content, design, photo)
-            assertTrue("$photo $style $shape $name", card.fits)
+            assertTrue("$photo $style $shape $place $name", card.fits)
             assertEquals(shape.width * 3 to shape.height * 3, card.bitmap.width to card.bitmap.height)
             if (style == ShareStyle.Photo) readable(content, design, photo)
-            save("${photo.id}-$style-$shape-$name", card.bitmap)
+            save("${photo.id}-$style-$shape-$place-$name", card.bitmap)
         }
         assertEquals("Too bright behind the text", emptyList<String>(), dim)
+    }
+
+    /** A video that is longer than its clip: behind the card it moves, and goes on when the clip begins again. It is left in `cards` too. */
+    @Test fun aClipGoesRoundBehindTheCard() = runBlocking {
+        val loop = photos.loops().first { it.id == "over-the-sea" }
+        val design = ShareDesign(ShareLook(), ArabicFont.IndoPak)
+        val words = cards.fit(short, design)!!
+        val space = cards.space(design, words, loop)!!
+        // Fetched, as when it is chosen: this test needs the internet.
+        val clip = ShareClips(context, Downloader(OkHttpClient())).get(loop.fetched(space.width, space.height)!!)
+        val card = cards.draw(short, design, loop, scale = words.scale, clear = true).bitmap
+        val whole = RectF(0f, 0f, space.width, space.height)
+        val slide = Slide(17.0, ground = Slide.Ground(clip, whole, space.place(720, 1280).toAndroidRectF())) { it.drawBitmap(card, null, whole, Paint(Paint.FILTER_BITMAP_FLAG)) }
+        val made = VideoMaker.make(listOf(slide), File(folder, "moving.mp4"), form = VideoMaker.Form(360, 640, 3_000_000, fps = 24))
+        val source = MediaMetadataRetriever().apply { setDataSource(made.path) }
+        val first = photos.still(space)
+        // In the sea, below the words and their shade.
+        fun differs(seconds: Double): Double {
+            val picture = source.getFrameAtTime((seconds * 1e6).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)!!
+            val spots = (900 until 1270 step 10).flatMap { y -> (10 until 710 step 10).map { x -> picture.getPixel(x, y) to first.getPixel(x, y) } }
+            return spots.sumOf { (a, b) -> listOf(16, 8, 0).sumOf { abs((a shr it and 255) - (b shr it and 255)) } } / 3.0 / spots.size
+        }
+        val (start, middle, again) = listOf(0.0, 8.0, 16.0).map(::differs)
+        source.release()
+        assertTrue("$start $middle $again", middle > start * 1.5 && abs(again - start) < (middle - start) / 2)
     }
 
     /** The photo and its shade alone, without the words, behind where they are: gold must have a contrast of 4.5 to 1 on all of it. */
     private fun readable(content: ShareContent, design: ShareDesign, photo: SharePhoto) {
         val words = cards.fit(content, design)!!
         val bare = cards.draw(content.copy(parts = emptyList(), source = "", credits = emptyList(), grade = null), design, photo, words.height).bitmap
-        val from = design.photoTop * 3
+        val from = (design.wordsTop(words.height / 3) * 3).toInt()
         val to = (from + words.height).toInt().coerceAtMost(bare.height)
         val pixels = IntArray(bare.width * (to - from))
         bare.getPixels(pixels, 0, bare.width, 0, from, bare.width, to - from)
@@ -65,7 +100,7 @@ class ShareCardsTest {
             brightest = max(brightest, sum / 36)
         }
         val contrast = (ShareLight.luminance(0xE4BF71) + 0.05f) / (brightest + 0.05f)
-        if (contrast < 4.5f) dim += "${photo.id} ${design.shape}: $contrast"
+        if (contrast < 4.5f) dim += "${photo.id} ${design.shape} ${design.place}: $contrast"
     }
 
     @Test fun everyFontGroundAndLanguage() = runBlocking {

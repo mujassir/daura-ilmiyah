@@ -35,6 +35,9 @@ export async function sweep(env: Env, now: number): Promise<void> {
     // People who just played leave nothing behind; registered players keep their points, without the answers.
     DB.prepare("DELETE FROM results WHERE player_id IS NULL AND place IS NULL AND round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
     DB.prepare("UPDATE results SET answers = NULL, key_hash = NULL WHERE answers IS NOT NULL AND round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
+    // With the results of someone who just played goes their certificate: the phone has kept its own. One for an email nobody confirmed goes later.
+    DB.prepare("DELETE FROM certificates WHERE entry_id IS NOT NULL AND round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
+    DB.prepare("DELETE FROM certificates WHERE player_id IS NULL AND entry_id IS NULL AND created_at < ?1").bind(now - IDLE_DAYS * DAY),
     DB.prepare("DELETE FROM reports WHERE at < ?1").bind(old),
     DB.prepare("DELETE FROM kept_out WHERE round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),
     DB.prepare("DELETE FROM named WHERE round_id IN (SELECT id FROM rounds WHERE starts_at < ?1)").bind(old),

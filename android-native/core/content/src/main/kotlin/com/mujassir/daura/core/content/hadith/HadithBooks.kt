@@ -27,8 +27,6 @@ data class HadithBook(
 
     /** "Bukhari", as in "Bukhari 52". */
     val short get() = names[slug] ?: en
-    /** What is on its cover. */
-    val shortArabic get() = covers[slug] ?: ar
     /** What it is made of. */
     val unit get() = if (slug == "hisn") "duas" else "hadith"
     /** The six come first. */
@@ -46,8 +44,6 @@ data class HadithBook(
             HadithBook(13, "shamail", "Ash-Shama'il al-Muhammadiyah", "الشمائل المحمدية", "شمائل ترمذی", 400, File("shamail-v3", 290816, "12d879314321107b80ccce5929fe08752a2eb3460cea246e6600f91d42e751fc")),
             HadithBook(14, "hisn", "Hisn al-Muslim", "حصن المسلم", "حصن المسلم", 268, File("hisn-v3", 159744, "38b3a605addbfbbd8c55a05b4caf8fb763ca3a71e4fe6ae28222810409e1840f")),
         )
-        private val covers = mapOf("bukhari" to "البخاري", "muslim" to "مسلم", "nasai" to "النسائي", "abudawud" to "أبو داود", "tirmidhi" to "الترمذي", "ibnmajah" to "ابن ماجه",
-            "forty" to "الأربعون", "mishkat" to "المشكاة", "malik" to "الموطأ", "shamail" to "الشمائل")
         private val names = mapOf("bukhari" to "Bukhari", "muslim" to "Muslim", "nasai" to "Nasa’i", "abudawud" to "Abu Dawud", "tirmidhi" to "Tirmidhi", "ibnmajah" to "Ibn Majah",
             "mishkat" to "Mishkat", "shamail" to "Shama’il")
     }

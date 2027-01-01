@@ -227,6 +227,11 @@ final class QuizTests: XCTestCase {
         play.hear(.closed(QuizClosed(index: 5, yourChoice: nil, until: 90_000)))
         XCTAssertEqual(play.phase, .waiting)
 
+        func winner(_ place: Int?, points: Int = 50, isNews: Bool = true) -> Int? {
+            QuizWinnerView.place(QuizResults(roundId: "r", title: "Q", startsAt: 0, questions: 5, winners: [], me: .init(name: "Omar", registered: true, enrolled: true, points: points, right: 5, total: 5, place: place), review: []), isNews: isNews)
+        }
+        XCTAssertEqual([winner(1), winner(2), winner(3)], [1, 2, 3])
+        XCTAssertEqual([winner(4), winner(nil), winner(1, points: 0), winner(1, isNews: false)], [nil, nil, nil, nil], "no page before the results")
         let results = QuizResults(roundId: "r1", title: "Q", startsAt: 0, questions: 15, winners: [], me: .init(name: "Omar", registered: false, enrolled: false, points: 70, right: 7, total: 9, first: 6), review: [])
         XCTAssertEqual(results.lateness, "You joined at question 7")
         XCTAssertEqual(results.wrong, 2)
@@ -367,6 +372,82 @@ final class QuizTests: XCTestCase {
         center.refuses = []
         refused = QuizReminder.refusals(refused, after: await QuizReminder.save(plan, to: center))
         XCTAssertEqual(refused, [:])
+    }
+
+    // MARK: Certificates
+
+    private func certificate(_ kind: String, _ result: String?, name: String = "Yusuf Sample", state: String = "ready", fixed: Bool = true, round: String = "r1") throws -> QuizCertificate {
+        try JSONDecoder().decode(QuizCertificate.self, from: Data(#"""
+        {"roundId":"\#(round)","title":"Q","kind":"\#(kind)","result":\#(result.map { "\"\($0)\"" } ?? "null"),"state":"\#(state)","name":"\#(name)","nameFixed":\#(fixed),
+         "course":"Sifat Salat an-Nabi ﷺ Course","instructor":\#(kind == "quiz" ? "null" : "\"Shaikh Inam Ullah\""),"quizDate":\#(kind == "course" ? "null" : "\"2027-01-29\"")}
+        """#.utf8))
+    }
+
+    func testCertificateWords() throws {
+        XCTAssertEqual(try certificate("course", nil).sentence, ["has successfully completed the", "**Sifat Salat an-Nabi ﷺ Course**."])
+        XCTAssertEqual(try certificate("both", "1").sentence, ["has completed the **Sifat Salat an-Nabi ﷺ Course**", "and passed its quiz on **29 January 2027**."])
+        XCTAssertEqual(try certificate("quiz", "top10").sentence, ["has passed the quiz on **Sifat Salat an-Nabi ﷺ**."])
+        XCTAssertEqual(try certificate("quiz", "top5").resultText, "Top 5")
+        XCTAssertEqual(try certificate("both", "2").seal, "seal2")
+        XCTAssertNil(try certificate("quiz", "top5").seal)
+        XCTAssertEqual(try certificate("quiz", "top5", name: "A/B").fileName, "Certificate Sifat Salat an-Nabi A-B")
+    }
+
+    @MainActor func testCertificatePages() throws {
+        for (kind, result, name) in [("course", nil, "Khadija Sample"), ("both", "1", "Yusuf Sample"), ("quiz", "top10", "Abdur-Rahman Muhammad ibn Abdullah al-Lah"), ("both", "3", "محمد عبد الرحمن")] as [(String, String?, String)] {
+            let drawing = QuizCertificateDrawing(certificate: try certificate(kind, result, name: name)), document = try XCTUnwrap(CGPDFDocument(CGDataProvider(data: drawing.pdf() as CFData)!))
+            XCTAssertEqual(document.numberOfPages, 1)
+            let page = try XCTUnwrap(document.page(at: 1)).getBoxRect(.mediaBox)
+            XCTAssertEqual(page.width, 842, accuracy: 1)
+            XCTAssertEqual(page.height, 595, accuracy: 1)
+            let picture = XCTAttachment(image: drawing.image())
+            (picture.name, picture.lifetime) = ("certificate-\(kind)-\(result ?? "none")", .keepAlways)
+            add(picture)
+        }
+        for name in ["course", "both", "quiz", "seal1", "seal2", "seal3", "saw", "saw-white"] { XCTAssertNotNil(QuizCertificateDrawing.picture(name), name) }
+    }
+
+    func testCertificatesKept() throws {
+        var shelf = QuizCertificateShelf()
+        shelf.set(try certificate("quiz", "top5", round: "name-only"), for: "name-only", isOfEmail: false)
+        shelf.set(ofEmail: [try certificate("both", "1", round: "b"), try certificate("course", nil, round: "a")])
+        XCTAssertEqual(shelf.all.map(\.roundId), ["b", "a", "name-only"])
+        // Taken back by an admin.
+        shelf.set(ofEmail: [try certificate("course", nil, round: "a")])
+        XCTAssertEqual(shelf.all.map(\.roundId), ["a", "name-only"])
+        XCTAssertEqual(try JSONDecoder().decode(QuizCertificateShelf.self, from: JSONEncoder().encode(shelf)), shelf)
+        shelf.removeOfEmail()
+        XCTAssertEqual(shelf.all.map(\.roundId), ["name-only"])
+        shelf.set(nil, for: "name-only", isOfEmail: false)
+        XCTAssertTrue(shelf.all.isEmpty)
+    }
+
+    func testEarlierQuizzes() throws {
+        func quiz(_ id: String, _ at: Int64, points: Int = 20, place: Int? = nil) -> QuizPlayed { QuizPlayed(roundId: id, title: "Q", startsAt: at, points: points, right: 2, total: 5, place: place) }
+        var history = QuizHistory()
+        history.set(quiz("name-only", 2), isOfEmail: false)
+        history.set(ofEmail: [quiz("c", 3), quiz("a", 1)])
+        XCTAssertEqual(history.all.map(\.roundId), ["c", "name-only", "a"])
+        history.set(ofEmail: [quiz("a", 1)])
+        XCTAssertEqual(history.all.map(\.roundId), ["name-only", "a"])
+        XCTAssertEqual(history.removeOfEmail(), ["a"])
+        XCTAssertEqual(history.all.map(\.roundId), ["name-only"])
+        XCTAssertEqual(quiz("a", 1, place: 2).score, "2 of 5 right · 2nd place")
+        XCTAssertEqual(quiz("a", 1, points: 0, place: 1).score, "2 of 5 right")
+        XCTAssertNil(QuizPlayed(QuizResults(roundId: "r", title: "Q", startsAt: 0, questions: 5, winners: [], me: nil, review: [])))
+        // The one shown first on the quiz's page.
+        let played = [quiz("b", 2), quiz("a", 1)]
+        XCTAssertEqual(QuizLatest.of(last: ("b", 2), played: played), QuizLatest(roundId: "b", startsAt: 2, score: "2 of 5 right"))
+        XCTAssertEqual(QuizLatest.of(last: ("c", 3), played: played), QuizLatest(roundId: "c", startsAt: 3), "not played")
+        XCTAssertEqual(QuizLatest.of(last: ("old", 1), played: played)?.roundId, "b")
+        XCTAssertEqual(QuizLatest.of(last: nil, played: played)?.roundId, "b")
+        XCTAssertNil(QuizLatest.of(last: nil, played: []))
+        // The results stay on the device.
+        let files = QuizResultFiles(folder: URL.temporaryDirectory.appending(path: UUID().uuidString)), one = try results(3)
+        files.write(one)
+        XCTAssertEqual(files.read("r1"), one)
+        files.remove("r1")
+        XCTAssertNil(files.read("r1"))
     }
 
     // MARK: The report to share
@@ -824,7 +905,7 @@ final class QuizTests: XCTestCase {
     }
 
     /// A store that finds "Bilal" enrolled for `names`, with reminders for r1 and r2. What was saved before comes back after the test.
-    @MainActor private func nameOnly(_ names: [String]) throws -> () -> QuizStore {
+    @MainActor private func nameOnly(_ names: [String], token: String? = nil) throws -> () -> QuizStore {
         let defaults = UserDefaults.standard, keys = ["quiz.next", "quiz.name", "quiz.named", "quiz.reminded", "quiz.named.unsent"]
         let before = keys.map { ($0, defaults.object(forKey: $0)) }
         addTeardownBlock {
@@ -838,7 +919,8 @@ final class QuizTests: XCTestCase {
         defaults.set("Bilal", forKey: "quiz.name")
         defaults.set(Dictionary(uniqueKeysWithValues: names.map { ($0, "Bilal") }), forKey: "quiz.named")
         defaults.set(try JSONEncoder().encode(["r1": play(start), "r2": play(start + 604_800_000)]), forKey: "quiz.reminded")
-        return { QuizStore() }
+        // Not those of whoever uses the app on this simulator.
+        return { QuizStore(secrets: QuizSecrets(token: token)) }
     }
 
     @MainActor func testDeletingANameOnlyEnrollment() async throws {
@@ -853,6 +935,14 @@ final class QuizTests: XCTestCase {
             XCTAssertEqual(store.name, "")
             XCTAssertEqual(Set(store.reminded.keys), ["r2"])
         }
+    }
+
+    /// It is also the name of a confirmed email.
+    @MainActor func testDeletingANameOnlyEnrollmentKeepsTheNameOfAnEmail() async throws {
+        let store = try nameOnly(["r1"], token: "token")()
+        await store.deleteNameOnly(for: "r1")
+        XCTAssertEqual(store.named, [:])
+        XCTAssertEqual(store.name, "Bilal")
     }
 
     @MainActor func testEnrollingWithANameOnlyWithoutAConnection() async throws {

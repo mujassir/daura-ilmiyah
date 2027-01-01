@@ -15,6 +15,11 @@ const ICONS = {
   bolt: "M13 3L5 14h6l-1 7 8-11h-6z", star: "M12 3.500l2.600 5.300 5.900.9-4.300 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.300-4.100 5.900-.9z",
   logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9", menu: "M4 6h16M4 12h16M4 18h16", close: "M6 6l12 12M18 6L6 18",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400",
+  done: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.300l2.800 2.800L16 9.500", undo: "M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11",
+  eye: "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  paper: "M6 3h8l4 4v14H6zM14 3v4h4M12 10.500v6M9.500 14.200l2.500 2.500 2.500-2.500",
+  trash: "M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 10.500v5.500M14 10.500v5.500",
+  dots: "M5 12.900a.9.9 0 1 0 0-1.800.9.9 0 0 0 0 1.800zM12 12.900a.9.9 0 1 0 0-1.800.9.9 0 0 0 0 1.800zM19 12.900a.9.9 0 1 0 0-1.800.9.9 0 0 0 0 1.800z",
   moon: "M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z",
 };
 
@@ -135,7 +140,7 @@ export const busy = (work, failed = (error) => toast(error.message, "bad")) => a
 };
 
 /** A button or a link shown as an icon. Its name is a tooltip for the mouse and the keyboard, and is written out on a phone, which has neither. `of` says of what, for screen readers. */
-export const iconButton = (symbol, name, of, { href, onclick }) => h(`${href ? "a" : "button"}.btn.symbol`, { href, onclick, type: href ? null : "button", "aria-label": `${name}: ${of}` }, icon(symbol), h("span.tip", { "aria-hidden": "true" }, name));
+export const iconButton = (symbol, name, of, { href, target, onclick, kind = "" }) => h(`${href ? "a" : "button"}.btn.symbol${kind}`, { href, target, rel: target && "noopener", onclick, type: href ? null : "button", "aria-label": `${name}: ${of}` }, icon(symbol), h("span.tip", { "aria-hidden": "true" }, name));
 
 /** A window over the page. `foot` gets a function that closes it. */
 export function dialog(title, body, foot, { wide = false } = {}) {
@@ -234,6 +239,13 @@ export function parted(total, prize, alone = false) {
   const parts = [prize > 0 && part("in", prize, "in"), prize < total && part("out", total - prize, "not in")].filter(Boolean);
   if (parts.length === 1) return alone ? h(`span.part.${prize ? "in" : "out"}`, {}, prize ? "all in the prize pool" : "none in the prize pool") : parts[0];
   return alone ? h("span.parted", {}, parts[0], " + ", parts[1]) : h("span.parted", {}, `${words} (`, parts[0], " + ", parts[1], ")");
+}
+
+/** Gives the browser a file to download. */
+export function save(file, name) {
+  const link = h("a", { href: URL.createObjectURL(file), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 export const chip = (text, kind) => h(`span.chip${kind ? `.${kind}` : ""}`, {}, text);

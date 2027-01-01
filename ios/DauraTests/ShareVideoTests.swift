@@ -1,3 +1,5 @@
+import CryptoKit
+import SwiftUI
 import XCTest
 @testable import Daura
 
@@ -94,6 +96,47 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual(RecitationPassage([Verse(verse: 0, from: 0, to: 9000, end: 4900, words: [])], verse: 0, count: 1)?.to, 4900)
     }
 
+    func testADuaIsOnlyItsOwnWordsCountedThroughItsAyat() throws {
+        // As Yunus 10:85-86, from the fifth word to the fifth.
+        func words(_ all: [(Int, Double, Double)]) -> [Word] { all.map { Word(position: $0.0, from: $0.1, to: $0.2) } }
+        let yunus = [
+            Verse(verse: 0, from: 0, to: 9000, end: 9000, words: words([(1, 0, 500), (4, 1500, 2000), (5, 2000, 3000), (6, 3000, 4000), (5, 4000, 5000), (10, 8000, 8900)])),
+            Verse(verse: 1, from: 9000, to: 14_000, end: 14_000, words: words([(1, 9100, 10_000), (4, 11_000, 12_000), (5, 12_000, 13_800)])),
+        ]
+        let dua = try XCTUnwrap(RecitationPassage(yunus, ayat: [(0, 10), (1, 5)], from: 5, to: 5))
+        XCTAssertEqual([dua.from, dua.to], [2000, 14_000], "Its last word rings on, up to the end of the ayah")
+        XCTAssertEqual(dua.verses.count, 1)
+        XCTAssertEqual(dua.verses[0].words.map(\.position), [1, 2, 1, 6, 7, 10, 11])
+        let short = try XCTUnwrap(RecitationPassage(yunus, ayat: [(0, 10)], from: 5, to: 6))
+        XCTAssertEqual([short.from, short.to], [2000, 4000], "Nothing of the words after it")
+        XCTAssertNil(RecitationPassage(yunus, ayat: [(0, 10), (1, 5)], from: 3, to: 5), "Its times do not have the word")
+        XCTAssertNil(RecitationPassage(ikhlas, ayat: [(8, 10)], from: 1, to: 2), "Nor the ayah")
+    }
+
+    @MainActor func testTheRecitersWordsAreThoseOfEachDuaFromTheQuran() async throws {
+        await MushafModel.shared.loadText()
+        let text = try XCTUnwrap(MushafModel.shared.text)
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "learn-duas", withExtension: "json"))
+        let duas = try JSONDecoder().decode(DuaLibrary.self, from: Data(contentsOf: url)).duas.filter { $0.quran != nil }
+        XCTAssertEqual(duas.count, 54)
+        for dua in duas {
+            let quote = try XCTUnwrap(dua.quran), line = try XCTUnwrap(dua.lines.first)
+            XCTAssertEqual(dua.lines.count, 1)
+            var at = 0.0
+            let verses = try (quote.from[0]...quote.to[0]).map { ayah in
+                let verse = try XCTUnwrap(text.verseIndex(surah: quote.s, ayah: ayah)), from = at
+                let words = (1..<text.verseWords(verse).count).map { Word(position: $0, from: from + Double($0) * 1000, to: from + Double($0) * 1000 + 1000) }
+                at += 200_000
+                return Verse(verse: verse, from: from, to: at, end: at, words: words)
+            }
+            let piece = SharePiece.learn(dua), drawn = SpelledAyah(line.ar.components(separatedBy: " "))
+            XCTAssertTrue(piece.isRecited)
+            XCTAssertEqual(drawn.text, line.ar, "The letters are counted in what is drawn")
+            let passage = try XCTUnwrap(piece.passage(SurahRecitation(url: url, verses: verses), count: 1, text: text))
+            XCTAssertEqual(passage.verses[0].words.map(\.position), Array(1...drawn.words.count), dua.id)
+        }
+    }
+
     func testTheCardsAndTheMarksKeepTheRecitationsOwnTime() throws {
         func words(_ all: (Int, Double)...) -> [Word] { all.map { Word(position: $0.0, from: $0.1, to: $0.1 + 400) } }
         let passage = try XCTUnwrap(RecitationPassage([
@@ -111,6 +154,37 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual(marks(2), [[0, 1], [2000, 2], [5000, 0]], "None is marked once it is over")
     }
 
+    func testTheMinuteOfAVideoCountsTheTranslationToo() {
+        let passages = (1...4).compactMap { RecitationPassage(ikhlas, verse: 0, count: $0) }
+        XCTAssertEqual(passages.count, 4)
+        func most(_ meanings: [Double]?) -> Int { ShareVideoPlan.most(passages, meanings: meanings) }
+        XCTAssertEqual(most(nil), 4)
+        XCTAssertEqual(most([1, 1, 1, 1]), 4)
+        XCTAssertEqual(most([4, 4, 4, 4]), 3, "The recitation alone would have had room")
+        XCTAssertEqual(most([20, 20, 20, 20]), 2)
+        XCTAssertEqual(most([90, 4, 4, 4]), 1, "One is never too long")
+        XCTAssertEqual(most([4, 4]), 2, "Not past a translation whose length is not known")
+        XCTAssertEqual(most([]), 1)
+    }
+
+    func testATranslationReadAloudComesAfterItsAyah() throws {
+        let passage = try XCTUnwrap(RecitationPassage(ikhlas, verse: 0, count: 2))
+        XCTAssertEqual(passage.stretches.map { [$0.from, $0.to] }, [[9500, 12_220], [12_220, 15_080]], "A word that begins early is not cut")
+        let plan = ShareVideoPlan(passage, meanings: [4, 6])
+        XCTAssertEqual(plan.pages[0].seconds, 0.3 + 2.72 + 0.5 + 4 + 0.5, accuracy: 1e-9)
+        XCTAssertEqual(plan.pages[1].seconds, 2.86 + 0.5 + 6 + 0.7, accuracy: 1e-9)
+        XCTAssertEqual(plan.seconds, plan.pages[0].seconds + plan.pages[1].seconds, accuracy: 1e-9)
+        let marks = plan.pages.map { $0.words.suffix(3).map { [Int(($0.from * 1000).rounded()), $0.word] } }
+        XCTAssertEqual(marks[0], [[3020, 0], [3520, ShareVideoPlan.meaning], [7520, 0]], "The translation is marked while it is read, and no word")
+        XCTAssertEqual(marks[1], [[2860, 0], [3360, ShareVideoPlan.meaning], [9360, 0]])
+        func place(_ moment: Double) -> [Int] { let place = passage.place(at: moment); return [place.page, place.word] }
+        XCTAssertEqual([9000, 9600, 11_500, 12_300, 14_000].map(place), [[0, 0], [0, 1], [0, 4], [1, 1], [1, 2]])
+        // Heard alone, an ayah stays on its card to the end and past it.
+        func alone(_ moment: Double, _ page: Int) -> [Int] { let place = passage.place(at: moment, in: page); return [place.page, place.word] }
+        XCTAssertEqual([12_219, 12_220, 12_260].map { alone($0, 0) }, [[0, 4], [0, 4], [0, 4]])
+        XCTAssertEqual([12_200, 12_220, 15_080].map { alone($0, 1) }, [[1, 1], [1, 1], [1, 2]])
+    }
+
     func testTheWordsOfAnAyahAreFoundInWhatIsDrawn() {
         let ayah = SpelledAyah(["بِسْمِ", "", "ج د", "ه"])
         XCTAssertEqual(ayah.text, "بِسْمِ ج د ه")
@@ -124,6 +198,33 @@ final class ShareVideoTests: XCTestCase {
         XCTAssertEqual([SpelledAyah.Spelling.indopak, .uthmani].map { $0.word(4, surah: 37, ayah: 130) }, [3, 4])
     }
 
+    /// `SHARE_CARDS`, a folder: keeps the cards there to look at.
+    @MainActor func testTheWordsAreAtTheTopTheMiddleOrTheBottom() throws {
+        let kept = try JSONDecoder().decode(ShareLook.self, from: JSONEncoder().encode(ShareLook()))
+        XCTAssertEqual(kept.textPlace, .top, "Over a photo, as before there was a choice")
+        let content = ShareCardContent(title: nil, parts: [.init(heading: nil, arabic: "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِیْمِ", hafs: nil, pronunciation: nil, meaning: "In the name of Allah, the Entirely Merciful, the Especially Merciful.")],
+                                       source: "Al-Fatihah 1:1", grade: nil, strength: nil, credits: [], code: "en", isUrdu: false)
+        for style in ShareStyle.allCases {
+            for shape in ShareShape.allCases {
+                var look = ShareLook()
+                (look.style, look.shape) = (style, shape)
+                let first = look.textPlace
+                look.textPlace = .middle
+                XCTAssertEqual(look.textPlace, style == .panel && shape != .horizontal ? .bottom : .middle, "A panel has no middle")
+                var pictures: [Data] = []
+                for place in look.places {
+                    look.textPlace = place
+                    let fit = try XCTUnwrap(ShareCard.fit(content, look)), image = try XCTUnwrap(ShareCard.picture(content, look, fit: fit))
+                    let data = try XCTUnwrap(image.jpegData(compressionQuality: 0.8))
+                    pictures.append(data)
+                    if let folder = ProcessInfo.processInfo.environment["SHARE_CARDS"] { try data.write(to: URL(fileURLWithPath: "\(folder)/\(style.rawValue)-\(shape.rawValue)-\(place.rawValue).jpg")) }
+                }
+                XCTAssertEqual(Set(pictures).count, look.places.count, "\(style) \(shape)")
+                XCTAssertTrue(look.places.contains(first))
+            }
+        }
+    }
+
     func testALookKeptBeforeThereWereVideos() throws {
         var kept = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ShareLook())) as? [String: Any])
         XCTAssertNil(kept["reciter"])
@@ -132,6 +233,110 @@ final class ShareVideoTests: XCTestCase {
         let look = try JSONDecoder().decode(ShareLook.self, from: JSONSerialization.data(withJSONObject: kept))
         XCTAssertEqual(look.ink, 2)
         XCTAssertTrue(look.marksWords)
+        XCTAssertFalse(look.readsMeaning)
         XCTAssertNotEqual(look.markColor, look.inkColor, "The word being said is never in the colour of the others")
+    }
+
+    func testAMovingBackgroundIsForAVideoOnly() throws {
+        XCTAssertEqual(SharePhoto.loops.count, 15)
+        XCTAssertTrue(Set(SharePhoto.loops.map(\.id)).isDisjoint(with: SharePhoto.library.map(\.id)))
+        for loop in SharePhoto.loops {
+            XCTAssertTrue(loop.isMoving)
+            for shape in ShareShape.allCases {
+                if let clip = loop.fetched(for: shape.size) {
+                    XCTAssertTrue(clip.name.hasPrefix("\(loop.id)-") && clip.sha256.count == 64, clip.name)
+                } else {
+                    XCTAssertNotNil(loop.clip(for: shape.size), "\(loop.id) \(shape)")
+                }
+                XCTAssertNotNil(loop.picture(for: shape.size), "\(loop.id) \(shape)")
+            }
+        }
+        XCTAssertEqual(SharePhoto.loops.filter { $0.clips == nil }.map(\.id), ["shooting-stars"], "One comes with the app, for where there is no internet")
+        var look = ShareLook()
+        look.choose(try XCTUnwrap(SharePhoto.find("sea")))
+        look.choose(SharePhoto.loops[3])
+        look = try JSONDecoder().decode(ShareLook.self, from: JSONEncoder().encode(look))
+        XCTAssertEqual(look.shown(isVideo: true).photo, SharePhoto.loops[3])
+        XCTAssertEqual(look.shown(isVideo: false).photo?.id, "sea", "A picture has the photo chosen last")
+        look.choose(try XCTUnwrap(SharePhoto.find("forest")))
+        XCTAssertEqual(look.shown(isVideo: true).photo?.id, "forest", "A photo takes its place")
+    }
+
+    /// Fetched once, and only kept when it is the file it should be.
+    @MainActor func testAClipIsFetchedWhenItIsChosen() async throws {
+        URLProtocol.registerClass(ClipServer.self)
+        defer { URLProtocol.unregisterClass(ClipServer.self) }
+        let sum = SHA256.hash(data: ClipServer.file).map { String(format: "%02x", $0) }.joined()
+        let clip = SharePhoto.Clip(name: "test-\(UUID().uuidString)", sha256: sum), clips = ShareClips()
+        XCTAssertNil(ShareClips.kept(clip))
+        async let one = clips.get(clip)
+        async let other = clips.get(clip)
+        let (first, second) = try await (one, other)
+        defer { try? FileManager.default.removeItem(at: first) }
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(try Data(contentsOf: first), ClipServer.file)
+        XCTAssertEqual(ShareClips.kept(clip), first)
+        XCTAssertTrue(clips.getting.isEmpty && clips.failed.isEmpty)
+
+        let wrong = SharePhoto.Clip(name: "test-\(UUID().uuidString)", sha256: String(repeating: "0", count: 64))
+        do { try await clips.get(wrong); XCTFail("Another file was taken for the clip") } catch {}
+        XCTAssertNil(ShareClips.kept(wrong))
+        XCTAssertEqual(clips.failed, [wrong.name])
+        XCTAssertTrue(clips.getting.isEmpty)
+    }
+
+    /// Answers for the clips of a test.
+    private final class ClipServer: URLProtocol {
+        static let file = Data("A clip".utf8)
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.path.hasPrefix("/share-loops/test-") == true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Self.file)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    /// The clip begins again where it ended, and its times go on.
+    func testAClipGoesRound() async throws {
+        let url = try XCTUnwrap(SharePhoto.loops.first { $0.clips == nil }?.clip(for: ShareShape.vertical.size))
+        let opened = await QaidaClipLoop(url)
+        let loop = try XCTUnwrap(opened)
+        XCTAssertEqual(loop.size, CGSize(width: 720, height: 1280))
+        for time in [0, 8, 15.9, 16, 16.1, 40] {
+            let image = await loop.image(at: time)
+            XCTAssertNotNil(image, "\(time)")
+        }
+    }
+
+    /// The card of a video is clear exactly where its clip is drawn.
+    @MainActor func testTheCardIsClearWhereTheClipIs() throws {
+        let content = ShareCardContent(title: nil, parts: [.init(heading: nil, arabic: "بِسْمِ اللّٰهِ", hafs: nil, pronunciation: nil, meaning: "In the name of Allah")],
+                                       source: "Al-Fatihah 1:1", grade: nil, strength: nil, credits: [], code: "en", isUrdu: false)
+        for shape in ShareShape.allCases {
+            var look = ShareLook()
+            (look.style, look.shape) = (.panel, shape)
+            look.choose(SharePhoto.loops[0])
+            for place in look.places {
+                look.textPlace = place
+                let fit = try XCTUnwrap(ShareCard.fit(content, look)), space = try XCTUnwrap(ShareCard.space(look, fit: fit))
+                let renderer = ImageRenderer(content: ShareCard(content: content, look: look, fit: fit, motion: .clear))
+                let image = try XCTUnwrap(renderer.cgImage), size = shape.size
+                func alpha(_ point: CGPoint) -> UInt8 {
+                    var pixel = [UInt8](repeating: 0, count: 4)
+                    let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.draw(image, in: CGRect(x: -point.x, y: point.y - size.height + 1, width: size.width, height: size.height))
+                    return pixel[3]
+                }
+                let area = space.area.insetBy(dx: 3, dy: 3)
+                XCTAssertEqual(alpha(CGPoint(x: area.midX, y: area.midY)), 0, "\(shape) \(place)")
+                XCTAssertEqual(alpha(CGPoint(x: area.minX, y: area.minY)), 0, "\(shape) \(place)")
+                // Just beyond the line at its edge there is paper.
+                let paper = look.isSideBySide ? CGPoint(x: space.area.maxX + 8, y: 8) : CGPoint(x: 8, y: place == .top ? space.area.minY - 8 : space.area.maxY + 8)
+                XCTAssertEqual(alpha(paper), 255, "\(shape) \(place)")
+            }
+        }
     }
 }

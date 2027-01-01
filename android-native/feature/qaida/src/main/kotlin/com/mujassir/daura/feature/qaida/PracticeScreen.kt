@@ -96,6 +96,7 @@ internal fun PracticeScreen(onBack: () -> Unit, model: PracticeModel = hiltViewM
     val shown by model.screen.collectAsStateWithLifecycle()
     val gone by model.gone.collectAsStateWithLifecycle()
     val checker by model.checker.collectAsStateWithLifecycle()
+    val said by model.said.collectAsStateWithLifecycle(null)
     var asking by rememberSaveable { mutableStateOf(false) }
     val screen = shown
     if (screen == null) {
@@ -119,7 +120,7 @@ internal fun PracticeScreen(onBack: () -> Unit, model: PracticeModel = hiltViewM
 
     DauraScreen(screen.book.name(runner.lesson), leave, widest = Dp.Infinity) { padding ->
         Page(padding, 20) {
-            if (finished) Finished(screen, { hiltViewModel(key = it) }, model::practiseMissed, onBack)
+            if (finished) Finished(screen, { hiltViewModel(key = it) }, model::practiseMissed, onBack, said?.let { { model.sayAgain(it) } })
             else if (!checker.ready || state.needsChecker) Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.GraphicEq, null, Modifier.size(56.dp), tint = Daura.colors.gold)
                 Text("Download the speech checker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Daura.colors.ink, textAlign = TextAlign.Center)
@@ -267,12 +268,12 @@ private fun CameraCorner(camera: LessonCamera, recording: Boolean, required: Boo
 }
 
 @Composable
-internal fun Finished(screen: PracticeModel.Screen, results: @Composable (String) -> ResultModel, practiseMissed: () -> Unit, onDone: () -> Unit) {
+internal fun Finished(screen: PracticeModel.Screen, results: @Composable (String) -> ResultModel, practiseMissed: () -> Unit, onDone: () -> Unit, onHear: (() -> Unit)? = null) {
     val attempt = screen.state.attempt ?: return
     val lesson = screen.lesson
     val report = remember(lesson, attempt) { LessonReport(screen.book, lesson, attempt) }
     if (report.passed) Celebration(report.attempt.score, if (lesson.quick == null) "Lesson passed!" else "Well done!", attempt.id.toString())
-    ResultCard(report, results(resultKey(report)))
+    ResultCard(report, results(resultKey(report)), onHear = onHear)
     if (lesson.isQuiz) Text(
         if (lesson.passed) "Quiz passed. Masha’Allah!" else if (lesson.quizLeft == 0) "Not passed, and no retries are left." else "Not passed yet. ${retries(lesson.quizLeft)} left.",
         Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (lesson.passed) Daura.colors.green else Daura.colors.goldDeep, textAlign = TextAlign.Center,

@@ -78,7 +78,7 @@ internal class Phone(val memory: Memory = Memory(), settings: AppSettings? = nul
         server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse { requests += request; return answer(request) } }
         server.start()
         val api = QuizApi(http, QuizAddress(server.url("/").toString()), clock)
-        quiz = Quiz(api, QuizVault(memory), this.settings, people, reminders, clock, scope)
+        quiz = Quiz(api, QuizVault(memory), this.settings, people, reminders, clock, scope, ResultFiles(File(context.cacheDir, "results-${System.nanoTime()}")))
         live = LiveQuiz(api, quiz, clock, reminders, http, scope)
         people.start(FamilyRole.None, emptySet(), null)
     }

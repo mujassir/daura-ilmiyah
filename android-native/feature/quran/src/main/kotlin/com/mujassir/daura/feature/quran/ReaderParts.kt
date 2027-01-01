@@ -66,13 +66,14 @@ import com.mujassir.daura.core.data.people.Stage
 import com.mujassir.daura.core.design.ArabicFont
 import com.mujassir.daura.core.design.ArabicLabel
 import com.mujassir.daura.core.design.ArabicText
-import com.mujassir.daura.core.design.NavigationButtons
 import com.mujassir.daura.core.design.Daura
+import com.mujassir.daura.core.design.NavigationButtons
 import com.mujassir.daura.core.design.Routes
 import com.mujassir.daura.core.design.inNastaliq
 import com.mujassir.daura.core.design.inUrdu
 import com.mujassir.daura.core.share.SharePiece
 import com.mujassir.daura.core.share.SharePreviews
+import com.mujassir.daura.core.share.SheetTitle
 import kotlinx.coroutines.launch
 
 /** A reader's top bar: the surah, and where in it. */

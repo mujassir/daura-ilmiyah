@@ -7,6 +7,7 @@ Native SwiftUI app for Daura-e-Ilmiyah Shariyah. The Android app is in [`android
 - Qur'an text: `https://api.quran.com/api/v4`
 - Prayer times: Umm al-Qura, calculated on the phone
 - Ask AI: ask by text or voice, and the app opens the ayah, hadith, dua or lesson. The AI only names the place; every word shown is the app's own. For hadith it gives words, the device searches its six books with them, and the AI chooses among what was found; only sahih and hasan are suggested. The service is in [`../search`](https://github.com/mouzam-dev/LearningManagementSystem/blob/main/search/README.md). A child's profile searches by words on the device instead
+- Search on iPhone (`AskPhoneView.swift`): it opens ready to type, and holding the mic asks by voice (`AskListener.swift`). In Auto, English, Urdu and Arabic recognisers hear the same sound and the surest is used. Apple writes spoken Urdu in Latin letters; `AskRomanUrdu.swift` writes it in Urdu, with words from the app's lessons (`python3 tools/roman_urdu.py` makes the list again). The iPad keeps `AskView.swift`
 - Noorani Qaida voices: bundled with the app, so letters play without a network connection
 
 Open `ios/Daura.xcodeproj` in Xcode, or regenerate it:
@@ -72,7 +73,7 @@ account and no server.
 
 ## Supporting language
 
-Settings → Supporting Language (`SupportLanguage.swift`): English, which it starts with, or Urdu. With Urdu the sections of Learn have
+Settings → Supporting Language (`SupportSettings`): English, which it starts with, or Urdu. With Urdu the sections of Learn have
 their Urdu names beside the English ones, also on Today and in the iPad sidebar. The Qur'an card on Today then names the surah in Urdu, and the verse of the day, there and in its widget, has Muhammad Junagarhi's translation instead of the English one. Choosing one also sets the translations of Learn Salah, Duas and Hadith; each can
 then be changed in its own menu. On the first start with this setting, both go to English, whatever was chosen in them before.
 The first time someone chooses Urdu in either while the app is in English, it asks whether to change the setting and opens Settings (`SupportOffer`). Learn Arabic and the Qur'an keep their own settings. A new language needs its names in that file and its
@@ -132,12 +133,14 @@ and, with New Line, the ayah number in the corner and the translation, both off 
 Share on an ayah (the surah reader and the mushafs), the verse of the day, a hadith or a dua opens a preview of a picture card
 (`SharePreview.swift`; the plan is [`docs/share-preview.md`](docs/share-preview.md)). It has the shape, the style, the background, the text and the translation
 to choose, kept for the next time in `ShareLook`, and sends the picture or the text, saves it to Photos or copies it.
-An ayah, or a few in a row, can also be a short video with a reciter's voice (`ShareVideo.swift`), made on the device.
+An ayah, a few in a row, or a dua from the Qur'an can also be a short video with a reciter's voice (`ShareVideo.swift`), made on the device.
 
 - The words are made as large as fits the card. Where they would be too small to read, nothing is cut off: only the text can be shared.
 - The styles are a full photo, a photo with a panel, a page over a photo, and plain. It starts with the full photo, and then with the one chosen last.
 - The nine photos (`SharePhoto.swift`, `Resources/share-photos`) are from Pexels; `photos.json` has the photographer and the page of each, and
   `tools/share_photos.py` cuts them. The shade over a photo is worked out from what is behind the text. The user's own photo is a small copy on the device.
+- The moving backgrounds of a video (`Resources/share-loops`) are drawn by our own code: `tools/share_loops.html` has the scenes and `tools/share_loops.mjs` makes the clips.
+  One comes with the app; the others are fetched from `content.mujassir.com/share-loops/` when they are chosen (`ShareClips`).
 - The reference and a hadith's grade are always on the card; the translator's name is not. The translation starts in the supporting language.
 - An ayah in the Madinah font needs the King Fahd Complex's spelling (`FlowingVerse.hafs`), fetched with the surah. The other spelling shows wrong signs in it.
 
@@ -221,13 +224,14 @@ for now: a child's profile and a connected child's device do not show it (`Arabi
 
 ## Voice feedback
 
-A few kind words are spoken when a Nazra or Hifz practice, lesson or quiz ends (`Praise.swift`). On at first; Settings → Voice Feedback turns
-it off and has the voice (a man's or a woman's) and the language, which follows the supporting language until another is chosen.
+A few kind words are spoken when a practice, lesson or quiz ends in Qaida, Nazra, Hifz or Learn Arabic (`Praise.swift`). On at first; Settings → Learning → Voice Feedback
+turns it off and has the language and the voice (a man's or a woman's), as buttons that play a sample. The language follows the supporting language until another is chosen.
 
 - **The clips** are `Resources/praise`: nine kinds, three ways of saying each, in English, Urdu and Arabic, by a man and a woman. After a change
   to their words in `tools/praise_voices.py` run `python3 ios/tools/praise_voices.py` (`pip3 install edge-tts`), which makes only what changed.
   Android takes the same clips. They are computer voices, and no native speaker has checked the Urdu and Arabic yet.
 - **What is said** is decided in `Praise.kind`: all correct first, then better than the time before, then the score. `Praise.kt` has the same rules.
+- **Where**: some lines speak of ayat, reciting or each word. `Praise.Place` says which are used in Qaida and Learn Arabic. The coach on the Qaida pages ("Very nice.") is apart from it, in English only.
 - **When it is quiet**: over a recitation or an open microphone, with the silent switch on, and for an old report. The speaker button on a new
   report says it again.
 

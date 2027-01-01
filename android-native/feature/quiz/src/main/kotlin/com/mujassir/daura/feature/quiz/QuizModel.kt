@@ -61,19 +61,27 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
 
     private val _results = MutableStateFlow<QuizResults?>(null)
     val results: StateFlow<QuizResults?> = _results
+    /** The place of a winner who opens the results for the first time, until they go on to them. */
+    var winner by mutableStateOf<Int?>(null)
+        private set
+    fun celebrated() { winner = null }
     /** The results are not for this phone. There is nothing to show but the card, as it is without them. */
     var isRefused by mutableStateOf(false)
         private set
     /** They are worked out in the first seconds after the last question. */
-    fun loadResults(round: String) {
+    /** [isEarlier]: looking at an old one does not make the last one news again. */
+    fun loadResults(round: String, isEarlier: Boolean = false) {
         if (_results.value?.roundId == round) return
         run("results") {
             var tries = 0
             while (true) try {
-                _results.value = quiz.results(round)
+                val new = quiz.results(round)
+                // Looked at before the results are shown, and before they count as seen.
+                if ((!isEarlier || quiz.now.next?.lastResults == round) && quiz.seenNow != round) winner = new.winnerPlace
+                _results.value = new
                 break
             } catch (error: QuizError) {
-                if (error.isUnknownPlayer) {
+                if (error.isUnknownPlayer && !isEarlier) {
                     quiz.sawResults(round)
                     // It also tells whether the server still knows the player.
                     runCatching { quiz.refresh() }
@@ -83,7 +91,7 @@ class QuizModel @Inject constructor(internal val quiz: Quiz, internal val live: 
                 if (error.code != "not_ready" || ++tries > 30) throw error
                 delay(1_000)
             }
-            quiz.sawResults(round)
+            if (!isEarlier || quiz.now.next?.lastResults == round) quiz.sawResults(round)
             // The next round, to register for.
             runCatching { quiz.refresh() }
         }

@@ -26,10 +26,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.Spa
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,15 +71,18 @@ import kotlinx.coroutines.delay
 /** What is new, shown once over the whole screen when the app opens after an update. */
 object LatestNews {
     /** The version that [items] is about. Change both for every release: while they belong to another version nothing is shown, and a test fails. */
-    const val VERSION = "1.1.11"
+    const val VERSION = "1.1.12"
 
     class Item(val title: String, val text: String, val icon: ImageVector, val tint: Color)
 
     /** The most important of [WhatsNewScreen]. Five at most: they never scroll. */
     @Composable
     internal fun items() = listOf(
-        Item("Join the quiz late", "Start at the next question, and play the ones that are left.", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep),
-        Item("See how far the quiz is", "Its card shows the question that is on, and how many are left.", Icons.Rounded.HourglassTop, Daura.colors.green),
+        Item("A new Search", "Hold the mic and ask in Urdu, English or Arabic. Let go to search.", Icons.Rounded.Mic, Daura.colors.green),
+        Item("Share an ayah as a video", "With the reciter’s voice, the translation and a moving background.", Icons.Rounded.Videocam, Daura.colors.goldDeep),
+        Item("A new Qibla", "A world map turns with you, and a prayer mat points to the Kaaba.", Icons.Rounded.Explore, Daura.colors.green),
+        Item("Morning and evening azkar", "Tick off the duas each day, and choose which ones are in your lists.", Icons.Rounded.WbTwilight, Daura.colors.goldDeep),
+        Item("Quiz certificates", "See your earlier quizzes and share your certificates.", Icons.Rounded.WorkspacePremium, Daura.colors.green),
     )
 }
 

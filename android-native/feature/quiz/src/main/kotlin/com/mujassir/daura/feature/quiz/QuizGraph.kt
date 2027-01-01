@@ -28,9 +28,12 @@ import kotlinx.serialization.Serializable
 /** [isStep]: the last of the three steps of registering. */
 @Serializable internal data class QuizReminding(val round: String, val isStep: Boolean = false)
 @Serializable internal data class PlayQuiz(val round: String)
-@Serializable internal data class QuizResult(val round: String)
+/** [isEarlier]: opened from the list of quizzes. */
+@Serializable internal data class QuizResult(val round: String, val isEarlier: Boolean = false)
 @Serializable internal data class QuizReview(val round: String)
 @Serializable internal data object QuizRules
+@Serializable internal data class ShowCertificate(val round: String)
+@Serializable internal data object MyQuizzes
 @Serializable internal data object PlayDemo
 
 fun NavGraphBuilder.quizGraph(nav: NavController) {
@@ -58,8 +61,10 @@ fun NavGraphBuilder.quizGraph(nav: NavController) {
             }
         }
     }
-    composable<QuizResult> { entry -> ForGrownUps(back) { ResultsScreen(entry.toRoute<QuizResult>().round, back, open) } }
+    composable<QuizResult> { entry -> ForGrownUps(back) { entry.toRoute<QuizResult>().let { ResultsScreen(it.round, back, open, isEarlier = it.isEarlier) } } }
     composable<QuizReview> { entry -> ForGrownUps(back) { ReviewScreen(entry.toRoute<QuizReview>().round, back, open) } }
+    composable<ShowCertificate> { entry -> ForGrownUps(back) { CertificateScreen(entry.toRoute<ShowCertificate>().round, back) } }
+    composable<MyQuizzes> { ForGrownUps(back) { MyQuizzesScreen(back, open) } }
     composable<QuizRules> { ForGrownUps(back) { RulesScreen(back) } }
     composable<PlayDemo> { ForGrownUps(back) { DemoScreen(back) } }
 }

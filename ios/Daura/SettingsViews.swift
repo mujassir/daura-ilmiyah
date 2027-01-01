@@ -31,8 +31,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = Appearance.system.rawValue
     @AppStorage(ArabicFont.storageKey) private var arabicFont = ArabicFont.standard.rawValue
-    @AppStorage(SupportLanguage.key) private var supportLanguage = SupportLanguage.english
     @AppStorage(TajweedColour.onKey) private var tajweed = false
+    @AppStorage(RateApp.daysKey) private var rateDays = ""
     @State private var updateMessage: String?
     @State private var checking = false
     @State private var showUpdate = false
@@ -56,16 +56,6 @@ struct SettingsView: View {
         guard all > 0 else { return "Just me" }
         let people = "You and \(all) \(all == 1 ? "child" : "children")"
         return away == 0 ? "\(people) on this \(Device.name)" : "\(people), \(away) on their own device"
-    }
-
-    private var supportLabel: some View {
-        Label { Text("Supporting Language").foregroundStyle(Palette.ink) } icon: { Image(systemName: "globe") }
-    }
-    private var supportValue: some View {
-        HStack(spacing: 4) {
-            Text(supportLanguage.name).lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").font(.footnote)
-        }
     }
 
     var body: some View {
@@ -97,31 +87,7 @@ struct SettingsView: View {
                 .listRowInsets(EdgeInsets())
             }
 
-            Section {
-                // Not a Picker: that does nothing when the chosen language is tapped again, which here sets
-                // Learn Salah and Duas back to it.
-                Menu {
-                    ForEach(SupportLanguage.allCases) { language in
-                        Toggle(language.name, isOn: Binding(get: { supportLanguage == language }, set: { _ in language.choose() }))
-                    }
-                } label: {
-                    // On one line, unless the text is too large for that.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { supportLabel; Spacer(minLength: 8); supportValue }
-                        VStack(alignment: .leading, spacing: 4) { supportLabel; supportValue }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // The whole row opens the menu, up to its edges.
-                    .padding(.horizontal, 20).padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                }
-                .padding(.horizontal, -20).padding(.vertical, -12)
-                .accessibilityLabel("Supporting Language").accessibilityValue(supportLanguage.name)
-            } footer: {
-                Text("Shown beside the English names in Learn, and used to explain tajweed. It also sets the translations in Learn Salah, Duas and Hadith, which you can change there.")
-            }
-
-            PraiseSettings()
+            SupportSettings()
 
             Section("Qur'an") {
                 if Profiles.shared.childID == nil {
@@ -153,6 +119,8 @@ struct SettingsView: View {
                     Label("Offline Recitations", systemImage: "arrow.down.circle")
                 }
             }
+
+            PraiseSettings()
 
             Section {
                 SalahAlertSwitch(title: "Salah Alert", opens: $showAlert)
@@ -187,6 +155,17 @@ struct SettingsView: View {
             }
 
             Section("About") {
+                if RateApp.isShown(rateDays) {
+                    Link(destination: RateApp.page) {
+                        HStack {
+                            FeatureRow(title: "Rate Daura", subtitle: nil, symbol: "star.fill", tint: Palette.goldDeep)
+                            Spacer()
+                            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityHint("Opens the App Store")
+                }
                 NavigationLink { WhatsNewView() } label: {
                     FeatureRow(title: "What’s New", subtitle: nil, symbol: "sparkles", tint: .orange)
                 }
@@ -305,6 +284,14 @@ private struct StoreListing: Decodable {
 struct WhatsNewView: View {
     var body: some View {
         List {
+            Section("Version 1.1.13") {
+                if !Device.isPad { // the iPad still has the Search from before
+                    whatsNew("A new Search", "Tap the search button on Today and type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. What you say in Urdu is shown in Urdu script.", "mic.fill", Palette.green)
+                }
+                whatsNew("Share an ayah as a video", "Choose Video in the share preview for a short video with the reciter’s voice. The translation can be heard too, and the background can move. Duas from the Qur’an can be shared this way as well.", "video.fill", Palette.gold)
+                whatsNew("Quiz certificates", "My quizzes keeps your earlier results and your certificates, ready to share.", "rosette", Palette.green)
+                whatsNew("Choose your azkar", "Add or remove duas in the morning and evening lists. The shortest come first.", "checklist", Palette.gold)
+            }
             Section("Version 1.1.12") {
                 whatsNew("A new Qibla", "The dial is a map of the world that turns with your \(Device.name), and a prayer mat points to the Kaaba. The screen turns green when you face it. By day, check the compass with the sun.", "location.north.line.fill", Palette.green)
                 whatsNew("Morning and evening azkar", "Tick off the duas of the morning and the evening each day, in Tasbeeh and in Duas.", "sun.horizon.fill", Palette.gold)

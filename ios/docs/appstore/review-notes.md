@@ -103,7 +103,7 @@ No third-party SDKs, analytics, ads or payments.
 - daura-family.mujassir.com, daura-quiz.mujassir.com (ours, Cloudflare): family account, live quiz.
 - Sign in with Apple; Google sign-in in a web session.
 - api.quran.com, api.qurancdn.com, audio.qurancdn.com, static.qurancdn.com, quran.com, everyayah.com, quranenc.com: Qur'an text, translations, audio, fonts.
-- audio.mujassir.com, content.mujassir.com (ours): lesson audio, hadith text, speech model (data only).
+- audio.mujassir.com, content.mujassir.com (ours): lesson audio, hadith text, background clips for shared videos, speech model (data only).
 - duare-shariye.fly.dev (ours): Qur'an search.
 - itunes.apple.com: Check for Updates.
 

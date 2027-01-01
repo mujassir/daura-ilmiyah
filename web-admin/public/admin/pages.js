@@ -1,7 +1,8 @@
 import { readBank, writeBank } from "./bank.js";
 import { CHAPTERS } from "./book.js";
 import { watch } from "./live.js";
-import { busy, call, chip, city, confirm, dialog, empty, field, firstPage, fresh, get, guard, h, help, icon, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, segments, table, toast, until, when } from "./ui.js";
+import { certificateList, editPerson } from "./certificates.js";
+import { busy, call, chip, city, confirm, dialog, empty, field, firstPage, fresh, get, guard, h, help, icon, iconButton, keep, ordinal, ownZone, parted, roundDate, roundTime, save, segments, table, toast, until, when } from "./ui.js";
 import { FileProblem, readXlsx } from "./xlsx.js";
 
 const head = (title, text, ...buttons) => h("div.page-head", {}, h("div", {}, h("h1", {}, title), text && h("p", {}, text)), buttons);
@@ -167,7 +168,7 @@ export async function round(box, id, current, open) {
     const joined = here?.joinsAt != null && serverTime >= here.joinsAt && here.state !== "planned", live = joined || (tab === "live" && ["finished", "cancelled"].includes(here?.state));
     tab ??= live ? "live" : "details";
     // Details and Questions are one form, so what is typed stays while looking at another tab.
-    const tabs = [...(live ? [["live", "Live"]] : []), ["details", "Details"], ["questions", "Questions"], ...(here ? [["players", "Players"]] : []), ...(here?.state === "finished" ? [["results", "Results"]] : [])];
+    const tabs = [...(live ? [["live", "Live"]] : []), ["details", "Details"], ["questions", "Questions"], ...(here ? [["players", "Players"]] : []), ...(here?.state === "finished" ? [["results", "Results"]] : []), ...(here && here.state !== "cancelled" ? [["certificates", "Certificates"]] : [])];
     const bar = h("div.quiz-tabs", { role: "tablist", "aria-label": "Quiz" }), registered = tile(here && enrolledIn(here).toLocaleString("en"), "enrolled"), enrolled = tile(here?.enrolled.toLocaleString("en"), "players approved for the prize");
     const go = (to) => {
       tab = tabs.some(([key]) => key === to) ? to : "details";
@@ -186,11 +187,11 @@ export async function round(box, id, current, open) {
       turn++;
       if (form.hidden && others.dataset.tab !== tab) {
         others.dataset.tab = tab;
-        others.setAttribute("aria-label", tab === "players" ? "Players" : "Results");
+        others.setAttribute("aria-label", tab === "players" ? "Players" : tab === "results" ? "Results" : "Certificates");
         const inside = h("div", {}, h("p.muted", {}, "Loading…"));
         others.replaceChildren(inside);
         const seen = (all, approved) => { registered.firstChild.textContent = all.toLocaleString("en"); enrolled.firstChild.textContent = approved.toLocaleString("en"); };
-        (tab === "players" ? playerList(inside, here.id, current, seen) : resultList(inside, here.id, current, true)).catch((error) => inside.replaceChildren(h("div.notice.bad", { role: "alert" }, error.message)));
+        (tab === "players" ? playerList(inside, here.id, current, seen) : tab === "results" ? resultList(inside, here.id, current, true) : certificateList(inside, here.id, current, browser)).catch((error) => inside.replaceChildren(h("div.notice.bad", { role: "alert" }, error.message)));
       }
     };
     const cancelButton = () => h("button.btn.danger", {
@@ -322,17 +323,24 @@ async function playerList(box, argument, current, inside) {
       of: "Enrolled players", label: "Find a player", placeholder: "Email or name",
       filters: [["all", () => `All ${all.length}`], ["yes", () => `Approved ${enrolled()}`], ["no", () => `Not approved ${all.length - enrolled()}`]],
       draw: (words, filter) => {
-        const found = all.filter((one) => (filter === "all" || one.enrolled === (filter === "yes")) && (!words || `${one.email} ${one.name}`.toLowerCase().includes(words)));
+        const found = all.filter((one) => (filter === "all" || one.enrolled === (filter === "yes")) && (!words || `${one.email} ${one.name} ${one.quizName} ${one.arabicName ?? ""}`.toLowerCase().includes(words)));
         if (!found.length) return empty(all.length ? "No player matches." : here.open ? "Nobody has enrolled for this quiz yet." : "Nobody is on the list of this quiz.");
-        return table("Enrolled players", [["Name", "strong"], ["Email"], ["Enrolled"], ["Phone"], ["Prize round"], ["Action", "actions"]], found.map((one) => [
-          one.name, one.email, when(one.registeredAt), one.platform === "ios" ? "iPhone" : "Android", one.enrolled ? chip("Approved", "good") : chip("Not approved", "warn"),
-          here.open ? [
-            one.enrolled ? h("button.btn", { type: "button", onclick: set(one, false) }, "Take out") : h("button.btn.primary", { type: "button", onclick: set(one, true) }, "Approve"),
-            h("button.btn.danger", { type: "button", onclick: () => confirm(`Remove ${one.name}?`, `${one.email} is taken off the list for this round, and can enroll again until enrolling closes. The auto-approve list no longer approves them for this quiz.`, "Remove", async () => {
+        return table("Enrolled players", [["Name", "strong"], ["Urdu/Arabic name"], ["Email"], ["Enrolled"], ["Phone"], ["Prize round"], ["Action", "actions"]], found.map((one) => [
+          h("div", {}, one.name, one.quizName !== one.name && h("span.mail.flow", {}, `In the quiz: ${one.quizName}`)), one.arabicName ? h("bdi.arabic", { lang: "ar" }, one.arabicName) : "", one.email, when(one.registeredAt), one.platform === "ios" ? "iPhone" : "Android", one.enrolled ? chip("Approved", "good") : chip("Not approved", "warn"),
+          h("div.wrap.tight", {}, here.open && [
+            one.enrolled ? iconButton("undo", "Take out", `${one.name}, of the prize round`, { onclick: set(one, false) }) : iconButton("check", "Approve", `${one.name} for the prize round`, { onclick: set(one, true), kind: ".primary" }),
+            iconButton("trash", "Remove", `${one.name} from this quiz`, { kind: ".danger", onclick: () => confirm(`Remove ${one.name}?`, `${one.email} is taken off the list for this round, and can enroll again until enrolling closes. The auto-approve list no longer approves them for this quiz.`, "Remove", async () => {
               await call("POST", "players/remove", { roundId: here.id, playerId: one.id });
               all.splice(all.indexOf(one), 1);
               refresh();
-            }) }, "Remove")] : "",
+            }) })],
+          iconButton("dots", "Edit", `details of ${one.name}`, { onclick: () => editPerson(one, async (names) => {
+            const { people } = await call("POST", `certificates/${here.id}/name`, { keys: [`p:${one.id}`], ...names }), now = people.find((person) => person.key === `p:${one.id}`);
+            one.name = now.name;
+            one.arabicName = now.arabicName;
+            refresh();
+            toast("Saved.");
+          }) })),
         ]));
       },
     });
@@ -521,13 +529,6 @@ export async function questions(box, _argument, current) {
     h("button.btn", { type: "button", disabled: !all.length, onclick: busy(async () => { save(await writeBank(all), `quiz-questions-${new Date().toLocaleDateString("en-CA")}.xlsx`); toast(`${many(all.length, "question")} exported: the whole bank.`); }) }, "Export to Excel"),
     h("button.btn.primary", { type: "button", onclick: () => edit(null, put) }, icon("plus", 16), "Add a question")), summary, list.element,
     h("p.after", {}, "Turn a question off if the schools differ on it. It stays here but is never drawn."));
-}
-
-/** Gives the browser a file to download. */
-function save(file, name) {
-  const link = h("a", { href: URL.createObjectURL(file), download: name });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 const KINDS = { problem: ["Problem", "bad"], change: ["Change", "warn"], new: ["New", "good"] };
@@ -749,11 +750,11 @@ export async function quizzes(box, _argument, current) {
       toast(words);
     };
     const power = h("input", { type: "checkbox", role: "switch", name: "on", checked: on, disabled: locked, onchange: async () => {
-      const turn = (to) => share({ on: to }, to ? "Quizzes are on." : "Quizzes are off. Players do not see them.");
+      const turn = (to) => share({ on: to }, to ? "Quizzes are on." : "Quizzes are off. The mobile apps show no quiz card.");
       if (power.checked) return turn(true).catch((error) => { power.checked = false; toast(error.message, "bad"); });
       if (!ahead) return turn(false).catch((error) => { power.checked = true; toast(error.message, "bad"); });
       power.checked = true;
-      confirm("Turn quizzes off?", "Players no longer see them in the app, and a quiz whose time comes while they are off is not held.", "Turn off", () => turn(false));
+      confirm("Turn quizzes off?", "The mobile apps then show no quiz card, and a quiz whose time comes while they are off is not held.", "Turn off", () => turn(false));
     } });
     const planned = all.filter(isAhead).sort((a, b) => a.startsAt - b.startsAt), [next, ...later] = planned, past = all.filter((one) => !isAhead(one));
     const button = (one, symbol, name, does) => iconButton(symbol, name, `${one.title ?? "the quiz"}, ${roundTime(one.startsAt, zone)}`, does);
@@ -768,7 +769,7 @@ export async function quizzes(box, _argument, current) {
       ...(reports ? [notice(["warn", [`${many(reports, "name")} reported by players. `, h("a", { href: "#players" }, "Look at the reported names")]])] : []),
       h("section.card.power", {},
         h("label.switch", {}, power, on ? "Quizzes are on" : "Quizzes are off"),
-        h("p", {}, locked ? "A quiz is about to start or is running. This can be changed when it has ended." : on ? "Players see the next quiz in the app and can enroll." : ahead ? "Players do not see the planned quizzes, and one whose time comes is not held." : "Players do not see quizzes in the app."),
+        h("p", {}, locked ? "A quiz is about to start or is running. This can be changed when it has ended." : on ? "The mobile apps show the quiz card, and players can enroll." : ahead ? "The mobile apps show no quiz card, and a planned quiz whose time comes is not held." : "The mobile apps show no quiz card."),
         h("button.btn", { type: "button", disabled: locked, onclick: () => prizeRules(rules, (value) => share({ rules: value }, "The prize rules are saved.")) }, "Prize rules")),
       next ? h("section.card.next", {},
         h("div.next-main", {},

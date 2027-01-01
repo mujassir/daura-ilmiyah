@@ -675,14 +675,20 @@ struct ReciterGrid: View {
 struct TranslationGrid: View {
     /// The translation in use; 0 for Arabic only.
     let selection: Int
+    /// With Arabic Only and Read Aloud, which are the reader's.
+    var isForReader = true
+    /// Says which can be read aloud.
+    var hasVoices = true
+    /// Has no others.
+    var onlyVoices = false
     var choose: (Int) -> Void
     private var audio: MushafAudio { .shared }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                current
-                ForEach(QuranTranslation.languages) { language in
+                if isForReader { current }
+                ForEach(onlyVoices ? QuranTranslation.voiced : QuranTranslation.languages) { language in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(language.name == language.native ? language.name : "\(language.name) · \(language.native)")
                             .font(.headline)
@@ -692,7 +698,7 @@ struct TranslationGrid: View {
                         }
                     }
                 }
-                Text("Translations from Quran.com and QuranEnc.com. Recordings from EveryAyah.com and QuranEnc.com.")
+                Text("Translations from Quran.com and QuranEnc.com.\(hasVoices ? " Recordings from EveryAyah.com and QuranEnc.com." : "")")
                     .font(.footnote)
                     .foregroundStyle(Palette.muted)
             }
@@ -751,7 +757,7 @@ struct TranslationGrid: View {
     }
 
     private func card(_ translation: QuranTranslation, showLanguage: Bool = false) -> some View {
-        let selected = translation.id == selection
+        let selected = translation.id == selection, voice = hasVoices ? translation.voice : nil
         return Button { choose(translation.id) } label: {
             HStack(spacing: 12) {
                 TranslatorAvatar(translation: translation, size: 56)
@@ -765,12 +771,12 @@ struct TranslationGrid: View {
                         .typesettingLanguage(.init(identifier: translation.code))
                         .foregroundStyle(Palette.green)
                         .lineLimit(1)
-                    if showLanguage || translation.voice != nil {
+                    if showLanguage || voice != nil {
                         HStack(spacing: 6) {
                             if showLanguage && translation.nativeTranslator != nil {
                                 Text(translation.language).font(.caption).foregroundStyle(Palette.muted)
                             }
-                            if translation.voice != nil {
+                            if voice != nil {
                                 Label("Audio", systemImage: "speaker.wave.2.fill")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(Palette.goldDeep)
@@ -779,7 +785,7 @@ struct TranslationGrid: View {
                                     .background(Capsule().fill(Palette.gold.opacity(0.22)))
                             }
                         }
-                        if let voice = translation.voice {
+                        if let voice {
                             Text(voice.credit).font(.caption).foregroundStyle(Palette.muted).lineLimit(1)
                         }
                     }
@@ -793,7 +799,7 @@ struct TranslationGrid: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(translation.translator), \(translation.language)\(translation.voice.map { ", \($0.credit)" } ?? "")")
+        .accessibilityLabel("\(translation.translator), \(translation.language)\(voice.map { ", \($0.credit)" } ?? "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

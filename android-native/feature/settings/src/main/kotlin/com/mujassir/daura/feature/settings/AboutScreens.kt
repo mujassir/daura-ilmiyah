@@ -14,6 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -86,6 +89,14 @@ private class News(val title: String, val text: String, val icon: ImageVector, v
 fun WhatsNewScreen(onBack: () -> Unit) = Page("What’s New", onBack) {
     val green = Daura.colors.green
     val gold = Daura.colors.goldDeep
+    News(
+        "Version 1.1.12",
+        News("A new Search", "Tap the search button on Today and type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. It also opens the app’s screens by name.", Icons.Rounded.Mic, green),
+        News("Share an ayah as a video", "Choose Video in the share preview for a short video with the reciter’s voice. The translation can be heard too, and the background can move. Duas from the Qur’an can be shared this way as well.", Icons.Rounded.Videocam, gold),
+        News("A new Qibla", "The dial is a map of the world that turns with your device, and a prayer mat points to the Kaaba. The screen turns green when you face it.", Icons.Rounded.Explore, green),
+        News("Morning and evening azkar", "Tick off the duas of the morning and the evening each day, in Tasbeeh and in Duas, and add or remove duas in the lists. The shortest come first.", Icons.Rounded.WbTwilight, gold),
+        News("Quiz certificates", "My quizzes keeps your earlier results and your certificates, ready to share. In the live quiz you can change your answer until the time is up.", Icons.Rounded.WorkspacePremium, green),
+    )
     News(
         "Version 1.1.11",
         News("Join the quiz late", "Daura Live Quiz has started without you? Join until the last question opens. You start at the next question, and your score is out of the questions you play.", Icons.Rounded.EmojiEvents, gold),
@@ -205,8 +216,8 @@ internal fun privacyTexts(family: Boolean = hasFamily): List<String> = listOf(
     "In the Noorani Qaida, Nazra Quran and Practice Hifz, your recitation is checked on this phone and is not sent anywhere for that. In practice on your own, and in Learn Arabic, a recording is held in memory for your report, and saved as a temporary file only when you share it. Recordings of lessons are kept on this phone so you can review them, until you delete them, and leave it only when you share" + (if (family) ", or if a parent turns on syncing them under Account Setup." else "."),
     "The camera is used only if you turn on Record video for a Noorani Qaida lesson, or Require camera for a quiz" + (if (family) ", or to scan the code that connects a child’s device" else "") + ". The clips of your child are kept on this phone with the lesson’s recordings, are left out of backups, and leave it only inside a lesson video that you choose to share" + (if (family) ", or if a parent turns on Sync Video Recording under Account Setup" else "") + ". Deleting an attempt or its recordings deletes them." +
         if (family) " The code is read on this phone by Google’s scanner, which may send Google technical figures about how it runs, but not the picture." else "",
-    "Ask AI works only after you allow it. Your question is then sent through Daura’s service on Cloudflare to Claude, an AI made by Anthropic, which names the matching places in the app. Your last two questions and the places found for them go with it, so you can ask a follow-up, and so do short pieces of the hadith found on this phone; the app forgets them when you tap Start Over or close it. A random number for this phone goes with it to Daura’s service, to limit how much is asked in a day; your name, voice and children’s details do not. Daura’s service does not keep the questions. Anthropic normally deletes them within 30 days. A child’s profile never uses the AI. You can turn it off with the AI button on Search. Your last six searches are kept only on this phone, so you can search again, until you tap Clear.",
-    "When you ask by voice, the phone’s own speech recognition turns it into text. On most phones that is Google’s, which may send the sound to Google under its own privacy policy. A child’s profile has no asking by voice.",
+    "Ask AI works only after you allow it. Your question is then sent through Daura’s service on Cloudflare to Claude, an AI made by Anthropic, which names the matching places in the app. Your last two questions and the places found for them go with it, so you can ask a follow-up, and so do short pieces of the hadith found on this phone; the app forgets them when you clear the question or close it. A random number for this phone goes with it to Daura’s service, to limit how much is asked in a day; your name, voice and children’s details do not. Daura’s service does not keep the questions. Anthropic normally deletes them within 30 days. A child’s profile never uses the AI. You can turn it off with the AI switch on Search. Your last six searches are kept only on this phone, so you can search again, until you take them away.",
+    "When you ask by voice, the phone’s own speech recognition turns it into text. In Auto it is given the same sound for each language, and Daura keeps the sound only until the words are found. On most phones that is Google’s, which may send the sound to Google under its own privacy policy. A child’s profile has no asking by voice.",
     "Without the AI, search looks for your words in the app, and sends them to Daura’s server to find matching ayat. A child’s search stays on the phone.",
     "Qur’an text, translations, recitations, lesson audio and the speech checker are downloaded from Quran.com, MP3Quran.net, QuranEnc.com, EveryAyah.com and Daura’s own servers. Like any website, those servers see your internet address when you download.",
     "Your settings, reading place, prayer log, lessons and results are kept on this phone. If you have turned on Android’s backup, they are part of it, encrypted, in your own Google account. Recordings, clips and downloads are not. You can turn off location, microphone, camera and notifications for Daura in the phone’s settings.",

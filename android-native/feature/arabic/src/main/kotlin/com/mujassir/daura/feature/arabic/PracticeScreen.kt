@@ -111,9 +111,10 @@ internal fun PracticeScreen(onClose: () -> Unit, model: PracticeModel = hiltView
         val view = LocalView.current
         DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
         val font = LocalArabicFont.current
+        val said by model.said.collectAsStateWithLifecycle(null)
         PracticePage(practice, model.title, options, course::pronunciation, onClose, {
             val report = remember(practice.state.collectAsStateWithLifecycle().value) { model.report(practice) }
-            ReportPage(practice, report, model.voices, { remember(report, options.meaning, font) { ReportFiles(context, report, options.meaning, font, model::clip) } }, onClose)
+            ReportPage(practice, report, model.voices, { remember(report, options.meaning, font) { ReportFiles(context, report, options.meaning, font, model::clip) } }, onClose, said?.let { { model.sayAgain(it) } })
         }) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }

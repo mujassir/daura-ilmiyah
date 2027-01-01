@@ -11,6 +11,14 @@ final class QuizStore {
     private(set) var memory = QuizMemory()
     private(set) var clock = QuizClock()
     let live = QuizLive()
+    private(set) var history = QuizHistory() {
+        didSet { if history != oldValue { keep(history, "quiz.history") } }
+    }
+    private let resultFiles = QuizResultFiles()
+    /// Kept on this device, so that they open without a connection.
+    private(set) var certificates = QuizCertificateShelf() {
+        didSet { if certificates != oldValue { keep(certificates, "quiz.certificates") } }
+    }
     /// The quiz covers the app.
     var isShown = false
     /// Goes up when a reminder or a daura://quiz link asks for the quiz.
@@ -18,8 +26,7 @@ final class QuizStore {
     /// What the quiz opens with, when it was not the card's own button.
     @ObservationIgnored var askedResults: String?
     @ObservationIgnored var askedRegister: QuizTarget?
-    /// With `askedRegister`: at the name and email.
-    @ObservationIgnored var asksDetails = false
+    @ObservationIgnored var asksHistory = false
     /// Quizzes whose invitation was put away on this device.
     private(set) var declined = UserDefaults.standard.stringArray(forKey: "quiz.declined") ?? []
     /// Registered before this app could tell so.
@@ -47,7 +54,7 @@ final class QuizStore {
     /// Rounds put into the calendar from here.
     private(set) var calendar: String?
 
-    @ObservationIgnored private var secrets = QuizSecrets.load()
+    @ObservationIgnored private var secrets: QuizSecrets
     @ObservationIgnored private var fetched: Int64?
     @ObservationIgnored private var tried: Int64?
     @ObservationIgnored private var isAsking = false
@@ -62,14 +69,17 @@ final class QuizStore {
         return new
     }()
 
-    /// The app has one, `shared`; the tests make their own, which read what is saved.
-    init() {
+    /// The app has one, `shared`; the tests make their own, which read what is saved, but not whose email was confirmed on this device: they give their own `secrets`.
+    init(secrets own: QuizSecrets = .load()) {
+        secrets = own
         let defaults = UserDefaults.standard
         func saved<T: Decodable>(_ key: String) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         next = saved("quiz.next")
         choice = saved("quiz.reminders") ?? QuizReminderChoice()
         reminded = saved("quiz.reminded") ?? [:]
         calendar = defaults.string(forKey: "quiz.calendar")
+        history = saved("quiz.history") ?? QuizHistory()
+        certificates = saved("quiz.certificates") ?? QuizCertificateShelf()
         memory.seen = defaults.string(forKey: "quiz.seen")
         memory.joined = Set(secrets.rounds.map(\.id))
         live.now = { [unowned self] in now }
@@ -334,6 +344,8 @@ final class QuizStore {
         do { try await api.deletePlayer() } catch let error as QuizError where error.code == "unauthorized" {} // gone already
         secrets = QuizSecrets()
         keepSecrets()
+        certificates.removeOfEmail()
+        history.removeOfEmail().forEach(resultFiles.remove)
         next?.me = nil
         for round in named.keys { unsent[round] = "" }
         (name, email, named) = ("", "", [:])
@@ -367,7 +379,74 @@ final class QuizStore {
         fetched = nil // the card shows at once where the round is
     }
 
+    // MARK: Certificates
+
+    func sendCertificateCode(email: String) async throws { try await QuizAPI().sendCertificateCode(email: email, device: device) }
+
+    func signIn(email: String, code: String) async throws {
+        let done = try await QuizAPI().signIn(email: email, code: code)
+        secrets.token = done.token
+        keepSecrets()
+        remember(name: done.name)
+        self.email = done.email
+        UserDefaults.standard.set(done.email, forKey: "quiz.email")
+        await refreshHistory()
+        await refresh()
+    }
+
+    /// The quizzes of the confirmed email, and those played on this device with a name only, with their certificates.
+    func refreshHistory() async {
+        guard isAllowed else { return }
+        if let token = secrets.token, let list = try? await api.quizzes().quizzes, token == secrets.token { history.set(ofEmail: list) }
+        // Played before this list was there, or never looked at.
+        for round in secrets.rounds.map(\.id) where !history.has(round) { _ = try? await results(round) }
+        // While the server still has the answers.
+        for quiz in history.all where now - quiz.startsAt < 30 * 86_400_000 && !resultFiles.has(quiz.roundId) { _ = try? await results(quiz.roundId) }
+        await refreshCertificates()
+    }
+
+    /// Those of the confirmed email, and of the quizzes this device played with a name only. Without a connection the kept ones stay.
+    func refreshCertificates() async {
+        guard isAllowed else { return }
+        if let token = secrets.token, let list = try? await api.certificates().certificates, token == secrets.token { certificates.set(ofEmail: list) }
+        for round in certificates.kept.filter({ !$0.isOfEmail && (!$0.certificate.isReady || !$0.certificate.nameFixed || $0.certificate.kind == .quiz) }).map(\.certificate.roundId) {
+            guard let key = secrets.key(round), let results = try? await QuizAPI().results(round: round, key: key) else { continue }
+            certificates.set(results.certificate, for: round, isOfEmail: false)
+        }
+    }
+
+    func confirm(name: String, onCertificateOf round: String) async throws {
+        let isOfEmail = certificates.kept.first { $0.certificate.roundId == round }?.isOfEmail ?? hasToken
+        do {
+            let done = try await api.nameCertificate(round: round, name: name, key: isOfEmail ? nil : secrets.key(round))
+            certificates.set(done.certificate, for: round, isOfEmail: isOfEmail)
+        } catch let error as QuizError {
+            // An admin was faster: show what it says now.
+            if error.code == "fixed" { await refreshCertificates() }
+            throw error
+        }
+    }
+
     func results(_ round: String) async throws -> QuizResults {
+        let kept = resultFiles.read(round)
+        var results: QuizResults
+        // Without a connection, or once the server has deleted this player's part, the kept ones are shown.
+        do { results = try await askResults(round) } catch {
+            guard let kept, (error as? QuizError)?.code != "not_ready" else { throw error }
+            return kept
+        }
+        // The server deletes the answers after 30 days.
+        if results.review.isEmpty, let kept { results.review = kept.review }
+        if let played = QuizPlayed(results) {
+            history.set(played, isOfEmail: hasToken && results.me?.registered == true)
+            resultFiles.write(results)
+        }
+        // Of the email if this player has one here, whichever key was asked with.
+        certificates.set(results.certificate, for: round, isOfEmail: hasToken && results.me?.registered == true)
+        return results
+    }
+
+    private func askResults(_ round: String) async throws -> QuizResults {
         // A registered player has a token too, but only the key is there for everyone who joined.
         do {
             do { return try await api.results(round: round, key: secrets.key(round)) } catch let error as QuizError {
@@ -383,6 +462,8 @@ final class QuizStore {
             throw error
         }
     }
+
+    func hasSeen(results round: String) -> Bool { memory.seen == round }
 
     func saw(results round: String) {
         memory.seen = round

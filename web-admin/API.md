@@ -1,6 +1,6 @@
 # Daura Live Quiz: API between the server and the apps
 
-Contract version 15. The server, the iOS app and the Android app are all built against this file.
+Contract version 16. The server, the iOS app and the Android app are all built against this file.
 A change is agreed with the coordinating session first, and then made here, before any code uses it.
 
 - Times are integer milliseconds since 1970 UTC. The apps count down with `serverTime`, never the phone's clock.
@@ -36,6 +36,16 @@ Notes on version 14:
 Notes on version 15:
 - An answer can be changed until the question closes (decision 72). No message or field changed. An app from before sends one answer
   only, and needs no change. An older server keeps the first answer, so the server is deployed before the apps that offer a change.
+
+Notes on version 16:
+- Certificates (decision 73). New: `certificate` in the results, `GET /v1/certificates`, `POST /v1/certificates/{id}/name`,
+  `POST /v1/signin`, and `for` in `POST /v1/code`. An app without them sees no change.
+- Previous quizzes (decision 74). New: `GET /v1/quizzes`. `review` is empty once a player's answers are deleted, 30 days after the
+  quiz; before, it called every question missed.
+- The certificate of attendance (decision 81) is only in the admin page. Nothing changes for the apps. Under `/admin/api/certificates/{roundId}`,
+  with an admin's session: `POST /design` `{pdf}` adds the PDF in base64, up to 1 MB, or removes it with null; `POST /name` `{keys, name?, arabicName?}`
+  sets one or both names of a person, and an empty `arabicName` removes it; `POST /attendance` `{keys}` -> `{pdf, people: [{name, arabicName}]}`, or 409 with
+  `not_completed`, `no_design` or `off`. The list has `design`, and `arabicName` for each person.
 
 ## HTTP
 
@@ -108,6 +118,32 @@ marked "Just playing", with the spot as `place`, but their own `me.place` stays 
 true. `prizePlayers` is how many enrolled players took part, for "5th place of 42". `averageMs` is over right answers. `place` is null unless enrolled with at least one point. `chapter` is 1 to 11; `lesson` is the lesson id in the
 app's Learn Salah book file. `review` is in the order this player had the questions, and `index` is the position in it. `me.first` is the position of the first question they got: 0, or more for someone who joined late.
 `me.total` and `review` then leave out the questions before it, and `questions` is still all of the round. Error: `not_ready` 409; try again after a second. Two winners can share a `place`.
+
+`certificate`: the player's certificate for this quiz, or null (decision 73). It can come, change or go later:
+
+```json
+{"roundId":"…","title":"Daura Live Quiz","kind":"both","result":"1","state":"waiting","name":"Yusuf","nameFixed":false,
+ "course":"Sifat Salat an-Nabi ﷺ Course","instructor":"Shaikh Inam Ullah","quizDate":"2027-01-29"}
+```
+
+- `kind`: `course`, `both` (the course and its quiz) or `quiz`. `result`: `1`, `2`, `3`, `top5` or `top10`; null for `course`.
+- `state`: `waiting` until an admin approves a 1st, 2nd or 3rd place, else `ready`. One that was taken back is not sent.
+- `instructor` is null for `quiz`, and `quizDate` for `course`. The apps draw the certificate themselves.
+
+### `GET /v1/quizzes` (Bearer) -> `{quizzes: [...]}`
+The quizzes this player took part in, the latest first, up to 100: `{roundId, title, startsAt, points, right, total, place}`, the last
+six as in the results. The app keeps those played with a name only by itself.
+
+### `GET /v1/certificates` (Bearer) -> `{certificates: [...]}`
+All of this player, the latest quiz first, each as above.
+
+### `POST /v1/certificates/{id}/name` `{name}` (Bearer player token, or the `key` from `welcome`) -> `{certificate}`
+`id` is the round's. The player confirms the name on it, once, up to 40 characters, also while it waits. `bad_name` (400), `fixed`
+(409, confirmed before or set by an admin), 404 without a certificate.
+
+### `POST /v1/signin` `{email, code}` -> `{token, name, email}`
+Confirms an email without enrolling, to see its certificates. The code comes from `POST /v1/code` with `"for":"certificates"` added,
+which sends one also while no quiz is open. `wrong_code` (401), `no_certificate` (404).
 
 ### `POST /v1/report` `{roundId, name, device}` -> 204
 Reports a name others can see.

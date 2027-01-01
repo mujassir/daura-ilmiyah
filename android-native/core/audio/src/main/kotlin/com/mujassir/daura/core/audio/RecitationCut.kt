@@ -1,6 +1,8 @@
 package com.mujassir.daura.core.audio
 
+import com.mujassir.daura.core.content.arabic.ArabicQuote
 import com.mujassir.daura.core.content.quran.QuranText
+import com.mujassir.daura.core.content.quran.Script
 import com.mujassir.daura.core.data.net.Downloader
 import java.io.File
 import java.io.IOException
@@ -19,7 +21,28 @@ class Passage(val from: Double, val to: Double, val verses: List<SurahTimings.Ve
     /** The reciter's words have times. */
     val hasWords get() = verses.any { it.segments.isNotEmpty() }
 
+    /** Where each of its ayat begins and ends in the recording. Together they are all of it. */
+    val stretches: List<Pair<Double, Double>> by lazy {
+        val starts = verses.mapIndexed { index, verse -> if (index == 0) from else maxOf(verses[index - 1].to, minOf(verse.from, verse.segments.firstOrNull()?.from ?: Double.MAX_VALUE)) }
+        (starts + to).zipWithNext()
+    }
+
+    /** What is heard: which of its ayat, and which word of it, as the reciter's times count it. 0: none; [MEANING]: the translation. */
+    data class Place(val page: Int, val word: Int)
+
+    /** What is heard at a moment of the recording, in milliseconds. */
+    fun place(moment: Double): Place {
+        val page = stretches.indexOfLast { it.first <= moment }.coerceAtLeast(0)
+        return Place(page, verses[page].segments.filter { it.from <= moment }.maxByOrNull { it.from }?.position ?: 0)
+    }
+
+    /** The same while one ayah is heard alone. Its end is the moment the next one begins, and a player stops at it or a little after. */
+    fun place(moment: Double, page: Int): Place = stretches[page].let { (from, to) -> place(moment.coerceAtMost(to - 1).coerceAtLeast(from)) }
+
     companion object {
+        /** In place of a word: the translation, read aloud after its ayah. Its recordings do not tell when each word is said. */
+        const val MEANING = -1
+
         /** A word may begin a little before its ayah, or ring on a little after it, in milliseconds. */
         private const val EARLY = 200.0
         private const val LATE = 400.0
@@ -38,6 +61,25 @@ class Passage(val from: Double, val to: Double, val verses: List<SurahTimings.Ve
             val said = timings.endOfLesson(last, reciter, text)
             val end = if (said < verses.last().to) said else maxOf(said, minOf(said + LATE, timings.verses.getOrNull(last + 1)?.from ?: Double.MAX_VALUE))
             return if (end > from) Passage(from, end, verses) else null
+        }
+
+        /**
+         * A dua from the Qur'an: only its own words, as one piece, also where they are of several ayat. Its words are counted from 1
+         * through all of it. null: the reciter's times do not tell when they are said.
+         */
+        fun of(timings: SurahTimings, quote: ArabicQuote, text: QuranText): Passage? {
+            val (first, firstWord) = quote.from
+            val (last, lastWord) = quote.to
+            val verses = (first..last).map { text.verse(quote.s, it) ?: return null }
+            val said = timings.span(verses.first(), firstWord, verses.last(), lastWord) ?: return null
+            var before = 1 - text.wordAt(verses.first(), firstWord, Script.IndoPak)
+            val words = verses.flatMap { verse ->
+                val start = before
+                before += text.words(verse).size - 1 // without the sign that ends it
+                timings.verses.firstOrNull { it.verse == verse }?.segments.orEmpty().filter { it.from >= said.start && it.from < said.endInclusive }
+                    .map { it.copy(position = start + text.wordAt(verse, it.position, Script.IndoPak)) }
+            }
+            return Passage(said.start, said.endInclusive, listOf(SurahTimings.Verse(verses.first(), said.start, said.endInclusive, words)))
         }
 
         /** How many ayat from [verse] on may be asked for: as many as take [seconds], but always the first, however long it is. */
@@ -84,7 +126,7 @@ class RecitationCut @Inject constructor(private val http: OkHttpClient, private 
 /** Whole frames of an MP3 with one bit rate. [start]: the moment the first begins, in milliseconds. */
 internal class Mp3Part(val bytes: ByteArray, val start: Double) {
     /** What a frame's header says. [kind]: all but what may differ from frame to frame. */
-    private class Frame(val kind: Int, /** Bits in a millisecond. */ val rate: Int, val size: Int)
+    private class Frame(val kind: Int, /** Bits in a millisecond. */ val rate: Int, val size: Int, val seconds: Double)
 
     companion object {
         /** Before the moment asked for, in milliseconds: a frame needs what is kept in the ones before it. */
@@ -126,6 +168,27 @@ internal class Mp3Part(val bytes: ByteArray, val start: Double) {
             return Mp3Part(part.copyOfRange(whole, minOf(next, part.size)), (begin + whole - sound) * 8.0 / first.rate)
         }
 
+        /** How long a whole recording is, whatever its bit rate: its frames are counted. null: it is no MP3. */
+        fun seconds(bytes: ByteArray): Double? {
+            var at = 0
+            while (at + 10 <= bytes.size && bytes.decodeToString(at, at + 3) == "ID3") at += 10 + (6..9).fold(0) { total, one -> total shl 7 or (bytes[at + one].toInt() and 0x7F) }
+            var total = 0.0
+            var isFirst = true
+            while (at + 4 <= bytes.size) {
+                val one = frame(bytes, at)
+                // What only looks like a frame has none after it.
+                if (one == null || at + one.size + 4 <= bytes.size && frame(bytes, at + one.size) == null && !isTag(bytes, at + one.size)) { at++; continue }
+                // The first may only have a table, and no sound.
+                val table = if (isFirst) String(bytes, at, minOf(190, bytes.size - at), Charsets.ISO_8859_1) else ""
+                if (listOf("Xing", "Info", "VBRI").none { it in table }) total += one.seconds
+                isFirst = false
+                at += one.size
+            }
+            return total.takeIf { it > 0 }
+        }
+
+        private fun isTag(bytes: ByteArray, at: Int) = bytes.decodeToString(at, at + 3) == "TAG"
+
         /** Where the first frame begins: one that others follow. */
         private fun begin(bytes: ByteArray, kind: Int? = null): Int? = (0..bytes.size - 4).firstOrNull { at ->
             var next = at
@@ -156,7 +219,7 @@ internal class Mp3Part(val bytes: ByteArray, val start: Double) {
             val hertz = intArrayOf(44_100, 48_000, 32_000)[samples] / when (version) { 3 -> 1; 2 -> 2; else -> 4 }
             val size = (if (version == 3) 144_000 else 72_000) * kilobits / hertz + (header shr 9 and 1)
             // Without the padding, and how two channels are kept together.
-            return Frame(header and 0xFFFEFC00.toInt(), kilobits, size)
+            return Frame(header and 0xFFFEFC00.toInt(), kilobits, size, (if (version == 3) 1152.0 else 576.0) / hertz)
         }
     }
 }

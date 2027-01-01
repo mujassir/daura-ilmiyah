@@ -2,7 +2,8 @@
 
 import { randomKey, sha256 } from "./crypto";
 import { approveDue, approveWait, mailRegistered, tellRounds } from "./approvals";
-import { canSend, sendCode } from "./email";
+import { type Certificate, ensure, keyOf, personIn, rulesFor, said } from "./certificates";
+import { canSend, sendCertificateCode, sendCode } from "./email";
 import { approvals, type Env, isLocal, room } from "./env";
 import { bearer, clientAddress, conflict, deviceId, emailAddress, empty, type Fields, HttpError, invalid, json, notFound, platformName, readJson, unauthorized } from "./http";
 import { limit, newCode, useCode } from "./limits";
@@ -103,6 +104,10 @@ export async function code(request: Request, env: Env): Promise<Response> {
   await limit(env, `code-device:${device}`, 5 * loose, now);
   await limit(env, `code-address:${clientAddress(request)}`, 20 * loose, now);
   await limit(env, `code-email:${email}`, 5 * loose, now);
+  if (body.for === "certificates") {
+    await sendCertificateCode(env, email, await newCode(env, "player", email, now));
+    return empty();
+  }
   const [settings, rounds] = await Promise.all([readSettings(env), currentRounds(env, now)]);
   await sendCode(env, email, await newCode(env, "player", email, now), titleOf(rounds.find((one) => one.state !== "cancelled") ?? null, settings));
   return empty();
@@ -144,6 +149,7 @@ export async function register(request: Request, env: Env, ctx: ExecutionContext
     await useCode(env, "player", email, body.code, now);
     player = (await env.DB.prepare("INSERT INTO players (id, email, name, created_at, active_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT (email) DO UPDATE SET active_at = excluded.active_at RETURNING id, email, name")
       .bind(crypto.randomUUID(), email, name, now).first<Player>())!;
+    await adopt(env, player);
     token = randomKey("q");
     await env.DB.prepare("INSERT INTO player_tokens (hash, player_id, created_at) VALUES (?1, ?2, ?3)").bind(await sha256(token), player.id, now).run();
   }
@@ -221,6 +227,7 @@ export async function erase(env: Env, playerId: string, now: number): Promise<vo
     DB.prepare("DELETE FROM named WHERE device IN (SELECT device FROM registrations WHERE player_id = ?1)").bind(playerId),
     DB.prepare("DELETE FROM registrations WHERE player_id = ?1").bind(playerId),
     DB.prepare("DELETE FROM codes WHERE purpose = 'player' AND email = ?1").bind(player?.email ?? ""),
+    DB.prepare("DELETE FROM certificates WHERE player_id = ?1 OR email = ?2").bind(playerId, player?.email ?? ""),
     DB.prepare("DELETE FROM kept_out WHERE player_id = ?1").bind(playerId),
     DB.prepare("DELETE FROM auto_approve WHERE email = ?1").bind(player?.email ?? ""),
     DB.prepare("DELETE FROM reports WHERE EXISTS (SELECT 1 FROM results WHERE results.round_id = reports.round_id AND results.name = reports.name AND results.player_id = ?1)").bind(playerId),
@@ -276,24 +283,95 @@ export async function results(request: Request, env: Env, roundId: string): Prom
     ? await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND player_id = ?2`).bind(roundId, player.id).first<ResultRow>()
     : await DB.prepare(`SELECT ${columns} FROM results WHERE round_id = ?1 AND key_hash = ?2`).bind(roundId, await sha256(given)).first<ResultRow>();
   if (!player && !mine) throw unauthorized();
-  const [winners, prize, kept] = await Promise.all([
+  const [winners, prize, kept, certificate] = await Promise.all([
     topThree(env, roundId),
     DB.prepare("SELECT COUNT(*) AS n FROM results WHERE round_id = ?1 AND enrolled = 1").bind(roundId).first<{ n: number }>(),
     DB.prepare("SELECT questions FROM rounds WHERE id = ?1").bind(roundId).first<{ questions: string | null }>(),
+    keyOf(env, roundId, player?.id ?? null, given).then((key) => (key ? certificateOf(env, round, key) : null)),
   ]);
   const questions: Asked[] = JSON.parse(kept?.questions ?? "[]"), choices: ([string, number] | null)[] = JSON.parse(mine?.answers ?? "[]");
   return json({
-    roundId, title: round.config!.title, startsAt: round.starts_at, questions: questions.length, prizePlayers: prize!.n, languages: round.config!.languages, winners,
+    roundId, title: round.config!.title, startsAt: round.starts_at, questions: questions.length, prizePlayers: prize!.n, languages: round.config!.languages, winners, certificate,
     me: mine && {
       name: mine.name, registered: !!mine.registered, enrolled: !!mine.enrolled, points: mine.points, right: mine.right_count, total: questions.length - mine.first, first: mine.first,
       averageMs: mine.right_count ? Math.round(mine.total_ms / mine.right_count) : null, place: mine.place,
     },
     // In the order this player had them, without those from before they joined. Someone who did not play has the round's order.
-    review: orderIn(mine ? round.config!.mixed : false, mine?.entry_id ?? "", questions.length).map((question, index) => {
+    // Once the answers are deleted there is no review: it would call every question missed.
+    review: mine && mine.answers === null ? [] : orderIn(mine ? round.config!.mixed : false, mine?.entry_id ?? "", questions.length).map((question, index) => {
       const { text, options, correct, chapter, lesson } = questions[question]!;
       return { index, text, options, correct, yourChoice: choices[question]?.[0] ?? null, chapter, lesson };
     }).slice(mine?.first ?? 0),
   });
+}
+
+// Certificates
+
+/** What an admin added under an email belongs to the player once the email is confirmed. */
+const adopt = (env: Env, player: Player) => env.DB.prepare("UPDATE OR IGNORE certificates SET player_id = ?1, email = NULL WHERE email = ?2 AND player_id IS NULL").bind(player.id, player.email).run();
+
+async function certificateOf(env: Env, round: Round, key: string): Promise<Certificate | null> {
+  const [rules, settings] = await Promise.all([rulesFor(env, round.id), readSettings(env)]);
+  const person = rules.given ? await personIn(env, round.id, key, rules) : null;
+  return person && said(round, settings, rules, person);
+}
+
+/** Confirms an email without enrolling for a quiz, for someone who has a certificate or was a player before. */
+export async function signIn(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request), email = emailAddress(body.email), now = Date.now();
+  await limit(env, `verify-address:${clientAddress(request)}`, env.ENVIRONMENT === "local" ? 4000 : 40, now);
+  await useCode(env, "player", email, body.code, now);
+  let player = await env.DB.prepare("UPDATE players SET active_at = ?2 WHERE email = ?1 RETURNING id, email, name").bind(email, now).first<Player>();
+  if (!player) {
+    const added = await env.DB.prepare("SELECT name FROM certificates WHERE email = ?1 ORDER BY created_at DESC LIMIT 1").bind(email).first<{ name: string }>();
+    if (!added) throw new HttpError(404, "no_certificate", "There is no quiz or certificate for this email. Check the address, or ask the organiser.");
+    player = (await env.DB.prepare("INSERT INTO players (id, email, name, created_at, active_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT (email) DO UPDATE SET active_at = excluded.active_at RETURNING id, email, name")
+      .bind(crypto.randomUUID(), email, [...added.name].slice(0, 20).join("").trim(), now).first<Player>())!;
+  }
+  await adopt(env, player);
+  const token = randomKey("q");
+  await env.DB.prepare("INSERT INTO player_tokens (hash, player_id, created_at) VALUES (?1, ?2, ?3)").bind(await sha256(token), player.id, now).run();
+  return json({ token, name: player.name, email: player.email });
+}
+
+/** Every certificate of a confirmed email, the latest quiz first. Someone who just played finds theirs in the results. */
+/** The quizzes the player took part in, the latest first. The points stay when the answers are deleted. */
+export async function quizzes(request: Request, env: Env): Promise<Response> {
+  const player = await playerOf(request, env);
+  if (!player) throw unauthorized();
+  const { results: rows } = await env.DB.prepare(
+    `SELECT rounds.id, rounds.starts_at, rounds.config, json_array_length(rounds.questions) - results.first AS total, results.points, results.right_count, results.place
+     FROM results JOIN rounds ON rounds.id = results.round_id WHERE results.player_id = ?1 AND rounds.state = 'finished' ORDER BY rounds.starts_at DESC LIMIT 100`,
+  ).bind(player.id).all<{ id: string; starts_at: number; config: string; total: number; points: number; right_count: number; place: number | null }>();
+  return json({ quizzes: rows.map((row) => ({ roundId: row.id, title: JSON.parse(row.config).title, startsAt: row.starts_at, points: row.points, right: row.right_count, total: row.total, place: row.place })) });
+}
+
+export async function certificates(request: Request, env: Env): Promise<Response> {
+  const player = await playerOf(request, env);
+  if (!player) throw unauthorized();
+  const rows = await env.DB.prepare(`SELECT id FROM rounds WHERE id IN (SELECT round_id FROM results WHERE player_id = ?1 UNION SELECT round_id FROM certificates WHERE player_id = ?1) ORDER BY starts_at DESC LIMIT 30`).bind(player.id).all<{ id: string }>();
+  const list: Certificate[] = [];
+  for (const { id } of rows.results) {
+    const round = await findRound(env, id), one = round && (await certificateOf(env, round, `p:${player.id}`));
+    if (one) list.push(one);
+  }
+  return json({ certificates: list });
+}
+
+/** The person says how their name is written on it. Once, as it cannot be changed after that; an admin still can. */
+export async function nameCertificate(request: Request, env: Env, roundId: string): Promise<Response> {
+  const given = bearer(request), round = await findRound(env, roundId), now = Date.now();
+  if (!given) throw unauthorized();
+  if (!round) throw notFound();
+  await limit(env, `certificate-name:${clientAddress(request)}`, 200, now);
+  const player = await playerOf(request, env), key = await keyOf(env, roundId, player?.id ?? null, given);
+  if (!key) throw unauthorized();
+  const name = playerName((await readJson(request)).name, 40), rules = await rulesFor(env, roundId), person = await personIn(env, roundId, key, rules);
+  if (!person?.certificate || person.certificate.state === "withdrawn") throw notFound();
+  // An approved name is the one the admin saw.
+  const done = person.fixed ? null : await env.DB.prepare("UPDATE certificates SET name = ?2, fixed = 1 WHERE id = ?1 AND fixed = 0").bind(await ensure(env, roundId, person, now), name).run();
+  if (!done?.meta.changes) throw conflict("fixed", "The name on this certificate can no longer be changed here. Ask the organiser.");
+  return json({ certificate: await certificateOf(env, round, key) });
 }
 
 export async function report(request: Request, env: Env): Promise<Response> {

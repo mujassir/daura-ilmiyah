@@ -2,6 +2,7 @@
 
 import { randomKey, sha256 } from "./crypto";
 import { approveDue, AUTOMATIC, tellPlayers, tellRounds } from "./approvals";
+import { certificates } from "./admin-certificates";
 import { canSend, sendAdminCode, sendInvite } from "./email";
 import { type Env, room } from "./env";
 import { clientAddress, conflict, emailAddress, empty, type Fields, HttpError, invalid, isObject, json, notFound, readJson, text, unauthorized, whole } from "./http";
@@ -72,6 +73,8 @@ export async function admin(request: Request, env: Env, ctx: ExecutionContext, p
   if (on("POST", "questions", "import")) return importQuestions(request, env, me, now);
   if (on("PUT", "questions", "*")) return saveQuestion(request, env, me, now, a!);
   if (on("POST", "questions", "*", "state")) return setState(request, env, me, now, a!);
+
+  if (path[0] === "certificates") return certificates(request, env, me, now, path.slice(1));
 
   if (on("GET", "results")) return listResults(request, env);
   if (on("GET", "results", "*", "csv")) return download(env, a!);
@@ -338,7 +341,8 @@ async function listPlayers(request: Request, env: Env, now: number): Promise<Res
   // Also one that nobody is on the list of, if that is the one shown.
   if (round && !offered.some((one) => one.id === round.id)) offered.push(round);
   const [players, reports, last, named] = await Promise.all([
-    env.DB.prepare("SELECT players.id, players.name, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id WHERE round_id = ?1 ORDER BY registered_at DESC").bind(round?.id ?? "").all(),
+    env.DB.prepare(`SELECT players.id, COALESCE(certificates.name, players.name) AS name, players.name AS quizName, arabic_name AS arabicName, players.email, platform, enrolled, registered_at AS registeredAt FROM registrations JOIN players ON players.id = registrations.player_id
+      LEFT JOIN certificates ON certificates.player_id = players.id AND certificates.round_id = registrations.round_id WHERE registrations.round_id = ?1 ORDER BY registered_at DESC`).bind(round?.id ?? "").all(),
     env.DB.prepare("SELECT MIN(reports.id) AS id, reports.name, COUNT(*) AS count, MAX(reports.at) AS at, rounds.starts_at AS startsAt FROM reports JOIN rounds ON rounds.id = reports.round_id GROUP BY reports.round_id, reports.name ORDER BY at DESC").all(),
     round ? lastEnrolled(env, round) : { ids: [], keptOut: 0 },
     env.DB.prepare(`SELECT name, platform, at ${NAME_ONLY} AND round_id = ?1 ORDER BY at DESC`).bind(round?.id ?? "").all(),
@@ -482,6 +486,8 @@ async function settleReport(request: Request, env: Env, me: Admin, now: number, 
     await DB.batch([
       DB.prepare("UPDATE players SET name = ?3 WHERE name = ?2 AND id IN (SELECT player_id FROM results WHERE round_id = ?1 AND name = ?2 AND place <= 3)").bind(report.round_id, report.name, HIDDEN),
       DB.prepare("UPDATE results SET name = ?3 WHERE round_id = ?1 AND name = ?2 AND place <= 3").bind(report.round_id, report.name, HIDDEN),
+      // On the certificate too, also if they wrote another name there.
+      DB.prepare("UPDATE certificates SET name = NULL, arabic_name = NULL, fixed = 1 WHERE round_id = ?1 AND player_id IN (SELECT value FROM json_each(?2))").bind(report.round_id, JSON.stringify(owners.results.map((row) => row.player_id))),
       ...owners.results.map((row) => log(env, me, now, "Hid a reported name", row.player_id)),
     ]);
   } else await log(env, me, now, "Dismissed a report about a name").run();

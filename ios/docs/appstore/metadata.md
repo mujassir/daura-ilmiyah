@@ -141,6 +141,19 @@ New in Daura 1.1.12
 • Morning and evening azkar: tick off the duas each day, in Tasbeeh and in Duas.
 ```
 
+## Version 1.1.13
+
+**What's New in This Version** (4,000)
+
+```
+New in Daura 1.1.13
+
+• A new Search on iPhone: type, or hold the mic, ask in Urdu, English or Arabic, and let go to search. What you say in Urdu is shown in Urdu script.
+• Share an ayah as a video: a short video with the reciter's voice. The translation can be heard too, and the background can move. Duas from the Qur'an can be shared this way as well.
+• Quiz certificates: My quizzes keeps your earlier results and your certificates, ready to share.
+• Choose your azkar: add or remove duas in the morning and evening lists. The shortest come first.
+```
+
 ## App Privacy
 
 **Without the Family feature in the build** (`FAMILY_API_URL` empty): Data Not Collected.

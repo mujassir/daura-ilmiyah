@@ -29,6 +29,8 @@ struct SharePiece: Identifiable {
     var strength: FullHadith.Strength?
     /// Its place in the Qur'an, for a whole ayah: it has the translations of the reader.
     var verse: Int?
+    /// Where its words are in the Qur'an, for a dua from it.
+    var quran: ArabicQuote?
 
     /// The languages there is a meaning in.
     var languages: [DuaMeaning] {
@@ -72,7 +74,8 @@ extension SharePiece {
         return SharePiece(title: dua.title,
                           parts: dua.lines.map { Part(who: $0.who, times: $0.times.map { "\($0) times" }, arabic: $0.ar, pronunciation: $0.tr, meaning: $0.meaning) },
                           source: DuaText(en: dua.source.joined(separator: ", "), ro: dua.source.joined(separator: ", "), ur: dua.sourceUr.joined(separator: "، ")),
-                          gradeBy: dua.grades.isEmpty ? nil : DuaText(en: by(dua.grades), ro: by(dua.gradesRo), ur: by(dua.gradesUr)))
+                          gradeBy: dua.grades.isEmpty ? nil : DuaText(en: by(dua.grades), ro: by(dua.gradesRo), ur: by(dua.gradesUr)),
+                          quran: dua.quran)
     }
 
     static func dua(_ dua: Dua) -> SharePiece {
@@ -154,6 +157,20 @@ enum ShareBackground: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Where the words are on the card, from top to bottom.
+enum ShareTextPlace: String, CaseIterable, Identifiable, Codable {
+    case top, middle, bottom
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+    var alignment: Alignment {
+        switch self {
+        case .top: .top
+        case .middle: .center
+        case .bottom: .bottom
+        }
+    }
+}
+
 /// The choices of the preview, kept for the next share.
 struct ShareLook: Codable, Equatable {
     /// A part of the day has its own photo to start with.
@@ -195,6 +212,8 @@ struct ShareLook: Codable, Equatable {
     /// Its place among the inks.
     var ink = 0
     var centred = true
+    /// nil until one is chosen.
+    private var chosenPlace: ShareTextPlace?
     var arabicSize = 1.0
     var meaningSize = 1.0
     /// nil for the app's own Arabic font.
@@ -210,6 +229,9 @@ struct ShareLook: Codable, Equatable {
     /// nil: the reciter chosen in the app.
     var reciter: Int?
     private var marks: Bool?
+    private var reads: Bool?
+    /// The clip behind it, in place of the photo; nil for none. A picture has the photo.
+    var movingID: String?
 
     private static let key = "share.look"
 
@@ -255,12 +277,43 @@ struct ShareLook: Codable, Equatable {
         get { chosenStyle ?? .photo }
         set { chosenStyle = newValue }
     }
+    /// Until one is chosen it is the upper part of a photo, below the photo of a panel, and the middle of the others.
+    var textPlace: ShareTextPlace {
+        get {
+            if let chosenPlace, places.contains(chosenPlace) { return chosenPlace }
+            return style == .photo ? .top : places.contains(.middle) ? .middle : .bottom
+        }
+        set { chosenPlace = newValue }
+    }
+    /// A panel is above or below its photo.
+    var places: [ShareTextPlace] { style == .panel && !isSideBySide ? [.top, .bottom] : ShareTextPlace.allCases }
+
+    /// The translation is read aloud after each ayah, where there is a recording of it.
+    var readsMeaning: Bool {
+        get { reads ?? false }
+        set { reads = newValue }
+    }
+
     /// The word being recited has another colour.
     var marksWords: Bool {
         get { marks ?? true }
         set { marks = newValue }
     }
-    var photo: SharePhoto? { SharePhoto.find(photoID) ?? SharePhoto.library.first }
+    /// The clip of a video, or the photo.
+    var photo: SharePhoto? { moving ?? SharePhoto.find(photoID) ?? SharePhoto.library.first }
+    var moving: SharePhoto? { movingID.flatMap { id in SharePhoto.loops.first { $0.id == id } } }
+
+    /// As it is on the card of a video, or of a picture.
+    func shown(isVideo: Bool) -> ShareLook {
+        var look = self
+        if !isVideo { look.movingID = nil }
+        return look
+    }
+
+    /// The photo stays chosen under a clip, for a picture.
+    mutating func choose(_ photo: SharePhoto) {
+        if photo.isMoving { movingID = photo.id } else { (photoID, movingID) = (photo.id, nil) }
+    }
 
     /// The ground the text is on.
     var isLight: Bool {
@@ -335,13 +388,16 @@ struct ShareCard: View {
     let fit: ShareFit
     /// Letters of the Arabic in another colour, counted in unicode scalars: the word being recited.
     var marked: Range<Int>?
+    /// The translation is in that colour, while it is read aloud.
+    var marksMeaning = false
+    var motion = ShareMotion.still
 
     private var size: CGSize { look.shape.size }
-    private var words: some View { ShareCardWords(content: content, look: look, scale: fit.scale, marked: marked) }
+    private var words: some View { ShareCardWords(content: content, look: look, scale: fit.scale, marked: marked, marksMeaning: marksMeaning) }
 
     var body: some View {
         // In overlays, so that nothing on the card can make it larger.
-        Color.black
+        (motion == .clear ? Color.clear : Color.black)
             .frame(width: size.width, height: size.height)
             .overlay {
                 switch look.style {
@@ -358,6 +414,20 @@ struct ShareCard: View {
             .environment(\.layoutDirection, .leftToRight)
     }
 
+    /// Where the photo is, in points from the upper left, and how far down its subject should be. nil on a plain card.
+    static func space(_ look: ShareLook, fit: ShareFit) -> (area: CGRect, subject: Double)? {
+        let size = look.shape.size
+        switch look.style {
+        // What the photo is of goes where the text is not.
+        case .photo, .page: return (CGRect(origin: .zero, size: size), look.textPlace == .bottom ? 1 - photoSubject : photoSubject)
+        case .panel where look.isSideBySide: return (CGRect(x: 0, y: 0, width: ShareLook.sidePhoto, height: size.height), 0.6)
+        case .panel:
+            let height = max(size.height - fit.height - around(look), leastPhoto(look.shape))
+            return (CGRect(x: 0, y: look.textPlace == .top ? size.height - height : 0, width: size.width, height: height), 0.6)
+        case .plain: return nil
+        }
+    }
+
     private var plain: some View {
         look.background.color
             .overlay {
@@ -367,21 +437,34 @@ struct ShareCard: View {
                 }
             }
             .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(look.accent.opacity(0.65), lineWidth: 1).padding(12) }
-            .overlay { words }
+            .overlay { placed(words, margin: Self.margin) }
     }
 
-    /// The text over the upper part, and the shade no darker or longer than it needs.
+    /// At its place, as far from the edge as `margin`.
+    private func placed(_ words: some View, margin: CGFloat) -> some View {
+        words.padding(.vertical, margin).frame(maxHeight: .infinity, alignment: look.textPlace.alignment)
+    }
+
+    /// The text over a part of it, and the shade no darker or longer than it needs.
     @ViewBuilder private var photo: some View {
-        if let photo = look.photo {
-            let light = photo.light(in: size, subject: Self.photoSubject)
-            let top = Self.photoTop(look.shape), end = top + fit.height
+        if let photo = look.photo, let subject = Self.space(look, fit: fit)?.subject {
+            let light = photo.light(in: size, subject: subject)
+            let least = Self.photoTop(look.shape), room = size.height - fit.height
+            let top = switch look.textPlace {
+            case .top: least
+            case .middle: max(room / 2, least)
+            case .bottom: max(room - least, least)
+            }
+            let end = top + fit.height
             let upper = Self.stronger(light.shade(from: top - 10, to: end + 10), by: look.shade)
             let rest = min(upper, 0.12 + look.shade * 0.3)
-            // Down to the words' end it is even; then it fades, as far as there is room.
-            let solid = min((end + 10) / size.height, 1), faded = min(solid + 0.16, 1)
-            SharePhotoFill(photo: photo, size: size, subject: Self.photoSubject, blur: look.blur)
+            // Over the words it is even, and up to the edge they are at; then it fades, as far as there is room.
+            let begin = look.textPlace == .top ? 0 : max((top - 10) / size.height, 0), before = max(begin - 0.16, 0)
+            let solid = look.textPlace == .bottom ? 1 : min((end + 10) / size.height, 1), faded = min(solid + 0.16, 1)
+            SharePhotoFill(photo: photo, size: size, subject: subject, blur: look.blur, motion: motion)
                 .overlay {
-                    LinearGradient(stops: [.init(color: .black.opacity(upper), location: 0), .init(color: .black.opacity(upper), location: solid),
+                    LinearGradient(stops: [.init(color: .black.opacity(begin > 0 ? rest : upper), location: 0), .init(color: .black.opacity(begin > 0 ? rest : upper), location: before),
+                                           .init(color: .black.opacity(upper), location: begin), .init(color: .black.opacity(upper), location: solid),
                                            .init(color: .black.opacity(rest), location: faded), .init(color: .black.opacity(rest), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
@@ -393,33 +476,39 @@ struct ShareCard: View {
 
     @ViewBuilder private var panel: some View {
         let paper = ShareBackground.cream.color
-        if let photo = look.photo {
+        if let photo = look.photo, let (area, subject) = Self.space(look, fit: fit) {
+            let picture = SharePhotoFill(photo: photo, size: area.size, subject: subject, motion: motion)
             if look.isSideBySide {
                 HStack(spacing: 0) {
-                    SharePhotoFill(photo: photo, size: CGSize(width: ShareLook.sidePhoto, height: size.height), subject: 0.6)
+                    picture
                     look.accent.frame(width: 2)
-                    paper.overlay { words }
+                    paper.overlay { placed(words, margin: 26) }
                 }
             } else {
-                let height = max(size.height - fit.height - Self.around(look), Self.leastPhoto(look.shape))
                 VStack(spacing: 0) {
-                    SharePhotoFill(photo: photo, size: CGSize(width: size.width, height: height), subject: 0.6)
-                    look.accent.frame(height: 2)
-                    paper.overlay { words }
+                    if look.textPlace == .top {
+                        paper.overlay { words }
+                        look.accent.frame(height: 2)
+                    }
+                    picture
+                    if look.textPlace != .top {
+                        look.accent.frame(height: 2)
+                        paper.overlay { words }
+                    }
                 }
             }
         }
     }
 
     @ViewBuilder private var page: some View {
-        if let photo = look.photo {
-            SharePhotoFill(photo: photo, size: size, subject: Self.photoSubject, blur: look.blur)
+        if let photo = look.photo, let subject = Self.space(look, fit: fit)?.subject {
+            SharePhotoFill(photo: photo, size: size, subject: subject, blur: look.blur, motion: motion)
                 .overlay {
-                    words.padding(.vertical, 28).background {
+                    placed(words.padding(.vertical, 28).background {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white)
                             .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(look.accent.opacity(0.7), lineWidth: 1).padding(7) }
                             .shadow(color: .black.opacity(0.3), radius: 10, y: 3)
-                    }
+                    }, margin: ShareLook.pageMargin)
                 }
         }
     }
@@ -475,6 +564,7 @@ private struct ShareCardWords: View {
     let look: ShareLook
     let scale: Double
     var marked: Range<Int>?
+    var marksMeaning = false
 
     private var isRight: Bool { ["ur", "fa", "ps", "sd"].contains(content.code) }
 
@@ -496,6 +586,8 @@ private struct ShareCardWords: View {
                         .multilineTextAlignment(look.centred ? .center : .leading)
                 }
             }
+            // Apart from the words above, whose source it is.
+            .padding(.top, 12 * scale)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, look.style == .page || look.isSideBySide ? 24 : 32)
@@ -540,7 +632,7 @@ private struct ShareCardWords: View {
                         .typesettingLanguage(.init(identifier: content.code))
                 }
             }
-            .foregroundStyle(look.inkColor)
+            .foregroundStyle(marksMeaning ? look.markColor : look.inkColor)
             .multilineTextAlignment(look.centred ? .center : .leading)
             .frame(maxWidth: .infinity, alignment: look.centred ? .center : .leading)
             .environment(\.layoutDirection, isRight ? .rightToLeft : .leftToRight)
@@ -589,7 +681,7 @@ extension View {
 struct SharePreview: View {
     let piece: SharePiece
 
-    private enum Tab: String, CaseIterable { case background = "Background", translation = "Translation", text = "Text", layout = "Layout" }
+    private enum Tab: String, CaseIterable { case background = "Background", audio = "Audio", text = "Text", layout = "Layout" }
 
     @State private var look: ShareLook
     @State private var tab = Tab.background
@@ -602,29 +694,33 @@ struct SharePreview: View {
     @State private var translated: [Int: String] = [:]
     @State private var isFailed = false
     @State private var attempt = 0
+    @Environment(\.scenePhase) private var scenePhase
     /// How large the words are on the card; nil where they do not fit.
     @State private var fitted: ShareFit? = ShareFit(scale: 1, height: 200)
+    /// The same for each card of a video.
+    @State private var fits: [ShareFit] = []
     @State private var sharing: [Any] = []
     @State private var done: String?
     @State private var problem: Problem?
     @State private var film = ShareFilm()
     @State private var isChoosingReciter = false
+    @State private var isChoosingTranslator = false
+    @State private var isChoosingVoice = false
     @AppStorage("quran.translation") private var appTranslation = 20
     @AppStorage(SupportLanguage.key) private var support = SupportLanguage.english
     @Environment(\.dismiss) private var dismiss
-    /// Which backgrounds are open to choose from, and Shuffle keeps to.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Which backgrounds are open to choose from.
     @State private var group: Group
     @State private var own = SharePhoto.own
     @State private var picked: PhotosPickerItem?
     @State private var isPicking = false
-    /// The look before Shuffle.
-    @State private var before: ShareLook?
     /// There is room for the options beside the card.
     @State private var isWide = false
-    /// The photos Shuffle has not shown yet, for each group.
-    @State private var waiting: [Group: [String]] = [:]
+    /// An iPad's page has room for more of the options under the card.
+    @State private var isTall = false
 
-    private enum Group: String, CaseIterable { case all = "All", sky = "Sky", nature = "Nature", plain = "Plain" }
+    private enum Group: String, CaseIterable { case all = "All", moving = "Moving", sky = "Sky", nature = "Nature", plain = "Plain" }
 
     init(piece: SharePiece) {
         self.piece = piece
@@ -635,7 +731,7 @@ struct SharePreview: View {
     }
 
     private enum Problem: Identifiable {
-        case picture, photos, save, own, video, saveVideo
+        case picture, photos, save, own, video, saveVideo, sound
         var id: Self { self }
     }
 
@@ -648,7 +744,20 @@ struct SharePreview: View {
         return piece.languages.contains(wanted) ? wanted : piece.languages.first ?? .english
     }
 
+    /// The look of what is made now. Only a video has a moving background.
+    private var shown: ShareLook { look.shown(isVideo: film.isOn) }
+
+    /// The clip behind the card, where it does not come with the app.
+    private var clip: SharePhoto.Clip? {
+        guard look.style != .plain, let moving = shown.moving else { return nil }
+        let space = ShareCard.space(look, fit: fitted ?? ShareFit(scale: look.shape.smallest, height: look.shape.size.height))
+        return space.flatMap { moving.fetched(for: $0.area.size) }
+    }
+
     private var reciter: MushafReciter { .find(look.reciter ?? MushafAudio.shared.reciterID) }
+
+    /// Who reads the translation aloud in the video; nil for nobody.
+    private var voice: TranslationVoice? { film.isOn && piece.verse != nil && look.showsMeaning && look.readsMeaning ? translation?.voice : nil }
 
     /// The ayat on the cards: one, or those of the video.
     private var verses: [Int] { piece.verse.map { first in (0..<(film.isOn ? film.count : 1)).map { first + $0 } } ?? [] }
@@ -663,10 +772,10 @@ struct SharePreview: View {
 
     private var content: ShareCardContent { content(piece.verse) }
 
-    /// What is drawn: a card for each ayah, with the reciter's name on those of a video.
+    /// What is drawn: a card for each ayah, or one for a dua, with the reciter's name on those of a video.
     private var cards: [ShareCardContent] {
         guard film.isOn else { return [content] }
-        return verses.map { verse in
+        return (verses.isEmpty ? [piece.verse] : verses.map(Optional.some)).map { verse in
             var card = content(verse)
             card.credits.append(card.isUrdu ? "تلاوت: \(reciter.arabic)" : "Recited by \(reciter.name)")
             return card
@@ -674,7 +783,7 @@ struct SharePreview: View {
     }
 
     /// To share without a picture.
-    private var plain: String { film.isOn ? verses.map { content($0).plain }.joined(separator: "\n\n") : content.plain }
+    private var plain: String { film.isOn && !verses.isEmpty ? verses.map { content($0).plain }.joined(separator: "\n\n") : content.plain }
 
     private func content(_ verse: Int?) -> ShareCardContent {
         let isAyah = verse != nil
@@ -712,55 +821,56 @@ struct SharePreview: View {
     // MARK: The screen
 
     var body: some View {
-        NavigationStack {
-            // The same views in both, so that nothing starts again when an iPad is turned.
-            let layout = isWide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 12))
-            layout {
-                VStack(spacing: 12) {
-                    card
-                    if film.isOn { voice }
-                    notice
-                }
-                VStack(spacing: 12) {
-                    Picker("Options", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
-                        .pickerStyle(.segmented)
-                    ScrollView { options.padding(.vertical, 4).frame(maxWidth: .infinity) }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .scrollIndicatorsFlash(trigger: tab) // there may be more below
-                        .frame(height: isWide ? nil : 218)
-                    actions
-                }
-                .frame(width: isWide ? 380 : nil)
+        // The same views in both, so that nothing starts again when an iPad is turned.
+        let layout = isWide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 12))
+        layout {
+            VStack(spacing: 12) {
+                stage
+                notice
             }
-            .padding(.horizontal, isWide ? 24 : 16)
-            .padding(.bottom, isWide ? 20 : 8)
-            .frame(maxWidth: isWide ? .infinity : 620)
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: Bool.self) { $0.size.width >= 700 && $0.size.width > $0.size.height } action: { isWide = $0 }
-            .background(Palette.canvas.ignoresSafeArea())
-            .navigationTitle("Preview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                if piece.verse != nil {
-                    ToolbarItem(placement: .principal) {
-                        Picker("Make a", selection: $film.isOn) { Text("Picture").tag(false); Text("Video").tag(true) }
-                            .pickerStyle(.segmented).frame(width: 170)
-                    }
-                }
-                if before != nil {
-                    ToolbarItem(placement: .cancellationAction) { Button("Undo Shuffle", systemImage: "arrow.uturn.backward", action: undo) }
-                }
-                ToolbarItem(placement: .primaryAction) { Button("Shuffle", systemImage: "shuffle", action: shuffle) }
+            VStack(spacing: 12) {
+                Picker("Options", selection: $tab) { ForEach(tabs, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented)
+                ScrollView { options.padding(.vertical, 4).frame(maxWidth: .infinity) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicatorsFlash(trigger: tab) // there may be more below
+                    .frame(height: isWide ? nil : isTall ? 320 : 218)
+                actions
             }
+            .frame(width: isWide ? 380 : nil)
         }
+        .padding(.horizontal, isWide ? 24 : 16)
+        .padding(.top, isWide ? 24 : 16)
+        .padding(.bottom, isWide ? 20 : 8)
+        .frame(maxWidth: isWide ? .infinity : 620)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 700 && $0.size.width > $0.size.height } action: { isWide = $0 }
+        .onGeometryChange(for: Bool.self) { Device.isPad && $0.size.height >= 900 } action: { isTall = $0 }
+        .background(Palette.canvas.ignoresSafeArea())
         .tint(Palette.green)
         .presentationDragIndicator(.hidden)
         .task(id: "\(translation?.id ?? 0)-\(look.showsMeaning)-\(needsHafs)-\(attempt)") { await load() }
         .onAppear { look.save(); fit() }
         .onDisappear { film.close() }
+        // The sound is only heard over its card. A video goes on being made.
+        .onChange(of: scenePhase) { if scenePhase == .background, film.place != nil { film.stop() } }
         .onChange(of: look) { film.stop(); look.save(); fit() }
         .onChange(of: film.isOn ? film.count : 0) { fit() }
+        // Whose voice it has is the first thing to choose for a video.
+        .onChange(of: film.isOn) {
+            if film.isOn { tab = .audio } else if tab == .audio { tab = .text }
+            if !film.isOn, group == .moving { group = .all }
+        }
+        .task(id: film.isOn ? "\(reciter.id)-\(attempt)" : "") {
+            guard film.isOn else { return }
+            await MushafModel.shared.loadText() // a dua is also opened where no mushaf was
+            if let text = MushafModel.shared.text { await film.listen(piece, reciter: reciter.id, text: text) }
+        }
+        .task(id: film.isOn ? "\(film.recitation?.url.absoluteString ?? "") \(film.count) \(voice?.id ?? 0)" : "") {
+            if film.isOn, let text = MushafModel.shared.text { await film.measure(piece, voice: voice, text: text) }
+        }
+        // Fetched when it is chosen. Until it is here its first picture shows.
+        .task(id: "\(clip?.name ?? "")-\(attempt)") { if let clip { _ = try? await ShareClips.shared.get(clip) } }
         .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .onChange(of: picked) { if let picked { Task { await keep(picked) } } }
         .onChange(of: content.plain) { fit() }
@@ -775,7 +885,8 @@ struct SharePreview: View {
             case .picture: Alert(title: Text("Could not make the picture"), message: Text("Please try again."))
             case .own: Alert(title: Text("Could not open that photo"), message: Text("Please try another one."))
             case .save: Alert(title: Text("Could not save the picture"), message: Text("Please try again."))
-            case .video: Alert(title: Text("Could not make the video"), message: Text("Check your connection, or choose another reciter, then try again."))
+            case .video: Alert(title: Text("Could not make the video"), message: Text("Check your connection, or choose another reciter\(voice == nil ? "" : " or no translation audio"), then try again."))
+            case .sound: Alert(title: Text("Could not play it"), message: Text("Check your connection, or choose another reciter\(voice == nil ? "" : " or no translation audio"), then try again."))
             case .saveVideo: Alert(title: Text("Could not save the video"), message: Text("Check that there is room on this \(Device.name), then try again."))
             }
         }
@@ -785,10 +896,32 @@ struct SharePreview: View {
     private var canSend: Bool { isReady && fitted != nil && (!film.isOn || film.recitation != nil) }
     private var isWaiting: Bool { !isReady && !isFailed || film.isOn && film.recitation == nil && !film.isFailed }
 
-    private var card: some View {
+    /// The card, as large as there is room for, and the buttons beside it. On an iPad, where the room is wider than the card, they stay together in the middle.
+    private var stage: some View {
         GeometryReader { room in
-            let size = look.shape.size, fit = min(room.size.width / size.width, room.size.height / size.height)
-            ShareCard(content: cards.first ?? content, look: look, fit: fitted ?? ShareFit(scale: look.shape.smallest, height: size.height))
+            let size = look.shape.size, gap: CGFloat = 14
+            let fit = max(min((room.size.width - Self.railWidth - gap) / size.width, room.size.height / size.height), 0)
+            HStack(alignment: .top, spacing: gap) {
+                rail
+                // Play is under the card where there is room, as below a horizontal one; else over it, away from the words.
+                card(fit: fit, isUnder: room.size.height - size.height * fit >= 54)
+                    .frame(maxWidth: Device.isPad ? size.width * fit : .infinity, maxHeight: .infinity, alignment: isWide ? .center : .top)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private static let railWidth: CGFloat = 50
+
+    private func card(fit: CGFloat, isUnder: Bool) -> some View {
+        let size = look.shape.size
+        return VStack(spacing: 10) {
+            // While it is heard, the ayah and the word being said.
+            let cards = cards, page = film.place?.page ?? 0, word = film.place?.word ?? 0
+            ShareCard(content: cards.indices.contains(page) ? cards[page] : content, look: shown,
+                      fit: (page > 0 && fits.indices.contains(page) ? fits[page] : fitted) ?? ShareFit(scale: look.shape.smallest, height: size.height),
+                      marked: word > 0 && look.marksWords && lettered.indices.contains(page) ? lettered[page].letters(word) : nil,
+                      marksMeaning: word == ShareVideoPlan.meaning && look.marksWords, motion: reduceMotion ? .still : .playing)
                 .scaleEffect(fit)
                 .frame(width: size.width * fit, height: size.height * fit)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -799,69 +932,120 @@ struct SharePreview: View {
                 .accessibilityHidden(true)
                 // Its own element, as a photo is larger than the card it is cut to.
                 .overlay { Color.clear.accessibilityElement().accessibilityLabel("\(film.isOn ? "Video" : "Picture") card: \(plain)").accessibilityAddTraits(.isImage) }
-                .overlay {
-                    if let player = film.player {
-                        ShareFilmView(player: player)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .contentShape(Rectangle())
-                            .onTapGesture { film.toggle() }
-                            .accessibilityElement().accessibilityLabel("Video").accessibilityHint("Pauses, and goes on").accessibilityAddTraits(.isButton)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: look.textPlace == .bottom ? .top : .bottom) { if film.isOn, !isUnder { sound(over: true).padding(10) } }
+            if film.isOn, isUnder { sound(over: false).frame(width: size.width * fit) }
         }
-        .padding(.top, 8)
     }
 
-    /// Under the card of a video: play it, whose voice it has, and how many ayat.
-    @ViewBuilder private var voice: some View {
-        HStack(spacing: 8) {
+    /// Beside the card: closing, what is made of it, and how many ayat a video has.
+    private var rail: some View {
+        VStack(spacing: 14) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.body.weight(.medium)).foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44).background(Palette.card, in: Circle()).contentShape(Circle())
+            }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Cancel")
+            if piece.isRecited {
+                VStack(spacing: 0) {
+                    kind("Picture", "photo", isVideo: false)
+                    kind("Video", "video", isVideo: true)
+                }
+                .padding(3)
+                .background(Palette.card, in: Capsule())
+                .padding(.top, 14) // apart from Cancel
+            }
+            if film.isOn, film.most > 1 {
+                Menu {
+                    Picker("Ayat", selection: Binding(get: { film.count }, set: { film.wanted = $0 })) { ForEach(1...film.most, id: \.self) { Text(ayat($0)).tag($0) } }
+                } label: {
+                    VStack(spacing: 1) {
+                        Text("\(film.count)").font(.title3.weight(.semibold).monospacedDigit())
+                        Text(film.count == 1 ? "ayah" : "ayat").font(.caption)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Palette.muted).padding(.top, 2)
+                    }
+                    .foregroundStyle(Palette.green)
+                    .frame(width: 50).padding(.vertical, 8)
+                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(ayat(film.count))
+            }
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(width: Self.railWidth)
+    }
+
+    private func kind(_ title: String, _ symbol: String, isVideo: Bool) -> some View {
+        let isOn = film.isOn == isVideo
+        return Button { if !isOn { film.isOn = isVideo } } label: {
+            Image(systemName: isOn ? "\(symbol).fill" : symbol).font(.body.weight(.medium)).foregroundStyle(isOn ? Palette.green : Palette.muted)
+                .frame(width: 44, height: 44)
+                .background { if isOn { Circle().fill(Palette.green.opacity(0.15)) } }
+                .contentShape(Circle())
+        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    /// Hears what the video says, and tells how long it will be, or how far it is made. It is never in the video itself.
+    private func sound(over isOver: Bool) -> some View {
+        HStack {
             if let progress = film.progress {
                 Button { film.stop() } label: {
                     Image(systemName: "xmark").font(.footnote.weight(.bold)).frame(width: 44, height: 44)
-                        .background { Circle().stroke(Palette.line, lineWidth: 4).padding(2) }
-                        .overlay { Circle().trim(from: 0, to: progress).stroke(Palette.green, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).padding(2) }
+                        .background { Circle().fill(Palette.card); Circle().stroke(Palette.line, lineWidth: 4).padding(3) }
+                        .overlay { Circle().trim(from: 0, to: progress).stroke(Palette.green, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).padding(3) }
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain).foregroundStyle(Palette.green)
+                .foregroundStyle(Palette.green)
                 .accessibilityLabel("Stop Making the Video")
-                Text("Making the video… \(progress.formatted(.percent.precision(.fractionLength(0))))").font(.subheadline.monospacedDigit()).foregroundStyle(Palette.muted)
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
+                tag("Making \(progress.formatted(.percent.precision(.fractionLength(0))))", over: isOver)
             } else {
-                let isPlaying = film.player != nil
-                Button { if isPlaying { film.stop() } else { make { film.play($0) } } } label: {
-                    Image(systemName: isPlaying ? "stop.fill" : "play.fill").foregroundStyle(.white).frame(width: 44, height: 44)
-                        .background(Palette.green, in: Circle()).contentShape(Circle())
+                let isPlaying = film.place != nil
+                Button { if isPlaying { film.stop() } else { play() } } label: {
+                    SwiftUI.Group {
+                        if film.isLoading { ProgressView().tint(.white) } else { Image(systemName: isPlaying ? "stop.fill" : "play.fill").foregroundStyle(.white) }
+                    }
+                    .frame(width: 44, height: 44)
+                    .background(Palette.green, in: Circle()).contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .disabled(!isPlaying && !canSend).opacity(isPlaying || canSend ? 1 : 0.4)
-                .accessibilityLabel(isPlaying ? "Stop" : "Play the Video")
-                Button { isChoosingReciter = true } label: { choice(reciter.style == "Murattal" ? reciter.name : "\(reciter.name), \(reciter.style)") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Reciter: \(reciter.name), \(reciter.style)")
-                if film.most > 1 {
-                    Menu {
-                        Picker("Ayat", selection: Binding(get: { film.count }, set: { film.wanted = $0 })) { ForEach(1...film.most, id: \.self) { Text(ayat($0)).tag($0) } }
-                    } label: { choice(ayat(film.count)).frame(width: 104) }
+                .disabled(!isPlaying && film.recitation == nil).opacity(isPlaying || film.recitation != nil ? 1 : 0.4)
+                .accessibilityLabel(isPlaying ? "Stop" : "Play the Recitation")
+                Spacer(minLength: 4)
+                if let length = film.length {
+                    let time = Duration.seconds(length.rounded()).formatted(.time(pattern: .minuteSecond))
+                    tag(time, over: isOver).accessibilityLabel("Video length \(time)")
                 }
             }
         }
-        .task(id: "\(reciter.id)-\(attempt)") {
-            if let verse = piece.verse, let text = MushafModel.shared.text { await film.listen(verse, reciter: reciter.id, text: text) }
-        }
-        .sheet(isPresented: $isChoosingReciter) { ReciterPickerSheet(selection: Binding(get: { reciter.id }, set: { look.reciter = $0 })) }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    private func tag(_ text: String, over isOver: Bool) -> some View {
+        Text(text).font(.footnote.weight(.medium).monospacedDigit()).lineLimit(1)
+            .foregroundStyle(isOver ? Color.white : Palette.muted)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background { if isOver { Capsule().fill(.black.opacity(0.6)) } }
     }
 
     private func ayat(_ count: Int) -> String { count == 1 ? "1 ayah" : "\(count) ayat" }
 
-    private func choice(_ title: String) -> some View {
-        HStack(spacing: 6) {
-            Text(title).lineLimit(1).minimumScaleFactor(0.75)
+    /// Whose voice or words they are, as in the bar under the mushaf. Opens the same list as there.
+    private func person(_ name: String, opens: Bool = true, @ViewBuilder avatar: () -> some View, @ViewBuilder detail: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            avatar()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.leading)
+                HStack(spacing: 6) { detail() }.foregroundStyle(Palette.muted).lineLimit(1)
+            }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Palette.muted)
+            if opens { Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Palette.muted) }
         }
-        .font(.subheadline).foregroundStyle(Palette.green)
-        .padding(.horizontal, 12).frame(minHeight: 44)
+        .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 5).frame(minHeight: 50)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
     }
@@ -869,14 +1053,21 @@ struct SharePreview: View {
     @ViewBuilder private var notice: some View {
         if film.isOn, film.isFailed {
             HStack {
-                Text("This recitation needs the internet. Try again, or choose another reciter.")
+                Text(film.isMissing ? "This reciter’s recording cannot be cut to these words. Choose another reciter." : "This recitation needs the internet. Try again, or choose another reciter.")
                 Spacer()
-                Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
+                if !film.isMissing { Button("Try Again") { attempt += 1 }.fontWeight(.semibold) }
             }
             .font(.footnote).foregroundStyle(Palette.muted)
         } else if isFailed, !isReady {
             HStack {
                 Text(needsHafs && !verses.allSatisfy { hafs[$0] != nil } ? "The Madinah font needs the internet the first time." : "This translation needs the internet the first time.")
+                Spacer()
+                Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
+            }
+            .font(.footnote).foregroundStyle(Palette.muted)
+        } else if let clip, ShareClips.shared.failed.contains(clip.name) {
+            HStack {
+                Text("This moving background needs the internet the first time. Try again, or choose another.")
                 Spacer()
                 Button("Try Again") { attempt += 1 }.fontWeight(.semibold)
             }
@@ -900,17 +1091,69 @@ struct SharePreview: View {
 
     // MARK: Options
 
+    private var tabs: [Tab] { film.isOn ? Tab.allCases : [.background, .text, .layout] }
+
     @ViewBuilder private var options: some View {
         switch tab {
         case .background: background
-        case .translation: meaning
-        case .text: text
+        case .audio: audio
+        case .text:
+            VStack(spacing: 8) {
+                meaning
+                text
+            }
         case .layout: layout
         }
     }
 
+    /// All that is heard in a video: who recites, and whether the translation is read aloud after each ayah.
+    private var audio: some View {
+        VStack(spacing: 8) {
+            Button { isChoosingReciter = true } label: {
+                person(reciter.name) { ReciterAvatar(reciter: reciter, size: 38) } detail: {
+                    Text(reciter.arabic).arabicFont(size: 14, relativeTo: .caption)
+                    if reciter.style != "Murattal" { Text(reciter.style).font(.caption2.weight(.semibold)).foregroundStyle(Palette.goldDeep).fixedSize() }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reciter: \(reciter.name), \(reciter.style)")
+            .sheet(isPresented: $isChoosingReciter) { ReciterPickerSheet(selection: Binding(get: { reciter.id }, set: { look.reciter = $0 })) }
+            if piece.verse != nil {
+                HStack {
+                    Text("Translation Audio")
+                    Spacer()
+                    Picker("Translation Audio", selection: Binding(get: { voice != nil }, set: read)) { Text("Yes").tag(true); Text("No").tag(false) }
+                        .pickerStyle(.segmented).frame(width: 120)
+                }
+                .optionRow()
+                if let voice, let translation {
+                    Button { isChoosingVoice = true } label: {
+                        person(translation.translator) { TranslatorAvatar(translation: translation, size: 38) } detail: {
+                            Text("\(translation.language) · \(voice.credit)").font(.caption)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Translator: \(translation.translator), \(translation.language), \(voice.credit)")
+                    .sheet(isPresented: $isChoosingVoice) {
+                        TranslationPickerSheet(selection: translation.id, onlyVoices: true) { look.choose(translation: $0, support) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// With the translation read aloud, one that has a recording is chosen, in the language of the last.
+    private func read(_ isOn: Bool) {
+        if isOn, translation?.voice == nil {
+            let voiced = QuranTranslation.voiced.flatMap(\.translations)
+            if let one = voiced.first(where: { $0.code == translation?.code }) ?? voiced.first { look.choose(translation: one.id, support) }
+        }
+        if isOn { look.showsMeaning = true }
+        look.readsMeaning = isOn
+    }
+
     private var layout: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: 10) {
                 ForEach(ShareShape.allCases) { shape in
                     let isOn = look.shape == shape
@@ -923,7 +1166,7 @@ struct SharePreview: View {
                         }
                         .foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 8)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14))
                         .contentShape(Rectangle())
                     }
@@ -934,15 +1177,18 @@ struct SharePreview: View {
             row("Style") {
                 Picker("Style", selection: Binding(get: { look.style }, set: { use($0) })) { ForEach(ShareStyle.allCases) { Text($0.name).tag($0) } }
             }
+            row("Text Position") {
+                Picker("Text Position", selection: $look.textPlace) { ForEach(look.places) { Text($0.name).tag($0) } }
+            }
         }
     }
 
     private var background: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                ForEach(Group.allCases, id: \.self) { one in
+                ForEach(Group.allCases.filter { $0 != .moving || film.isOn }, id: \.self) { one in
                     Button(one.rawValue) { group = one }
-                        .font(.footnote.weight(group == one ? .semibold : .regular))
+                        .font(.footnote.weight(group == one ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(group == one ? Color.white : Palette.ink)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background(group == one ? Palette.greenDeep : Palette.card, in: Capsule())
@@ -966,21 +1212,21 @@ struct SharePreview: View {
                     HStack(spacing: 10) {
                         yours.frame(width: 76)
                         ForEach(photos) { photo in
-                            tile(photo.name, isOn: look.style != .plain && look.photo == photo) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
+                            tile(photo.name, isOn: look.style != .plain && shown.photo == photo, progress: ShareClips.shared.progress(of: photo)) { use(photo) } picture: { thumbnail(photo) }.frame(width: 76)
                         }
                     }
                 }
                 if look.style == .photo { slider("Shade", $look.shade, in: 0...1, step: 0.1) }
-                if look.style == .photo || look.style == .page { slider("Blur", $look.blur, in: 0...12, step: 1) }
+                if look.style == .photo || look.style == .page, shown.moving == nil { slider("Blur", $look.blur, in: 0...12, step: 1) }
             }
         }
     }
 
-    private var photos: [SharePhoto] { SharePhoto.library.filter { group == .all || $0.group?.rawValue == group.rawValue.lowercased() } }
+    private var photos: [SharePhoto] { (film.isOn ? SharePhoto.library + SharePhoto.loops : SharePhoto.library).filter { group == .all || $0.group?.rawValue == group.rawValue.lowercased() } }
 
     /// The user's own photo. Tapping it again picks another.
     private var yours: some View {
-        let isOn = look.style != .plain && own != nil && look.photo == own
+        let isOn = look.style != .plain && own != nil && shown.photo == own
         return tile("Your Photo", isOn: isOn) {
             if let own, !isOn { use(own) } else { isPicking = true }
         } picture: {
@@ -995,7 +1241,6 @@ struct SharePreview: View {
                     SharePhoto.removeOwn()
                     if look.photoID == own?.id { look.photoID = SharePhoto.library.first?.id ?? "" }
                     own = nil
-                    before = nil
                 }
             }
         }
@@ -1005,23 +1250,31 @@ struct SharePreview: View {
         Color.clear.overlay { if let picture = photo.thumbnail { Image(uiImage: picture).resizable().scaledToFill() } }
     }
 
-    private func tile(_ name: String, isOn: Bool, choose: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
+    private func tile(_ name: String, isOn: Bool, /* while it is fetched */ progress: Double? = nil, choose: @escaping () -> Void, @ViewBuilder picture: () -> some View) -> some View {
         Button(action: choose) {
             VStack(spacing: 5) {
                 picture()
                     .frame(maxWidth: .infinity).frame(height: 72)
+                    .overlay {
+                        if let progress {
+                            Circle().stroke(.white.opacity(0.35), lineWidth: 4)
+                                .overlay { Circle().trim(from: 0, to: max(progress, 0.03)).stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                                .frame(width: 28, height: 28).padding(7).background(.black.opacity(0.5), in: Circle())
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? Palette.green : Palette.line, lineWidth: isOn ? 3 : 1) }
                     .overlay(alignment: .topTrailing) {
                         if isOn { Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Palette.green).padding(6) }
                     }
-                Text(name).font(.caption.weight(isOn ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(name).font(.caption.weight(isOn ? .semibold : .regular)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
+        .accessibilityValue(progress.map { "Downloading, \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? "")
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -1066,13 +1319,34 @@ struct SharePreview: View {
 
     private var meaning: some View {
         VStack(spacing: 8) {
-            Toggle("Translation", isOn: $look.showsMeaning).optionRow()
+            // What is read aloud is also on the card: both are then chosen in Audio.
+            let isHeard = voice != nil
+            Toggle(isOn: $look.showsMeaning) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Translation")
+                    if isHeard { Text("Read aloud, so change it in Audio").font(.caption).foregroundStyle(Palette.muted) }
+                }
+                .padding(.vertical, 5)
+            }
+            .disabled(isHeard)
+            .optionRow()
             if look.showsMeaning {
                 if piece.verse != nil {
-                    row("Translator") {
-                        Picker("Translator", selection: Binding(get: { translation?.id ?? appTranslation }, set: { look.choose(translation: $0, support) })) {
-                            ForEach(QuranTranslation.languages) { language in
-                                Section(language.name) { ForEach(language.translations) { Text($0.translator).tag($0.id) } }
+                    if let translation {
+                        Button { isChoosingTranslator = true } label: {
+                            person(translation.translator, opens: !isHeard) { TranslatorAvatar(translation: translation, size: 38) } detail: {
+                                Text(translation.language).font(.caption).fixedSize()
+                                if let native = translation.nativeTranslator { Text(native).font(.caption).typesettingLanguage(.init(identifier: translation.code)) }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isHeard)
+                        .accessibilityLabel("Translator: \(translation.translator), \(translation.language)")
+                        .sheet(isPresented: $isChoosingTranslator) {
+                            TranslationPickerSheet(selection: translation.id, hasVoices: film.isOn) {
+                                look.choose(translation: $0, support)
+                                // One that has no recording is not read aloud.
+                                if QuranTranslation.find($0)?.voice == nil { look.readsMeaning = false }
                             }
                         }
                     }
@@ -1136,35 +1410,8 @@ struct SharePreview: View {
     }
 
     private func use(_ photo: SharePhoto) {
-        look.photoID = photo.id
+        look.choose(photo)
         if look.style == .plain { look.style = .photo }
-    }
-
-    /// Another photo of the open group, and none twice before all were shown.
-    private func shuffle() {
-        if group == .plain { group = .all }
-        let now = look.style == .plain ? nil : look.photoID
-        var left = (waiting[group] ?? []).filter { $0 != now }
-        if left.isEmpty { left = photos.map(\.id).filter { $0 != now }.shuffled() }
-        guard let next = left.popLast().flatMap(SharePhoto.find) else { return }
-        waiting[group] = left
-        before = look
-        look.shade = 0
-        look.blur = 0
-        look.ink = 0
-        use(next)
-    }
-
-    /// Brings back the background from before Shuffle, and nothing else that was changed since.
-    private func undo() {
-        guard let before else { return }
-        look.photoID = before.photoID
-        look.shade = before.shade
-        look.blur = before.blur
-        look.ink = before.ink
-        look.style = before.style
-        if look.style == .plain { group = .plain }
-        self.before = nil
     }
 
     private func keep(_ item: PhotosPickerItem) async {
@@ -1172,7 +1419,6 @@ struct SharePreview: View {
         guard let data = try? await item.loadTransferable(type: Data.self),
               let photo = await Task.detached(operation: { SharePhoto.keep(data) }).value else { problem = .own; return }
         own = photo
-        before = nil
         use(photo)
     }
 
@@ -1184,6 +1430,7 @@ struct SharePreview: View {
         let fits = cards.map { ShareCard.fit($0, look) }
         // Those that follow must have room too.
         fitted = fits.contains(nil) ? nil : fits.first ?? nil
+        self.fits = fits.compactMap(\.self)
     }
 
     private func load() async {
@@ -1215,7 +1462,7 @@ struct SharePreview: View {
     }
 
     private func picture() -> UIImage? {
-        guard let fitted, let picture = ShareCard.picture(content, look, fit: fitted) else {
+        guard let fitted, let picture = ShareCard.picture(content, shown, fit: fitted) else {
             problem = .picture
             return nil
         }
@@ -1224,14 +1471,29 @@ struct SharePreview: View {
 
     /// Makes the video of exactly what is chosen now, unless it is there already.
     private func make(_ then: @escaping @MainActor (URL) async -> Void) {
-        guard let first = verses.first, let text = MushafModel.shared.text else { return }
+        guard let text = MushafModel.shared.text else { return }
+        film.make(.init(cards: cards, look: shown, reciter: reciter.id, voice: voice), of: piece, text: text, cards: lettered, then: then) { problem = .video }
+    }
+
+    /// Hears what the video will say, without making it.
+    private func play() {
+        guard let text = MushafModel.shared.text else { return }
+        film.play(piece, voice: voice, text: text) { problem = .sound }
+    }
+
+    /// The cards, and where the letters of each word are on them.
+    private var lettered: [ShareVideoMaker.Card] {
+        guard let text = MushafModel.shared.text else { return [] }
         let cards = cards
-        let letters = zip(verses, cards).map { verse, content in
+        return piece.quran != nil ? cards.map { content in
+            // Written as in the Indo-Pak mushaf, whichever font it has.
+            let words = SpelledAyah((content.parts.first?.arabic ?? "").components(separatedBy: " ")).words
+            return ShareVideoMaker.Card(content: content) { words.indices.contains($0 - 1) ? words[$0 - 1] : nil }
+        } : zip(verses, cards).map { verse, content in
             let words = needsHafs ? hafs[verse] : arabic(verse)
             let spelling: SpelledAyah.Spelling = needsHafs ? .madinah : look.face == .indopak ? .indopak : .uthmani
             return ShareVideoMaker.Card(content: content) { words?.letters($0, spelling, surah: text.verseSurah[verse], ayah: text.verseAyah[verse]) }
         }
-        film.make(.init(cards: cards, look: look, reciter: reciter.id), from: first, cards: letters, then: then) { problem = .video }
     }
 
     private func share() {

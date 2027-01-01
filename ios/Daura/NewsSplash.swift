@@ -5,12 +5,15 @@ import SwiftUI
     static let shared = News()
 
     /// The version that `items` are about. Change both for every release: while they belong to another version nothing is shown.
-    static let version = "1.1.12"
+    static let version = "1.1.13"
     /// The most important of `WhatsNewView`. Five at most: they never scroll.
     static let items = [
-        Item(title: "A new Qibla", text: "A world map turns with you, and a prayer mat points to the Kaaba.", symbol: "location.north.line.fill", tint: Palette.green),
-        Item(title: "Morning and evening azkar", text: "Tick off the duas each day, in Tasbeeh and in Duas.", symbol: "sun.horizon.fill", tint: Palette.gold),
-    ]
+        // The iPad still has the Search from before.
+        Device.isPad ? nil : Item(title: "A new Search", text: "Hold the mic and ask in Urdu, English or Arabic. Let go to search.", symbol: "mic.fill", tint: Palette.green),
+        Item(title: "Share an ayah as a video", text: "With the reciter’s voice, the translation and a moving background.", symbol: "video.fill", tint: Palette.gold),
+        Item(title: "Quiz certificates", text: "See your earlier quizzes and share your certificates.", symbol: "rosette", tint: Palette.green),
+        Item(title: "Choose your azkar", text: "Add or remove duas in the morning and evening lists.", symbol: "checklist", tint: Palette.gold),
+    ].compactMap { $0 }
 
     struct Item: Identifiable {
         let title: String, text: String, symbol: String, tint: Color

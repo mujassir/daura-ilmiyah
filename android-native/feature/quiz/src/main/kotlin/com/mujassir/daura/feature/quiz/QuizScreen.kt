@@ -85,7 +85,6 @@ internal fun QuizNext.target(id: String): Target? {
 @Composable
 internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
-    val seen by model.seen.collectAsStateWithLifecycle()
     val now = rememberQuizNow(model.quiz.clock)
     val next = state.next
     LaunchedEffect(Unit) { model.run("refresh") { model.quiz.refresh() } }
@@ -96,7 +95,7 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
         when {
             next == null -> if (model.problem == null) LoadingState("One moment…", Modifier.padding(padding)) else MessageState("The quiz could not be loaded", model.problem?.message.orEmpty(), Modifier.padding(padding), Icons.Rounded.CloudOff, "Try Again") { model.run("refresh") { model.quiz.refresh() } }
             round == null -> Page(padding, end = {
-                LastResults(next, state.joined, seen, now.value, onOpen)
+                Mine(model, null, onOpen)
                 if (next.me != null) Leaving(model, null, next)
             }) {
                 MessageState(if (next.on) next.name else "No quiz at the moment", if (next.on) ANNOUNCED else "When there is one, it shows at the end of Learn Salah.", Modifier.heightIn(max = 320.dp), Icons.Rounded.EmojiEvents)
@@ -109,7 +108,8 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
                 val isOpen = phase == QuizPhase.Open
                 val target = next.target(if (isOpen) round.id else next.following?.id.orEmpty())
                 Page(padding, end = {
-                    if (phase == QuizPhase.Finished && next.lastResults != round.id && next.maySee(round.id, state.joined)) TextButton({ onOpen(QuizResult(round.id)) }) { Text("See who won") } else LastResults(next, state.joined, seen, now.value, onOpen)
+                    // The server has not been asked since the end of this one.
+                    Mine(model, round.takeIf { phase == QuizPhase.Finished }, onOpen)
                     // Also without a registration for this one: the email stays confirmed on the server until it is deleted.
                     if (next.me != null) Leaving(model, target?.takeIf { it.registered }, next)
                     OrganiserNote(next.rules != null) { onOpen(QuizRules) }
@@ -130,10 +130,16 @@ internal fun QuizScreen(onBack: () -> Unit, onOpen: (Any) -> Unit, model: QuizMo
     }
 }
 
+/** The way to the latest quiz and to all of them. */
 @Composable
-private fun LastResults(next: QuizNext, joined: String?, seen: String, now: Long, onOpen: (Any) -> Unit) {
-    val last = next.lastResults?.takeIf { next.maySee(it, joined) } ?: return
-    TextButton({ onOpen(QuizResult(last)) }) { Text(if (next.hasNews(seen, now)) "See who won" else "See the last results") }
+private fun Mine(model: QuizModel, /** Just over. */ over: QuizRound?, onOpen: (Any) -> Unit) {
+    val state by model.state.collectAsStateWithLifecycle()
+    // The score and the certificate of a quiz whose results were not opened yet.
+    LaunchedEffect(Unit) { model.quiz.refreshPlayed() }
+    val next = state.next
+    val last = over?.let { LatestQuiz(it.id, it.startsAt) } ?: next?.lastResults?.let { LatestQuiz(it, next.lastResultsStartsAt ?: 0) }
+    val latest = LatestQuiz.of(last?.takeIf { next?.maySee(it.roundId, state.joined) == true }, state.played.map { it.quiz })
+    MineCard(latest, latest?.let { state.certificate(it.roundId) }, onOpen)
 }
 
 @Composable
@@ -178,7 +184,10 @@ private fun ColumnScope.Choose(model: QuizModel, next: QuizNext, target: Target,
         Note(whenAndWhat(target, times))
     }
     val canRegister = now < target.registerClosesAt
-    if (canRegister) DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
+    val declined by model.declined.collectAsStateWithLifecycle()
+    // Until it is answered, in place of the usual way.
+    if (canRegister && me?.invited == true && target.id == next.round?.id && target.id !in declined) Invited(model, next.name, target, me) { onOpen(RegisterForQuiz(target.id)) }
+    else if (canRegister) DauraCard(Modifier.border(BorderStroke(2.dp, Daura.colors.green), MaterialTheme.shapes.large), padding = 18.dp) {
         Way("Play for the prize", Icons.Rounded.EmojiEvents, Daura.colors.goldDeep) {
             Point(if (me == null) "Confirm your email with a code. If you win, we contact you there." else "Your email ${me.email} is confirmed. If you win, we contact you there.")
             Point(if (me?.invited == true) "You’re invited: you are approved about a minute after you confirm" else "An admin then approves you for the prize round")

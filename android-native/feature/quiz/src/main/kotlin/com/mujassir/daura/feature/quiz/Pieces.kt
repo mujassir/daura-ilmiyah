@@ -108,7 +108,7 @@ internal fun Problem(text: String?, modifier: Modifier = Modifier) {
 internal const val ORGANISER = "The organiser of Daura runs this quiz and approves the prize players. Google does not run it, sponsor it or take part in it."
 
 @Composable
-internal fun OrganiserNote(hasRules: Boolean, onRules: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+internal fun OrganiserNote(hasRules: Boolean = false, onRules: () -> Unit = {}) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Text(ORGANISER, style = MaterialTheme.typography.bodySmall, color = Daura.colors.muted, textAlign = TextAlign.Center)
     if (hasRules) TextButton(onRules) { Text("Prize rules") }
 }

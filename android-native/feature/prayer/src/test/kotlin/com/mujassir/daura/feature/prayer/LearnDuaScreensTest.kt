@@ -285,6 +285,11 @@ class LearnDuaScreensTest {
         assertEquals(7, opened.last())
     }
 
+    @Test fun `every book has a cover of its own`() {
+        val slugs = listOf("bukhari", "muslim", "nasai", "abudawud", "tirmidhi", "ibnmajah") + HadithBook.more.map { it.slug }
+        assertEquals(14, slugs.mapNotNull(::bookCover).toSet().size)
+    }
+
     @Test fun `books after the six are on the same shelf`() = shelves("phone")
     @Test @Config(qualifiers = "w1000dp-h800dp-240dpi") fun `the shelves on a tablet, dark`() = shelves("tablet-dark", dark = true)
     @Test @Config(qualifiers = "w411dp-h1600dp-420dpi") fun `the shelves with the largest text`() = shelves("large", fontScale = 2f)

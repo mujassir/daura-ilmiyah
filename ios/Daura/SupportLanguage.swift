@@ -16,6 +16,9 @@ enum SupportLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// On its button.
+    var ownName: String { self == .urdu ? "اردو" : "English" }
+
     /// A section's name in this language; none in English, which it has already.
     func title(_ section: LearnSection) -> String? {
         switch self {
@@ -80,5 +83,21 @@ struct SupportTitle: View {
         if let title = language.title(section) {
             Text(title).font(font).urdu(language == .urdu).foregroundStyle(Palette.green).lineLimit(1).fixedSize()
         }
+    }
+}
+
+/// In Settings. The chosen one can be tapped again: that sets Learn Salah, Duas and Hadith back to it.
+struct SupportSettings: View {
+    @AppStorage(SupportLanguage.key) private var language = SupportLanguage.english
+
+    var body: some View {
+        Section {
+            ChoiceRow {
+                ForEach(SupportLanguage.allCases) { one in
+                    ChoiceButton(title: one.ownName, script: one.rawValue, picked: one == language) { one.choose() }.accessibilityLabel(one.name)
+                }
+            }
+            .padding(.vertical, 4)
+        } header: { Text("Supporting Language") } footer: { Text("Shown beside the English names in Learn, and used to explain tajweed. It also sets the translations in Learn Salah, Duas and Hadith, which you can change there.") }
     }
 }

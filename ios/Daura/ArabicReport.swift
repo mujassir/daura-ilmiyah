@@ -71,6 +71,14 @@ struct ArabicPracticeReport {
     /// How many lines the learner said; the others were skipped.
     var said: Int { mine.count { $0.voice != nil } }
 
+    /// The kind words for it. Nothing when nothing was said. `before`: the share the time before, on the same screen.
+    func praise(before: Double?) -> Praise.Kind? {
+        guard said > 0 else { return nil }
+        if said * 10 < mine.count * 9 { return .early }
+        guard let ratio else { return .passed } // the words were not checked
+        return Praise.kind(.init(score: said < mine.count ? min(ratio, 0.99) : ratio, before: before))
+    }
+
     var headline: String {
         guard said > 0 else { return "Nothing said this time" }
         guard let ratio else { return "Well done!" }
@@ -167,9 +175,14 @@ struct ArabicReportCard: View {
     /// The words to work on, and the one opened.
     let focus: [ArabicPracticeReport.Word]
     @Binding var chosen: Int?
+    /// What was said at its end, to hear it again.
+    var praise: Praise.Line?
+    /// Stops what else is heard on this page.
+    var quiet: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 8) {
             HStack(spacing: 18) {
                 ArabicScoreRing(report: report).foregroundStyle(Palette.ink)
                 VStack(alignment: .leading, spacing: 4) {
@@ -180,6 +193,8 @@ struct ArabicReportCard: View {
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
+                PraiseButton(line: praise, quiet: quiet)
+            }
             if report.checked > 0 {
                 VStack(alignment: .leading, spacing: 8) {
                     GeometryReader { space in

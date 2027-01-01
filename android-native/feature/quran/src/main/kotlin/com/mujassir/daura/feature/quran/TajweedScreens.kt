@@ -64,6 +64,7 @@ import com.mujassir.daura.core.design.LocalArabicFont
 import com.mujassir.daura.core.design.SettingsGroup
 import com.mujassir.daura.core.design.inUrdu
 import com.mujassir.daura.core.design.rememberHaptics
+import com.mujassir.daura.core.share.SheetTitle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted

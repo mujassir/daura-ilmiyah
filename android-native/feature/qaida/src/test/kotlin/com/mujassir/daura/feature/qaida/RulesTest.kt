@@ -1,5 +1,6 @@
 package com.mujassir.daura.feature.qaida
 
+import com.mujassir.daura.core.audio.Praise
 import com.mujassir.daura.core.content.qaida.QaidaBook
 import com.mujassir.daura.core.content.qaida.QaidaMark
 import com.mujassir.daura.core.data.json.DauraJson
@@ -33,6 +34,20 @@ class RulesTest {
     private fun lesson(from: Int, to: Int, due: LocalDate? = null, attempts: List<QaidaAttempt> = emptyList(), created: Instant = Instant.now(), quiz: QaidaQuiz? = null) =
         QaidaLessonPlan(created = created, child = "Ali Khan", childID = child, from = book.all[from].id, to = book.all[to].id, due = due?.noon(), attempts = attempts, quiz = quiz)
     private fun progress(vararg attempts: QaidaAttempt, track: QaidaTrack = QaidaTrack()) = QaidaProgress(book, listOf(lesson(0, 9, attempts = attempts.toList())), track, today)
+
+    @Test fun kindWordsAtTheEnd() {
+        val items = book.items.getValue(1).take(10)
+        val half = attempt(items, { if (it < 5) R else M })
+        assertEquals(Praise.Kind.Again, howItWent(lesson(0, 9, attempts = listOf(half)), half))
+        val seven = attempt(items, { if (it < 7) R else M })
+        assertEquals(Praise.Kind.Passed, howItWent(lesson(0, 9, attempts = listOf(seven)), seven))
+        assertEquals(Praise.Kind.Better, howItWent(lesson(0, 9, attempts = listOf(half, seven)), seven))
+        // The missed ones count with the lesson they belong to.
+        val missed = attempt(items.drop(5), kind = PracticeKind.Missed)
+        assertEquals(Praise.Kind.Perfect, howItWent(lesson(0, 9, attempts = listOf(half, missed)), missed))
+        val silent = attempt(items, { QaidaItemResult.Skipped })
+        assertNull(howItWent(lesson(0, 9, attempts = listOf(silent)), silent))
+    }
 
     // Progress
 
